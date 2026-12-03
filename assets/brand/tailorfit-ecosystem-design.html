@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TailorFit — Full Ecosystem Design Prototype (Admin, Tailor, Rider, Customer)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500;6..96,600;6..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --oxblood: #4A1424;
+    --oxblood-deep: #340C18;
+    --oxblood-soft: #642135;
+    --champagne: #D9BC82;
+    --champagne-soft: #EFE1C2;
+    --gold: #A47E3B;
+    --gold-hover: #8C6A2E;
+    --ivory: #F6EFE4;
+    --ivory-card: #FFFDF9;
+    --ivory-muted: #EDE3D3;
+    --ink: #231418;
+    --ink-muted: #6C5A60;
+    --border: #E4D8C7;
+    --success: #1E7A4C;
+    --success-bg: #E7F5EE;
+    --warn: #B26A00;
+    --warn-bg: #FEF3DF;
+    --danger: #B42334;
+    --danger-bg: #FCE8EB;
+    --info: #255899;
+    --info-bg: #E8F1FC;
+    --radius: 14px;
+    --shadow: 0 8px 28px rgba(74, 20, 36, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--ivory);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, .serif {
+    font-family: 'Bodoni Moda', Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+
+  /* Ring around the T Loader Animation */
+  @keyframes tfSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes tfPulse {
+    0%, 100% { opacity: 0.92; }
+    50% { opacity: 1; }
+  }
+  .tf-loader-ring {
+    transform-origin: 128px 128px;
+    animation: tfSpin 2.6s linear infinite;
+  }
+  .tf-loader-ring.fast {
+    animation-duration: 1.5s;
+  }
+  .tf-loader-t {
+    animation: tfPulse 2.6s ease-in-out infinite;
+  }
+
+  /* Fullscreen Splash Loader Overlay */
+  .splash-overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 45%, #5C1A2D 0%, var(--oxblood) 55%, var(--oxblood-deep) 100%);
+    z-index: 9999;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    color: var(--ivory);
+  }
+  .splash-overlay.active { display: flex; }
+  .splash-caption {
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--champagne);
+    opacity: 0.9;
+  }
+
+  /* Top Global Prototype Switcher */
+  .proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 500;
+    background: var(--oxblood);
+    color: var(--ivory);
+    border-bottom: 1px solid rgba(217, 188, 130, 0.25);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .proto-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(217, 188, 130, 0.18);
+    color: var(--champagne);
+    border: 1px solid rgba(217, 188, 130, 0.35);
+  }
+  .proto-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .proto-tab {
+    background: transparent;
+    color: rgba(246, 239, 228, 0.8);
+    border: 1px solid rgba(217, 188, 130, 0.22);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .proto-tab:hover {
+    border-color: var(--champagne);
+    color: #fff;
+  }
+  .proto-tab.active {
+    background: var(--champagne);
+    color: var(--oxblood-deep);
+    border-color: var(--champagne);
+    font-weight: 600;
+  }
+  .proto-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-champagne {
+    background: rgba(217, 188, 130, 0.16);
+    color: var(--champagne);
+    border: 1px solid rgba(217, 188, 130, 0.45);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-champagne:hover {
+    background: var(--champagne);
+    color: var(--oxblood-deep);
+  }
+
+  /* Views */
+  .view-section { display: none; }
+  .view-section.active { display: block; }
+
+  /* ==================== ADMIN PORTAL ==================== */
+  .admin-shell {
+    display: grid;
+    grid-template-columns: 248px 1fr;
+    min-height: calc(100vh - 58px);
+  }
+  .admin-sidebar {
+    background: var(--oxblood-deep);
+    color: var(--ivory);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-right: 1px solid rgba(217, 188, 130, 0.15);
+  }
+  .admin-side-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: rgba(217, 188, 130, 0.65);
+    padding: 12px 12px 4px;
+  }
+  .admin-nav-btn {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: rgba(246, 239, 228, 0.82);
+    border: none;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: background 0.15s;
+  }
+  .admin-nav-btn:hover { background: rgba(217, 188, 130, 0.1); color: #fff; }
+  .admin-nav-btn.active {
+    background: var(--oxblood);
+    color: var(--champagne);
+    border: 1px solid rgba(217, 188, 130, 0.3);
+    font-weight: 600;
+  }
+  .nav-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--champagne);
+    color: var(--oxblood-deep);
+  }
+  .nav-pill.danger { background: #E5485A; color: #fff; }
+
+  .admin-main {
+    padding: 24px 28px;
+    background: var(--ivory);
+    position: relative;
+  }
+  .admin-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .admin-title { font-size: 26px; color: var(--oxblood); font-weight: 600; }
+  .admin-sub { font-size: 13px; color: var(--ink-muted); margin-top: 2px; }
+
+  .notif-bell-btn {
+    position: relative;
+    background: var(--ivory-card);
+    border: 1px solid var(--border);
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--oxblood);
+    font-size: 16px;
+  }
+  .notif-bell-btn:hover { border-color: var(--gold); }
+  .bell-dot {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--ivory);
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+  .card {
+    background: var(--ivory-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-dark {
+    background: var(--oxblood);
+    color: var(--ivory);
+    border: 1px solid rgba(217, 188, 130, 0.25);
+  }
+  .kpi-label { font-size: 12px; color: var(--ink-muted); font-weight: 500; }
+  .kpi-val { font-family: 'Bodoni Moda', serif; font-size: 30px; font-weight: 700; color: var(--oxblood); margin: 6px 0 4px; }
+  .kpi-meta { font-size: 12px; color: var(--success); font-weight: 500; }
+  .kpi-meta.warn { color: var(--warn); }
+  .kpi-meta.danger { color: var(--danger); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .b-customer { background: var(--info-bg); color: var(--info); }
+  .b-tailor { background: #F4E6EC; color: var(--oxblood); }
+  .b-rider { background: var(--warn-bg); color: var(--warn); }
+  .b-user { background: #ECE8F8; color: #543899; }
+  .b-open { background: var(--danger-bg); color: var(--danger); }
+  .b-progress { background: var(--warn-bg); color: var(--warn); }
+  .b-resolved { background: var(--success-bg); color: var(--success); }
+
+  .btn {
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-primary { background: var(--oxblood); color: var(--champagne); }
+  .btn-primary:hover { background: var(--oxblood-soft); }
+  .btn-gold { background: var(--gold); color: #fff; }
+  .btn-gold:hover { background: var(--gold-hover); }
+  .btn-outline { background: var(--ivory-card); color: var(--oxblood); border-color: var(--border); }
+  .btn-outline:hover { border-color: var(--oxblood); }
+  .btn-danger { background: var(--danger-bg); color: var(--danger); border-color: #F4C4CA; }
+  .btn-success { background: var(--success-bg); color: var(--success); border-color: #B7E2CB; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 12px;
+    border-bottom: 1px solid var(--ivory-muted);
+    vertical-align: middle;
+  }
+  tr:hover td { background: rgba(246, 239, 228, 0.55); }
+
+  /* Support Workbench Split */
+  .workbench {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .ticket-item {
+    padding: 13px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--ivory-card);
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ticket-item:hover { border-color: var(--gold); }
+  .ticket-item.selected {
+    border-color: var(--oxblood);
+    box-shadow: 0 0 0 2px rgba(74, 20, 36, 0.14);
+    background: #FFFBF4;
+  }
+  .filter-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--ivory-card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .chip.active {
+    background: var(--oxblood);
+    color: var(--champagne);
+    border-color: var(--oxblood);
+  }
+  .action-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--ivory);
+    border: 1px dashed var(--gold);
+    margin: 14px 0;
+  }
+  .msg-bubble {
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 13px;
+    margin-bottom: 8px;
+    max-width: 88%;
+  }
+  .msg-in { background: var(--ivory); border: 1px solid var(--border); }
+  .msg-out { background: var(--oxblood); color: var(--ivory); margin-left: auto; }
+
+  .admin-subview { display: none; }
+  .admin-subview.active { display: block; }
+
+  /* Notification Drawer */
+  .notif-drawer {
+    position: fixed;
+    top: 58px;
+    right: 0;
+    width: 360px;
+    max-width: 92vw;
+    height: calc(100vh - 58px);
+    background: var(--ivory-card);
+    border-left: 1px solid var(--border);
+    box-shadow: -12px 0 32px rgba(74, 20, 36, 0.15);
+    z-index: 600;
+    padding: 18px;
+    display: none;
+    flex-direction: column;
+  }
+  .notif-drawer.open { display: flex; }
+  .notif-list { flex: 1; overflow-y: auto; margin-top: 12px; }
+  .notif-card {
+    padding: 11px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--ivory);
+    margin-bottom: 9px;
+    font-size: 12.5px;
+  }
+  .notif-card.unread {
+    background: #FFFBF2;
+    border-left: 3px solid var(--oxblood);
+  }
+
+  /* ==================== MOBILE DEVICE STAGE ==================== */
+  .mobile-stage {
+    max-width: 1180px;
+    margin: 24px auto;
+    padding: 0 20px 40px;
+    display: grid;
+    grid-template-columns: 375px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .phone-frame {
+    width: 375px;
+    height: 770px;
+    background: var(--ivory);
+    border-radius: 46px;
+    border: 10px solid #1E1216;
+    box-shadow: 0 24px 60px rgba(52, 12, 24, 0.25);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .phone-notch {
+    height: 36px;
+    background: var(--oxblood);
+    color: var(--ivory);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .notch-pill {
+    width: 92px;
+    height: 20px;
+    background: #14080C;
+    border-radius: 999px;
+  }
+  .phone-header {
+    background: var(--oxblood);
+    color: var(--ivory);
+    padding: 10px 18px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .phone-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 15px 18px;
+    background: var(--ivory);
+  }
+  .phone-nav {
+    height: 66px;
+    background: var(--ivory-card);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 6px 6px 10px;
+    flex-shrink: 0;
+  }
+  .phone-nav.cols-5 { grid-template-columns: repeat(5, 1fr); }
+  .pnav-btn {
+    background: transparent;
+    border: none;
+    color: var(--ink-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    border-radius: 10px;
+  }
+  .pnav-btn.active {
+    color: var(--oxblood);
+    font-weight: 700;
+    background: rgba(74, 20, 36, 0.07);
+  }
+  .p-card {
+    background: var(--ivory-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px;
+    margin-bottom: 11px;
+  }
+  .p-card-dark {
+    background: linear-gradient(135deg, var(--oxblood) 0%, var(--oxblood-deep) 100%);
+    color: var(--ivory);
+    border: 1px solid rgba(217, 188, 130, 0.25);
+  }
+  .p-mini-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .p-metric {
+    background: var(--ivory-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px;
+  }
+  .p-metric .val {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--oxblood);
+    margin-top: 2px;
+  }
+  .p-bell {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(217, 188, 130, 0.15);
+    border: 1px solid rgba(217, 188, 130, 0.35);
+    color: var(--champagne);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+  }
+  .p-bell .dot {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #E5485A;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-track {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    margin: 10px 0;
+  }
+  .step-pill {
+    flex: 1;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 8px;
+    background: var(--ivory-muted);
+    color: var(--ink-muted);
+  }
+  .step-pill.done { background: var(--oxblood); color: var(--champagne); }
+  .step-pill.now { background: var(--gold); color: #fff; }
+
+  .measure-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .m-cell {
+    background: var(--ivory);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  /* Spec side panel next to mobile */
+  .spec-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .spec-list {
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .spec-list li {
+    font-size: 13px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--ivory);
+    border: 1px solid var(--border);
+  }
+
+  /* Brand & Loader Showcase */
+  .brand-stage {
+    max-width: 1120px;
+    margin: 24px auto;
+    padding: 0 20px 50px;
+    display: grid;
+    gap: 20px;
+  }
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .swatch {
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--ivory-card);
+  }
+  .swatch-top { height: 88px; }
+  .swatch-info { padding: 12px; font-size: 12.5px; }
+  .loader-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .loader-box {
+    border-radius: 16px;
+    padding: 28px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%) translateY(90px);
+    background: var(--oxblood-deep);
+    color: var(--champagne);
+    border: 1px solid var(--champagne);
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 9000;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+    transition: transform 0.25s ease;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  input, select, textarea {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    width: 100%;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--oxblood);
+  }
+
+  @media (max-width: 960px) {
+    .admin-shell { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .workbench { grid-template-columns: 1fr; }
+    .mobile-stage { grid-template-columns: 1fr; justify-items: center; }
+    .swatch-grid { grid-template-columns: repeat(2, 1fr); }
+    .loader-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Fullscreen Ring-Around-the-T Splash Loader -->
+<div class="splash-overlay" id="splashOverlay">
+  <svg viewBox="0 0 256 256" width="128" height="128" aria-label="TailorFit Loading">
+    <path class="tf-loader-ring" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+    <path class="tf-loader-t" fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+  </svg>
+  <svg viewBox="0 0 713 222" width="180" height="56" aria-label="TailorFit"><g transform="translate(99.82 168.88)"><path fill="#F6EFE4" d="M41.73 -44H41.73V-107.14H28.67Q22.44 -107.14 18.33 -104.94Q14.23 -102.74 11.88 -98.71Q9.53 -94.67 8.47 -89.03Q7.41 -83.38 7.19 -76.41H4.18V-110H95.7V-103.37C94.6 -101.74 93.51 -100.1 92.41 -98.51C91.56 -97.28 90.72 -96.06 89.88 -94.85Q89.08 -96.93 88.04 -98.71Q85.65 -102.74 81.58 -104.94Q77.51 -107.14 71.21 -107.14H58.15V-45H58.18V-13.2C58.18 9.57 51.6 28.29 49.95 37.4C48.31 28.29 41.73 9.57 41.73 -13.2ZM52.75 -74.2C52.75 -75.75 51.5 -77 49.95 -77C48.41 -77 47.16 -75.75 47.16 -74.2V-42.4C47.16 -40.85 48.41 -39.6 49.95 -39.6C51.5 -39.6 52.75 -40.85 52.75 -42.4ZM95.7 -88.25V-76.41H92.84Q92.7 -81 92.17 -85.02H92.38C92.45 -85.11 92.51 -85.2 92.57 -85.29H93.37C93.55 -85.53 93.72 -85.77 93.9 -86.01H94.1C94.63 -86.75 95.17 -87.49 95.7 -88.25Z"/><path fill="#F6EFE4" d="M151.65 1.47Q147.84 1.47 144.72 0.22Q141.61 -1.03 139.74 -3.89Q137.87 -6.75 137.87 -11.44V-14.81Q137.43 -13.35 136.84 -12.03Q134.05 -5.65 128.85 -2.09Q123.64 1.47 116.16 1.47Q106.63 1.47 100.94 -3.41Q95.26 -8.29 95.26 -16.65Q95.26 -26.47 103.73 -32.08Q112.2 -37.69 127.82 -37.69H137.87V-44.66Q137.87 -49.94 136.95 -54.78Q136.03 -59.62 133.14 -62.7Q130.24 -65.78 124.37 -65.78Q121.15 -65.78 117.59 -65.05Q114.03 -64.31 110.95 -62.85Q110.37 -62.48 109.78 -62.19Q113.15 -62.04 115.94 -59.99Q118.8 -57.79 118.8 -53.75Q118.8 -49.13 115.83 -46.97Q112.86 -44.81 109.41 -44.81Q105.6 -44.81 103 -47.04Q100.39 -49.28 100.39 -53.46Q100.39 -57.13 102.67 -59.91Q104.94 -62.7 108.79 -64.64Q112.64 -66.59 117.44 -67.61Q122.25 -68.64 127.23 -68.64Q137.65 -68.64 143.15 -65.23Q148.65 -61.82 150.7 -56.36Q152.75 -50.89 152.75 -44.66V-8.8Q152.75 -6.38 153.63 -4.69Q154.51 -3.01 157.23 -3.01Q159.13 -3.01 161.52 -4.55Q163.9 -6.09 165.22 -8.65L166.69 -6.23Q164.71 -2.86 160.82 -0.7Q156.93 1.47 151.65 1.47ZM137.87 -35.2H129.14Q122.91 -35.2 119.13 -32.52Q115.35 -29.85 113.59 -25.92Q111.83 -22 111.83 -18.04Q111.83 -14.45 112.9 -11.18Q113.96 -7.92 116.27 -5.87Q118.58 -3.81 122.17 -3.81Q125.99 -3.81 129.54 -6.34Q133.1 -8.87 135.48 -13.97Q137.87 -19.07 137.87 -26.77Z M190.74 -91.45Q186.71 -91.45 183.85 -94.34Q180.99 -97.24 180.99 -101.35Q180.99 -105.45 183.85 -108.31Q186.71 -111.17 190.74 -111.17Q194.92 -111.17 197.78 -108.31Q200.64 -105.45 200.64 -101.35Q200.64 -97.24 197.78 -94.34Q194.92 -91.45 190.74 -91.45ZM198.37 -67.47V-2.86H208.05V0H173.43V-2.86H183.11V-64.61H173.43V-67.47Z M245.96 -110V-2.86H258.5V0H218.09V-2.86H230.78V-107.14H218.09V-110Z M304.7 1.47Q294.14 1.47 286.44 -3.37Q278.74 -8.21 274.56 -16.21Q270.38 -24.2 270.38 -33.73Q270.38 -43.27 274.56 -51.26Q278.74 -59.25 286.44 -64.06Q294.14 -68.86 304.7 -68.86Q315.19 -68.86 322.85 -64.06Q330.51 -59.25 334.66 -51.26Q338.8 -43.27 338.8 -33.73Q338.8 -24.2 334.66 -16.21Q330.51 -8.21 322.85 -3.37Q315.19 1.47 304.7 1.47ZM304.7 -1.39Q310.05 -1.39 313.46 -4.29Q316.87 -7.19 318.71 -11.99Q320.54 -16.79 321.24 -22.51Q321.93 -28.23 321.93 -33.73Q321.93 -39.31 321.24 -44.99Q320.54 -50.67 318.71 -55.48Q316.87 -60.28 313.46 -63.18Q310.05 -66.07 304.7 -66.07Q299.27 -66.07 295.86 -63.18Q292.45 -60.28 290.62 -55.48Q288.79 -50.67 288.09 -44.99Q287.39 -39.31 287.39 -33.73Q287.39 -28.23 288.09 -22.51Q288.79 -16.79 290.62 -11.99Q292.45 -7.19 295.86 -4.29Q299.27 -1.39 304.7 -1.39Z M375.32 -67.47V-46.2Q376.64 -51.99 379.06 -56.83Q381.77 -62.26 385.95 -65.56Q390.13 -68.86 395.85 -68.86Q400.18 -68.86 403.19 -67.14Q406.19 -65.41 407.77 -62.66Q409.35 -59.91 409.35 -56.76Q409.35 -52.65 406.78 -49.72Q404.21 -46.79 399.89 -46.79Q395.63 -46.79 392.99 -49.28Q390.35 -51.77 390.35 -55.44Q390.35 -59.91 393.25 -62.33Q396.15 -64.75 399.89 -64.75Q400.47 -64.75 400.99 -64.68Q398.57 -65.93 395.49 -65.93Q391.09 -65.93 387.38 -63.03Q383.68 -60.13 381 -55.18Q378.33 -50.23 376.82 -44.11Q375.32 -37.99 375.32 -31.39V-2.86H386.03V0H350.68V-2.86H360.43V-64.61H350.68V-67.47Z"/><path fill="#D9BC82" d="M470.07 -38.5Q469.77 -43.41 467.76 -46.68Q465.74 -49.94 461.78 -51.63Q457.82 -53.31 451.59 -53.31H446.01V-2.86H460.61V0H416.31V-2.86H429.59V-107.14H416.31V-110H494.63V-79.93H491.7Q491.41 -87.78 488.88 -93.94Q486.35 -100.1 481.1 -103.62Q475.86 -107.14 467.43 -107.14H446.01V-56.1H451.59Q457.82 -56.1 461.78 -57.57Q465.74 -59.03 467.76 -62.11Q469.77 -65.19 470.07 -70.11H473V-38.5Z M523.6 -91.45Q519.57 -91.45 516.71 -94.34Q513.85 -97.24 513.85 -101.35Q513.85 -105.45 516.71 -108.31Q519.57 -111.17 523.6 -111.17Q527.78 -111.17 530.64 -108.31Q533.5 -105.45 533.5 -101.35Q533.5 -97.24 530.64 -94.34Q527.78 -91.45 523.6 -91.45ZM531.23 -67.47V-2.86H540.91V0H506.29V-2.86H515.97V-64.61H506.29V-67.47Z M574.57 1.03Q568.26 1.03 565.03 -1.58Q561.81 -4.18 560.63 -8.18Q559.46 -12.17 559.46 -16.57V-64.61H549.49V-67.47H559.46V-82.13Q563.2 -82.13 567.6 -83.45Q572 -84.77 574.64 -86.53V-67.47H590.33V-64.61H574.64V-13.42Q574.64 -7.92 575.96 -5.98Q577.28 -4.03 580.43 -4.03Q583.81 -4.03 587 -7Q590.19 -9.97 592.24 -14.08L594.66 -12.61Q591.8 -6.53 586.96 -2.75Q582.12 1.03 574.57 1.03Z"/><path fill="#D9BC82" d="M58.18 -57.78V-62.37C58.32 -62.42 58.46 -62.47 58.6 -62.52C61.42 -63.56 64.05 -64.98 66.62 -66.65C69.19 -68.32 71.64 -70.33 74.04 -72.54C76.44 -74.75 78.74 -77.25 81.01 -79.88C83.27 -82.51 85.47 -85.39 87.65 -88.33C89.84 -91.27 91.97 -94.39 94.12 -97.52C96.28 -100.64 98.4 -103.89 100.57 -107.07C102.75 -110.26 104.92 -113.51 107.17 -116.63C109.42 -119.76 111.7 -122.88 114.09 -125.82C116.48 -128.77 118.92 -131.65 121.51 -134.28C124.1 -136.92 126.78 -139.43 129.63 -141.62C132.49 -143.82 135.46 -145.83 138.64 -147.45C141.82 -149.07 145.17 -150.44 148.71 -151.34C152.24 -152.24 156.48 -152.71 159.86 -152.85C163.23 -152.99 166.17 -152.6 168.94 -152.19C171.7 -151.78 174.2 -151.16 176.47 -150.4C178.74 -149.65 180.77 -148.7 182.54 -147.65C184.31 -146.6 185.85 -145.38 187.11 -144.08C188.37 -142.78 189.39 -141.34 190.1 -139.86C190.82 -138.38 191.26 -136.78 191.41 -135.22C191.55 -133.66 191.39 -132.03 190.96 -130.49C190.53 -128.95 189.8 -127.42 188.83 -126.01C187.86 -124.59 186.62 -123.22 185.14 -121.98C183.66 -120.74 181.93 -119.58 179.95 -118.57C177.98 -117.56 175.76 -116.64 173.3 -115.9C170.84 -115.17 168.13 -114.55 165.18 -114.15C162.23 -113.74 159.02 -113.44 155.59 -113.48C152.15 -113.53 144.56 -114.19 144.55 -114.4C144.55 -114.51 146.46 -114.53 148.8 -114.56C151.12 -114.59 153.86 -114.62 155.55 -114.75C158.94 -115 162.05 -115.37 164.89 -115.91C167.74 -116.44 170.32 -117.16 172.63 -117.98C174.94 -118.79 176.98 -119.76 178.76 -120.78C180.54 -121.79 182.05 -122.94 183.3 -124.09C184.56 -125.24 185.54 -126.47 186.29 -127.67C187.04 -128.88 187.52 -130.12 187.8 -131.31C188.08 -132.5 188.12 -133.69 187.96 -134.84C187.8 -135.99 187.44 -137.12 186.85 -138.21C186.26 -139.3 185.47 -140.38 184.42 -141.38C183.37 -142.39 182.1 -143.37 180.56 -144.22C179.03 -145.08 177.25 -145.88 175.21 -146.51C173.18 -147.15 170.88 -147.69 168.35 -148.03C165.82 -148.37 163.15 -148.71 160.05 -148.55C156.96 -148.4 153.03 -147.93 149.8 -147.09C146.57 -146.25 143.58 -144.99 140.68 -143.49C137.78 -141.98 135.05 -140.12 132.39 -138.05C129.74 -135.99 127.22 -133.61 124.77 -131.09C122.31 -128.57 119.96 -125.79 117.66 -122.93C115.35 -120.07 113.12 -117.01 110.91 -113.94C108.7 -110.86 106.55 -107.64 104.39 -104.47C102.22 -101.29 100.09 -98.04 97.92 -94.89C95.74 -91.75 93.58 -88.58 91.33 -85.58C89.09 -82.58 86.83 -79.62 84.45 -76.9C82.08 -74.17 79.66 -71.54 77.09 -69.2C74.52 -66.87 71.86 -64.7 69.03 -62.9C66.2 -61.1 63.22 -59.52 60.09 -58.4C59.46 -58.17 58.83 -57.97 58.18 -57.78ZM-83.82 -77C-83.8 -77.21 -76.03 -76.78 -72.29 -76.49C-68.55 -76.2 -64.93 -75.73 -61.38 -75.26C-57.83 -74.8 -54.39 -74.27 -51 -73.71C-47.62 -73.16 -44.32 -72.55 -41.08 -71.94C-37.83 -71.33 -34.66 -70.68 -31.53 -70.04C-28.4 -69.4 -25.33 -68.74 -22.29 -68.1C-19.25 -67.46 -16.26 -66.81 -13.28 -66.19C-10.31 -65.58 -7.37 -64.97 -4.43 -64.4C-1.49 -63.84 1.42 -63.3 4.34 -62.81C7.27 -62.32 10.18 -61.87 13.11 -61.49C16.05 -61.11 18.98 -60.77 21.96 -60.52C24.94 -60.26 27.92 -60.07 30.96 -59.97C34.01 -59.87 37.09 -59.84 40.21 -59.92C40.71 -59.93 41.22 -59.94 41.73 -59.95V-55.74C41.25 -55.73 40.77 -55.73 40.29 -55.72C37.05 -55.67 33.92 -55.74 30.8 -55.89C27.69 -56.03 24.63 -56.27 21.59 -56.58C18.56 -56.88 15.57 -57.28 12.59 -57.72C9.61 -58.15 6.66 -58.67 3.71 -59.22C0.76 -59.77 -2.17 -60.37 -5.12 -61.01C-8.07 -61.64 -11.01 -62.31 -13.98 -63C-16.96 -63.69 -19.93 -64.41 -22.96 -65.13C-25.98 -65.85 -29.03 -66.59 -32.13 -67.32C-35.23 -68.04 -38.37 -68.78 -41.58 -69.49C-44.79 -70.19 -48.05 -70.9 -51.39 -71.57C-54.74 -72.24 -58.14 -72.89 -61.65 -73.5C-65.16 -74.11 -68.74 -74.65 -72.44 -75.23C-73.73 -75.44 -75.52 -75.69 -77.29 -75.94L-77.29 -75.94L-77.3 -75.94C-80.59 -76.41 -83.84 -76.86 -83.82 -77ZM47.16 -60.16C48 -60.23 48.84 -60.31 49.66 -60.43C50.7 -60.58 51.73 -60.74 52.75 -60.94V-56.55C51.91 -56.41 51.08 -56.28 50.25 -56.17C49.23 -56.03 48.19 -55.94 47.16 -55.88Z"/></g></svg>
+  <div class="splash-caption" id="splashText">Measuring your experience...</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Top Prototype Switcher -->
+<header class="proto-bar">
+  <div class="proto-brand">
+    <svg viewBox="0 0 256 256" width="32" height="32" style="background:#340C18;border-radius:8px;padding:2px;">
+      <path fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+      <path fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+    </svg>
+    <svg viewBox="0 0 713 222" width="112" height="34"><g transform="translate(99.82 168.88)"><path fill="#F6EFE4" d="M41.73 -44H41.73V-107.14H28.67Q22.44 -107.14 18.33 -104.94Q14.23 -102.74 11.88 -98.71Q9.53 -94.67 8.47 -89.03Q7.41 -83.38 7.19 -76.41H4.18V-110H95.7V-103.37C94.6 -101.74 93.51 -100.1 92.41 -98.51C91.56 -97.28 90.72 -96.06 89.88 -94.85Q89.08 -96.93 88.04 -98.71Q85.65 -102.74 81.58 -104.94Q77.51 -107.14 71.21 -107.14H58.15V-45H58.18V-13.2C58.18 9.57 51.6 28.29 49.95 37.4C48.31 28.29 41.73 9.57 41.73 -13.2ZM52.75 -74.2C52.75 -75.75 51.5 -77 49.95 -77C48.41 -77 47.16 -75.75 47.16 -74.2V-42.4C47.16 -40.85 48.41 -39.6 49.95 -39.6C51.5 -39.6 52.75 -40.85 52.75 -42.4ZM95.7 -88.25V-76.41H92.84Q92.7 -81 92.17 -85.02H92.38C92.45 -85.11 92.51 -85.2 92.57 -85.29H93.37C93.55 -85.53 93.72 -85.77 93.9 -86.01H94.1C94.63 -86.75 95.17 -87.49 95.7 -88.25Z"/><path fill="#F6EFE4" d="M151.65 1.47Q147.84 1.47 144.72 0.22Q141.61 -1.03 139.74 -3.89Q137.87 -6.75 137.87 -11.44V-14.81Q137.43 -13.35 136.84 -12.03Q134.05 -5.65 128.85 -2.09Q123.64 1.47 116.16 1.47Q106.63 1.47 100.94 -3.41Q95.26 -8.29 95.26 -16.65Q95.26 -26.47 103.73 -32.08Q112.2 -37.69 127.82 -37.69H137.87V-44.66Q137.87 -49.94 136.95 -54.78Q136.03 -59.62 133.14 -62.7Q130.24 -65.78 124.37 -65.78Q121.15 -65.78 117.59 -65.05Q114.03 -64.31 110.95 -62.85Q110.37 -62.48 109.78 -62.19Q113.15 -62.04 115.94 -59.99Q118.8 -57.79 118.8 -53.75Q118.8 -49.13 115.83 -46.97Q112.86 -44.81 109.41 -44.81Q105.6 -44.81 103 -47.04Q100.39 -49.28 100.39 -53.46Q100.39 -57.13 102.67 -59.91Q104.94 -62.7 108.79 -64.64Q112.64 -66.59 117.44 -67.61Q122.25 -68.64 127.23 -68.64Q137.65 -68.64 143.15 -65.23Q148.65 -61.82 150.7 -56.36Q152.75 -50.89 152.75 -44.66V-8.8Q152.75 -6.38 153.63 -4.69Q154.51 -3.01 157.23 -3.01Q159.13 -3.01 161.52 -4.55Q163.9 -6.09 165.22 -8.65L166.69 -6.23Q164.71 -2.86 160.82 -0.7Q156.93 1.47 151.65 1.47ZM137.87 -35.2H129.14Q122.91 -35.2 119.13 -32.52Q115.35 -29.85 113.59 -25.92Q111.83 -22 111.83 -18.04Q111.83 -14.45 112.9 -11.18Q113.96 -7.92 116.27 -5.87Q118.58 -3.81 122.17 -3.81Q125.99 -3.81 129.54 -6.34Q133.1 -8.87 135.48 -13.97Q137.87 -19.07 137.87 -26.77Z M190.74 -91.45Q186.71 -91.45 183.85 -94.34Q180.99 -97.24 180.99 -101.35Q180.99 -105.45 183.85 -108.31Q186.71 -111.17 190.74 -111.17Q194.92 -111.17 197.78 -108.31Q200.64 -105.45 200.64 -101.35Q200.64 -97.24 197.78 -94.34Q194.92 -91.45 190.74 -91.45ZM198.37 -67.47V-2.86H208.05V0H173.43V-2.86H183.11V-64.61H173.43V-67.47Z M245.96 -110V-2.86H258.5V0H218.09V-2.86H230.78V-107.14H218.09V-110Z M304.7 1.47Q294.14 1.47 286.44 -3.37Q278.74 -8.21 274.56 -16.21Q270.38 -24.2 270.38 -33.73Q270.38 -43.27 274.56 -51.26Q278.74 -59.25 286.44 -64.06Q294.14 -68.86 304.7 -68.86Q315.19 -68.86 322.85 -64.06Q330.51 -59.25 334.66 -51.26Q338.8 -43.27 338.8 -33.73Q338.8 -24.2 334.66 -16.21Q330.51 -8.21 322.85 -3.37Q315.19 1.47 304.7 1.47ZM304.7 -1.39Q310.05 -1.39 313.46 -4.29Q316.87 -7.19 318.71 -11.99Q320.54 -16.79 321.24 -22.51Q321.93 -28.23 321.93 -33.73Q321.93 -39.31 321.24 -44.99Q320.54 -50.67 318.71 -55.48Q316.87 -60.28 313.46 -63.18Q310.05 -66.07 304.7 -66.07Q299.27 -66.07 295.86 -63.18Q292.45 -60.28 290.62 -55.48Q288.79 -50.67 288.09 -44.99Q287.39 -39.31 287.39 -33.73Q287.39 -28.23 288.09 -22.51Q288.79 -16.79 290.62 -11.99Q292.45 -7.19 295.86 -4.29Q299.27 -1.39 304.7 -1.39Z M375.32 -67.47V-46.2Q376.64 -51.99 379.06 -56.83Q381.77 -62.26 385.95 -65.56Q390.13 -68.86 395.85 -68.86Q400.18 -68.86 403.19 -67.14Q406.19 -65.41 407.77 -62.66Q409.35 -59.91 409.35 -56.76Q409.35 -52.65 406.78 -49.72Q404.21 -46.79 399.89 -46.79Q395.63 -46.79 392.99 -49.28Q390.35 -51.77 390.35 -55.44Q390.35 -59.91 393.25 -62.33Q396.15 -64.75 399.89 -64.75Q400.47 -64.75 400.99 -64.68Q398.57 -65.93 395.49 -65.93Q391.09 -65.93 387.38 -63.03Q383.68 -60.13 381 -55.18Q378.33 -50.23 376.82 -44.11Q375.32 -37.99 375.32 -31.39V-2.86H386.03V0H350.68V-2.86H360.43V-64.61H350.68V-67.47Z"/><path fill="#D9BC82" d="M470.07 -38.5Q469.77 -43.41 467.76 -46.68Q465.74 -49.94 461.78 -51.63Q457.82 -53.31 451.59 -53.31H446.01V-2.86H460.61V0H416.31V-2.86H429.59V-107.14H416.31V-110H494.63V-79.93H491.7Q491.41 -87.78 488.88 -93.94Q486.35 -100.1 481.1 -103.62Q475.86 -107.14 467.43 -107.14H446.01V-56.1H451.59Q457.82 -56.1 461.78 -57.57Q465.74 -59.03 467.76 -62.11Q469.77 -65.19 470.07 -70.11H473V-38.5Z M523.6 -91.45Q519.57 -91.45 516.71 -94.34Q513.85 -97.24 513.85 -101.35Q513.85 -105.45 516.71 -108.31Q519.57 -111.17 523.6 -111.17Q527.78 -111.17 530.64 -108.31Q533.5 -105.45 533.5 -101.35Q533.5 -97.24 530.64 -94.34Q527.78 -91.45 523.6 -91.45ZM531.23 -67.47V-2.86H540.91V0H506.29V-2.86H515.97V-64.61H506.29V-67.47Z M574.57 1.03Q568.26 1.03 565.03 -1.58Q561.81 -4.18 560.63 -8.18Q559.46 -12.17 559.46 -16.57V-64.61H549.49V-67.47H559.46V-82.13Q563.2 -82.13 567.6 -83.45Q572 -84.77 574.64 -86.53V-67.47H590.33V-64.61H574.64V-13.42Q574.64 -7.92 575.96 -5.98Q577.28 -4.03 580.43 -4.03Q583.81 -4.03 587 -7Q590.19 -9.97 592.24 -14.08L594.66 -12.61Q591.8 -6.53 586.96 -2.75Q582.12 1.03 574.57 1.03Z"/><path fill="#D9BC82" d="M58.18 -57.78V-62.37C58.32 -62.42 58.46 -62.47 58.6 -62.52C61.42 -63.56 64.05 -64.98 66.62 -66.65C69.19 -68.32 71.64 -70.33 74.04 -72.54C76.44 -74.75 78.74 -77.25 81.01 -79.88C83.27 -82.51 85.47 -85.39 87.65 -88.33C89.84 -91.27 91.97 -94.39 94.12 -97.52C96.28 -100.64 98.4 -103.89 100.57 -107.07C102.75 -110.26 104.92 -113.51 107.17 -116.63C109.42 -119.76 111.7 -122.88 114.09 -125.82C116.48 -128.77 118.92 -131.65 121.51 -134.28C124.1 -136.92 126.78 -139.43 129.63 -141.62C132.49 -143.82 135.46 -145.83 138.64 -147.45C141.82 -149.07 145.17 -150.44 148.71 -151.34C152.24 -152.24 156.48 -152.71 159.86 -152.85C163.23 -152.99 166.17 -152.6 168.94 -152.19C171.7 -151.78 174.2 -151.16 176.47 -150.4C178.74 -149.65 180.77 -148.7 182.54 -147.65C184.31 -146.6 185.85 -145.38 187.11 -144.08C188.37 -142.78 189.39 -141.34 190.1 -139.86C190.82 -138.38 191.26 -136.78 191.41 -135.22C191.55 -133.66 191.39 -132.03 190.96 -130.49C190.53 -128.95 189.8 -127.42 188.83 -126.01C187.86 -124.59 186.62 -123.22 185.14 -121.98C183.66 -120.74 181.93 -119.58 179.95 -118.57C177.98 -117.56 175.76 -116.64 173.3 -115.9C170.84 -115.17 168.13 -114.55 165.18 -114.15C162.23 -113.74 159.02 -113.44 155.59 -113.48C152.15 -113.53 144.56 -114.19 144.55 -114.4C144.55 -114.51 146.46 -114.53 148.8 -114.56C151.12 -114.59 153.86 -114.62 155.55 -114.75C158.94 -115 162.05 -115.37 164.89 -115.91C167.74 -116.44 170.32 -117.16 172.63 -117.98C174.94 -118.79 176.98 -119.76 178.76 -120.78C180.54 -121.79 182.05 -122.94 183.3 -124.09C184.56 -125.24 185.54 -126.47 186.29 -127.67C187.04 -128.88 187.52 -130.12 187.8 -131.31C188.08 -132.5 188.12 -133.69 187.96 -134.84C187.8 -135.99 187.44 -137.12 186.85 -138.21C186.26 -139.3 185.47 -140.38 184.42 -141.38C183.37 -142.39 182.1 -143.37 180.56 -144.22C179.03 -145.08 177.25 -145.88 175.21 -146.51C173.18 -147.15 170.88 -147.69 168.35 -148.03C165.82 -148.37 163.15 -148.71 160.05 -148.55C156.96 -148.4 153.03 -147.93 149.8 -147.09C146.57 -146.25 143.58 -144.99 140.68 -143.49C137.78 -141.98 135.05 -140.12 132.39 -138.05C129.74 -135.99 127.22 -133.61 124.77 -131.09C122.31 -128.57 119.96 -125.79 117.66 -122.93C115.35 -120.07 113.12 -117.01 110.91 -113.94C108.7 -110.86 106.55 -107.64 104.39 -104.47C102.22 -101.29 100.09 -98.04 97.92 -94.89C95.74 -91.75 93.58 -88.58 91.33 -85.58C89.09 -82.58 86.83 -79.62 84.45 -76.9C82.08 -74.17 79.66 -71.54 77.09 -69.2C74.52 -66.87 71.86 -64.7 69.03 -62.9C66.2 -61.1 63.22 -59.52 60.09 -58.4C59.46 -58.17 58.83 -57.97 58.18 -57.78ZM-83.82 -77C-83.8 -77.21 -76.03 -76.78 -72.29 -76.49C-68.55 -76.2 -64.93 -75.73 -61.38 -75.26C-57.83 -74.8 -54.39 -74.27 -51 -73.71C-47.62 -73.16 -44.32 -72.55 -41.08 -71.94C-37.83 -71.33 -34.66 -70.68 -31.53 -70.04C-28.4 -69.4 -25.33 -68.74 -22.29 -68.1C-19.25 -67.46 -16.26 -66.81 -13.28 -66.19C-10.31 -65.58 -7.37 -64.97 -4.43 -64.4C-1.49 -63.84 1.42 -63.3 4.34 -62.81C7.27 -62.32 10.18 -61.87 13.11 -61.49C16.05 -61.11 18.98 -60.77 21.96 -60.52C24.94 -60.26 27.92 -60.07 30.96 -59.97C34.01 -59.87 37.09 -59.84 40.21 -59.92C40.71 -59.93 41.22 -59.94 41.73 -59.95V-55.74C41.25 -55.73 40.77 -55.73 40.29 -55.72C37.05 -55.67 33.92 -55.74 30.8 -55.89C27.69 -56.03 24.63 -56.27 21.59 -56.58C18.56 -56.88 15.57 -57.28 12.59 -57.72C9.61 -58.15 6.66 -58.67 3.71 -59.22C0.76 -59.77 -2.17 -60.37 -5.12 -61.01C-8.07 -61.64 -11.01 -62.31 -13.98 -63C-16.96 -63.69 -19.93 -64.41 -22.96 -65.13C-25.98 -65.85 -29.03 -66.59 -32.13 -67.32C-35.23 -68.04 -38.37 -68.78 -41.58 -69.49C-44.79 -70.19 -48.05 -70.9 -51.39 -71.57C-54.74 -72.24 -58.14 -72.89 -61.65 -73.5C-65.16 -74.11 -68.74 -74.65 -72.44 -75.23C-73.73 -75.44 -75.52 -75.69 -77.29 -75.94L-77.29 -75.94L-77.3 -75.94C-80.59 -76.41 -83.84 -76.86 -83.82 -77ZM47.16 -60.16C48 -60.23 48.84 -60.31 49.66 -60.43C50.7 -60.58 51.73 -60.74 52.75 -60.94V-56.55C51.91 -56.41 51.08 -56.28 50.25 -56.17C49.23 -56.03 48.19 -55.94 47.16 -55.88Z"/></g></svg>
+    <span class="proto-badge">New Brand System</span>
+  </div>
+  <nav class="proto-tabs">
+    <button class="proto-tab active" onclick="switchView('admin', this)">Admin &amp; Support Portal</button>
+    <button class="proto-tab" onclick="switchView('tailor', this)">Tailor App</button>
+    <button class="proto-tab" onclick="switchView('rider', this)">Rider App</button>
+    <button class="proto-tab" onclick="switchView('customer', this)">Customer Refresh</button>
+    <button class="proto-tab" onclick="switchView('brand', this)">Brand &amp; Ring-T Loader</button>
+  </nav>
+  <div class="proto-actions">
+    <button class="btn-champagne" onclick="triggerSplash('Loading TailorFit...')">
+      <svg viewBox="0 0 256 256" width="16" height="16">
+        <path class="tf-loader-ring fast" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+        <path fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+      </svg>
+      Preview Ring-T Loader
+    </button>
+  </div>
+</header>
+
+<!-- ==================== 1. ADMIN & SUPPORT PORTAL ==================== -->
+<section class="view-section active" id="view-admin">
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-side-label">Command Center</div>
+      <button class="admin-nav-btn active" onclick="switchAdmin('overview', this)">
+        <span>Overview &amp; Health</span>
+      </button>
+      <button class="admin-nav-btn" onclick="switchAdmin('tickets', this)">
+        <span>Support &amp; Disputes</span>
+        <span class="nav-pill danger" id="openTicketCount">4</span>
+      </button>
+      <button class="admin-nav-btn" onclick="switchAdmin('orders', this)">
+        <span>Orders &amp; Logistics</span>
+        <span class="nav-pill">18</span>
+      </button>
+      <div class="admin-side-label">Ecosystem Roles</div>
+      <button class="admin-nav-btn" onclick="switchAdmin('users', this)">
+        <span>Customers, Tailors &amp; Riders</span>
+      </button>
+      <button class="admin-nav-btn" onclick="switchAdmin('payouts', this)">
+        <span>Escrow, Payouts &amp; Refunds</span>
+      </button>
+      <div class="admin-side-label">Communications</div>
+      <button class="admin-nav-btn" onclick="switchAdmin('broadcast', this)">
+        <span>Notifications &amp; Broadcast</span>
+      </button>
+      <div style="margin-top:auto;padding:12px;border-radius:12px;background:rgba(217,188,130,0.09);border:1px solid rgba(217,188,130,0.2);">
+        <div style="font-size:11px;color:var(--champagne);font-weight:600;">Logged in as Super Admin</div>
+        <div style="font-size:12px;opacity:0.85;margin-top:2px;">Precious Woko &middot; Operations</div>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="admin-topbar">
+        <div>
+          <h1 class="admin-title" id="adminHeading">Operations Overview</h1>
+          <div class="admin-sub" id="adminSub">Unified control across Customers, Tailors, Riders, Payments, and Support</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button class="btn btn-outline" onclick="switchAdmin('tickets', document.querySelectorAll('.admin-nav-btn')[1])">Resolve Open Tickets</button>
+          <button class="btn btn-primary" onclick="switchAdmin('broadcast', document.querySelectorAll('.admin-nav-btn')[5])">+ Send Notification</button>
+          <button class="notif-bell-btn" onclick="toggleAdminNotif()" title="Admin Notifications">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="bell-dot" id="adminBellCount">4</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ADMIN: OVERVIEW -->
+      <div class="admin-subview active" id="admin-overview">
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Active Bespoke Orders</div>
+            <div class="kpi-val">142</div>
+            <div class="kpi-meta">+14% this week &middot; 96% on-time</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Open Support Issues</div>
+            <div class="kpi-val" id="kpiTickets">4</div>
+            <div class="kpi-meta danger">1 Customer &middot; 1 Tailor &middot; 1 Rider &middot; 1 Account</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Pending KYC Approvals</div>
+            <div class="kpi-val" id="kpiKyc">2</div>
+            <div class="kpi-meta warn">1 Tailor &middot; 1 Dispatch Rider</div>
+          </div>
+          <div class="card card-dark">
+            <div class="kpi-label" style="color:var(--champagne);">Escrow Held (NGN)</div>
+            <div class="kpi-val" style="color:var(--ivory);">&#8358;18.4M</div>
+            <div class="kpi-meta" style="color:var(--champagne);">Next payout batch: 4:00 PM</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:16px;">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h3 style="font-size:18px;color:var(--oxblood);">Cross-Role Problem Queue</h3>
+              <button class="btn btn-outline" onclick="switchAdmin('tickets', document.querySelectorAll('.admin-nav-btn')[1])">Open Full Desk &rarr;</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Ticket</th><th>Role</th><th>Problem</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="overviewTicketsBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="font-size:18px;color:var(--oxblood);margin-bottom:10px;">Live Ecosystem Pulse</h3>
+            <div style="display:grid;gap:10px;font-size:13px;">
+              <div style="padding:11px;border-radius:10px;background:var(--ivory);border:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;"><strong>Customers Online</strong><span class="badge b-customer">1,284</span></div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">312 body scans today &middot; 89 TailorFit Premium</div>
+              </div>
+              <div style="padding:11px;border-radius:10px;background:var(--ivory);border:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;"><strong>Verified Tailors Active</strong><span class="badge b-tailor">86</span></div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">Avg turnaround 6.2 days &middot; 4.9&#9733; avg rating</div>
+              </div>
+              <div style="padding:11px;border-radius:10px;background:var(--ivory);border:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;"><strong>Riders On Duty</strong><span class="badge b-rider">34</span></div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">11 pickups in progress &middot; 7 deliveries en route</div>
+              </div>
+              <div style="padding:11px;border-radius:10px;background:var(--oxblood);color:var(--ivory);display:flex;align-items:center;gap:12px;">
+                <svg viewBox="0 0 256 256" width="38" height="38">
+                  <path class="tf-loader-ring" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+                  <path fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+                </svg>
+                <div>
+                  <div style="font-weight:600;color:var(--champagne);">Scan Engine &amp; Push Gateway</div>
+                  <div style="font-size:11.5px;opacity:0.85;">All notifications &amp; body-scan services operational</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN: SUPPORT & DISPUTES DESK -->
+      <div class="admin-subview" id="admin-tickets">
+        <div class="filter-row" id="ticketFilters">
+          <button class="chip active" onclick="filterTickets('all', this)">All Roles</button>
+          <button class="chip" onclick="filterTickets('Customer', this)">Customer Issues</button>
+          <button class="chip" onclick="filterTickets('Tailor', this)">Tailor Issues</button>
+          <button class="chip" onclick="filterTickets('Rider', this)">Rider Issues</button>
+          <button class="chip" onclick="filterTickets('User', this)">User / Account</button>
+        </div>
+        <div class="workbench">
+          <div id="ticketList"></div>
+          <div class="card" id="ticketDetail"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN: ORDERS & LOGISTICS -->
+      <div class="admin-subview" id="admin-orders">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+            <h3 style="font-size:18px;color:var(--oxblood);">All Marketplace Orders &amp; Delivery Dispatch</h3>
+            <span style="font-size:12px;color:var(--ink-muted);">Admin can reassign tailors, swap riders, approve remakes, or trigger refunds</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Order ID</th><th>Customer</th><th>Tailor</th><th>Rider</th><th>Amount</th><th>Stage</th><th>Admin Override</th></tr></thead>
+              <tbody id="adminOrdersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN: USERS & KYC -->
+      <div class="admin-subview" id="admin-users">
+        <div class="card">
+          <h3 style="font-size:18px;color:var(--oxblood);margin-bottom:14px;">User Directory &amp; Role Verification (KYC)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>Status</th><th>Detail</th><th>Admin Actions</th></tr></thead>
+              <tbody id="adminUsersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN: PAYOUTS & REFUNDS -->
+      <div class="admin-subview" id="admin-payouts">
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
+          <div class="card"><div class="kpi-label">Pending Tailor Payouts</div><div class="kpi-val">&#8358;2,450,000</div><div class="kpi-meta">6 completed orders cleared QC</div></div>
+          <div class="card"><div class="kpi-label">Pending Rider Earnings</div><div class="kpi-val">&#8358;184,500</div><div class="kpi-meta">34 riders &middot; weekly settlement</div></div>
+          <div class="card"><div class="kpi-label">Refunds / Remakes (30d)</div><div class="kpi-val">&#8358;320,000</div><div class="kpi-meta warn">2 fit remakes &middot; 1 cancellation</div></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:18px;color:var(--oxblood);margin-bottom:12px;">Payout &amp; Refund Queue</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ref</th><th>Recipient</th><th>Role</th><th>Amount</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="adminPayoutsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN: NOTIFICATIONS & BROADCAST -->
+      <div class="admin-subview" id="admin-broadcast">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="card">
+            <h3 style="font-size:18px;color:var(--oxblood);margin-bottom:12px;">Send Notification to Any Role</h3>
+            <p style="font-size:12.5px;color:var(--ink-muted);margin-bottom:14px;">Notifications sent here appear immediately in the target app's Notification Bell (Tailor, Rider, Customer, or All).</p>
+            <div style="display:grid;gap:10px;">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Target Audience</label>
+                <select id="bcRole">
+                  <option value="all">All Roles (Customers, Tailors, Riders)</option>
+                  <option value="customer">Customers Only</option>
+                  <option value="tailor">Tailors Only</option>
+                  <option value="rider">Riders Only</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Channel</label>
+                <select id="bcChannel">
+                  <option>Push + In-App Notification</option>
+                  <option>Push + In-App + SMS</option>
+                  <option>In-App + Email</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
+                <input id="bcTitle" value="Priority Delivery Window Active" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Message</label>
+                <textarea id="bcMsg" rows="3">Weekend wedding orders have priority rider dispatch. Please confirm pickup readiness 2 hours ahead.</textarea>
+              </div>
+              <button class="btn btn-primary" onclick="sendBroadcast()" style="justify-content:center;padding:11px;">Send Notification Now</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="font-size:18px;color:var(--oxblood);margin-bottom:12px;">Recent Broadcast Log</h3>
+            <div id="broadcastLog" style="display:grid;gap:10px;"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Admin Notification Drawer -->
+  <div class="notif-drawer" id="adminNotifDrawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:18px;color:var(--oxblood);">Admin Notifications</h3>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-outline" onclick="markAllRead('admin')">Mark all read</button>
+        <button class="btn btn-outline" onclick="toggleAdminNotif()">&#10005;</button>
+      </div>
+    </div>
+    <div class="notif-list" id="adminNotifList"></div>
+  </div>
+</section>
+
+<!-- ==================== 2. TAILOR / VENDOR MOBILE APP ==================== -->
+<section class="view-section" id="view-tailor">
+  <div class="mobile-stage">
+    <div class="phone-frame">
+      <div class="phone-notch"><span>9:41</span><div class="notch-pill"></div><span>5G &#9679;</span></div>
+      <div class="phone-header">
+        <div>
+          <div style="font-size:10.5px;color:var(--champagne);letter-spacing:0.06em;text-transform:uppercase;">Tailor Studio</div>
+          <div class="serif" style="font-size:19px;font-weight:600;">Veekee James Atelier</div>
+        </div>
+        <button class="p-bell" onclick="setTailorTab('notifs')" title="Tailor Notifications">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="dot" id="tailorBellCount">3</span>
+        </button>
+      </div>
+      <div class="phone-body" id="tailorBody"></div>
+      <nav class="phone-nav">
+        <button class="pnav-btn active" data-ttab="home" onclick="setTailorTab('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Home</button>
+        <button class="pnav-btn" data-ttab="orders" onclick="setTailorTab('orders')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>Orders</button>
+        <button class="pnav-btn" data-ttab="catalog" onclick="setTailorTab('catalog')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>Catalog</button>
+        <button class="pnav-btn" data-ttab="wallet" onclick="setTailorTab('wallet')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Payouts</button>
+      </nav>
+    </div>
+
+    <div class="spec-panel">
+      <div class="card">
+        <span class="badge b-tailor">Tailor / Vendor Mobile App</span>
+        <h2 style="font-size:26px;color:var(--oxblood);margin:8px 0 6px;">Tailor Studio Experience</h2>
+        <p style="font-size:13.5px;color:var(--ink-muted);line-height:1.55;">
+          Built on the new <strong>Oxblood (#4A1424)</strong> &amp; <strong>Ivory (#F6EFE4)</strong> brand system with <strong>Champagne (#D9BC82)</strong> highlights. Tailors receive instant notifications for every new bespoke order, customer scan measurement update, rider pickup, payout, or support escalation.
+        </p>
+        <ul class="spec-list">
+          <li><strong>Order Workflow:</strong> Accept/decline incoming bespoke orders, inspect exact customer 3D/camera body measurements, and advance milestones (Cutting &rarr; Sewing &rarr; Fitting/QC &rarr; Ready for Rider Pickup).</li>
+          <li><strong>Measurement Sheet:</strong> Full body measurement readout (Chest, Waist, Hips, Shoulder, Sleeve, Agbada/Suit Length, Neck, Inseam) plus customer fit notes.</li>
+          <li><strong>Catalog &amp; Portfolio:</strong> Manage bespoke designs, pricing (&#8358;/$), turnaround days, and availability.</li>
+          <li><strong>Escrow &amp; Payouts:</strong> Track escrow-held earnings, completed payouts, and request bank withdrawal.</li>
+          <li><strong>Notifications &amp; Support:</strong> Real-time bell alerts + direct escalation to TailorFit Admin Support.</li>
+        </ul>
+      </div>
+      <div class="card card-dark" style="display:flex;align-items:center;justify-content:space-between;gap:14px;">
+        <div>
+          <div style="font-size:12px;color:var(--champagne);font-weight:600;">Interactive Demo Tip</div>
+          <div style="font-size:13px;margin-top:4px;opacity:0.9;">Click tabs inside the phone, tap "Advance Stage" on an order, inspect customer measurements, or open the bell icon to see live notifications (including broadcasts sent from Admin!).</div>
+        </div>
+        <button class="btn-champagne" onclick="setTailorTab('notifs')">Open Tailor Bell</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 3. RIDER / DELIVERY MOBILE APP ==================== -->
+<section class="view-section" id="view-rider">
+  <div class="mobile-stage">
+    <div class="phone-frame">
+      <div class="phone-notch"><span>9:41</span><div class="notch-pill"></div><span>5G &#9679;</span></div>
+      <div class="phone-header">
+        <div>
+          <div style="font-size:10.5px;color:var(--champagne);letter-spacing:0.06em;text-transform:uppercase;">TailorFit Dispatch</div>
+          <div class="serif" style="font-size:19px;font-weight:600;">Emeka Okafor</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="riderDutyBtn" onclick="toggleRiderDuty()" style="padding:5px 10px;border-radius:999px;border:1px solid var(--champagne);background:#1E7A4C;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">&#9679; Online</button>
+          <button class="p-bell" onclick="setRiderTab('notifs')" title="Rider Notifications">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="dot" id="riderBellCount">3</span>
+          </button>
+        </div>
+      </div>
+      <div class="phone-body" id="riderBody"></div>
+      <nav class="phone-nav">
+        <button class="pnav-btn active" data-rtab="jobs" onclick="setRiderTab('jobs')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>Dispatch</button>
+        <button class="pnav-btn" data-rtab="active" onclick="setRiderTab('active')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Active</button>
+        <button class="pnav-btn" data-rtab="earnings" onclick="setRiderTab('earnings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Earnings</button>
+        <button class="pnav-btn" data-rtab="notifs" onclick="setRiderTab('notifs')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Alerts</button>
+      </nav>
+    </div>
+
+    <div class="spec-panel">
+      <div class="card">
+        <span class="badge b-rider">Rider / Delivery Mobile App</span>
+        <h2 style="font-size:26px;color:var(--oxblood);margin:8px 0 6px;">Garment-Safe Dispatch Flow</h2>
+        <p style="font-size:13.5px;color:var(--ink-muted);line-height:1.55;">
+          Designed specifically for bespoke tailoring logistics — covering tailor-to-customer deliveries <strong>and</strong> customer-to-tailor remake/alteration pickups, with garment-bag care checks and OTP handoff.
+        </p>
+        <ul class="spec-list">
+          <li><strong>Online/Offline Shift Control:</strong> Toggle duty availability and accept incoming pickup offers with distance &amp; fee preview.</li>
+          <li><strong>Multi-Step Handoff:</strong> Arrived at Tailor &rarr; Garment Bag Checked &rarr; En Route &rarr; Customer 4-Digit OTP + Photo Proof of Delivery.</li>
+          <li><strong>Remake / Return Pickups:</strong> Dedicated badge for fit-remake pickups going back to the tailor studio.</li>
+          <li><strong>Instant Support &amp; Reassignment:</strong> Report traffic, customer unreachable, or vehicle issue straight to Admin Support in one tap.</li>
+          <li><strong>Notifications:</strong> Instant alerts for new dispatches, ready-for-pickup signals from tailors, payout credits, and admin broadcasts.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 4. CUSTOMER BRAND REFRESH ==================== -->
+<section class="view-section" id="view-customer">
+  <div class="mobile-stage">
+    <div class="phone-frame">
+      <div class="phone-notch"><span>9:41</span><div class="notch-pill"></div><span>5G &#9679;</span></div>
+      <div class="phone-header">
+        <div>
+          <div style="font-size:10.5px;color:var(--champagne);">Good morning</div>
+          <div class="serif" style="font-size:20px;font-weight:600;">Balikis Fatai</div>
+        </div>
+        <button class="p-bell" onclick="setCustomerTab('notifs')" title="Customer Notifications">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="dot" id="customerBellCount">3</span>
+        </button>
+      </div>
+      <div class="phone-body" id="customerBody"></div>
+      <nav class="phone-nav cols-5">
+        <button class="pnav-btn active" data-ctab="home" onclick="setCustomerTab('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Home</button>
+        <button class="pnav-btn" data-ctab="market" onclick="setCustomerTab('market')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Market</button>
+        <button class="pnav-btn" data-ctab="measure" onclick="setCustomerTab('measure')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 8.7l-6-6a1 1 0 0 0-1.4 0l-11 11a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11-11a1 1 0 0 0 0-1.4z"/><path d="M7.5 10.5l2 2"/><path d="M10.5 7.5l2 2"/><path d="M13.5 13.5l2 2"/></svg>Measure</button>
+        <button class="pnav-btn" data-ctab="orders" onclick="setCustomerTab('orders')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>Orders</button>
+        <button class="pnav-btn" data-ctab="notifs" onclick="setCustomerTab('notifs')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Alerts</button>
+      </nav>
+    </div>
+
+    <div class="spec-panel">
+      <div class="card">
+        <span class="badge b-customer">Customer App — New Brand Refresh</span>
+        <h2 style="font-size:26px;color:var(--oxblood);margin:8px 0 6px;">Updated Background &amp; Logo Direction</h2>
+        <p style="font-size:13.5px;color:var(--ink-muted);line-height:1.55;">
+          Shows how your existing Customer Figma screens shift onto the new <strong>TailorFit Logo Guidelines</strong>:
+        </p>
+        <ul class="spec-list">
+          <li><strong>Header &amp; Premium Card:</strong> Deep <strong>Oxblood (#4A1424)</strong> replaces flat charcoal, paired with <strong>Champagne (#D9BC82)</strong> accents.</li>
+          <li><strong>App Surface:</strong> Warm <strong>Ivory (#F6EFE4)</strong> background with crisp ivory-white cards and <strong>Gold (#A47E3B)</strong> CTAs on light surfaces.</li>
+          <li><strong>Body Scan Loader:</strong> Uses the rotating measuring-tape ring around the stationary needle <strong>T</strong> while computing body measurements.</li>
+          <li><strong>Customer Notifications:</strong> Real-time alerts for tailor acceptance, fitting/QC milestones, rider OTP arrival, scan readiness, and support updates.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 5. BRAND SYSTEM & RING-T LOADER ==================== -->
+<section class="view-section" id="view-brand">
+  <div class="brand-stage">
+    <div class="card">
+      <h2 style="font-size:26px;color:var(--oxblood);margin-bottom:6px;">TailorFit New Brand Palette &amp; Typography</h2>
+      <p style="font-size:13.5px;color:var(--ink-muted);margin-bottom:16px;">Directly sourced from your uploaded <code>TailorFit-Logo-Kit.zip</code> (Bodoni Moda for display headings, Inter for UI).</p>
+      <div class="swatch-grid">
+        <div class="swatch"><div class="swatch-top" style="background:#4A1424;"></div><div class="swatch-info"><strong>Oxblood</strong><br/><code>#4A1424</code> &middot; Primary brand &amp; dark headers</div></div>
+        <div class="swatch"><div class="swatch-top" style="background:#D9BC82;"></div><div class="swatch-info"><strong>Champagne</strong><br/><code>#D9BC82</code> &middot; Gold on oxblood / dark surfaces</div></div>
+        <div class="swatch"><div class="swatch-top" style="background:#A47E3B;"></div><div class="swatch-info"><strong>Gold</strong><br/><code>#A47E3B</code> &middot; Gold CTAs &amp; highlights on ivory/white</div></div>
+        <div class="swatch"><div class="swatch-top" style="background:#F6EFE4;border-bottom:1px solid #E4D8C7;"></div><div class="swatch-info"><strong>Ivory</strong><br/><code>#F6EFE4</code> &middot; Primary app &amp; portal background</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:26px;color:var(--oxblood);margin-bottom:6px;">Ring-Around-the-T Loading Animation</h2>
+      <p style="font-size:13.5px;color:var(--ink-muted);margin-bottom:16px;">Built from your exact official SVG: the outer measuring-tape tick ring rotates smoothly around the stationary needle <strong>T</strong>.</p>
+      <div class="loader-grid">
+        <div class="loader-box" style="background:var(--oxblood);color:var(--ivory);">
+          <svg viewBox="0 0 256 256" width="110" height="110">
+            <path class="tf-loader-ring" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+            <path class="tf-loader-t" fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+          </svg>
+          <div class="serif" style="font-size:18px;color:var(--champagne);">Splash / Dark Loader</div>
+          <div style="font-size:12px;opacity:0.8;">Champagne on Oxblood (#4A1424)</div>
+          <button class="btn-champagne" onclick="triggerSplash('Calibrating body measurements...')">Test Fullscreen Splash</button>
+        </div>
+
+        <div class="loader-box" style="background:var(--ivory);border:1px solid var(--border);color:var(--oxblood);">
+          <svg viewBox="0 0 256 256" width="110" height="110">
+            <path class="tf-loader-ring" fill="#4A1424" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+            <path class="tf-loader-t" fill="#A47E3B" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+          </svg>
+          <div class="serif" style="font-size:18px;">Light Surface Loader</div>
+          <div style="font-size:12px;color:var(--ink-muted);">Oxblood Ring + Gold Needle T on Ivory</div>
+        </div>
+
+        <div class="loader-box" style="background:var(--ivory-card);border:1px solid var(--border);color:var(--ink);">
+          <div style="display:flex;flex-direction:column;gap:12px;align-items:center;">
+            <button class="btn btn-primary" style="padding:10px 18px;font-size:13px;">
+              <svg viewBox="0 0 256 256" width="22" height="22">
+                <path class="tf-loader-ring fast" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+                <path fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+              </svg>
+              Processing Body Scan...
+            </button>
+            <button class="btn btn-outline" style="padding:10px 18px;font-size:13px;">
+              <svg viewBox="0 0 256 256" width="22" height="22">
+                <path class="tf-loader-ring fast" fill="#4A1424" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+                <path fill="#A47E3B" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+              </svg>
+              Assigning Rider...
+            </button>
+          </div>
+          <div class="serif" style="font-size:18px;color:var(--oxblood);margin-top:6px;">Inline / Button Loaders</div>
+          <div style="font-size:12px;color:var(--ink-muted);">22px compact ring-T spinner for buttons &amp; cards</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center;">
+      <div style="background:var(--ivory);padding:28px;border-radius:14px;text-align:center;border:1px solid var(--border);">
+        <svg viewBox="0 0 713 222" width="260" height="82"><g transform="translate(99.82 168.88)"><path fill="#4A1424" d="M41.73 -44H41.73V-107.14H28.67Q22.44 -107.14 18.33 -104.94Q14.23 -102.74 11.88 -98.71Q9.53 -94.67 8.47 -89.03Q7.41 -83.38 7.19 -76.41H4.18V-110H95.7V-103.37C94.6 -101.74 93.51 -100.1 92.41 -98.51C91.56 -97.28 90.72 -96.06 89.88 -94.85Q89.08 -96.93 88.04 -98.71Q85.65 -102.74 81.58 -104.94Q77.51 -107.14 71.21 -107.14H58.15V-45H58.18V-13.2C58.18 9.57 51.6 28.29 49.95 37.4C48.31 28.29 41.73 9.57 41.73 -13.2ZM52.75 -74.2C52.75 -75.75 51.5 -77 49.95 -77C48.41 -77 47.16 -75.75 47.16 -74.2V-42.4C47.16 -40.85 48.41 -39.6 49.95 -39.6C51.5 -39.6 52.75 -40.85 52.75 -42.4ZM95.7 -88.25V-76.41H92.84Q92.7 -81 92.17 -85.02H92.38C92.45 -85.11 92.51 -85.2 92.57 -85.29H93.37C93.55 -85.53 93.72 -85.77 93.9 -86.01H94.1C94.63 -86.75 95.17 -87.49 95.7 -88.25Z"/><path fill="#4A1424" d="M151.65 1.47Q147.84 1.47 144.72 0.22Q141.61 -1.03 139.74 -3.89Q137.87 -6.75 137.87 -11.44V-14.81Q137.43 -13.35 136.84 -12.03Q134.05 -5.65 128.85 -2.09Q123.64 1.47 116.16 1.47Q106.63 1.47 100.94 -3.41Q95.26 -8.29 95.26 -16.65Q95.26 -26.47 103.73 -32.08Q112.2 -37.69 127.82 -37.69H137.87V-44.66Q137.87 -49.94 136.95 -54.78Q136.03 -59.62 133.14 -62.7Q130.24 -65.78 124.37 -65.78Q121.15 -65.78 117.59 -65.05Q114.03 -64.31 110.95 -62.85Q110.37 -62.48 109.78 -62.19Q113.15 -62.04 115.94 -59.99Q118.8 -57.79 118.8 -53.75Q118.8 -49.13 115.83 -46.97Q112.86 -44.81 109.41 -44.81Q105.6 -44.81 103 -47.04Q100.39 -49.28 100.39 -53.46Q100.39 -57.13 102.67 -59.91Q104.94 -62.7 108.79 -64.64Q112.64 -66.59 117.44 -67.61Q122.25 -68.64 127.23 -68.64Q137.65 -68.64 143.15 -65.23Q148.65 -61.82 150.7 -56.36Q152.75 -50.89 152.75 -44.66V-8.8Q152.75 -6.38 153.63 -4.69Q154.51 -3.01 157.23 -3.01Q159.13 -3.01 161.52 -4.55Q163.9 -6.09 165.22 -8.65L166.69 -6.23Q164.71 -2.86 160.82 -0.7Q156.93 1.47 151.65 1.47ZM137.87 -35.2H129.14Q122.91 -35.2 119.13 -32.52Q115.35 -29.85 113.59 -25.92Q111.83 -22 111.83 -18.04Q111.83 -14.45 112.9 -11.18Q113.96 -7.92 116.27 -5.87Q118.58 -3.81 122.17 -3.81Q125.99 -3.81 129.54 -6.34Q133.1 -8.87 135.48 -13.97Q137.87 -19.07 137.87 -26.77Z M190.74 -91.45Q186.71 -91.45 183.85 -94.34Q180.99 -97.24 180.99 -101.35Q180.99 -105.45 183.85 -108.31Q186.71 -111.17 190.74 -111.17Q194.92 -111.17 197.78 -108.31Q200.64 -105.45 200.64 -101.35Q200.64 -97.24 197.78 -94.34Q194.92 -91.45 190.74 -91.45ZM198.37 -67.47V-2.86H208.05V0H173.43V-2.86H183.11V-64.61H173.43V-67.47Z M245.96 -110V-2.86H258.5V0H218.09V-2.86H230.78V-107.14H218.09V-110Z M304.7 1.47Q294.14 1.47 286.44 -3.37Q278.74 -8.21 274.56 -16.21Q270.38 -24.2 270.38 -33.73Q270.38 -43.27 274.56 -51.26Q278.74 -59.25 286.44 -64.06Q294.14 -68.86 304.7 -68.86Q315.19 -68.86 322.85 -64.06Q330.51 -59.25 334.66 -51.26Q338.8 -43.27 338.8 -33.73Q338.8 -24.2 334.66 -16.21Q330.51 -8.21 322.85 -3.37Q315.19 1.47 304.7 1.47ZM304.7 -1.39Q310.05 -1.39 313.46 -4.29Q316.87 -7.19 318.71 -11.99Q320.54 -16.79 321.24 -22.51Q321.93 -28.23 321.93 -33.73Q321.93 -39.31 321.24 -44.99Q320.54 -50.67 318.71 -55.48Q316.87 -60.28 313.46 -63.18Q310.05 -66.07 304.7 -66.07Q299.27 -66.07 295.86 -63.18Q292.45 -60.28 290.62 -55.48Q288.79 -50.67 288.09 -44.99Q287.39 -39.31 287.39 -33.73Q287.39 -28.23 288.09 -22.51Q288.79 -16.79 290.62 -11.99Q292.45 -7.19 295.86 -4.29Q299.27 -1.39 304.7 -1.39Z M375.32 -67.47V-46.2Q376.64 -51.99 379.06 -56.83Q381.77 -62.26 385.95 -65.56Q390.13 -68.86 395.85 -68.86Q400.18 -68.86 403.19 -67.14Q406.19 -65.41 407.77 -62.66Q409.35 -59.91 409.35 -56.76Q409.35 -52.65 406.78 -49.72Q404.21 -46.79 399.89 -46.79Q395.63 -46.79 392.99 -49.28Q390.35 -51.77 390.35 -55.44Q390.35 -59.91 393.25 -62.33Q396.15 -64.75 399.89 -64.75Q400.47 -64.75 400.99 -64.68Q398.57 -65.93 395.49 -65.93Q391.09 -65.93 387.38 -63.03Q383.68 -60.13 381 -55.18Q378.33 -50.23 376.82 -44.11Q375.32 -37.99 375.32 -31.39V-2.86H386.03V0H350.68V-2.86H360.43V-64.61H350.68V-67.47Z"/><path fill="#A47E3B" d="M470.07 -38.5Q469.77 -43.41 467.76 -46.68Q465.74 -49.94 461.78 -51.63Q457.82 -53.31 451.59 -53.31H446.01V-2.86H460.61V0H416.31V-2.86H429.59V-107.14H416.31V-110H494.63V-79.93H491.7Q491.41 -87.78 488.88 -93.94Q486.35 -100.1 481.1 -103.62Q475.86 -107.14 467.43 -107.14H446.01V-56.1H451.59Q457.82 -56.1 461.78 -57.57Q465.74 -59.03 467.76 -62.11Q469.77 -65.19 470.07 -70.11H473V-38.5Z M523.6 -91.45Q519.57 -91.45 516.71 -94.34Q513.85 -97.24 513.85 -101.35Q513.85 -105.45 516.71 -108.31Q519.57 -111.17 523.6 -111.17Q527.78 -111.17 530.64 -108.31Q533.5 -105.45 533.5 -101.35Q533.5 -97.24 530.64 -94.34Q527.78 -91.45 523.6 -91.45ZM531.23 -67.47V-2.86H540.91V0H506.29V-2.86H515.97V-64.61H506.29V-67.47Z M574.57 1.03Q568.26 1.03 565.03 -1.58Q561.81 -4.18 560.63 -8.18Q559.46 -12.17 559.46 -16.57V-64.61H549.49V-67.47H559.46V-82.13Q563.2 -82.13 567.6 -83.45Q572 -84.77 574.64 -86.53V-67.47H590.33V-64.61H574.64V-13.42Q574.64 -7.92 575.96 -5.98Q577.28 -4.03 580.43 -4.03Q583.81 -4.03 587 -7Q590.19 -9.97 592.24 -14.08L594.66 -12.61Q591.8 -6.53 586.96 -2.75Q582.12 1.03 574.57 1.03Z"/><path fill="#A47E3B" d="M58.18 -57.78V-62.37C58.32 -62.42 58.46 -62.47 58.6 -62.52C61.42 -63.56 64.05 -64.98 66.62 -66.65C69.19 -68.32 71.64 -70.33 74.04 -72.54C76.44 -74.75 78.74 -77.25 81.01 -79.88C83.27 -82.51 85.47 -85.39 87.65 -88.33C89.84 -91.27 91.97 -94.39 94.12 -97.52C96.28 -100.64 98.4 -103.89 100.57 -107.07C102.75 -110.26 104.92 -113.51 107.17 -116.63C109.42 -119.76 111.7 -122.88 114.09 -125.82C116.48 -128.77 118.92 -131.65 121.51 -134.28C124.1 -136.92 126.78 -139.43 129.63 -141.62C132.49 -143.82 135.46 -145.83 138.64 -147.45C141.82 -149.07 145.17 -150.44 148.71 -151.34C152.24 -152.24 156.48 -152.71 159.86 -152.85C163.23 -152.99 166.17 -152.6 168.94 -152.19C171.7 -151.78 174.2 -151.16 176.47 -150.4C178.74 -149.65 180.77 -148.7 182.54 -147.65C184.31 -146.6 185.85 -145.38 187.11 -144.08C188.37 -142.78 189.39 -141.34 190.1 -139.86C190.82 -138.38 191.26 -136.78 191.41 -135.22C191.55 -133.66 191.39 -132.03 190.96 -130.49C190.53 -128.95 189.8 -127.42 188.83 -126.01C187.86 -124.59 186.62 -123.22 185.14 -121.98C183.66 -120.74 181.93 -119.58 179.95 -118.57C177.98 -117.56 175.76 -116.64 173.3 -115.9C170.84 -115.17 168.13 -114.55 165.18 -114.15C162.23 -113.74 159.02 -113.44 155.59 -113.48C152.15 -113.53 144.56 -114.19 144.55 -114.4C144.55 -114.51 146.46 -114.53 148.8 -114.56C151.12 -114.59 153.86 -114.62 155.55 -114.75C158.94 -115 162.05 -115.37 164.89 -115.91C167.74 -116.44 170.32 -117.16 172.63 -117.98C174.94 -118.79 176.98 -119.76 178.76 -120.78C180.54 -121.79 182.05 -122.94 183.3 -124.09C184.56 -125.24 185.54 -126.47 186.29 -127.67C187.04 -128.88 187.52 -130.12 187.8 -131.31C188.08 -132.5 188.12 -133.69 187.96 -134.84C187.8 -135.99 187.44 -137.12 186.85 -138.21C186.26 -139.3 185.47 -140.38 184.42 -141.38C183.37 -142.39 182.1 -143.37 180.56 -144.22C179.03 -145.08 177.25 -145.88 175.21 -146.51C173.18 -147.15 170.88 -147.69 168.35 -148.03C165.82 -148.37 163.15 -148.71 160.05 -148.55C156.96 -148.4 153.03 -147.93 149.8 -147.09C146.57 -146.25 143.58 -144.99 140.68 -143.49C137.78 -141.98 135.05 -140.12 132.39 -138.05C129.74 -135.99 127.22 -133.61 124.77 -131.09C122.31 -128.57 119.96 -125.79 117.66 -122.93C115.35 -120.07 113.12 -117.01 110.91 -113.94C108.7 -110.86 106.55 -107.64 104.39 -104.47C102.22 -101.29 100.09 -98.04 97.92 -94.89C95.74 -91.75 93.58 -88.58 91.33 -85.58C89.09 -82.58 86.83 -79.62 84.45 -76.9C82.08 -74.17 79.66 -71.54 77.09 -69.2C74.52 -66.87 71.86 -64.7 69.03 -62.9C66.2 -61.1 63.22 -59.52 60.09 -58.4C59.46 -58.17 58.83 -57.97 58.18 -57.78ZM-83.82 -77C-83.8 -77.21 -76.03 -76.78 -72.29 -76.49C-68.55 -76.2 -64.93 -75.73 -61.38 -75.26C-57.83 -74.8 -54.39 -74.27 -51 -73.71C-47.62 -73.16 -44.32 -72.55 -41.08 -71.94C-37.83 -71.33 -34.66 -70.68 -31.53 -70.04C-28.4 -69.4 -25.33 -68.74 -22.29 -68.1C-19.25 -67.46 -16.26 -66.81 -13.28 -66.19C-10.31 -65.58 -7.37 -64.97 -4.43 -64.4C-1.49 -63.84 1.42 -63.3 4.34 -62.81C7.27 -62.32 10.18 -61.87 13.11 -61.49C16.05 -61.11 18.98 -60.77 21.96 -60.52C24.94 -60.26 27.92 -60.07 30.96 -59.97C34.01 -59.87 37.09 -59.84 40.21 -59.92C40.71 -59.93 41.22 -59.94 41.73 -59.95V-55.74C41.25 -55.73 40.77 -55.73 40.29 -55.72C37.05 -55.67 33.92 -55.74 30.8 -55.89C27.69 -56.03 24.63 -56.27 21.59 -56.58C18.56 -56.88 15.57 -57.28 12.59 -57.72C9.61 -58.15 6.66 -58.67 3.71 -59.22C0.76 -59.77 -2.17 -60.37 -5.12 -61.01C-8.07 -61.64 -11.01 -62.31 -13.98 -63C-16.96 -63.69 -19.93 -64.41 -22.96 -65.13C-25.98 -65.85 -29.03 -66.59 -32.13 -67.32C-35.23 -68.04 -38.37 -68.78 -41.58 -69.49C-44.79 -70.19 -48.05 -70.9 -51.39 -71.57C-54.74 -72.24 -58.14 -72.89 -61.65 -73.5C-65.16 -74.11 -68.74 -74.65 -72.44 -75.23C-73.73 -75.44 -75.52 -75.69 -77.29 -75.94L-77.29 -75.94L-77.3 -75.94C-80.59 -76.41 -83.84 -76.86 -83.82 -77ZM47.16 -60.16C48 -60.23 48.84 -60.31 49.66 -60.43C50.7 -60.58 51.73 -60.74 52.75 -60.94V-56.55C51.91 -56.41 51.08 -56.28 50.25 -56.17C49.23 -56.03 48.19 -55.94 47.16 -55.88Z"/></g></svg>
+        <div style="font-size:12px;color:var(--ink-muted);margin-top:8px;">Primary Wordmark on Ivory</div>
+      </div>
+      <div style="background:var(--oxblood);padding:28px;border-radius:14px;text-align:center;">
+        <svg viewBox="0 0 713 222" width="260" height="82"><g transform="translate(99.82 168.88)"><path fill="#F6EFE4" d="M41.73 -44H41.73V-107.14H28.67Q22.44 -107.14 18.33 -104.94Q14.23 -102.74 11.88 -98.71Q9.53 -94.67 8.47 -89.03Q7.41 -83.38 7.19 -76.41H4.18V-110H95.7V-103.37C94.6 -101.74 93.51 -100.1 92.41 -98.51C91.56 -97.28 90.72 -96.06 89.88 -94.85Q89.08 -96.93 88.04 -98.71Q85.65 -102.74 81.58 -104.94Q77.51 -107.14 71.21 -107.14H58.15V-45H58.18V-13.2C58.18 9.57 51.6 28.29 49.95 37.4C48.31 28.29 41.73 9.57 41.73 -13.2ZM52.75 -74.2C52.75 -75.75 51.5 -77 49.95 -77C48.41 -77 47.16 -75.75 47.16 -74.2V-42.4C47.16 -40.85 48.41 -39.6 49.95 -39.6C51.5 -39.6 52.75 -40.85 52.75 -42.4ZM95.7 -88.25V-76.41H92.84Q92.7 -81 92.17 -85.02H92.38C92.45 -85.11 92.51 -85.2 92.57 -85.29H93.37C93.55 -85.53 93.72 -85.77 93.9 -86.01H94.1C94.63 -86.75 95.17 -87.49 95.7 -88.25Z"/><path fill="#F6EFE4" d="M151.65 1.47Q147.84 1.47 144.72 0.22Q141.61 -1.03 139.74 -3.89Q137.87 -6.75 137.87 -11.44V-14.81Q137.43 -13.35 136.84 -12.03Q134.05 -5.65 128.85 -2.09Q123.64 1.47 116.16 1.47Q106.63 1.47 100.94 -3.41Q95.26 -8.29 95.26 -16.65Q95.26 -26.47 103.73 -32.08Q112.2 -37.69 127.82 -37.69H137.87V-44.66Q137.87 -49.94 136.95 -54.78Q136.03 -59.62 133.14 -62.7Q130.24 -65.78 124.37 -65.78Q121.15 -65.78 117.59 -65.05Q114.03 -64.31 110.95 -62.85Q110.37 -62.48 109.78 -62.19Q113.15 -62.04 115.94 -59.99Q118.8 -57.79 118.8 -53.75Q118.8 -49.13 115.83 -46.97Q112.86 -44.81 109.41 -44.81Q105.6 -44.81 103 -47.04Q100.39 -49.28 100.39 -53.46Q100.39 -57.13 102.67 -59.91Q104.94 -62.7 108.79 -64.64Q112.64 -66.59 117.44 -67.61Q122.25 -68.64 127.23 -68.64Q137.65 -68.64 143.15 -65.23Q148.65 -61.82 150.7 -56.36Q152.75 -50.89 152.75 -44.66V-8.8Q152.75 -6.38 153.63 -4.69Q154.51 -3.01 157.23 -3.01Q159.13 -3.01 161.52 -4.55Q163.9 -6.09 165.22 -8.65L166.69 -6.23Q164.71 -2.86 160.82 -0.7Q156.93 1.47 151.65 1.47ZM137.87 -35.2H129.14Q122.91 -35.2 119.13 -32.52Q115.35 -29.85 113.59 -25.92Q111.83 -22 111.83 -18.04Q111.83 -14.45 112.9 -11.18Q113.96 -7.92 116.27 -5.87Q118.58 -3.81 122.17 -3.81Q125.99 -3.81 129.54 -6.34Q133.1 -8.87 135.48 -13.97Q137.87 -19.07 137.87 -26.77Z M190.74 -91.45Q186.71 -91.45 183.85 -94.34Q180.99 -97.24 180.99 -101.35Q180.99 -105.45 183.85 -108.31Q186.71 -111.17 190.74 -111.17Q194.92 -111.17 197.78 -108.31Q200.64 -105.45 200.64 -101.35Q200.64 -97.24 197.78 -94.34Q194.92 -91.45 190.74 -91.45ZM198.37 -67.47V-2.86H208.05V0H173.43V-2.86H183.11V-64.61H173.43V-67.47Z M245.96 -110V-2.86H258.5V0H218.09V-2.86H230.78V-107.14H218.09V-110Z M304.7 1.47Q294.14 1.47 286.44 -3.37Q278.74 -8.21 274.56 -16.21Q270.38 -24.2 270.38 -33.73Q270.38 -43.27 274.56 -51.26Q278.74 -59.25 286.44 -64.06Q294.14 -68.86 304.7 -68.86Q315.19 -68.86 322.85 -64.06Q330.51 -59.25 334.66 -51.26Q338.8 -43.27 338.8 -33.73Q338.8 -24.2 334.66 -16.21Q330.51 -8.21 322.85 -3.37Q315.19 1.47 304.7 1.47ZM304.7 -1.39Q310.05 -1.39 313.46 -4.29Q316.87 -7.19 318.71 -11.99Q320.54 -16.79 321.24 -22.51Q321.93 -28.23 321.93 -33.73Q321.93 -39.31 321.24 -44.99Q320.54 -50.67 318.71 -55.48Q316.87 -60.28 313.46 -63.18Q310.05 -66.07 304.7 -66.07Q299.27 -66.07 295.86 -63.18Q292.45 -60.28 290.62 -55.48Q288.79 -50.67 288.09 -44.99Q287.39 -39.31 287.39 -33.73Q287.39 -28.23 288.09 -22.51Q288.79 -16.79 290.62 -11.99Q292.45 -7.19 295.86 -4.29Q299.27 -1.39 304.7 -1.39Z M375.32 -67.47V-46.2Q376.64 -51.99 379.06 -56.83Q381.77 -62.26 385.95 -65.56Q390.13 -68.86 395.85 -68.86Q400.18 -68.86 403.19 -67.14Q406.19 -65.41 407.77 -62.66Q409.35 -59.91 409.35 -56.76Q409.35 -52.65 406.78 -49.72Q404.21 -46.79 399.89 -46.79Q395.63 -46.79 392.99 -49.28Q390.35 -51.77 390.35 -55.44Q390.35 -59.91 393.25 -62.33Q396.15 -64.75 399.89 -64.75Q400.47 -64.75 400.99 -64.68Q398.57 -65.93 395.49 -65.93Q391.09 -65.93 387.38 -63.03Q383.68 -60.13 381 -55.18Q378.33 -50.23 376.82 -44.11Q375.32 -37.99 375.32 -31.39V-2.86H386.03V0H350.68V-2.86H360.43V-64.61H350.68V-67.47Z"/><path fill="#D9BC82" d="M470.07 -38.5Q469.77 -43.41 467.76 -46.68Q465.74 -49.94 461.78 -51.63Q457.82 -53.31 451.59 -53.31H446.01V-2.86H460.61V0H416.31V-2.86H429.59V-107.14H416.31V-110H494.63V-79.93H491.7Q491.41 -87.78 488.88 -93.94Q486.35 -100.1 481.1 -103.62Q475.86 -107.14 467.43 -107.14H446.01V-56.1H451.59Q457.82 -56.1 461.78 -57.57Q465.74 -59.03 467.76 -62.11Q469.77 -65.19 470.07 -70.11H473V-38.5Z M523.6 -91.45Q519.57 -91.45 516.71 -94.34Q513.85 -97.24 513.85 -101.35Q513.85 -105.45 516.71 -108.31Q519.57 -111.17 523.6 -111.17Q527.78 -111.17 530.64 -108.31Q533.5 -105.45 533.5 -101.35Q533.5 -97.24 530.64 -94.34Q527.78 -91.45 523.6 -91.45ZM531.23 -67.47V-2.86H540.91V0H506.29V-2.86H515.97V-64.61H506.29V-67.47Z M574.57 1.03Q568.26 1.03 565.03 -1.58Q561.81 -4.18 560.63 -8.18Q559.46 -12.17 559.46 -16.57V-64.61H549.49V-67.47H559.46V-82.13Q563.2 -82.13 567.6 -83.45Q572 -84.77 574.64 -86.53V-67.47H590.33V-64.61H574.64V-13.42Q574.64 -7.92 575.96 -5.98Q577.28 -4.03 580.43 -4.03Q583.81 -4.03 587 -7Q590.19 -9.97 592.24 -14.08L594.66 -12.61Q591.8 -6.53 586.96 -2.75Q582.12 1.03 574.57 1.03Z"/><path fill="#D9BC82" d="M58.18 -57.78V-62.37C58.32 -62.42 58.46 -62.47 58.6 -62.52C61.42 -63.56 64.05 -64.98 66.62 -66.65C69.19 -68.32 71.64 -70.33 74.04 -72.54C76.44 -74.75 78.74 -77.25 81.01 -79.88C83.27 -82.51 85.47 -85.39 87.65 -88.33C89.84 -91.27 91.97 -94.39 94.12 -97.52C96.28 -100.64 98.4 -103.89 100.57 -107.07C102.75 -110.26 104.92 -113.51 107.17 -116.63C109.42 -119.76 111.7 -122.88 114.09 -125.82C116.48 -128.77 118.92 -131.65 121.51 -134.28C124.1 -136.92 126.78 -139.43 129.63 -141.62C132.49 -143.82 135.46 -145.83 138.64 -147.45C141.82 -149.07 145.17 -150.44 148.71 -151.34C152.24 -152.24 156.48 -152.71 159.86 -152.85C163.23 -152.99 166.17 -152.6 168.94 -152.19C171.7 -151.78 174.2 -151.16 176.47 -150.4C178.74 -149.65 180.77 -148.7 182.54 -147.65C184.31 -146.6 185.85 -145.38 187.11 -144.08C188.37 -142.78 189.39 -141.34 190.1 -139.86C190.82 -138.38 191.26 -136.78 191.41 -135.22C191.55 -133.66 191.39 -132.03 190.96 -130.49C190.53 -128.95 189.8 -127.42 188.83 -126.01C187.86 -124.59 186.62 -123.22 185.14 -121.98C183.66 -120.74 181.93 -119.58 179.95 -118.57C177.98 -117.56 175.76 -116.64 173.3 -115.9C170.84 -115.17 168.13 -114.55 165.18 -114.15C162.23 -113.74 159.02 -113.44 155.59 -113.48C152.15 -113.53 144.56 -114.19 144.55 -114.4C144.55 -114.51 146.46 -114.53 148.8 -114.56C151.12 -114.59 153.86 -114.62 155.55 -114.75C158.94 -115 162.05 -115.37 164.89 -115.91C167.74 -116.44 170.32 -117.16 172.63 -117.98C174.94 -118.79 176.98 -119.76 178.76 -120.78C180.54 -121.79 182.05 -122.94 183.3 -124.09C184.56 -125.24 185.54 -126.47 186.29 -127.67C187.04 -128.88 187.52 -130.12 187.8 -131.31C188.08 -132.5 188.12 -133.69 187.96 -134.84C187.8 -135.99 187.44 -137.12 186.85 -138.21C186.26 -139.3 185.47 -140.38 184.42 -141.38C183.37 -142.39 182.1 -143.37 180.56 -144.22C179.03 -145.08 177.25 -145.88 175.21 -146.51C173.18 -147.15 170.88 -147.69 168.35 -148.03C165.82 -148.37 163.15 -148.71 160.05 -148.55C156.96 -148.4 153.03 -147.93 149.8 -147.09C146.57 -146.25 143.58 -144.99 140.68 -143.49C137.78 -141.98 135.05 -140.12 132.39 -138.05C129.74 -135.99 127.22 -133.61 124.77 -131.09C122.31 -128.57 119.96 -125.79 117.66 -122.93C115.35 -120.07 113.12 -117.01 110.91 -113.94C108.7 -110.86 106.55 -107.64 104.39 -104.47C102.22 -101.29 100.09 -98.04 97.92 -94.89C95.74 -91.75 93.58 -88.58 91.33 -85.58C89.09 -82.58 86.83 -79.62 84.45 -76.9C82.08 -74.17 79.66 -71.54 77.09 -69.2C74.52 -66.87 71.86 -64.7 69.03 -62.9C66.2 -61.1 63.22 -59.52 60.09 -58.4C59.46 -58.17 58.83 -57.97 58.18 -57.78ZM-83.82 -77C-83.8 -77.21 -76.03 -76.78 -72.29 -76.49C-68.55 -76.2 -64.93 -75.73 -61.38 -75.26C-57.83 -74.8 -54.39 -74.27 -51 -73.71C-47.62 -73.16 -44.32 -72.55 -41.08 -71.94C-37.83 -71.33 -34.66 -70.68 -31.53 -70.04C-28.4 -69.4 -25.33 -68.74 -22.29 -68.1C-19.25 -67.46 -16.26 -66.81 -13.28 -66.19C-10.31 -65.58 -7.37 -64.97 -4.43 -64.4C-1.49 -63.84 1.42 -63.3 4.34 -62.81C7.27 -62.32 10.18 -61.87 13.11 -61.49C16.05 -61.11 18.98 -60.77 21.96 -60.52C24.94 -60.26 27.92 -60.07 30.96 -59.97C34.01 -59.87 37.09 -59.84 40.21 -59.92C40.71 -59.93 41.22 -59.94 41.73 -59.95V-55.74C41.25 -55.73 40.77 -55.73 40.29 -55.72C37.05 -55.67 33.92 -55.74 30.8 -55.89C27.69 -56.03 24.63 -56.27 21.59 -56.58C18.56 -56.88 15.57 -57.28 12.59 -57.72C9.61 -58.15 6.66 -58.67 3.71 -59.22C0.76 -59.77 -2.17 -60.37 -5.12 -61.01C-8.07 -61.64 -11.01 -62.31 -13.98 -63C-16.96 -63.69 -19.93 -64.41 -22.96 -65.13C-25.98 -65.85 -29.03 -66.59 -32.13 -67.32C-35.23 -68.04 -38.37 -68.78 -41.58 -69.49C-44.79 -70.19 -48.05 -70.9 -51.39 -71.57C-54.74 -72.24 -58.14 -72.89 -61.65 -73.5C-65.16 -74.11 -68.74 -74.65 -72.44 -75.23C-73.73 -75.44 -75.52 -75.69 -77.29 -75.94L-77.29 -75.94L-77.3 -75.94C-80.59 -76.41 -83.84 -76.86 -83.82 -77ZM47.16 -60.16C48 -60.23 48.84 -60.31 49.66 -60.43C50.7 -60.58 51.73 -60.74 52.75 -60.94V-56.55C51.91 -56.41 51.08 -56.28 50.25 -56.17C49.23 -56.03 48.19 -55.94 47.16 -55.88Z"/></g></svg>
+        <div style="font-size:12px;color:var(--champagne);margin-top:8px;">Reversed Wordmark on Oxblood</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+// ==================== SHARED REACTIVE STATE ====================
+const state = {
+  ticketFilter: 'all',
+  selectedTicketId: 'TKT-1042',
+  tickets: [
+    {
+      id: 'TKT-1042', role: 'Customer', user: 'Balikis Fatai', orderId: 'ORD-8821',
+      subject: 'Agbada shoulder slightly tight — requesting remake',
+      priority: 'High', status: 'Open', time: '12m ago',
+      summary: 'Customer submitted 2 fit photos within 90-day window. TailorFit scan chest was 42", delivered garment measured 40.5".',
+      messages: [
+        { from: 'in', text: 'Hi support, my Agbada arrived today from Msfitz.ng but the shoulders feel tight compared to my scan.' },
+        { from: 'out', text: 'Sorry about that Balikis! We are reviewing your scan profile and fit photos right now.' }
+      ]
+    },
+    {
+      id: 'TKT-1041', role: 'Tailor', user: 'Veekee James Atelier', orderId: 'ORD-8814',
+      subject: 'Payout delayed & customer changed sleeve style mid-sewing',
+      priority: 'High', status: 'Open', time: '34m ago',
+      summary: 'Tailor completed Bespoke Suit (₦800,000) and requests escrow release + approval for ₦35,000 fabric surcharge.',
+      messages: [
+        { from: 'in', text: 'Customer requested extra embroidery after cutting started. Please confirm escrow release for ORD-8814.' }
+      ]
+    },
+    {
+      id: 'TKT-1039', role: 'Rider', user: 'Emeka Okafor (Rider)', orderId: 'ORD-8809',
+      subject: 'Customer unreachable at Victoria Island drop-off',
+      priority: 'Medium', status: 'Open', time: '1h ago',
+      summary: 'Rider waited 25 mins with bespoke suit in garment bag. Needs reschedule or safe hub drop-off authorization.',
+      messages: [
+        { from: 'in', text: 'Called customer 3 times at Adeola Odeku St. Should I return garment to TailorFit VI Hub or reschedule?' }
+      ]
+    },
+    {
+      id: 'TKT-1036', role: 'User', user: 'Tunde Adeyemi', orderId: '—',
+      subject: 'Body scan quota locked after TailorFit Premium payment',
+      priority: 'Medium', status: 'Open', time: '2h ago',
+      summary: 'Paystack payment succeeded (Ref PS-99412) but account still shows Free tier (0 scans remaining).',
+      messages: [
+        { from: 'in', text: 'I paid for TailorFit Premium 20 minutes ago but Quick Scan still asks me to upgrade.' }
+      ]
+    }
+  ],
+  orders: [
+    { id: 'ORD-8821', customer: 'Balikis Fatai', tailor: 'Msfitz.ng', rider: 'Emeka Okafor', amount: '₦1,000,000', stage: 'Dispute / Remake' },
+    { id: 'ORD-8819', customer: 'Chinedu Eze', tailor: 'Veekee James Atelier', rider: 'Sadiq Bello', amount: '₦800,000', stage: 'Sewing (Step 2/4)' },
+    { id: 'ORD-8814', customer: 'Amina Yusuf', tailor: 'Veekee James Atelier', rider: 'Unassigned', amount: '₦450,000', stage: 'Ready for Pickup' },
+    { id: 'ORD-8809', customer: 'David Ojo', tailor: 'Bigbedz Bespoke', rider: 'Emeka Okafor', amount: '₦620,000', stage: 'Out for Delivery' }
+  ],
+  users: [
+    { id: 'USR-1', name: 'Balikis Fatai', role: 'Customer', contact: 'balikis@gmail.com', status: 'Active', detail: 'Premium · 5 scans' },
+    { id: 'USR-2', name: 'Veekee James Atelier', role: 'Tailor', contact: 'studio@veekee.ng', status: 'Verified', detail: '5.0★ · 312 orders' },
+    { id: 'USR-3', name: 'House of Kemi', role: 'Tailor', contact: 'kemi@atelier.ng', status: 'Pending KYC', detail: 'CAC + Portfolio uploaded' },
+    { id: 'USR-4', name: 'Emeka Okafor', role: 'Rider', contact: '+234 803 441 2210', status: 'Verified', detail: 'Bike · Lekki/VI Zone' },
+    { id: 'USR-5', name: 'Musa Ibrahim', role: 'Rider', contact: '+234 809 112 8840', status: 'Pending KYC', detail: 'License + Bike ID uploaded' }
+  ],
+  payouts: [
+    { ref: 'PAY-501', name: 'Veekee James Atelier', role: 'Tailor', amount: '₦720,000', reason: 'ORD-8814 Settlement (90%)', status: 'Pending' },
+    { ref: 'PAY-502', name: 'Emeka Okafor', role: 'Rider', amount: '₦48,500', reason: 'Weekly Dispatch Earnings (14 trips)', status: 'Pending' },
+    { ref: 'REF-209', name: 'Balikis Fatai', role: 'Customer', amount: '₦150,000', reason: 'Partial Goodwill Credit (ORD-8821)', status: 'Pending' }
+  ],
+  notifications: {
+    admin: [
+      { title: 'Customer Fit Dispute (TKT-1042)', body: 'Balikis Fatai uploaded fit photos for ORD-8821.', time: '12m ago', unread: true },
+      { title: 'Tailor KYC Pending', body: 'House of Kemi submitted studio verification documents.', time: '28m ago', unread: true },
+      { title: 'Rider Escalation (ORD-8809)', body: 'Emeka Okafor reported customer unreachable at VI.', time: '1h ago', unread: true },
+      { title: 'Billing Sync Alert', body: 'Tunde Adeyemi Premium subscription needs manual sync.', time: '2h ago', unread: true }
+    ],
+    tailor: [
+      { title: 'New Bespoke Order #ORD-8825', body: 'Chinedu Eze ordered Royal Agbada with verified body scan.', time: '5m ago', unread: true },
+      { title: 'Rider Assigned for Pickup', body: 'Sadiq Bello will pick up ORD-8814 at 2:30 PM.', time: '22m ago', unread: true },
+      { title: 'Escrow Payout Ready', body: '₦720,000 cleared QC and queued for payout.', time: '1h ago', unread: true }
+    ],
+    rider: [
+      { title: 'New Priority Dispatch', body: 'Pickup at Veekee James Atelier (Lekki) → VI · ₦4,500.', time: '3m ago', unread: true },
+      { title: 'Garment Marked Ready', body: 'Bigbedz Bespoke packed ORD-8809 in garment bag.', time: '40m ago', unread: true },
+      { title: 'Weekly Earnings Credited', body: '₦48,500 scheduled for settlement today at 4 PM.', time: '2h ago', unread: true }
+    ],
+    customer: [
+      { title: 'Rider En Route (OTP: 4829)', body: 'Emeka Okafor is 12 mins away with your Bespoke Suit.', time: '8m ago', unread: true },
+      { title: 'Order Moved to Fitting / QC', body: 'Veekee James Atelier completed sewing on ORD-8819.', time: '1h ago', unread: true },
+      { title: 'Body Profile Saved', body: 'Your latest TailorFit scan (16 points) is ready for orders.', time: 'Yesterday', unread: true }
+    ]
+  },
+  broadcastLog: [
+    { target: 'All Roles', title: 'New TailorFit Identity Live', time: 'Today, 09:00 AM', channel: 'Push + In-App' },
+    { target: 'Riders Only', title: 'Rainy Weather Garment Bag Check', time: 'Yesterday, 05:15 PM', channel: 'Push + SMS' }
+  ],
+  tailorTab: 'home',
+  tailorOrders: [
+    { id: 'ORD-8825', customer: 'Chinedu Eze', item: 'Royal Embroidered Agbada', price: '₦950,000', step: 0, steps: ['New', 'Cutting', 'Sewing', 'QC Ready'] },
+    { id: 'ORD-8819', customer: 'Amina Yusuf', item: 'Bespoke Silk Evening Dress', price: '₦450,000', step: 2, steps: ['New', 'Cutting', 'Sewing', 'QC Ready'] }
+  ],
+  riderTab: 'jobs',
+  riderOnline: true,
+  riderStep: 1,
+  customerTab: 'home'
+};
+
+// ==================== GLOBAL HELPERS ====================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function triggerSplash(text) {
+  const el = document.getElementById('splashOverlay');
+  document.getElementById('splashText').textContent = text || 'Measuring your experience...';
+  el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), 2200);
+}
+
+function switchView(name, btn) {
+  document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  document.querySelectorAll('.proto-tab').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  if (name === 'tailor') renderTailor();
+  if (name === 'rider') renderRider();
+  if (name === 'customer') renderCustomer();
+}
+
+function updateBellCounts() {
+  ['admin', 'tailor', 'rider', 'customer'].forEach(role => {
+    const count = state.notifications[role].filter(n => n.unread).length;
+    const el = document.getElementById(role + 'BellCount');
+    if (el) {
+      el.textContent = count;
+      el.style.display = count > 0 ? 'flex' : 'none';
+    }
+  });
+}
+
+function markAllRead(role) {
+  state.notifications[role].forEach(n => n.unread = false);
+  updateBellCounts();
+  if (role === 'admin') renderAdminNotifs();
+  if (role === 'tailor') renderTailor();
+  if (role === 'rider') renderRider();
+  if (role === 'customer') renderCustomer();
+  showToast('All ' + role + ' notifications marked read');
+}
+
+// ==================== ADMIN PORTAL ====================
+const adminMeta = {
+  overview: ['Operations Overview', 'Unified control across Customers, Tailors, Riders, Payments, and Support'],
+  tickets: ['Unified Support & Dispute Desk', 'Resolve every Customer, Tailor, Rider, and Account issue from one workbench'],
+  orders: ['Orders & Delivery Logistics', 'Monitor bespoke milestones, reassign tailors/riders, or trigger remakes'],
+  users: ['Users, Tailors & Riders Directory', 'Approve KYC verifications, manage Premium tiers, and resolve account blocks'],
+  payouts: ['Escrow, Payouts & Refunds', 'Release tailor settlements, rider earnings, and customer refunds'],
+  broadcast: ['Notifications & Broadcast Center', 'Send instant push/in-app notifications to any role across TailorFit']
+};
+
+function switchAdmin(sub, btn) {
+  document.querySelectorAll('.admin-subview').forEach(s => s.classList.remove('active'));
+  document.getElementById('admin-' + sub).classList.add('active');
+  document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('adminHeading').textContent = adminMeta[sub][0];
+  document.getElementById('adminSub').textContent = adminMeta[sub][1];
+}
+
+function toggleAdminNotif() {
+  document.getElementById('adminNotifDrawer').classList.toggle('open');
+  renderAdminNotifs();
+}
+
+function renderAdminNotifs() {
+  const list = document.getElementById('adminNotifList');
+  list.innerHTML = state.notifications.admin.map(n => `
+    <div class="notif-card ${n.unread ? 'unread' : ''}">
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <strong style="color:var(--oxblood);">${n.title}</strong>
+        <span style="font-size:11px;color:var(--ink-muted);">${n.time}</span>
+      </div>
+      <div style="margin-top:4px;color:var(--ink-muted);">${n.body}</div>
+    </div>
+  `).join('');
+}
+
+function roleBadge(role) {
+  const cls = role === 'Customer' ? 'b-customer' : role === 'Tailor' ? 'b-tailor' : role === 'Rider' ? 'b-rider' : 'b-user';
+  return `<span class="badge ${cls}">${role}</span>`;
+}
+
+function statusBadge(st) {
+  const cls = st === 'Resolved' || st === 'Verified' || st === 'Active' || st === 'Paid' ? 'b-resolved' : (st === 'Open' ? 'b-open' : 'b-progress');
+  return `<span class="badge ${cls}">${st}</span>`;
+}
+
+function renderAdminAll() {
+  const openCount = state.tickets.filter(t => t.status !== 'Resolved').length;
+  document.getElementById('openTicketCount').textContent = openCount;
+  document.getElementById('kpiTickets').textContent = openCount;
+  const kycCount = state.users.filter(u => u.status === 'Pending KYC').length;
+  document.getElementById('kpiKyc').textContent = kycCount;
+
+  // Overview tickets
+  document.getElementById('overviewTicketsBody').innerHTML = state.tickets.map(t => `
+    <tr>
+      <td><strong>${t.id}</strong></td>
+      <td>${roleBadge(t.role)}</td>
+      <td><div style="font-weight:500;">${t.subject}</div><div style="font-size:11.5px;color:var(--ink-muted);">${t.user}</div></td>
+      <td>${statusBadge(t.status)}</td>
+      <td><button class="btn btn-outline" onclick="openTicketInDesk('${t.id}')">Inspect</button></td>
+    </tr>
+  `).join('');
+
+  // Support Desk list
+  const filtered = state.ticketFilter === 'all' ? state.tickets : state.tickets.filter(t => t.role === state.ticketFilter);
+  document.getElementById('ticketList').innerHTML = filtered.map(t => `
+    <div class="ticket-item ${t.id === state.selectedTicketId ? 'selected' : ''}" onclick="selectTicket('${t.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="display:flex;gap:6px;align-items:center;"><strong>${t.id}</strong>${roleBadge(t.role)}</div>
+        ${statusBadge(t.status)}
+      </div>
+      <div style="font-size:13px;font-weight:600;color:var(--oxblood);">${t.subject}</div>
+      <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${t.user} &middot; ${t.time}</div>
+    </div>
+  `).join('');
+
+  // Selected Ticket Detail
+  const sel = state.tickets.find(t => t.id === state.selectedTicketId) || filtered[0] || state.tickets[0];
+  if (sel) {
+    document.getElementById('ticketDetail').innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:14px;">${sel.id}</strong> ${roleBadge(sel.role)} ${statusBadge(sel.status)}
+            <span style="font-size:12px;color:var(--ink-muted);">Order: ${sel.orderId}</span>
+          </div>
+          <h3 style="font-size:21px;color:var(--oxblood);">${sel.subject}</h3>
+          <div style="font-size:12.5px;color:var(--ink-muted);margin-top:4px;">Reported by <strong>${sel.user}</strong> &middot; ${sel.time}</div>
+        </div>
+        ${sel.status !== 'Resolved' ? `<button class="btn btn-success" onclick="resolveTicket('${sel.id}', 'Marked Resolved & Notified User')">&#10003; Mark Resolved</button>` : ''}
+      </div>
+      <div style="margin-top:12px;padding:11px 13px;border-radius:10px;background:var(--ivory);border:1px solid var(--border);font-size:13px;">
+        <strong>Context:</strong> ${sel.summary}
+      </div>
+      <div class="action-bar">
+        <span style="width:100%;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--oxblood);">One-Click Admin Resolution Tools</span>
+        <button class="btn btn-primary" onclick="resolveTicket('${sel.id}', 'Free Fit Remake Approved + Rider Pickup Scheduled')">Approve Free Remake</button>
+        <button class="btn btn-gold" onclick="resolveTicket('${sel.id}', 'Escrow Released / Refund Issued')">Issue Refund / Release Escrow</button>
+        <button class="btn btn-outline" onclick="resolveTicket('${sel.id}', 'Reassigned to Backup Tailor/Rider')">Reassign Tailor / Rider</button>
+        <button class="btn btn-outline" onclick="resolveTicket('${sel.id}', 'Premium Tier & Scan Quota Unlocked')">Unlock Account / Scan Quota</button>
+      </div>
+      <div style="margin:12px 0;">
+        ${sel.messages.map(m => `<div class="msg-bubble ${m.from === 'out' ? 'msg-out' : 'msg-in'}">${m.text}</div>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <input id="ticketReplyInput" placeholder="Reply to ${sel.user} (also sends push notification)..." />
+        <button class="btn btn-primary" onclick="sendTicketReply('${sel.id}')">Send &amp; Notify</button>
+      </div>
+    `;
+  }
+
+  // Orders Table
+  document.getElementById('adminOrdersBody').innerHTML = state.orders.map((o, idx) => `
+    <tr>
+      <td><strong>${o.id}</strong></td>
+      <td>${o.customer}</td>
+      <td>${o.tailor}</td>
+      <td>${o.rider}</td>
+      <td><strong>${o.amount}</strong></td>
+      <td>${statusBadge(o.stage)}</td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-outline" onclick="assignRiderOrder(${idx})">Assign Rider</button>
+        <button class="btn btn-primary" onclick="advanceAdminOrder(${idx})">Advance Stage</button>
+      </td>
+    </tr>
+  `).join('');
+
+  // Users Table
+  document.getElementById('adminUsersBody').innerHTML = state.users.map((u, idx) => `
+    <tr>
+      <td><strong>${u.name}</strong></td>
+      <td>${roleBadge(u.role)}</td>
+      <td style="font-size:12px;color:var(--ink-muted);">${u.contact}</td>
+      <td>${statusBadge(u.status)}</td>
+      <td style="font-size:12px;">${u.detail}</td>
+      <td style="display:flex;gap:6px;">
+        ${u.status === 'Pending KYC'
+          ? `<button class="btn btn-success" onclick="approveKyc(${idx})">Approve KYC</button>`
+          : `<button class="btn btn-outline" onclick="notifyUser('${u.name}', '${u.role}')">Notify</button>`}
+      </td>
+    </tr>
+  `).join('');
+
+  // Payouts Table
+  document.getElementById('adminPayoutsBody').innerHTML = state.payouts.map((p, idx) => `
+    <tr>
+      <td><strong>${p.ref}</strong></td>
+      <td>${p.name}</td>
+      <td>${roleBadge(p.role)}</td>
+      <td><strong>${p.amount}</strong></td>
+      <td>${p.reason}</td>
+      <td>${statusBadge(p.status)}</td>
+      <td>${p.status === 'Pending' ? `<button class="btn btn-primary" onclick="approvePayout(${idx})">Release Now</button>` : '<span style="font-size:12px;color:var(--success);">Settled</span>'}</td>
+    </tr>
+  `).join('');
+
+  // Broadcast Log
+  document.getElementById('broadcastLog').innerHTML = state.broadcastLog.map(b => `
+    <div style="padding:11px;border-radius:10px;background:var(--ivory);border:1px solid var(--border);font-size:12.5px;">
+      <div style="display:flex;justify-content:space-between;"><strong>${b.title}</strong><span class="badge b-resolved">${b.target}</span></div>
+      <div style="color:var(--ink-muted);margin-top:4px;">${b.channel} &middot; ${b.time}</div>
+    </div>
+  `).join('');
+
+  updateBellCounts();
+}
+
+function filterTickets(role, btn) {
+  state.ticketFilter = role;
+  document.querySelectorAll('#ticketFilters .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  renderAdminAll();
+}
+
+function selectTicket(id) {
+  state.selectedTicketId = id;
+  renderAdminAll();
+}
+
+function openTicketInDesk(id) {
+  state.selectedTicketId = id;
+  switchAdmin('tickets', document.querySelectorAll('.admin-nav-btn')[1]);
+  renderAdminAll();
+}
+
+function resolveTicket(id, actionText) {
+  const t = state.tickets.find(x => x.id === id);
+  if (!t) return;
+  t.status = 'Resolved';
+  t.messages.push({ from: 'out', text: 'Admin Action: ' + actionText });
+  const targetRole = t.role === 'Tailor' ? 'tailor' : t.role === 'Rider' ? 'rider' : 'customer';
+  state.notifications[targetRole].unshift({ title: 'Support Update (' + t.id + ')', body: actionText, time: 'Just now', unread: true });
+  renderAdminAll();
+  showToast(t.id + ': ' + actionText);
+}
+
+function sendTicketReply(id) {
+  const inp = document.getElementById('ticketReplyInput');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  const t = state.tickets.find(x => x.id === id);
+  t.messages.push({ from: 'out', text: txt });
+  const targetRole = t.role === 'Tailor' ? 'tailor' : t.role === 'Rider' ? 'rider' : 'customer';
+  state.notifications[targetRole].unshift({ title: 'Support Reply (' + t.id + ')', body: txt, time: 'Just now', unread: true });
+  inp.value = '';
+  renderAdminAll();
+  showToast('Reply sent & notification pushed to ' + t.user);
+}
+
+function assignRiderOrder(idx) {
+  state.orders[idx].rider = 'Emeka Okafor';
+  state.notifications.rider.unshift({ title: 'Admin Assigned ' + state.orders[idx].id, body: 'Pickup at ' + state.orders[idx].tailor + ' for ' + state.orders[idx].customer, time: 'Just now', unread: true });
+  renderAdminAll();
+  showToast('Rider assigned & notified for ' + state.orders[idx].id);
+}
+
+function advanceAdminOrder(idx) {
+  state.orders[idx].stage = 'Completed';
+  state.notifications.customer.unshift({ title: 'Order ' + state.orders[idx].id + ' Completed', body: 'Admin updated your order status to Completed.', time: 'Just now', unread: true });
+  renderAdminAll();
+  showToast(state.orders[idx].id + ' updated to Completed');
+}
+
+function approveKyc(idx) {
+  const u = state.users[idx];
+  u.status = 'Verified';
+  const r = u.role.toLowerCase();
+  if (state.notifications[r]) {
+    state.notifications[r].unshift({ title: 'KYC Approved!', body: 'Welcome ' + u.name + ', your account is now verified on TailorFit.', time: 'Just now', unread: true });
+  }
+  renderAdminAll();
+  showToast(u.name + ' KYC approved & notified');
+}
+
+function notifyUser(name, role) {
+  const r = role.toLowerCase();
+  if (state.notifications[r]) {
+    state.notifications[r].unshift({ title: 'Message from TailorFit Admin', body: 'Hello ' + name + ', please check your account dashboard.', time: 'Just now', unread: true });
+  }
+  updateBellCounts();
+  showToast('Direct notification pushed to ' + name);
+}
+
+function approvePayout(idx) {
+  const p = state.payouts[idx];
+  p.status = 'Paid';
+  const r = p.role.toLowerCase();
+  if (state.notifications[r]) {
+    state.notifications[r].unshift({ title: 'Payout / Credit Settled', body: p.amount + ' (' + p.ref + ') has been processed.', time: 'Just now', unread: true });
+  }
+  renderAdminAll();
+  showToast(p.ref + ' settled & recipient notified');
+}
+
+function sendBroadcast() {
+  const role = document.getElementById('bcRole').value;
+  const channel = document.getElementById('bcChannel').value;
+  const title = document.getElementById('bcTitle').value.trim() || 'TailorFit Announcement';
+  const body = document.getElementById('bcMsg').value.trim() || 'New update available.';
+  const targets = role === 'all' ? ['customer', 'tailor', 'rider'] : [role];
+  targets.forEach(r => state.notifications[r].unshift({ title, body, time: 'Just now', unread: true }));
+  state.broadcastLog.unshift({ target: role === 'all' ? 'All Roles' : role.toUpperCase(), title, time: 'Just now', channel });
+  renderAdminAll();
+  showToast('Notification delivered to ' + (role === 'all' ? 'all roles' : role + ' app') + '!');
+}
+
+// ==================== TAILOR MOBILE APP ====================
+function setTailorTab(tab) {
+  state.tailorTab = tab;
+  document.querySelectorAll('[data-ttab]').forEach(b => b.classList.toggle('active', b.dataset.ttab === tab));
+  renderTailor();
+}
+
+function advanceTailorOrder(idx) {
+  const o = state.tailorOrders[idx];
+  if (o.step < o.steps.length - 1) {
+    o.step++;
+    state.notifications.customer.unshift({ title: o.id + ' Updated: ' + o.steps[o.step], body: 'Veekee James Atelier moved your garment to ' + o.steps[o.step] + '.', time: 'Just now', unread: true });
+    if (o.step === o.steps.length - 1) {
+      state.notifications.rider.unshift({ title: 'Pickup Ready: ' + o.id, body: 'Veekee James Atelier marked ' + o.item + ' ready for pickup.', time: 'Just now', unread: true });
+    }
+    updateBellCounts();
+    renderTailor();
+    showToast(o.id + ' moved to ' + o.steps[o.step] + ' (Customer notified)');
+  }
+}
+
+function renderTailor() {
+  const b = document.getElementById('tailorBody');
+  const tab = state.tailorTab;
+  if (tab === 'home') {
+    b.innerHTML = `
+      <div class="p-card p-card-dark">
+        <div style="font-size:11px;color:var(--champagne);">Monthly Atelier Revenue</div>
+        <div class="serif" style="font-size:28px;font-weight:700;margin:4px 0;">&#8358;4,850,000</div>
+        <div style="font-size:11.5px;opacity:0.85;">&#9733; 5.0 Verified Priority Tailor &middot; 6 Active Orders</div>
+      </div>
+      <div class="p-mini-grid">
+        <div class="p-metric"><div style="font-size:11px;color:var(--ink-muted);">Pending Requests</div><div class="val">3</div></div>
+        <div class="p-metric"><div style="font-size:11px;color:var(--ink-muted);">Ready for Rider</div><div class="val">2</div></div>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--oxblood);margin:6px 0 8px;">Active Bespoke Queue</div>
+      ${state.tailorOrders.map((o, i) => `
+        <div class="p-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13px;color:var(--oxblood);">${o.item}</strong>
+            <span class="badge b-tailor">${o.steps[o.step]}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">${o.id} &middot; ${o.customer} &middot; <strong>${o.price}</strong></div>
+          <div class="step-track">
+            ${o.steps.map((s, si) => `<div class="step-pill ${si < o.step ? 'done' : si === o.step ? 'now' : ''}">${s}</div>`).join('')}
+          </div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button class="btn btn-outline" style="flex:1;justify-content:center;" onclick="setTailorTab('orders')">View Scan Sheet</button>
+            <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="advanceTailorOrder(${i})">${o.step < 3 ? 'Advance Stage' : 'Ready &#10003;'}</button>
+          </div>
+        </div>
+      `).join('')}
+    `;
+  } else if (tab === 'orders') {
+    b.innerHTML = `
+      <div class="p-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="color:var(--oxblood);font-size:14px;">Customer Body Scan Sheet</strong>
+          <span class="badge b-resolved">Verified Scan</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Chinedu Eze &middot; ORD-8825 &middot; Height 181cm</div>
+        <div class="measure-grid">
+          <div class="m-cell"><span>Chest</span><strong>42.0"</strong></div>
+          <div class="m-cell"><span>Waist</span><strong>35.5"</strong></div>
+          <div class="m-cell"><span>Shoulder</span><strong>19.2"</strong></div>
+          <div class="m-cell"><span>Sleeve</span><strong>25.5"</strong></div>
+          <div class="m-cell"><span>Neck</span><strong>16.0"</strong></div>
+          <div class="m-cell"><span>Agbada Len</span><strong>58.0"</strong></div>
+          <div class="m-cell"><span>Hips</span><strong>41.0"</strong></div>
+          <div class="m-cell"><span>Inseam</span><strong>32.0"</strong></div>
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:10px;padding:8px;background:var(--ivory);border-radius:8px;">
+          <strong>Fit Note:</strong> Prefers slightly relaxed chest &amp; crisp gold embroidery along neckline.
+        </div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:10px;" onclick="showToast('Escalation sent to TailorFit Support')">Need Help? Escalate to Admin</button>
+      </div>
+    `;
+  } else if (tab === 'catalog') {
+    b.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="color:var(--oxblood);font-size:14px;">My Bespoke Catalog</strong>
+        <button class="btn btn-primary" onclick="showToast('New design draft created')">+ Add Style</button>
+      </div>
+      <div class="p-card"><strong>Royal 3-Piece Agbada</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">&#8358;950,000 &middot; 7 days turnaround &middot; Active</div></div>
+      <div class="p-card"><strong>Bespoke Senator Suit</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">&#8358;380,000 &middot; 5 days turnaround &middot; Active</div></div>
+      <div class="p-card"><strong>Luxury Silk Evening Gown</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">&#8358;450,000 &middot; 6 days turnaround &middot; Active</div></div>
+    `;
+  } else if (tab === 'wallet') {
+    b.innerHTML = `
+      <div class="p-card p-card-dark">
+        <div style="font-size:11px;color:var(--champagne);">Available for Withdrawal</div>
+        <div class="serif" style="font-size:28px;font-weight:700;margin:4px 0;">&#8358;720,000</div>
+        <div style="font-size:11.5px;opacity:0.85;">In Escrow: &#8358;1,400,000 (2 active orders)</div>
+        <button class="btn btn-gold" style="width:100%;justify-content:center;margin-top:10px;" onclick="showToast('Withdrawal request submitted to GTBank')">Withdraw to Bank</button>
+      </div>
+      <div class="p-card"><div style="display:flex;justify-content:space-between;"><strong>ORD-8814 Settlement</strong><span style="color:var(--success);font-weight:700;">+&#8358;720,000</span></div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Cleared 26-point QC &middot; Today</div></div>
+    `;
+  } else if (tab === 'notifs') {
+    b.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="color:var(--oxblood);font-size:14px;">Tailor Notifications</strong>
+        <button class="btn btn-outline" onclick="markAllRead('tailor')">Mark all read</button>
+      </div>
+      ${state.notifications.tailor.map(n => `
+        <div class="notif-card ${n.unread ? 'unread' : ''}">
+          <div style="display:flex;justify-content:space-between;"><strong style="color:var(--oxblood);">${n.title}</strong><span style="font-size:10.5px;color:var(--ink-muted);">${n.time}</span></div>
+          <div style="margin-top:3px;color:var(--ink-muted);">${n.body}</div>
+        </div>
+      `).join('')}
+    `;
+  }
+  updateBellCounts();
+}
+
+// ==================== RIDER MOBILE APP ====================
+function toggleRiderDuty() {
+  state.riderOnline = !state.riderOnline;
+  const btn = document.getElementById('riderDutyBtn');
+  btn.textContent = state.riderOnline ? '● Online' : '○ Offline';
+  btn.style.background = state.riderOnline ? '#1E7A4C' : '#6C5A60';
+  showToast('Rider status: ' + (state.riderOnline ? 'Online for dispatches' : 'Offline'));
+}
+
+function setRiderTab(tab) {
+  state.riderTab = tab;
+  document.querySelectorAll('[data-rtab]').forEach(b => b.classList.toggle('active', b.dataset.rtab === tab));
+  renderRider();
+}
+
+function advanceRiderStep() {
+  const steps = ['Accept Job', 'Arrived at Tailor', 'Garment Bag Checked', 'Delivered (OTP Verified)'];
+  if (state.riderStep < steps.length - 1) {
+    state.riderStep++;
+    if (state.riderStep === 3) {
+      state.notifications.customer.unshift({ title: 'Garment Delivered!', body: 'Emeka Okafor completed delivery of ORD-8809.', time: 'Just now', unread: true });
+      state.notifications.tailor.unshift({ title: 'Customer Received ORD-8809', body: 'Delivery confirmed via OTP. Escrow releasing.', time: 'Just now', unread: true });
+      updateBellCounts();
+    }
+    renderRider();
+    showToast('Dispatch updated: ' + steps[state.riderStep]);
+  }
+}
+
+function renderRider() {
+  const b = document.getElementById('riderBody');
+  const tab = state.riderTab;
+  if (tab === 'jobs') {
+    b.innerHTML = `
+      <div class="p-mini-grid">
+        <div class="p-metric"><div style="font-size:11px;color:var(--ink-muted);">Today's Trips</div><div class="val">5</div></div>
+        <div class="p-metric"><div style="font-size:11px;color:var(--ink-muted);">Today's Pay</div><div class="val">&#8358;18.5K</div></div>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--oxblood);margin:4px 0 8px;">Nearby Garment Pickups</div>
+      <div class="p-card">
+        <div style="display:flex;justify-content:space-between;"><span class="badge b-tailor">Bespoke Delivery</span><strong style="color:var(--oxblood);">&#8358;4,500</strong></div>
+        <div style="font-weight:600;font-size:13px;margin-top:6px;">Veekee James Atelier &rarr; Victoria Island</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">ORD-8814 &middot; 6.4 km &middot; Garment Bag Required</div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:9px;" onclick="setRiderTab('active');showToast('Dispatch ORD-8814 accepted!')">Accept Pickup</button>
+      </div>
+      <div class="p-card">
+        <div style="display:flex;justify-content:space-between;"><span class="badge b-rider">Fit Remake Return</span><strong style="color:var(--oxblood);">&#8358;3,800</strong></div>
+        <div style="font-weight:600;font-size:13px;margin-top:6px;">Balikis Fatai (Ikoyi) &rarr; Msfitz.ng</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">ORD-8821 Remake Pickup &middot; 4.8 km</div>
+        <button class="btn btn-outline" style="width:100%;justify-content:center;margin-top:9px;" onclick="showToast('Remake pickup queued')">Accept Return Pickup</button>
+      </div>
+    `;
+  } else if (tab === 'active') {
+    const steps = ['Accepted', 'At Tailor', 'In Transit', 'Delivered'];
+    b.innerHTML = `
+      <div class="p-card p-card-dark">
+        <div style="font-size:11px;color:var(--champagne);">Active Job &middot; ORD-8809</div>
+        <div class="serif" style="font-size:19px;margin:3px 0;">Bigbedz Bespoke &rarr; David Ojo</div>
+        <div style="font-size:11.5px;opacity:0.85;">14 Adeola Odeku St, VI &middot; Fee &#8358;4,200</div>
+      </div>
+      <div class="p-card">
+        <strong style="font-size:12.5px;color:var(--oxblood);">Delivery Progress</strong>
+        <div class="step-track">
+          ${steps.map((s, si) => `<div class="step-pill ${si < state.riderStep ? 'done' : si === state.riderStep ? 'now' : ''}">${s}</div>`).join('')}
+        </div>
+        <div style="font-size:12px;color:var(--ink-muted);margin:8px 0;">
+          &#9745; Garment hanging bag sealed (no folding)<br/>
+          &#9745; Customer OTP required on handoff: <strong>4829</strong>
+        </div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:6px;" onclick="advanceRiderStep()">${state.riderStep < 3 ? 'Confirm Next Step' : 'Delivery Completed &#10003;'}</button>
+        <button class="btn btn-danger" style="width:100%;justify-content:center;margin-top:7px;" onclick="showToast('Issue escalated to Admin Support Dispatch')">Report Issue to Admin Support</button>
+      </div>
+    `;
+  } else if (tab === 'earnings') {
+    b.innerHTML = `
+      <div class="p-card p-card-dark">
+        <div style="font-size:11px;color:var(--champagne);">This Week's Dispatch Earnings</div>
+        <div class="serif" style="font-size:28px;font-weight:700;margin:4px 0;">&#8358;48,500</div>
+        <div style="font-size:11.5px;opacity:0.85;">14 completed trips &middot; 4.95&#9733; rating</div>
+      </div>
+      <div class="p-card"><div style="display:flex;justify-content:space-between;"><strong>ORD-8809 Delivery</strong><strong style="color:var(--success);">+&#8358;4,200</strong></div><div style="font-size:11.5px;color:var(--ink-muted);">Lekki &rarr; VI &middot; Today</div></div>
+      <div class="p-card"><div style="display:flex;justify-content:space-between;"><strong>ORD-8802 Delivery</strong><strong style="color:var(--success);">+&#8358;3,500</strong></div><div style="font-size:11.5px;color:var(--ink-muted);">Yaba &rarr; Ikoyi &middot; Today</div></div>
+    `;
+  } else if (tab === 'notifs') {
+    b.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="color:var(--oxblood);font-size:14px;">Rider Notifications</strong>
+        <button class="btn btn-outline" onclick="markAllRead('rider')">Mark all read</button>
+      </div>
+      ${state.notifications.rider.map(n => `
+        <div class="notif-card ${n.unread ? 'unread' : ''}">
+          <div style="display:flex;justify-content:space-between;"><strong style="color:var(--oxblood);">${n.title}</strong><span style="font-size:10.5px;color:var(--ink-muted);">${n.time}</span></div>
+          <div style="margin-top:3px;color:var(--ink-muted);">${n.body}</div>
+        </div>
+      `).join('')}
+    `;
+  }
+  updateBellCounts();
+}
+
+// ==================== CUSTOMER REFRESH APP ====================
+function setCustomerTab(tab) {
+  state.customerTab = tab;
+  document.querySelectorAll('[data-ctab]').forEach(b => b.classList.toggle('active', b.dataset.ctab === tab));
+  renderCustomer();
+}
+
+function renderCustomer() {
+  const b = document.getElementById('customerBody');
+  const tab = state.customerTab;
+  if (tab === 'home') {
+    b.innerHTML = `
+      <div class="p-card p-card-dark" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <div style="font-size:11px;color:var(--champagne);font-weight:600;">&#9813; TailorFit Premium</div>
+          <div style="font-size:12.5px;margin-top:3px;">Unlock unlimited scans &amp; priority tailors</div>
+        </div>
+        <button class="btn btn-gold" onclick="showToast('TailorFit Premium active!')">Upgrade</button>
+      </div>
+      <div class="p-mini-grid">
+        <div class="p-card" style="text-align:center;margin:0;cursor:pointer;" onclick="setCustomerTab('measure')">
+          <div style="color:var(--oxblood);display:flex;justify-content:center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <div style="font-size:12.5px;font-weight:600;margin-top:4px;color:var(--oxblood);">Quick Scan</div>
+        </div>
+        <div class="p-card" style="text-align:center;margin:0;cursor:pointer;" onclick="setCustomerTab('market')">
+          <div style="font-size:20px;color:var(--gold);">&#43;</div>
+          <div style="font-size:12.5px;font-weight:600;margin-top:4px;color:var(--oxblood);">New Order</div>
+        </div>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--oxblood);margin:12px 0 8px;">TailorFit Best Sellers</div>
+      <div class="p-mini-grid">
+        <div class="p-card" style="margin:0;"><div style="height:74px;border-radius:9px;background:linear-gradient(135deg,#4A1424,#7A2B42);display:flex;align-items:center;justify-content:center;color:var(--champagne);font-family:'Bodoni Moda',serif;">Bespoke Suit</div><div style="font-size:12px;font-weight:600;margin-top:6px;">Bespoke Suit</div><div style="font-size:11px;color:var(--gold);font-weight:700;">&#8358;800K &middot; 5.0&#9733;</div></div>
+        <div class="p-card" style="margin:0;"><div style="height:74px;border-radius:9px;background:linear-gradient(135deg,#2E0B15,#A47E3B);display:flex;align-items:center;justify-content:center;color:var(--ivory);font-family:'Bodoni Moda',serif;">Agbada</div><div style="font-size:12px;font-weight:600;margin-top:6px;">Royal Agbada</div><div style="font-size:11px;color:var(--gold);font-weight:700;">&#8358;1M &middot; 5.0&#9733;</div></div>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--oxblood);margin:12px 0 8px;">Recommended Tailors</div>
+      <div class="p-card" style="display:flex;justify-content:space-between;align-items:center;">
+        <div><strong>Veekee James</strong><div style="font-size:11.5px;color:var(--ink-muted);">Bespoke Wears &middot; 5.0&#9733; (312)</div></div>
+        <span class="badge b-tailor">Top Rated</span>
+      </div>
+    `;
+  } else if (tab === 'measure') {
+    b.innerHTML = `
+      <div class="p-card p-card-dark" style="text-align:center;padding:22px 14px;">
+        <svg viewBox="0 0 256 256" width="84" height="84">
+          <path class="tf-loader-ring" fill="#D9BC82" d="M130.5 32H125.5V16H130.5ZM32 125.5V130.5H16V125.5ZM224 130.5V125.5H240V130.5ZM229.47 145.79 230 142.43 238.89 143.84 238.36 147.2ZM53.97 199.63 56.37 202.03 50.01 208.4 47.6 205.99ZM26 142.43 26.53 145.79 17.64 147.2 17.11 143.84ZM37 79.72 35.45 82.75 27.44 78.67 28.98 75.64ZM220.55 82.75 219 79.72 227.02 75.64 228.56 78.67ZM79.72 219 82.75 220.55 78.67 228.56 75.64 227.02ZM142.43 230 145.79 229.47 147.2 238.36 143.84 238.89ZM145.79 26.53 142.43 26 143.84 17.11 147.2 17.64ZM230 113.57 229.47 110.21 238.36 108.8 238.89 112.16ZM66.08 210.33 68.83 212.33 63.54 219.61 60.79 217.61ZM187.17 212.33 189.92 210.33 195.21 217.61 192.46 219.61ZM158.21 226.48 161.45 225.43 164.23 233.99 160.99 235.04ZM82.75 35.45 79.72 37 75.64 28.98 78.67 27.44ZM30.57 94.55 29.52 97.79 20.96 95.01 22.01 91.77ZM226.48 97.79 225.43 94.55 233.99 91.77 235.04 95.01ZM97.79 29.52 94.55 30.57 91.77 22.01 95.01 20.96ZM199.63 202.03 202.03 199.63 208.4 205.99 205.99 208.4ZM110.21 229.47 113.57 230 112.16 238.89 108.8 238.36ZM68.83 43.67 66.08 45.67 60.79 38.39 63.54 36.39ZM202.03 56.37 199.63 53.97 205.99 47.6 208.4 50.01ZM45.67 66.08 43.67 68.83 36.39 63.54 38.39 60.79ZM113.57 26 110.21 26.53 108.8 17.64 112.16 17.11ZM56.37 53.97 53.97 56.37 47.6 50.01 50.01 47.6ZM176.28 37 173.25 35.45 177.33 27.44 180.36 28.98ZM161.45 30.57 158.21 29.52 160.99 20.96 164.23 22.01ZM189.92 45.67 187.17 43.67 192.46 36.39 195.21 38.39ZM212.33 68.83 210.33 66.08 217.61 60.79 219.61 63.54ZM35.45 173.25 37 176.28 28.98 180.36 27.44 177.33ZM219 176.28 220.55 173.25 228.56 177.33 227.02 180.36ZM43.67 187.17 45.67 189.92 38.39 195.21 36.39 192.46ZM210.33 189.92 212.33 187.17 219.61 192.46 217.61 195.21ZM173.25 220.55 176.28 219 180.36 227.02 177.33 228.56ZM94.55 225.43 97.79 226.48 95.01 235.04 91.77 233.99ZM26.53 110.21 26 113.57 17.11 112.16 17.64 108.8ZM29.52 158.21 30.57 161.45 22.01 164.23 20.96 160.99ZM225.43 161.45 226.48 158.21 235.04 160.99 233.99 164.23Z"/>
+          <path class="tf-loader-t" fill="#D9BC82" d="M118.39 130.42H118.37V56.37H103.06Q95.75 56.37 90.93 58.95Q86.12 61.53 83.37 66.26Q80.61 70.99 79.37 77.62Q78.12 84.24 77.86 92.41H74.34V53.02H181.66V92.41H178.31Q178.05 84.24 176.76 77.62Q175.47 70.99 172.68 66.26Q169.88 61.53 165.11 58.95Q160.34 56.37 152.94 56.37H137.63V129.42H137.64V166.54C137.64 187.44 129.94 204.62 128.01 212.98C126.09 204.62 118.39 187.44 118.39 166.54ZM131.28 94.99C131.28 93.19 129.82 91.72 128.01 91.72C126.2 91.72 124.74 93.19 124.74 94.99V132.31C124.74 134.11 126.2 135.58 128.01 135.58C129.82 135.58 131.28 134.11 131.28 132.31Z"/>
+        </svg>
+        <div class="serif" style="font-size:19px;color:var(--champagne);margin-top:8px;">360&deg; Body Scan Ready</div>
+        <div style="font-size:12px;opacity:0.85;margin-top:4px;">Step back 6 ft and turn slowly. Ring-T loader tracks scan progress.</div>
+        <button class="btn btn-gold" style="margin-top:12px;" onclick="triggerSplash('Extracting 16 body measurements...')">Start Guided Scan</button>
+      </div>
+      <div class="p-card">
+        <strong style="font-size:13px;color:var(--oxblood);">Latest Saved Profile</strong>
+        <div class="measure-grid">
+          <div class="m-cell"><span>Bust/Chest</span><strong>38.5"</strong></div>
+          <div class="m-cell"><span>Waist</span><strong>29.0"</strong></div>
+          <div class="m-cell"><span>Hips</span><strong>40.5"</strong></div>
+          <div class="m-cell"><span>Shoulder</span><strong>15.8"</strong></div>
+        </div>
+      </div>
+    `;
+  } else if (tab === 'market') {
+    b.innerHTML = `
+      <input placeholder="Search tailors, Agbada, bespoke suits..." style="margin-bottom:10px;" />
+      <div class="p-card"><strong>Veekee James Atelier</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">Lagos &middot; Bespoke Gowns &amp; Suits &middot; From &#8358;350K</div></div>
+      <div class="p-card"><strong>Msfitz.ng</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">Lagos &middot; Agbada &amp; Native Couture &middot; From &#8358;450K</div></div>
+      <div class="p-card"><strong>Bigbedz Bespoke</strong><div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">Abuja &middot; Executive Suits &middot; From &#8358;600K</div></div>
+    `;
+  } else if (tab === 'orders') {
+    b.innerHTML = `
+      <div class="p-card">
+        <div style="display:flex;justify-content:space-between;"><strong>ORD-8819 &middot; Bespoke Suit</strong><span class="badge b-progress">Fitting/QC</span></div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Veekee James Atelier &middot; Est. Delivery Friday</div>
+        <div class="step-track"><div class="step-pill done">Paid</div><div class="step-pill done">Sewing</div><div class="step-pill now">QC</div><div class="step-pill">Rider</div></div>
+      </div>
+      <div class="p-card">
+        <div style="display:flex;justify-content:space-between;"><strong>ORD-8821 &middot; Royal Agbada</strong><span class="badge b-open">Remake Open</span></div>
+        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Support Ticket TKT-1042 under Admin review</div>
+      </div>
+    `;
+  } else if (tab === 'notifs') {
+    b.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="color:var(--oxblood);font-size:14px;">Customer Notifications</strong>
+        <button class="btn btn-outline" onclick="markAllRead('customer')">Mark all read</button>
+      </div>
+      ${state.notifications.customer.map(n => `
+        <div class="notif-card ${n.unread ? 'unread' : ''}">
+          <div style="display:flex;justify-content:space-between;"><strong style="color:var(--oxblood);">${n.title}</strong><span style="font-size:10.5px;color:var(--ink-muted);">${n.time}</span></div>
+          <div style="margin-top:3px;color:var(--ink-muted);">${n.body}</div>
+        </div>
+      `).join('')}
+    `;
+  }
+  updateBellCounts();
+}
+
+// Initialize
+renderAdminAll();
+renderTailor();
+renderRider();
+renderCustomer();
+</script>
+</body>
+</html>

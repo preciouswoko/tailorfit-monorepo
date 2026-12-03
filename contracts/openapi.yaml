@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: TailorFit Platform API
+  version: 1.1.0
+  description: Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
+servers:
+  - url: https://api.tailorfit.app
+    description: Production VM (Caddy HTTPS)
+  - url: http://localhost
+    description: Local Docker (Caddy)
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Role:
+      type: string
+      enum: [Customer, Tailor, Rider, Admin]
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName, role]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        fullName: { type: string }
+        role: { type: string, enum: [Customer, Tailor, Rider] }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        userId: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+    RegisterDeviceTokenRequest:
+      type: object
+      required: [fcmToken, platform]
+      properties:
+        fcmToken: { type: string }
+        platform: { type: string, enum: [android, ios, web] }
+    CreateScanRequest:
+      type: object
+      required: [heightCm]
+      properties:
+        heightCm: { type: number, minimum: 100, maximum: 250 }
+        weightKg: { type: number }
+    CreateScanResponse:
+      type: object
+      properties:
+        scanId: { type: string }
+        frontUploadUrl: { type: string, format: uri }
+        sideUploadUrl: { type: string, format: uri }
+        status: { type: string }
+    BodyMeasurements:
+      type: object
+      properties:
+        chestCm: { type: number }
+        waistCm: { type: number }
+        hipsCm: { type: number }
+        shoulderCm: { type: number }
+        sleeveCm: { type: number }
+        neckCm: { type: number }
+        inseamCm: { type: number }
+    ScanCompleteWebhook:
+      type: object
+      required: [scanId, userId, status, isEstimate]
+      properties:
+        scanId: { type: string }
+        userId: { type: string }
+        status: { type: string, enum: [Completed, Failed] }
+        isEstimate: { type: boolean }
+        method: { type: string }
+        avatarGlbUrl: { type: string, nullable: true }
+        measurements:
+          $ref: '#/components/schemas/BodyMeasurements'
+        errorMessage: { type: string, nullable: true }
+    BroadcastNotificationRequest:
+      type: object
+      required: [targetRole, title, body]
+      properties:
+        targetRole: { type: string, enum: [All, Customer, Tailor, Rider, Admin] }
+        title: { type: string }
+        body: { type: string }
+        sendEmail: { type: boolean, default: false }
+    CreateTicketRequest:
+      type: object
+      required: [subject, description]
+      properties:
+        orderId: { type: string, nullable: true }
+        subject: { type: string }
+        description: { type: string }
+    ResolveTicketRequest:
+      type: object
+      required: [action, resolutionNote]
+      properties:
+        action:
+          type: string
+          enum: [ApproveFreeRemake, IssueRefund, ReleaseEscrow, ReassignTailor, ReassignRider, UnlockScanQuota, GeneralResolve]
+        resolutionNote: { type: string }
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: Healthy }
+  /api/auth/register:
+    post:
+      summary: Register a Customer, Tailor, or Rider account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/login:
+    post:
+      summary: Sign in and receive a JWT bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/device-token:
+    post:
+      summary: Register an FCM push token for the signed-in user
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterDeviceTokenRequest' }
+      responses:
+        '200': { description: Token saved }
+  /api/scans:
+    post:
+      summary: Create a scan job and return real R2 pre-signed PUT upload URLs
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateScanRequest' }
+      responses:
+        '201':
+          description: Scan job created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateScanResponse' }
+  /api/scans/{scanId}/dispatch:
+    post:
+      summary: Trigger the Modal body-scan worker after R2 upload completes
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: scanId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202': { description: Dispatched to worker }
+  /api/scans/{scanId}/complete:
+    post:
+      summary: Fail-closed HMAC-signed webhook with 5-minute replay window
+      parameters:
+        - { name: scanId, in: path, required: true, schema: { type: string } }
+        - { name: X-TailorFit-Timestamp, in: header, required: true, schema: { type: string } }
+        - { name: X-TailorFit-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScanCompleteWebhook' }
+      responses:
+        '200': { description: Scan completed }
+        '401': { description: Invalid or expired HMAC signature }
+        '409': { description: Scan already finalized (replay rejected) }
+  /api/notifications/me:
+    get:
+      summary: Fetch persisted notifications for the authenticated user
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Notification list }
+  /api/notifications/broadcast:
+    post:
+      summary: Admin-only broadcast via SignalR + FCM + optional Resend email
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BroadcastNotificationRequest' }
+      responses:
+        '200': { description: Dispatched }
+        '403': { description: Admin role required }
+  /api/support/tickets:
+    get:
+      summary: List tickets (Admin sees all; other roles see only their own)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Ticket list }
+    post:
+      summary: Create a support ticket for the authenticated user
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTicketRequest' }
+      responses:
+        '201': { description: Ticket created }
+  /api/support/tickets/{ticketId}/resolve:
+    post:
+      summary: Admin-only ticket resolution
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveTicketRequest' }
+      responses:
+        '200': { description: Resolved }
+        '403': { description: Admin role required }

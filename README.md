@@ -1,0 +1,19 @@
+# TailorFit Monorepo
+
+Complete multi-stack starter for **TailorFit** (Customer, Tailor, Rider Flutter apps + Admin/Support React Portal + ASP.NET Core 8 API + Modal Body Scan).
+
+## Quick Start (Local / Single VM)
+1. Copy `.env.example` to `.env` and set strong `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ chars), and `MODAL_WEBHOOK_HMAC_SECRET`.
+2. Start core services:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Run frontends locally:
+   - **Admin Web:** `cd web-react && npm install && npm run dev`
+   - **Mobile Apps:** `cd mobile-flutter && flutter create . && flutter pub get && flutter run`
+   - **Body Scan Worker:** `cd services-python && modal deploy modal_body_scan.py`
+
+## Brand, Design & Compliance Docs
+- Official Logo Kit: `assets/brand/TailorFit-Logo-Kit/`
+- Interactive Admin/Tailor/Rider Prototype: `assets/brand/tailorfit-ecosystem-design.html`
+- NDPA Body-Scan Photo Privacy Policy: `docs/NDPA_DATA_POLICY.md`

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.dart_tool/
+**/bin/
+**/obj/
+**/__pycache__/
+.venv/
+*.lock
+package-lock.json
+pubspec.lock
+*.png
+*.jpg
+*.glb

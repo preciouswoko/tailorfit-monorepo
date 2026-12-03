@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "google/gemini-2.5-flash",
+  "small_model": "ollama/qwen2.5-coder:7b",
+  "agent": {
+    "build": {
+      "description": "Free-tier default for CRUD boilerplate, tests, and routine edits",
+      "model": "google/gemini-2.5-flash"
+    },
+    "architect": {
+      "description": "Paid frontier model for schema design, Figma-to-UI, and hard debugging",
+      "model": "anthropic/claude-sonnet-4-5"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+:root {
+  --tf-oxblood: #4A1424;
+  --tf-oxblood-deep: #340C18;
+  --tf-champagne: #D9BC82;
+  --tf-gold: #A47E3B;
+  --tf-ivory: #F6EFE4;
+  --tf-card: #FFFDF9;
+  --tf-ink: #231418;
+  --tf-border: #E4D8C7;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, sans-serif;
+  background: var(--tf-ivory);
+  color: var(--tf-ink);
+}
+h1, h2, h3 { font-family: 'Bodoni Moda', Georgia, serif; }
+@keyframes tfRingSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.tf-ring-spin {
+  transform-origin: 128px 128px;
+  animation: tfRingSpin 2.4s linear infinite;
+}

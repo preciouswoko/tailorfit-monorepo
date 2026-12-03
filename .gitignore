@@ -1,0 +1,17 @@
+.env
+.env.local
+*.pem
+*firebase-adminsdk*.json
+node_modules/
+dist/
+build/
+.dart_tool/
+.packages
+.flutter-plugins*
+**/bin/
+**/obj/
+**/__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db

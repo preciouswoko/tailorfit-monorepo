@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build*)",
+      "Bash(dotnet test*)",
+      "Bash(npm run*)",
+      "Bash(flutter analyze*)",
+      "Bash(flutter test*)",
+      "Bash(pytest*)",
+      "Bash(docker compose*)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(**/*.pem)",
+      "Read(**/*firebase-adminsdk*.json)"
+    ]
+  }
+}
