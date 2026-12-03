@@ -1,0 +1,100 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Testcontainers.PostgreSql;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Identity.Contracts;
+using Xunit;
+
+namespace TailorFit.Api.Tests.Integration.Infrastructure;
+
+/// <summary>
+/// Hosts the real API (all modules, real JWT auth, real EF Core migrations) against a real PostgreSQL 17 container.
+/// External services stay unconfigured except object storage, which is replaced by <see cref="InMemoryObjectStorage"/>.
+/// </summary>
+public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder().WithImage("postgres:17-alpine").Build();
+
+    public const string AdminEmail = "admin@integration.test";
+    public const string WebhookSecret = "integration-webhook-secret";
+    private static readonly string Password = $"It-{Guid.NewGuid():N}";
+    private static readonly string JwtSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+    public InMemoryObjectStorage Storage { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
+        builder.UseSetting("JWT_SECRET", JwtSecret);
+        builder.UseSetting("BOOTSTRAP_ADMIN_EMAIL", AdminEmail);
+        builder.UseSetting("BOOTSTRAP_ADMIN_PASSWORD", Password);
+        builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);
+        builder.UseSetting("SEED_DEV_DATA", "false");
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IObjectStorage>();
+            services.AddSingleton<IObjectStorage>(Storage);
+        });
+    }
+
+    /// <summary>A client with no bearer token.</summary>
+    public HttpClient CreateAnonymousClient() => CreateClient();
+
+    /// <summary>
+    /// A client signed in as a brand-new user of <paramref name="role"/> (Admin signs in as the bootstrap admin).
+    /// Each call gives a different user, so tests never share data by accident.
+    /// </summary>
+    public async Task<TestUserClient> CreateClientAsync(string role)
+    {
+        var client = CreateClient();
+        AuthResponse auth;
+
+        if (role == TestRoles.Admin)
+        {
+            auth = await PostAuthAsync(client, "/api/auth/login", new LoginRequest(AdminEmail, Password));
+        }
+        else
+        {
+            var email = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}@integration.test";
+            auth = await PostAuthAsync(client, "/api/auth/register", new RegisterRequest(email, Password, $"Test {role}", role));
+        }
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        return new TestUserClient(client, auth.UserId, auth.Role);
+    }
+
+    private static async Task<AuthResponse> PostAuthAsync<T>(HttpClient client, string path, T body)
+    {
+        var response = await client.PostAsJsonAsync(path, body);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
+    }
+
+    Task IAsyncLifetime.InitializeAsync() => _postgres.StartAsync();
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _postgres.DisposeAsync();
+    }
+}
+
+public sealed record TestUserClient(HttpClient Http, string UserId, string Role);
+
+public static class TestRoles
+{
+    public const string Customer = "Customer";
+    public const string Tailor = "Tailor";
+    public const string Rider = "Rider";
+    public const string Admin = "Admin";
+
+    public static readonly string[] All = [Customer, Tailor, Rider, Admin];
+}

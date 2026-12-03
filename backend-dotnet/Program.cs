@@ -63,3 +63,6 @@ app.MapControllers();
 app.MapNotificationHub(IdentityModule.HubPath);
 
 app.Run();
+
+/// <summary>Exposed so integration tests can host the API with WebApplicationFactory.</summary>
+public partial class Program;

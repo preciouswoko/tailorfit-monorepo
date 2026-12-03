@@ -28,3 +28,11 @@ Tests/Architecture/             fail the build on layer or module boundary viola
 Modules today: Identity (users, auth, seeding), Measurement (scans), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets).
 
 Adding a feature: put it in the owning module; add a use-case class in `Application/`, a repository method or client behind an interface, register both in `<Name>Module.cs`, and keep the controller to request/response mapping. Another module is reached only through its `Contracts/`.
+
+## Integration tests
+`Tests/Integration/` runs the real API (all modules, JWT auth, EF Core migrations) against a real PostgreSQL 17 container started by Testcontainers. **Docker must be running** for `dotnet test`; GitHub's Ubuntu runners have it.
+- `TailorFitApiFactory` hosts the API. Cloudflare R2 is replaced by `InMemoryObjectStorage`; Firebase, Resend and Modal stay unconfigured.
+- `await api.CreateClientAsync(TestRoles.Customer)` gives a client signed in as a brand-new user of that role (`Admin` signs in as the bootstrap admin). `api.CreateAnonymousClient()` has no token.
+- Tests don't reset tables between runs; each test creates its own users, so data never overlaps.
+- Mark a test class `[Collection(IntegrationCollection.Name)]` and take `TailorFitApiFactory` in its constructor.
+- **New endpoint?** Add a row to `RoleMatrixTests.Endpoints` with the roles allowed. The matrix checks 401 for anonymous, 403 for other roles, and that allowed roles get through.
