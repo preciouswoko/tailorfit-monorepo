@@ -7,6 +7,7 @@ Under the **Nigeria Data Protection Act (NDPA)**, full-body scan photographs are
 2. **Minimum Retention (Auto-Delete):** Configure a Cloudflare R2 Object Lifecycle Rule on prefix `uploads/` to **auto-delete raw scan photos after 24 hours** (or immediately after measurement extraction succeeds). Retain only numeric measurements (and optional anonymized mesh if opted in).
 3. **Strict Access Control:** Raw upload objects in R2 must remain **private** (no public bucket listing). Access only via short-lived (15-minute) pre-signed URLs. Tailors only receive numeric measurements — never raw customer photos.
 4. **Right to Erasure:** Provide a "Delete My Scan Data" button in the Customer Profile screen that purges `ScanJobs` and associated R2 objects.
+   - *Open:* numeric measurement sets (`MeasurementSets`, `MeasurementVersions`, including versions copied from scans) are not erased by `DELETE /api/scans/me`. Versions may be attached to orders, so erasing them needs an order-aware rule; this is part of the T34 security and NDPA review.
 
 ## Tailor KYC documents
 
