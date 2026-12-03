@@ -20,6 +20,7 @@ public sealed class TailorMapper(IObjectStorage storage)
         p.Longitude,
         p.PriceBand.ToString(),
         p.LeadTimeDays,
+        new SocialHandlesDto(p.InstagramHandle, p.TikTokHandle, p.FacebookHandle, p.XHandle, p.WebsiteUrl),
         p.Status.ToString(),
         p.RejectionReason,
         Photos(p),

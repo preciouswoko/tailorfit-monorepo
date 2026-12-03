@@ -15,7 +15,8 @@ public sealed record TailorDetails(
     TailorAddress Address,
     GeoPoint Location,
     PriceBand PriceBand,
-    int LeadTimeDays)
+    int LeadTimeDays,
+    SocialHandles SocialHandles)
 {
     public const int MaxBusinessNameLength = 120;
     public const int MaxBioLength = 2000;
@@ -40,6 +41,6 @@ public sealed record TailorDetails(
             return "latitude must be between -90 and 90 and longitude between -180 and 180.";
         if (LeadTimeDays is < MinLeadTimeDays or > MaxLeadTimeDays)
             return $"leadTimeDays must be between {MinLeadTimeDays} and {MaxLeadTimeDays}.";
-        return null;
+        return SocialHandles.Validate();
     }
 }

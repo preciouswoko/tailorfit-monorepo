@@ -20,6 +20,11 @@ internal sealed class TailorProfileConfiguration : IEntityTypeConfiguration<Tail
         builder.Property(p => p.Region).HasMaxLength(TailorDetails.MaxAddressFieldLength);
         builder.Property(p => p.PostalCode).HasMaxLength(TailorDetails.MaxAddressFieldLength);
         builder.Property(p => p.CountryCode).HasMaxLength(2);
+        builder.Property(p => p.InstagramHandle).HasMaxLength(SocialHandles.MaxHandleLength);
+        builder.Property(p => p.TikTokHandle).HasMaxLength(SocialHandles.MaxHandleLength);
+        builder.Property(p => p.FacebookHandle).HasMaxLength(SocialHandles.MaxHandleLength);
+        builder.Property(p => p.XHandle).HasMaxLength(SocialHandles.MaxHandleLength);
+        builder.Property(p => p.WebsiteUrl).HasMaxLength(SocialHandles.MaxWebsiteLength);
         builder.Property(p => p.RejectionReason).HasMaxLength(TailorProfile.MaxRejectionReasonLength);
         builder.Property(p => p.PriceBand).HasConversion<string>().HasMaxLength(16);
         builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(16);
@@ -32,6 +37,7 @@ internal sealed class TailorProfileConfiguration : IEntityTypeConfiguration<Tail
         builder.Navigation(p => p.Photos).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(p => p.KycDocuments).UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.Ignore(p => p.SocialHandles);
         builder.Ignore(p => p.CanEditKyc);
         builder.Ignore(p => p.CanAddPhoto);
         builder.Ignore(p => p.IsAwaitingReview);

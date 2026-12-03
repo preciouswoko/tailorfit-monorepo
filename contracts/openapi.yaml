@@ -224,6 +224,15 @@ components:
         region: { type: string, maxLength: 200, nullable: true }
         countryCode: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2, for example NG or GB }
         postalCode: { type: string, maxLength: 200, nullable: true }
+    SocialHandles:
+      type: object
+      description: Optional social media accounts, used as KYC evidence. Visible to the tailor and admins only, never to customers. A leading @ is removed.
+      properties:
+        instagram: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        tikTok: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        facebook: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        x: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        website: { type: string, format: uri, maxLength: 200, nullable: true, description: http or https link }
     SaveTailorProfileRequest:
       type: object
       required: [businessName, address, latitude, longitude, priceBand, leadTimeDays]
@@ -235,6 +244,7 @@ components:
         longitude: { type: number, minimum: -180, maximum: 180 }
         priceBand: { $ref: '#/components/schemas/PriceBand' }
         leadTimeDays: { type: integer, minimum: 1, maximum: 120 }
+        socialHandles: { $ref: '#/components/schemas/SocialHandles', description: Optional. Omitting it clears saved handles (PUT replaces the whole profile). }
     TailorPhoto:
       type: object
       required: [photoId]
@@ -253,7 +263,7 @@ components:
     TailorProfile:
       type: object
       description: The full profile, returned to its owner and to admins only
-      required: [tailorId, userId, businessName, address, latitude, longitude, priceBand, leadTimeDays, status, photos, kycDocuments, missingKycDocuments]
+      required: [tailorId, userId, businessName, address, latitude, longitude, priceBand, leadTimeDays, socialHandles, status, photos, kycDocuments, missingKycDocuments]
       properties:
         tailorId: { type: string }
         userId: { type: string }
@@ -264,6 +274,7 @@ components:
         longitude: { type: number }
         priceBand: { $ref: '#/components/schemas/PriceBand' }
         leadTimeDays: { type: integer }
+        socialHandles: { $ref: '#/components/schemas/SocialHandles' }
         status: { $ref: '#/components/schemas/VerificationStatus' }
         rejectionReason: { type: string, nullable: true }
         photos: { type: array, items: { $ref: '#/components/schemas/TailorPhoto' } }

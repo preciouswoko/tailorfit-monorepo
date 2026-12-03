@@ -2,7 +2,13 @@ namespace TailorFit.Modules.Tailors.Contracts;
 
 public record TailorAddressDto(string Line, string City, string? Region, string CountryCode, string? PostalCode);
 
-/// <summary>Creates or replaces the caller's business details. <see cref="PriceBand"/> is Budget, Standard or Premium.</summary>
+/// <summary>Optional social media accounts, shown to admins as KYC evidence. Handles may start with "@".</summary>
+public record SocialHandlesDto(string? Instagram, string? TikTok, string? Facebook, string? X, string? Website);
+
+/// <summary>
+/// Creates or replaces the caller's business details. <see cref="PriceBand"/> is Budget, Standard or Premium.
+/// Omitting <see cref="SocialHandles"/> clears them, like every other field of this full replacement.
+/// </summary>
 public record SaveTailorProfileRequest(
     string BusinessName,
     string? Bio,
@@ -10,7 +16,8 @@ public record SaveTailorProfileRequest(
     double Latitude,
     double Longitude,
     string PriceBand,
-    int LeadTimeDays);
+    int LeadTimeDays,
+    SocialHandlesDto? SocialHandles = null);
 
 /// <summary>
 /// The full profile, for its owner and for admins. <see cref="KycDocumentResponse.DownloadUrl"/> is set only for admins.
@@ -26,6 +33,7 @@ public record TailorProfileResponse(
     double Longitude,
     string PriceBand,
     int LeadTimeDays,
+    SocialHandlesDto SocialHandles,
     string Status,
     string? RejectionReason,
     IReadOnlyList<TailorPhotoResponse> Photos,

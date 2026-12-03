@@ -30,6 +30,30 @@ public class TailorTests(TailorFitApiFactory api)
         Assert.Equal(["GovernmentId", "Portfolio"], updated.MissingKycDocuments);
     }
 
+    [Fact]
+    public async Task Social_handles_are_optional_kyc_evidence_for_admins_only()
+    {
+        var city = NewCity();
+        var tailor = await api.CreateClientAsync(TestRoles.Tailor);
+        var withSocial = Details(city) with { SocialHandles = new SocialHandlesDto("@ngozi.couture", "ngozi_c", null, null, "https://ngozi.example") };
+
+        var saved = await SaveAsync(tailor, withSocial);
+        var invalid = await tailor.Http.PutAsJsonAsync("/api/tailors/me", Details(city) with { SocialHandles = new SocialHandlesDto("instagram.com/ngozi", null, null, null, null) });
+        await AddKycAsync(tailor, "GovernmentId");
+        await AddKycAsync(tailor, "Portfolio");
+        await tailor.Http.PostAsync("/api/tailors/me/kyc/submit", null);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var review = await admin.Http.GetFromJsonAsync<TailorProfileResponse>($"/api/admin/tailors/{saved.TailorId}");
+        await admin.Http.PostAsync($"/api/admin/tailors/{saved.TailorId}/verify", null);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var publicJson = await customer.Http.GetStringAsync($"/api/tailors/{saved.TailorId}");
+
+        Assert.Equal("ngozi.couture", saved.SocialHandles.Instagram);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(new SocialHandlesDto("ngozi.couture", "ngozi_c", null, null, "https://ngozi.example"), review!.SocialHandles);
+        Assert.DoesNotContain("ngozi.couture", publicJson);
+    }
+
     [Theory]
     [InlineData("countryCode")]
     [InlineData("priceBand")]

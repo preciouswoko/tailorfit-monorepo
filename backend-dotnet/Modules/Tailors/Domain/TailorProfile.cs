@@ -28,6 +28,11 @@ public sealed class TailorProfile
     public double Longitude { get; private set; }
     public PriceBand PriceBand { get; private set; }
     public int LeadTimeDays { get; private set; }
+    public string? InstagramHandle { get; private set; }
+    public string? TikTokHandle { get; private set; }
+    public string? FacebookHandle { get; private set; }
+    public string? XHandle { get; private set; }
+    public string? WebsiteUrl { get; private set; }
     public VerificationStatus Status { get; private set; } = VerificationStatus.Draft;
     public string? RejectionReason { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -37,6 +42,8 @@ public sealed class TailorProfile
 
     public IReadOnlyList<TailorPhoto> Photos => _photos;
     public IReadOnlyList<KycDocument> KycDocuments => _kycDocuments;
+
+    public SocialHandles SocialHandles => new(InstagramHandle, TikTokHandle, FacebookHandle, XHandle, WebsiteUrl);
 
     public bool CanEditKyc => Status is VerificationStatus.Draft or VerificationStatus.Rejected;
     public bool CanAddPhoto => _photos.Count < MaxPhotos;
@@ -62,6 +69,11 @@ public sealed class TailorProfile
         Longitude = details.Location.Longitude;
         PriceBand = details.PriceBand;
         LeadTimeDays = details.LeadTimeDays;
+        InstagramHandle = details.SocialHandles.Instagram;
+        TikTokHandle = details.SocialHandles.TikTok;
+        FacebookHandle = details.SocialHandles.Facebook;
+        XHandle = details.SocialHandles.X;
+        WebsiteUrl = details.SocialHandles.Website;
         UpdatedAtUtc = now;
     }
 

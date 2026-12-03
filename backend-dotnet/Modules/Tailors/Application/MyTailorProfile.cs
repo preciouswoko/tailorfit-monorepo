@@ -55,7 +55,10 @@ public sealed class SaveMyTailorProfile(ITailorProfileRepository profiles, Tailo
                 Clean(address.PostalCode)),
             new GeoPoint(request.Latitude, request.Longitude),
             priceBand,
-            request.LeadTimeDays);
+            request.LeadTimeDays,
+            request.SocialHandles is { } social
+                ? SocialHandles.Normalize(social.Instagram, social.TikTok, social.Facebook, social.X, social.Website)
+                : SocialHandles.None);
 
         var problem = details.Validate();
         return problem is null ? details : Error.Validation(problem);

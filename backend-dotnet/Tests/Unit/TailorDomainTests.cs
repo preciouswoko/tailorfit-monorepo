@@ -9,7 +9,7 @@ public class TailorDomainTests
 
     private static TailorDetails Valid() => new(
         "Ngozi Couture", null, new TailorAddress("12 Broad Street", "Lagos", null, "NG", null),
-        new GeoPoint(6.45, 3.39), PriceBand.Standard, 7);
+        new GeoPoint(6.45, 3.39), PriceBand.Standard, 7, SocialHandles.None);
 
     [Fact]
     public void Valid_details_pass() => Assert.Null(Valid().Validate());
@@ -32,6 +32,23 @@ public class TailorDomainTests
     [InlineData(121)]
     public void Lead_time_is_one_to_120_days(int days) =>
         Assert.NotNull((Valid() with { LeadTimeDays = days }).Validate());
+
+    [Fact]
+    public void Social_handles_are_trimmed_and_lose_the_at_sign()
+    {
+        var social = SocialHandles.Normalize(" @ngozi.couture ", "", null, "@ngozi_c", " https://ngozi.example ");
+
+        Assert.Equal(new SocialHandles("ngozi.couture", null, null, "ngozi_c", "https://ngozi.example"), social);
+        Assert.Null(social.Validate());
+    }
+
+    [Theory]
+    [InlineData("https://instagram.com/ngozi", null)]
+    [InlineData("ngozi couture", null)]
+    [InlineData(null, "ftp://ngozi.example")]
+    [InlineData(null, "ngozi.example")]
+    public void Social_handles_must_be_plain_handles_and_websites_must_be_links(string? instagram, string? website) =>
+        Assert.NotNull((Valid() with { SocialHandles = SocialHandles.Normalize(instagram, null, null, null, website) }).Validate());
 
     [Fact]
     public void A_new_profile_is_a_draft_missing_id_and_portfolio()
