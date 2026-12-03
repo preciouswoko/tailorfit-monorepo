@@ -53,6 +53,27 @@ public sealed class R2ObjectStorage : IObjectStorage
             Expires = DateTime.UtcNow.AddMinutes(expiresMinutes)
         });
 
+    public async Task<int> DeleteObjectsAsync(IReadOnlyCollection<string> objectKeys, CancellationToken ct)
+    {
+        if (objectKeys.Count == 0) return 0;
+        if (!IsConfigured) throw new InvalidOperationException("Cloudflare R2 credentials are not configured.");
+
+        var sent = 0;
+        foreach (var batch in objectKeys.Chunk(1000))
+        {
+            var request = new DeleteObjectsRequest
+            {
+                BucketName = _bucket,
+                Objects = batch.Select(key => new KeyVersion { Key = key }).ToList()
+            };
+
+            await _s3!.DeleteObjectsAsync(request, ct);
+            sent += batch.Length;
+        }
+
+        return sent;
+    }
+
     private string Presign(GetPreSignedUrlRequest request)
     {
         if (!IsConfigured) throw new InvalidOperationException("Cloudflare R2 credentials are not configured.");

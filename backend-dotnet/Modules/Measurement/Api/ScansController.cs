@@ -14,7 +14,8 @@ public sealed class ScansController(
     DispatchScan dispatchScan,
     CompleteScan completeScan,
     GetScan getScan,
-    ListMyScans listMyScans) : ControllerBase
+    ListMyScans listMyScans,
+    DeleteMyScanData deleteMyScanData) : ControllerBase
 {
     [Authorize]
     [HttpPost]
@@ -59,6 +60,14 @@ public sealed class ScansController(
     {
         var scans = await listMyScans.HandleAsync(User.UserId()!, ct);
         return Ok(scans);
+    }
+
+    [Authorize]
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteMine(CancellationToken ct)
+    {
+        var result = await deleteMyScanData.HandleAsync(User.UserId()!, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 
     [Authorize]

@@ -26,6 +26,9 @@ public record BodyMeasurements(
     double NeckCm,
     double InseamCm);
 
+/// <summary>Outcome of erasing the caller's body-scan data: rows deleted and photo keys sent to R2.</summary>
+public record ScanDataDeletedResponse(int DeletedScans, int DeletedPhotos);
+
 /// <summary>Body of the HMAC-signed callback the scan worker posts to /api/scans/{scanId}/complete.</summary>
 public record ScanCompleteWebhook(
     string ScanId,
