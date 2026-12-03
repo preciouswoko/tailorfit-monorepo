@@ -25,3 +25,12 @@
 - Modal callbacks MUST fail closed when `MODAL_WEBHOOK_HMAC_SECRET` is unset, enforce a 5-minute replay window (`X-TailorFit-Timestamp`), and match URL `scanId` to body `scanId`.
 - Never claim placeholder height-ratio math is a 3D mesh scan; always set `isEstimate: true` until SMPL-X inference is active.
 - Update `contracts/openapi.yaml` before changing API payloads across stacks.
+
+## Working on a task
+- Tasks come from the TailorFit build planner and are done in order (T01, T02, ...).
+- Branch name `task/TNN-short-name`; one PR per task; PR title starts with `TNN:`.
+- If a task changes an API payload, update `contracts/openapi.yaml` in the same PR first.
+- Every PR is reviewed by a different agent before Precious merges: Claude Code reviews Devin and OpenCode PRs; Devin reviews Claude Code PRs.
+- Who does what: Claude Code for security, payments and cross-stack design; Devin for long UI and integration builds; OpenCode for small, well-scoped CRUD, config and screen tasks.
+- CI must be green before review.
+- No AI tool credited anywhere in commits, PR titles or PR descriptions (keep the existing rule).
