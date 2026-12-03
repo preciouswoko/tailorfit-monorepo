@@ -7,6 +7,10 @@ public interface INotificationRepository
 {
     Task AddAsync(NotificationRecord record, CancellationToken ct = default);
     Task<IReadOnlyList<NotificationRecord>> ListVisibleToAsync(string userId, string role, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListReadIdsAsync(string userId, IReadOnlyCollection<string> notificationIds, CancellationToken ct = default);
+    Task<NotificationRecord?> FindVisibleToAsync(string notificationId, string userId, string role, CancellationToken ct = default);
+    Task<bool> IsReadAsync(string notificationId, string userId, CancellationToken ct = default);
+    Task AddReadAsync(NotificationRead read, CancellationToken ct = default);
 }
 
 public interface IDeviceTokenRepository

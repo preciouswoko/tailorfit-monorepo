@@ -14,6 +14,19 @@ internal sealed class NotificationRecordConfiguration : IEntityTypeConfiguration
     }
 }
 
+internal sealed class NotificationReadConfiguration : IEntityTypeConfiguration<NotificationRead>
+{
+    public void Configure(EntityTypeBuilder<NotificationRead> builder)
+    {
+        builder.ToTable("NotificationReads");
+        builder.HasKey(r => new { r.NotificationId, r.UserId });
+        builder.HasOne<NotificationRecord>()
+            .WithMany()
+            .HasForeignKey(r => r.NotificationId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceToken>
 {
     public void Configure(EntityTypeBuilder<DeviceToken> builder)

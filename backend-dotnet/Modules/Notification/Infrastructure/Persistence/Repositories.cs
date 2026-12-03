@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Notification.Application;
 using TailorFit.Modules.Notification.Domain;
@@ -19,6 +20,41 @@ internal sealed class NotificationRepository(TailorFitDbContext db) : INotificat
             .OrderByDescending(n => n.CreatedAtUtc)
             .Take(limit)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListReadIdsAsync(
+        string userId, IReadOnlyCollection<string> notificationIds, CancellationToken ct = default)
+    {
+        if (notificationIds.Count == 0) return [];
+
+        return await db.Set<NotificationRead>().AsNoTracking()
+            .Where(r => r.UserId == userId && notificationIds.Contains(r.NotificationId))
+            .Select(r => r.NotificationId)
+            .ToListAsync(ct);
+    }
+
+    public Task<NotificationRecord?> FindVisibleToAsync(
+        string notificationId, string userId, string role, CancellationToken ct = default) =>
+        db.Set<NotificationRecord>()
+            .Where(n => n.Id == notificationId
+                && (n.UserId == userId || (n.UserId == null && (n.TargetRole == TargetRoles.All || n.TargetRole == role))))
+            .FirstOrDefaultAsync(ct);
+
+    public Task<bool> IsReadAsync(string notificationId, string userId, CancellationToken ct = default) =>
+        db.Set<NotificationRead>().AnyAsync(r => r.NotificationId == notificationId && r.UserId == userId, ct);
+
+    public async Task AddReadAsync(NotificationRead read, CancellationToken ct = default)
+    {
+        db.Set<NotificationRead>().Add(read);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another request marked it read first; the end state is the same.
+            db.Entry(read).State = EntityState.Detached;
+        }
+    }
 }
 
 internal sealed class DeviceTokenRepository(TailorFitDbContext db) : IDeviceTokenRepository
