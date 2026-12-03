@@ -9,7 +9,12 @@ namespace TailorFit.Modules.Measurement.Api;
 
 [ApiController]
 [Route("api/scans")]
-public sealed class ScansController(CreateScan createScan, DispatchScan dispatchScan, CompleteScan completeScan) : ControllerBase
+public sealed class ScansController(
+    CreateScan createScan,
+    DispatchScan dispatchScan,
+    CompleteScan completeScan,
+    GetScan getScan,
+    ListMyScans listMyScans) : ControllerBase
 {
     [Authorize]
     [HttpPost]
@@ -44,6 +49,23 @@ public sealed class ScansController(CreateScan createScan, DispatchScan dispatch
             Request.Headers["X-TailorFit-Signature"].FirstOrDefault(),
             ct);
 
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Declared before <c>{scanId}</c> so the literal "me" always routes here.</summary>
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> ListMine(CancellationToken ct)
+    {
+        var scans = await listMyScans.HandleAsync(User.UserId()!, ct);
+        return Ok(scans);
+    }
+
+    [Authorize]
+    [HttpGet("{scanId}")]
+    public async Task<IActionResult> GetById(string scanId, CancellationToken ct)
+    {
+        var result = await getScan.HandleAsync(User.UserId()!, scanId, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

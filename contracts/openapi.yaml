@@ -68,6 +68,22 @@ components:
         sleeveCm: { type: number }
         neckCm: { type: number }
         inseamCm: { type: number }
+    ScanResult:
+      type: object
+      required: [scanId, status, isEstimate, createdAtUtc]
+      properties:
+        scanId: { type: string }
+        status: { type: string }
+        isEstimate: { type: boolean }
+        method: { type: string, nullable: true }
+        avatarGlbUrl: { type: string, nullable: true }
+        measurements:
+          oneOf:
+            - $ref: '#/components/schemas/BodyMeasurements'
+            - type: 'null'
+        errorMessage: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        completedAtUtc: { type: string, format: date-time, nullable: true }
     ScanCompleteWebhook:
       type: object
       required: [scanId, userId, status, isEstimate]
@@ -164,6 +180,33 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CreateScanResponse' }
+  /api/scans/me:
+    get:
+      summary: List the authenticated user's scans, newest first (maximum 50)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The caller's scans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ScanResult' }
+        '401': { description: Missing or invalid bearer token }
+  /api/scans/{scanId}:
+    get:
+      summary: Read one of the authenticated user's scans
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: scanId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The caller's scan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanResult' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Scan not found for this user }
   /api/scans/{scanId}/dispatch:
     post:
       summary: Trigger the Modal body-scan worker after R2 upload completes
