@@ -14,5 +14,10 @@
       "Read(**/*.pem)",
       "Read(**/*firebase-adminsdk*.json)"
     ]
-  }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "includeCoAuthoredBy": false
 }
