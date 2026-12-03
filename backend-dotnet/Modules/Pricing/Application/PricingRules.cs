@@ -22,12 +22,12 @@ public interface IPricingRuleRepository
 }
 
 /// <summary>Values used when the database has no global rule yet (first start). Rider fee comes from configuration.</summary>
-public sealed record PricingDefaults(int CommissionBps, long RiderFeePerLegMinor);
+public sealed record PricingDefaults(int CommissionBps, long RiderFeePerLegMinor, int RiderCommissionBps);
 
 internal static class PricingMapper
 {
     public static PricingRuleResponse ToResponse(this PricingRule r) => new(
-        r.Id, r.Scope.ToString(), r.SubjectUserId, r.CommissionBps, r.RiderFeePerLegMinor, r.Currency, r.EffectiveFromUtc,
+        r.Id, r.Scope.ToString(), r.SubjectUserId, r.CommissionBps, r.RiderFeePerLegMinor, r.RiderCommissionBps, r.Currency, r.EffectiveFromUtc,
         r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason);
 
     public static bool TryParseScope(string? value, out PricingScope scope)
@@ -74,7 +74,8 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
             return Error.Validation("effectiveFromUtc can't be in the past; past orders keep the values they were priced with.");
 
         var subject = string.IsNullOrWhiteSpace(request.SubjectUserId) ? null : request.SubjectUserId.Trim();
-        var draft = new PricingRuleDraft(scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, effectiveFrom, request.Reason ?? string.Empty);
+        var draft = new PricingRuleDraft(
+            scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, request.RiderCommissionBps, effectiveFrom, request.Reason ?? string.Empty);
         var problem = draft.Validate();
         if (problem is not null) return Error.Validation(problem);
 
@@ -117,18 +118,22 @@ public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider
         var resolved = PricingResolver.Resolve(await rules.ListRelevantAsync(parties, ct), parties, moment);
 
         var commission = resolved.Commission.CommissionBps!.Value;
+        var riderCommission = resolved.RiderCommission.RiderCommissionBps!.Value;
         return new PricingSnapshot(
             commission,
             PricingRule.MaxBasisPoints - commission,
             resolved.RiderFee.RiderFeePerLegMinor!.Value,
+            riderCommission,
+            PricingRule.MaxBasisPoints - riderCommission,
             resolved.RiderFee.Currency,
             resolved.Commission.Id,
             resolved.RiderFee.Id,
+            resolved.RiderCommission.Id,
             moment);
     }
 }
 
-/// <summary>Creates the first global rule (80% tailor, 20% TailorFit, configured rider fee) if none exists.</summary>
+/// <summary>Creates the first global rule (tailor 80/20, configured delivery fee, rider 90/10) if none exists.</summary>
 public sealed class PricingSeeder(IPricingRuleRepository rules, PricingDefaults defaults, TimeProvider clock)
 {
     public const string SystemUserId = "system";
@@ -138,7 +143,8 @@ public sealed class PricingSeeder(IPricingRuleRepository rules, PricingDefaults 
         if (await rules.AnyGlobalAsync(ct)) return;
 
         var draft = new PricingRuleDraft(
-            PricingScope.Global, null, defaults.CommissionBps, defaults.RiderFeePerLegMinor, DateTimeOffset.UnixEpoch, "Launch default (decision 2)");
+            PricingScope.Global, null, defaults.CommissionBps, defaults.RiderFeePerLegMinor, defaults.RiderCommissionBps,
+            DateTimeOffset.UnixEpoch, "Launch default (decision 2)");
         rules.Add(PricingRule.Create(draft, SystemUserId, clock.GetUtcNow()));
         await rules.SaveChangesAsync(ct);
     }

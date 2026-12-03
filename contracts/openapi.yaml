@@ -450,7 +450,7 @@ components:
         updatedAtUtc: { type: string, format: date-time }
     PricingScope:
       type: string
-      description: Global applies to everyone. Customer overrides may set commission and rider fee; Tailor overrides set commission only; Rider overrides set rider fee only.
+      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission and the delivery fee; Tailor overrides set the tailor commission only; Rider overrides set the delivery fee and the rider commission.
       enum: [Global, Customer, Tailor, Rider]
     CreatePricingRuleRequest:
       type: object
@@ -459,7 +459,8 @@ components:
         scope: { $ref: '#/components/schemas/PricingScope' }
         subjectUserId: { type: string, nullable: true, description: Required for Customer, Tailor and Rider (must be a user with that role); empty for Global }
         commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
-        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Rider fee per delivery leg in minor units (kobo) }
+        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Delivery fee per leg in minor units (kobo) }
+        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
         effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
         reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
     RetirePricingRuleRequest:
@@ -477,6 +478,7 @@ components:
         subjectUserId: { type: string, nullable: true }
         commissionBps: { type: integer, nullable: true }
         riderFeePerLegMinor: { type: integer, format: int64, nullable: true }
+        riderCommissionBps: { type: integer, nullable: true }
         currency: { type: string, example: NGN }
         effectiveFromUtc: { type: string, format: date-time }
         reason: { type: string }
@@ -495,15 +497,18 @@ components:
         total: { type: integer }
     PricingSnapshot:
       type: object
-      description: 'The values for one order at one moment. Commission from the Customer, then Tailor, then Global rule; rider fee from the Customer, then Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
-      required: [commissionBps, tailorShareBps, riderFeePerLegMinor, currency, commissionRuleId, riderFeeRuleId, resolvedAtUtc]
+      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
+      required: [commissionBps, tailorShareBps, riderFeePerLegMinor, riderCommissionBps, riderShareBps, currency, commissionRuleId, riderFeeRuleId, riderCommissionRuleId, resolvedAtUtc]
       properties:
         commissionBps: { type: integer }
         tailorShareBps: { type: integer }
         riderFeePerLegMinor: { type: integer, format: int64 }
+        riderCommissionBps: { type: integer }
+        riderShareBps: { type: integer }
         currency: { type: string }
         commissionRuleId: { type: string }
         riderFeeRuleId: { type: string }
+        riderCommissionRuleId: { type: string }
         resolvedAtUtc: { type: string, format: date-time }
 paths:
   /health:

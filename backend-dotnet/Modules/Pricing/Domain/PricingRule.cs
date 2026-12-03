@@ -22,8 +22,11 @@ public sealed class PricingRule
     /// <summary>TailorFit's share of the order price in basis points (2000 = 20%); the tailor gets the rest.</summary>
     public int? CommissionBps { get; private set; }
 
-    /// <summary>What a rider earns per delivery leg, in minor units of <see cref="Currency"/> (kobo for NGN).</summary>
+    /// <summary>The delivery fee per leg, in minor units of <see cref="Currency"/> (kobo for NGN).</summary>
     public long? RiderFeePerLegMinor { get; private set; }
+
+    /// <summary>TailorFit's share of each delivery fee in basis points (1000 = 10%); the rider gets the rest.</summary>
+    public int? RiderCommissionBps { get; private set; }
 
     public string Currency { get; private set; } = DefaultCurrency;
     public DateTimeOffset EffectiveFromUtc { get; private set; }
@@ -49,6 +52,7 @@ public sealed class PricingRule
             SubjectUserId = draft.SubjectUserId,
             CommissionBps = draft.CommissionBps,
             RiderFeePerLegMinor = draft.RiderFeePerLegMinor,
+            RiderCommissionBps = draft.RiderCommissionBps,
             EffectiveFromUtc = draft.EffectiveFromUtc,
             Reason = draft.Reason.Trim(),
             CreatedByUserId = createdByUserId,
@@ -70,8 +74,9 @@ public sealed class PricingRule
 }
 
 /// <summary>
-/// Global applies to everyone. Customer overrides can set commission and rider fee (for example a promotion);
-/// Tailor overrides set commission only; Rider overrides set rider fee only.
+/// Global applies to everyone and can set any value. Customer overrides can set the tailor commission and the delivery
+/// fee (for example a promotion); Tailor overrides set the tailor commission only; Rider overrides set the delivery fee
+/// and the rider commission.
 /// </summary>
 public enum PricingScope
 {
@@ -87,6 +92,7 @@ public sealed record PricingRuleDraft(
     string? SubjectUserId,
     int? CommissionBps,
     long? RiderFeePerLegMinor,
+    int? RiderCommissionBps,
     DateTimeOffset EffectiveFromUtc,
     string Reason)
 {
@@ -98,16 +104,20 @@ public sealed record PricingRuleDraft(
     {
         if ((Scope == PricingScope.Global) != (SubjectUserId is null))
             return "subjectUserId is required for Customer, Tailor and Rider rules and must be empty for Global.";
-        if (CommissionBps is null && RiderFeePerLegMinor is null)
-            return "Set commissionBps, riderFeePerLegMinor or both.";
+        if (CommissionBps is null && RiderFeePerLegMinor is null && RiderCommissionBps is null)
+            return "Set at least one of commissionBps, riderFeePerLegMinor and riderCommissionBps.";
         if (CommissionBps is < 0 or > PricingRule.MaxBasisPoints)
             return $"commissionBps must be between 0 and {PricingRule.MaxBasisPoints}.";
+        if (RiderCommissionBps is < 0 or > PricingRule.MaxBasisPoints)
+            return $"riderCommissionBps must be between 0 and {PricingRule.MaxBasisPoints}.";
         if (RiderFeePerLegMinor is < 0)
             return "riderFeePerLegMinor cannot be negative.";
-        if (Scope == PricingScope.Tailor && RiderFeePerLegMinor is not null)
-            return "Tailor rules set commission only.";
+        if (Scope == PricingScope.Tailor && (RiderFeePerLegMinor is not null || RiderCommissionBps is not null))
+            return "Tailor rules set commissionBps only.";
         if (Scope == PricingScope.Rider && CommissionBps is not null)
-            return "Rider rules set the rider fee only.";
+            return "Rider rules set riderFeePerLegMinor and riderCommissionBps only.";
+        if (Scope == PricingScope.Customer && RiderCommissionBps is not null)
+            return "Customer rules can't change the rider commission.";
         if (!IsValidReason(Reason))
             return $"reason is required and at most {PricingRule.MaxReasonLength} characters.";
         return null;

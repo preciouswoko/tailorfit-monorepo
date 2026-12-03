@@ -13,7 +13,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261203183708_AddPricingRules")]
+    [Migration("20261203185201_AddPricingRules")]
     partial class AddPricingRules
     {
         /// <inheritdoc />
@@ -478,6 +478,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("RetiredReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("RiderCommissionBps")
+                        .HasColumnType("integer");
 
                     b.Property<long?>("RiderFeePerLegMinor")
                         .HasColumnType("bigint");

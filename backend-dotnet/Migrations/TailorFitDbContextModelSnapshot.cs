@@ -476,6 +476,9 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int?>("RiderCommissionBps")
+                        .HasColumnType("integer");
+
                     b.Property<long?>("RiderFeePerLegMinor")
                         .HasColumnType("bigint");
 

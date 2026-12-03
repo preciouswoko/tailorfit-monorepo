@@ -11,7 +11,10 @@ public static class PricingModule
     /// <summary>TailorFit's default share: 20% (decision 2: 80% tailor, 20% TailorFit).</summary>
     public const int DefaultCommissionBps = 2000;
 
-    /// <summary>Placeholder rider fee per leg until set in configuration or by an admin rule.</summary>
+    /// <summary>TailorFit's share of each delivery fee: 10%, like the tailor commission pattern.</summary>
+    public const int DefaultRiderCommissionBps = 1000;
+
+    /// <summary>Placeholder delivery fee per leg until set in configuration or by an admin rule.</summary>
     public const long DefaultRiderFeePerLegNgn = 2000;
 
     public static IServiceCollection AddPricingModule(this IServiceCollection services, IConfiguration config)
@@ -21,7 +24,7 @@ public static class PricingModule
             : DefaultRiderFeePerLegNgn;
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton(new PricingDefaults(DefaultCommissionBps, riderFeeNgn * 100));
+        services.AddSingleton(new PricingDefaults(DefaultCommissionBps, riderFeeNgn * 100, DefaultRiderCommissionBps));
         services.AddScoped<IPricingRuleRepository, PricingRuleRepository>();
         services.AddScoped<IPricingRules, PricingResolution>();
         services.AddScoped<ListPricingRules>();

@@ -4,17 +4,19 @@ namespace TailorFit.Modules.Pricing.Domain;
 public sealed record PricingParties(string CustomerUserId, string TailorUserId, string? RiderUserId = null);
 
 /// <summary>The rules that won for each value.</summary>
-public sealed record ResolvedPricing(PricingRule Commission, PricingRule RiderFee);
+public sealed record ResolvedPricing(PricingRule Commission, PricingRule RiderFee, PricingRule RiderCommission);
 
 /// <summary>
 /// Picks, for each value separately, the most specific rule that applies at a moment:
-/// commission from Customer, then Tailor, then Global; rider fee from Customer, then Rider, then Global.
+/// tailor commission from Customer, then Tailor, then Global; delivery fee from Customer, then Rider, then Global;
+/// rider commission from Rider, then Global.
 /// Within a scope the latest effective rule wins.
 /// </summary>
 public static class PricingResolver
 {
     private static readonly PricingScope[] CommissionOrder = [PricingScope.Customer, PricingScope.Tailor, PricingScope.Global];
     private static readonly PricingScope[] RiderFeeOrder = [PricingScope.Customer, PricingScope.Rider, PricingScope.Global];
+    private static readonly PricingScope[] RiderCommissionOrder = [PricingScope.Rider, PricingScope.Global];
 
     public static ResolvedPricing Resolve(IEnumerable<PricingRule> rules, PricingParties parties, DateTimeOffset at)
     {
@@ -22,7 +24,8 @@ public static class PricingResolver
 
         return new ResolvedPricing(
             Pick(candidates, CommissionOrder, r => r.CommissionBps is not null, "commission"),
-            Pick(candidates, RiderFeeOrder, r => r.RiderFeePerLegMinor is not null, "rider fee"));
+            Pick(candidates, RiderFeeOrder, r => r.RiderFeePerLegMinor is not null, "rider fee"),
+            Pick(candidates, RiderCommissionOrder, r => r.RiderCommissionBps is not null, "rider commission"));
     }
 
     private static bool IsFor(PricingRule rule, PricingParties parties) => rule.Scope switch

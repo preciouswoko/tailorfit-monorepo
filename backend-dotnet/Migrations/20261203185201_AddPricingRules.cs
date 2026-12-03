@@ -20,6 +20,7 @@ namespace TailorFit.Api.Migrations
                     SubjectUserId = table.Column<string>(type: "text", nullable: true),
                     CommissionBps = table.Column<int>(type: "integer", nullable: true),
                     RiderFeePerLegMinor = table.Column<long>(type: "bigint", nullable: true),
+                    RiderCommissionBps = table.Column<int>(type: "integer", nullable: true),
                     Currency = table.Column<string>(type: "character varying(3)", maxLength: 3, nullable: false),
                     EffectiveFromUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),

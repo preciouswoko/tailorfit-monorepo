@@ -2,7 +2,8 @@ namespace TailorFit.Modules.Pricing.Contracts;
 
 /// <summary>
 /// A new rule. <see cref="Scope"/> is Global, Customer, Tailor or Rider. <see cref="CommissionBps"/> is TailorFit's
-/// share in basis points (2000 = 20%). <see cref="RiderFeePerLegMinor"/> is in minor units (kobo). Omitting
+/// share of the order price in basis points (2000 = 20%). <see cref="RiderFeePerLegMinor"/> is the delivery fee per leg
+/// in minor units (kobo). <see cref="RiderCommissionBps"/> is TailorFit's share of each delivery fee (1000 = 10%). Omitting
 /// <see cref="EffectiveFromUtc"/> means now; it can be in the future but not the past.
 /// </summary>
 public record CreatePricingRuleRequest(
@@ -10,6 +11,7 @@ public record CreatePricingRuleRequest(
     string? SubjectUserId,
     int? CommissionBps,
     long? RiderFeePerLegMinor,
+    int? RiderCommissionBps,
     DateTimeOffset? EffectiveFromUtc,
     string Reason);
 
@@ -21,6 +23,7 @@ public record PricingRuleResponse(
     string? SubjectUserId,
     int? CommissionBps,
     long? RiderFeePerLegMinor,
+    int? RiderCommissionBps,
     string Currency,
     DateTimeOffset EffectiveFromUtc,
     string Reason,
@@ -38,12 +41,15 @@ public record PricingSnapshot(
     int CommissionBps,
     int TailorShareBps,
     long RiderFeePerLegMinor,
+    int RiderCommissionBps,
+    int RiderShareBps,
     string Currency,
     string CommissionRuleId,
     string RiderFeeRuleId,
+    string RiderCommissionRuleId,
     DateTimeOffset ResolvedAtUtc);
 
-/// <summary>For orders (T16) and dispatch (T20): the commission split and rider fee for the people on an order.</summary>
+/// <summary>For orders (T16) and dispatch (T20): the tailor split, delivery fee and rider split for the people on an order.</summary>
 public interface IPricingRules
 {
     /// <param name="riderUserId">Null at checkout; pass the assigned rider when pricing a delivery leg.</param>
