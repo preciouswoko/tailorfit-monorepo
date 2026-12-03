@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Notification.Application;
 using TailorFit.Modules.Notification.Domain;
@@ -44,7 +45,15 @@ internal sealed class NotificationRepository(TailorFitDbContext db) : INotificat
     public async Task AddReadAsync(NotificationRead read, CancellationToken ct = default)
     {
         db.Set<NotificationRead>().Add(read);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another request marked it read first; the end state is the same.
+            db.Entry(read).State = EntityState.Detached;
+        }
     }
 }
 
