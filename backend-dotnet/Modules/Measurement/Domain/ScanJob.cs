@@ -1,0 +1,76 @@
+namespace TailorFit.Modules.Measurement.Domain;
+
+/// <summary>
+/// One body-scan request: photos uploaded to object storage, processed by the scan worker, then completed or failed.
+/// Results stay flagged as estimates until real 3D inference is active.
+/// </summary>
+public sealed class ScanJob
+{
+    public const double MinHeightCm = 100;
+    public const double MaxHeightCm = 250;
+
+    private ScanJob() { }
+
+    public string Id { get; private set; } = $"SCN-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
+    public string UserId { get; private set; } = string.Empty;
+    public double HeightCm { get; private set; }
+    public double? WeightKg { get; private set; }
+    public string FrontObjectKey { get; private set; } = string.Empty;
+    public string SideObjectKey { get; private set; } = string.Empty;
+    public string Status { get; private set; } = ScanStatus.AwaitingUpload;
+    public bool IsEstimate { get; private set; } = true;
+    public string? Method { get; private set; }
+    public string? AvatarGlbUrl { get; private set; }
+    public string? MeasurementsJson { get; private set; }
+    public string? ErrorMessage { get; private set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? CompletedAtUtc { get; private set; }
+
+    public bool IsFinalized => Status is ScanStatus.Completed or ScanStatus.Failed;
+
+    public static bool IsValidHeight(double heightCm) => heightCm is >= MinHeightCm and <= MaxHeightCm;
+
+    public static ScanJob Start(string userId, double heightCm, double? weightKg)
+    {
+        var scan = new ScanJob { UserId = userId, HeightCm = heightCm, WeightKg = weightKg };
+        scan.FrontObjectKey = $"uploads/{scan.Id}/front.jpg";
+        scan.SideObjectKey = $"uploads/{scan.Id}/side.jpg";
+        return scan;
+    }
+
+    public void MarkProcessing()
+    {
+        if (Status != ScanStatus.AwaitingUpload)
+            throw new InvalidOperationException($"Scan is already {Status}.");
+        Status = ScanStatus.Processing;
+    }
+
+    public void FailDispatch(string reason)
+    {
+        Status = ScanStatus.Failed;
+        ErrorMessage = reason;
+    }
+
+    /// <summary>Records the worker's result. Replays of a finalized scan are rejected.</summary>
+    public void Complete(string status, bool isEstimate, string? method, string? avatarGlbUrl, string? measurementsJson, string? errorMessage)
+    {
+        if (IsFinalized)
+            throw new InvalidOperationException("Scan already finalized.");
+
+        Status = status;
+        IsEstimate = isEstimate;
+        Method = method;
+        AvatarGlbUrl = avatarGlbUrl;
+        MeasurementsJson = measurementsJson;
+        ErrorMessage = errorMessage;
+        CompletedAtUtc = DateTimeOffset.UtcNow;
+    }
+}
+
+public static class ScanStatus
+{
+    public const string AwaitingUpload = "AwaitingUpload";
+    public const string Processing = "Processing";
+    public const string Completed = "Completed";
+    public const string Failed = "Failed";
+}

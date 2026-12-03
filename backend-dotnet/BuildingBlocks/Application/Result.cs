@@ -1,0 +1,43 @@
+namespace TailorFit.BuildingBlocks.Application;
+
+/// <summary>Kinds of failure a use case can report; the API layer maps each to an HTTP status.</summary>
+public enum ErrorKind
+{
+    Validation,
+    Unauthorized,
+    NotFound,
+    Conflict,
+    Unavailable,
+    UpstreamFailure
+}
+
+/// <summary>A use-case failure. <see cref="Message"/> is safe to show to the caller; null means no body.</summary>
+public sealed record Error(ErrorKind Kind, string? Message = null)
+{
+    public static Error Validation(string? message = null) => new(ErrorKind.Validation, message);
+    public static Error Unauthorized(string? message = null) => new(ErrorKind.Unauthorized, message);
+    public static Error NotFound(string? message = null) => new(ErrorKind.NotFound, message);
+    public static Error Conflict(string? message = null) => new(ErrorKind.Conflict, message);
+    public static Error Unavailable(string? message = null) => new(ErrorKind.Unavailable, message);
+    public static Error UpstreamFailure(string? message = null) => new(ErrorKind.UpstreamFailure, message);
+}
+
+/// <summary>Outcome of a use case: a value or an <see cref="Error"/>.</summary>
+public sealed class Result<T>
+{
+    private Result(T? value, Error? error)
+    {
+        Value = value;
+        Error = error;
+    }
+
+    public T? Value { get; }
+    public Error? Error { get; }
+    public bool IsSuccess => Error is null;
+
+    public static Result<T> Success(T value) => new(value, null);
+    public static Result<T> Failure(Error error) => new(default, error);
+
+    public static implicit operator Result<T>(T value) => Success(value);
+    public static implicit operator Result<T>(Error error) => Failure(error);
+}

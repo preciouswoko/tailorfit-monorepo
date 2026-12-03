@@ -1,0 +1,66 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.BuildingBlocks.Infrastructure.Storage;
+using TailorFit.Modules.Identity;
+using TailorFit.Modules.Measurement;
+using TailorFit.Modules.Notification;
+using TailorFit.Modules.Support;
+using Xunit;
+
+namespace TailorFit.Api.Tests.Architecture;
+
+/// <summary>Every controller can be built from the module registrations, with scopes validated.</summary>
+public class CompositionTests
+{
+    [Fact]
+    public void All_controllers_resolve_from_module_registrations()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["JWT_SECRET"] = new string('k', 48) })
+            .Build();
+
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(config)
+            .AddSingleton<IHostEnvironment>(new TestHostEnvironment())
+            .AddSingleton<IHostApplicationLifetime, TestApplicationLifetime>();
+        services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+        services.AddIdentityModule(config).AddNotificationModule().AddMeasurementModule().AddSupportModule();
+
+        var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
+            .ToList();
+        foreach (var type in controllerTypes)
+            services.AddScoped(type);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        using var scope = provider.CreateScope();
+
+        Assert.Equal(5, controllerTypes.Count);
+        foreach (var type in controllerTypes)
+            Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
+    }
+
+    private sealed class TestApplicationLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "TailorFit.Api.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

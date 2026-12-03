@@ -1,0 +1,31 @@
+using TailorFit.Modules.Notification.Application;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Notification.Infrastructure.Channels;
+using TailorFit.Modules.Notification.Infrastructure.Persistence;
+using TailorFit.Modules.Notification.Infrastructure.Realtime;
+
+namespace TailorFit.Modules.Notification;
+
+public static class NotificationModule
+{
+    public static IServiceCollection AddNotificationModule(this IServiceCollection services)
+    {
+        services.AddSignalR();
+        services.AddHttpClient();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IDeviceTokenRepository, DeviceTokenRepository>();
+        services.AddSingleton<IRealtimeChannel, SignalRRealtimeChannel>();
+        services.AddSingleton<IPushChannel, FirebasePushChannel>();
+        services.AddSingleton<IEmailChannel, ResendEmailChannel>();
+        services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<ListMyNotifications>();
+        services.AddScoped<RegisterDeviceToken>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapNotificationHub(this IEndpointRouteBuilder endpoints, string path)
+    {
+        endpoints.MapHub<TailorFitHub>(path);
+        return endpoints;
+    }
+}
