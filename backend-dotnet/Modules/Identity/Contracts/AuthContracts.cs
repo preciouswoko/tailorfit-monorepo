@@ -1,5 +1,24 @@
 namespace TailorFit.Modules.Identity.Contracts;
 
-public record RegisterRequest(string Email, string Password, string FullName, string Role);
-public record LoginRequest(string Email, string Password);
-public record AuthResponse(string Token, string UserId, string Email, string Role);
+/// <summary>Sign-up. <see cref="PhoneNumber"/> is optional and must be E.164 (for example +2348012345678).</summary>
+public record RegisterRequest(string Email, string Password, string FullName, string Role, string? PhoneNumber = null);
+
+/// <summary>Sign in with an email or a phone number, plus the password.</summary>
+public record LoginRequest(string? Email, string Password, string? PhoneNumber = null);
+
+public record RefreshSessionRequest(string RefreshToken);
+public record LogoutRequest(string RefreshToken);
+public record PasswordResetRequest(string Email);
+public record PasswordResetConfirmRequest(string Token, string NewPassword);
+
+/// <summary>
+/// A signed-in session. <see cref="Token"/> is the short-lived access token (send as Bearer);
+/// <see cref="RefreshToken"/> gets a new pair from /api/auth/refresh and can be used once.
+/// </summary>
+public record AuthResponse(
+    string Token,
+    string UserId,
+    string Email,
+    string Role,
+    string RefreshToken,
+    DateTimeOffset AccessTokenExpiresAtUtc);

@@ -8,7 +8,10 @@ public enum ErrorKind
     NotFound,
     Conflict,
     Unavailable,
-    UpstreamFailure
+    UpstreamFailure,
+
+    /// <summary>The caller must do something first, such as give consent (HTTP 428).</summary>
+    PreconditionRequired
 }
 
 /// <summary>A use-case failure. <see cref="Message"/> is safe to show to the caller; null means no body.</summary>
@@ -20,6 +23,7 @@ public sealed record Error(ErrorKind Kind, string? Message = null)
     public static Error Conflict(string? message = null) => new(ErrorKind.Conflict, message);
     public static Error Unavailable(string? message = null) => new(ErrorKind.Unavailable, message);
     public static Error UpstreamFailure(string? message = null) => new(ErrorKind.UpstreamFailure, message);
+    public static Error PreconditionRequired(string? message = null) => new(ErrorKind.PreconditionRequired, message);
 }
 
 /// <summary>Outcome of a use case: a value or an <see cref="Error"/>.</summary>

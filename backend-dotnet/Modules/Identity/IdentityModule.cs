@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
@@ -27,6 +28,7 @@ public static class IdentityModule
                     ValidateIssuer = true,
                     ValidateAudience = true,
                     ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(30),
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwt.Issuer,
                     ValidAudience = jwt.Audience,
@@ -48,10 +50,26 @@ public static class IdentityModule
         services.AddScoped<UserRepository>();
         services.AddScoped<IUserRepository>(sp => sp.GetRequiredService<UserRepository>());
         services.AddScoped<IUserDirectory>(sp => sp.GetRequiredService<UserRepository>());
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
+        services.AddScoped<IConsentRepository, ConsentRepository>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(new PasswordResetOptions(config["PASSWORD_RESET_URL"]));
+
+        services.AddScoped<SessionIssuer>();
         services.AddScoped<RegisterUser>();
         services.AddScoped<LoginUser>();
+        services.AddScoped<RefreshSession>();
+        services.AddScoped<Logout>();
+        services.AddScoped<RequestPasswordReset>();
+        services.AddScoped<ResetPassword>();
+        services.AddScoped<GetMyProfile>();
+        services.AddScoped<UpdateMyProfile>();
+        services.AddScoped<GrantConsent>();
+        services.AddScoped<WithdrawConsent>();
+        services.AddScoped<IConsentRegistry, ConsentRegistry>();
         services.AddScoped<IdentitySeeder>();
         return services;
     }

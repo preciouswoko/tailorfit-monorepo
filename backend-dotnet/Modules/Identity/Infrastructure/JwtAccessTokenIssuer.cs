@@ -7,12 +7,14 @@ using TailorFit.Modules.Identity.Domain;
 
 namespace TailorFit.Modules.Identity.Infrastructure;
 
-internal sealed class JwtAccessTokenIssuer(JwtOptions options) : IAccessTokenIssuer
+/// <summary>Short-lived access tokens; clients keep the session alive with refresh tokens.</summary>
+internal sealed class JwtAccessTokenIssuer(JwtOptions options, TimeProvider clock) : IAccessTokenIssuer
 {
-    private static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
-    public string Issue(User user)
+    public AccessToken Issue(User user)
     {
+        var expires = clock.GetUtcNow().Add(Lifetime);
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
         var claims = new[]
         {
@@ -26,9 +28,9 @@ internal sealed class JwtAccessTokenIssuer(JwtOptions options) : IAccessTokenIss
             issuer: options.Issuer,
             audience: options.Audience,
             claims: claims,
-            expires: DateTime.UtcNow.Add(Lifetime),
+            expires: expires.UtcDateTime,
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
-        return new JwtSecurityTokenHandler().WriteToken(jwt);
+        return new AccessToken(new JwtSecurityTokenHandler().WriteToken(jwt), expires);
     }
 }

@@ -13,14 +13,25 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public Task<bool> EmailExistsAsync(string normalizedEmail, CancellationToken ct = default) =>
         Users.AnyAsync(u => u.Email == normalizedEmail, ct);
 
+    public Task<bool> PhoneExistsAsync(string e164, string? exceptUserId = null, CancellationToken ct = default) =>
+        Users.AnyAsync(u => u.PhoneNumber == e164 && u.Id != exceptUserId, ct);
+
     public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct = default) =>
         Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+
+    public Task<User?> FindByPhoneAsync(string e164, CancellationToken ct = default) =>
+        Users.FirstOrDefaultAsync(u => u.PhoneNumber == e164, ct);
+
+    public Task<User?> FindByIdAsync(string userId, CancellationToken ct = default) =>
+        Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
 
     public async Task AddAsync(User user, CancellationToken ct = default)
     {
         Users.Add(user);
         await db.SaveChangesAsync(ct);
     }
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 
     public Task<string?> GetEmailAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct);
@@ -33,4 +44,65 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
 
         return await query.Select(u => u.Email).ToListAsync(ct);
     }
+}
+
+internal sealed class RefreshTokenRepository(TailorFitDbContext db) : IRefreshTokenRepository
+{
+    private DbSet<RefreshToken> Tokens => db.Set<RefreshToken>();
+
+    public Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken ct = default) =>
+        Tokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
+
+    public async Task<IReadOnlyList<RefreshToken>> ListActiveInFamilyAsync(string familyId, CancellationToken ct = default) =>
+        await Tokens.Where(t => t.FamilyId == familyId && t.RevokedAtUtc == null).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<RefreshToken>> ListActiveForUserAsync(string userId, CancellationToken ct = default) =>
+        await Tokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null).ToListAsync(ct);
+
+    public void Add(RefreshToken token) => Tokens.Add(token);
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}
+
+internal sealed class PasswordResetTokenRepository(TailorFitDbContext db) : IPasswordResetTokenRepository
+{
+    private DbSet<PasswordResetToken> Tokens => db.Set<PasswordResetToken>();
+
+    public Task<PasswordResetToken?> FindByHashAsync(string tokenHash, CancellationToken ct = default) =>
+        Tokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
+
+    public async Task<IReadOnlyList<PasswordResetToken>> ListUnusedForUserAsync(string userId, CancellationToken ct = default) =>
+        await Tokens.Where(t => t.UserId == userId && t.UsedAtUtc == null).ToListAsync(ct);
+
+    public void Add(PasswordResetToken token) => Tokens.Add(token);
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+}
+
+internal sealed class ConsentRepository(TailorFitDbContext db) : IConsentRepository
+{
+    private DbSet<ConsentRecord> Records => db.Set<ConsentRecord>();
+
+    public async Task<IReadOnlyList<ConsentRecord>> ListActiveAsync(string userId, CancellationToken ct = default) =>
+        await Records.Where(c => c.UserId == userId && c.WithdrawnAtUtc == null)
+            .OrderBy(c => c.GrantedAtUtc)
+            .ToListAsync(ct);
+
+    public void Add(ConsentRecord record) => Records.Add(record);
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }

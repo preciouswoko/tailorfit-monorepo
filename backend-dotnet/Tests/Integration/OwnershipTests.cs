@@ -83,6 +83,7 @@ public class OwnershipTests(TailorFitApiFactory api)
 
     private static async Task<string> StartScanAsync(TestUserClient user)
     {
+        await user.GrantBodyScanConsentAsync();
         var response = await user.Http.PostAsJsonAsync("/api/scans", new CreateScanRequest(175, 70));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CreateScanResponse>())!.ScanId;

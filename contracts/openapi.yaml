@@ -18,27 +18,94 @@ components:
     Role:
       type: string
       enum: [Customer, Tailor, Rider, Admin]
+    PhoneNumber:
+      type: string
+      description: International E.164 format with country code, e.g. +2348012345678. Spaces, dashes, dots and brackets are accepted and removed.
+      example: '+2348012345678'
     RegisterRequest:
       type: object
       required: [email, password, fullName, role]
       properties:
         email: { type: string, format: email }
         password: { type: string, minLength: 8 }
-        fullName: { type: string }
+        fullName: { type: string, maxLength: 120 }
         role: { type: string, enum: [Customer, Tailor, Rider] }
+        phoneNumber: { $ref: '#/components/schemas/PhoneNumber' }
     LoginRequest:
       type: object
-      required: [email, password]
+      description: Sign in with email or phone number. If both are sent, email is used.
+      required: [password]
       properties:
-        email: { type: string, format: email }
+        email: { type: string, format: email, nullable: true }
+        phoneNumber: { type: string, nullable: true, description: E.164 phone number }
         password: { type: string }
     AuthResponse:
       type: object
+      required: [token, userId, email, role, refreshToken, accessTokenExpiresAtUtc]
       properties:
-        token: { type: string }
+        token: { type: string, description: Access token (JWT), valid 15 minutes. Send as Bearer. }
         userId: { type: string }
         email: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+        refreshToken: { type: string, description: 'Single-use; valid 30 days. Exchange at /api/auth/refresh for a new pair. Store securely.' }
+        accessTokenExpiresAtUtc: { type: string, format: date-time }
+    RefreshSessionRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    LogoutRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    PasswordResetRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+    PasswordResetConfirmRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token: { type: string, description: The token from the emailed link }
+        newPassword: { type: string, minLength: 8 }
+    UserProfile:
+      type: object
+      required: [userId, email, fullName, role, createdAtUtc, consents]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        phoneNumber: { type: string, nullable: true, description: E.164 }
+        createdAtUtc: { type: string, format: date-time }
+        consents:
+          type: array
+          description: Consents the user currently holds
+          items: { $ref: '#/components/schemas/Consent' }
+    UpdateProfileRequest:
+      type: object
+      description: Omitted or null fields are unchanged. An empty phoneNumber removes the number.
+      properties:
+        fullName: { type: string, maxLength: 120, nullable: true }
+        phoneNumber: { type: string, nullable: true }
+    ConsentPurpose:
+      type: string
+      enum: [BodyScanProcessing]
+    GrantConsentRequest:
+      type: object
+      required: [purpose, policyVersion]
+      properties:
+        purpose: { $ref: '#/components/schemas/ConsentPurpose' }
+        policyVersion: { type: string, description: 'Version of the policy shown to the user. Must be current (BodyScanProcessing: 2026-12-03).' }
+    Consent:
+      type: object
+      required: [purpose, policyVersion, grantedAtUtc]
+      properties:
+        purpose: { $ref: '#/components/schemas/ConsentPurpose' }
+        policyVersion: { type: string }
+        grantedAtUtc: { type: string, format: date-time }
     RegisterDeviceTokenRequest:
       type: object
       required: [fcmToken, platform]
@@ -145,7 +212,7 @@ paths:
         '200': { description: Healthy }
   /api/auth/register:
     post:
-      summary: Register a Customer, Tailor, or Rider account
+      summary: Register a Customer, Tailor, or Rider account and start a session
       requestBody:
         required: true
         content:
@@ -157,9 +224,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { description: Invalid email, password, name, role or phone number }
+        '409': { description: Email or phone number already registered }
   /api/auth/login:
     post:
-      summary: Sign in and receive a JWT bearer token
+      summary: Sign in with email or phone number and start a session
       requestBody:
         required: true
         content:
@@ -171,6 +240,113 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Invalid credentials }
+  /api/auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new access token and refresh token (rotation)
+      description: Anonymous; the refresh token is the proof. Each refresh token works once. Presenting a used one revokes the whole session (all its later tokens).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshSessionRequest' }
+      responses:
+        '200':
+          description: New session tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Refresh token unknown, expired, revoked or reused; sign in again }
+  /api/auth/logout:
+    post:
+      summary: End this device's session by revoking its refresh token
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogoutRequest' }
+      responses:
+        '204': { description: Signed out (also returned when the token was already invalid) }
+        '401': { description: Missing or invalid bearer token }
+  /api/auth/password-reset/request:
+    post:
+      summary: Email a single-use password reset link, valid 30 minutes
+      description: Anonymous. Always 202 so it never reveals whether an account exists. A new request cancels earlier links.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordResetRequest' }
+      responses:
+        '202': { description: If the account exists, a link has been emailed }
+  /api/auth/password-reset/confirm:
+    post:
+      summary: Set a new password from a reset link
+      description: Anonymous; the token from the link is the proof. Signs out every existing session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordResetConfirmRequest' }
+      responses:
+        '204': { description: Password changed }
+        '400': { description: Link invalid, used or expired, or new password too short }
+  /api/users/me:
+    get:
+      summary: Read the signed-in user's profile and consents
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { description: Missing or invalid bearer token }
+    patch:
+      summary: Update the signed-in user's name or phone number
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '400': { description: Invalid name or phone number }
+        '401': { description: Missing or invalid bearer token }
+        '409': { description: Phone number already used by another account }
+  /api/users/me/consents:
+    post:
+      summary: Record consent to a purpose under the current policy version (NDPA)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantConsentRequest' }
+      responses:
+        '200':
+          description: Consent recorded (granting again is harmless)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consent' }
+        '400': { description: Unknown purpose or policy version is not current }
+        '401': { description: Missing or invalid bearer token }
+  /api/users/me/consents/{purpose}:
+    delete:
+      summary: Withdraw consent to a purpose; the record is kept with the withdrawal time
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: purpose, in: path, required: true, schema: { $ref: '#/components/schemas/ConsentPurpose' } }
+      responses:
+        '204': { description: Withdrawn }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Unknown purpose }
   /api/auth/device-token:
     post:
       summary: Register an FCM push token for the signed-in user
@@ -197,6 +373,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CreateScanResponse' }
+        '400': { description: Height out of range }
+        '401': { description: Missing or invalid bearer token }
+        '428': { description: 'Consent to BodyScanProcessing under the current policy version is required first (POST /api/users/me/consents)' }
+        '503': { description: Photo storage is not configured }
   /api/scans/me:
     get:
       summary: List the authenticated user's scans, newest first (maximum 50)

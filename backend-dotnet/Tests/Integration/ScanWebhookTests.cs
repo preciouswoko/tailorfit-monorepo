@@ -77,6 +77,7 @@ public class ScanWebhookTests(TailorFitApiFactory api)
     private async Task<(TestUserClient Owner, string ScanId)> StartScanAsync()
     {
         var owner = await api.CreateClientAsync(TestRoles.Customer);
+        await owner.GrantBodyScanConsentAsync();
         var response = await owner.Http.PostAsJsonAsync("/api/scans", new CreateScanRequest(172, null));
         return (owner, (await response.Content.ReadFromJsonAsync<CreateScanResponse>())!.ScanId);
     }
