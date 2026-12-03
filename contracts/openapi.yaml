@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.3.0
+  version: 1.4.0
   description: Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
 servers:
   - url: https://api.tailorfit.app
@@ -448,6 +448,68 @@ components:
           items: { $ref: '#/components/schemas/MeasurementVersionSummary' }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
+    PricingScope:
+      type: string
+      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission and the delivery fee; Tailor overrides set the tailor commission only; Rider overrides set the delivery fee and the rider commission.
+      enum: [Global, Customer, Tailor, Rider]
+    CreatePricingRuleRequest:
+      type: object
+      required: [scope, reason]
+      properties:
+        scope: { $ref: '#/components/schemas/PricingScope' }
+        subjectUserId: { type: string, nullable: true, description: Required for Customer, Tailor and Rider (must be a user with that role); empty for Global }
+        commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
+        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Delivery fee per leg in minor units (kobo) }
+        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
+        reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
+    RetirePricingRuleRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    PricingRule:
+      type: object
+      description: Rules are never edited. A change is a new rule; retiring records who and why. Together they are the audit trail.
+      required: [ruleId, scope, currency, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        ruleId: { type: string }
+        scope: { $ref: '#/components/schemas/PricingScope' }
+        subjectUserId: { type: string, nullable: true }
+        commissionBps: { type: integer, nullable: true }
+        riderFeePerLegMinor: { type: integer, format: int64, nullable: true }
+        riderCommissionBps: { type: integer, nullable: true }
+        currency: { type: string, example: NGN }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    PricingRulePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PricingRule' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    PricingSnapshot:
+      type: object
+      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
+      required: [commissionBps, tailorShareBps, riderFeePerLegMinor, riderCommissionBps, riderShareBps, currency, commissionRuleId, riderFeeRuleId, riderCommissionRuleId, resolvedAtUtc]
+      properties:
+        commissionBps: { type: integer }
+        tailorShareBps: { type: integer }
+        riderFeePerLegMinor: { type: integer, format: int64 }
+        riderCommissionBps: { type: integer }
+        riderShareBps: { type: integer }
+        currency: { type: string }
+        commissionRuleId: { type: string }
+        riderFeeRuleId: { type: string }
+        riderCommissionRuleId: { type: string }
+        resolvedAtUtc: { type: string, format: date-time }
 paths:
   /health:
     get:
@@ -1044,3 +1106,78 @@ paths:
               schema: { $ref: '#/components/schemas/MeasurementVersion' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set or version for this user }
+  /api/admin/pricing/rules:
+    get:
+      summary: Pricing rules, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { $ref: '#/components/schemas/PricingScope' } }
+        - { name: subjectUserId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRulePage' }
+        '400': { description: Unknown scope }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add a global rule or a per-user override (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePricingRuleRequest' }
+      responses:
+        '201':
+          description: Rule added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+        '400': { description: Invalid values, a backdated start, a value the scope can't set, or a subject that isn't a user with that role }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/rules/{ruleId}/retire:
+    post:
+      summary: Stop an override applying from now (Admin only). Global rules are replaced by a newer rule instead.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ruleId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetirePricingRuleRequest' }
+      responses:
+        '200':
+          description: Retired rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such rule }
+        '409': { description: Already retired, or a Global rule }
+  /api/admin/pricing/resolve:
+    get:
+      summary: Preview the values an order between these users would use (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: customerUserId, in: query, required: true, schema: { type: string } }
+        - { name: tailorUserId, in: query, required: true, schema: { type: string } }
+        - { name: riderUserId, in: query, schema: { type: string } }
+        - { name: at, in: query, schema: { type: string, format: date-time }, description: Defaults to now }
+      responses:
+        '200':
+          description: Resolved values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingSnapshot' }
+        '400': { description: customerUserId or tailorUserId missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
