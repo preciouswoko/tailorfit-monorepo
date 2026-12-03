@@ -97,6 +97,12 @@ components:
         measurements:
           $ref: '#/components/schemas/BodyMeasurements'
         errorMessage: { type: string, nullable: true }
+    ScanDataDeleted:
+      type: object
+      required: [deletedScans, deletedPhotos]
+      properties:
+        deletedScans: { type: integer }
+        deletedPhotos: { type: integer }
     BroadcastNotificationRequest:
       type: object
       required: [targetRole, title, body]
@@ -204,6 +210,17 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ScanResult' }
         '401': { description: Missing or invalid bearer token }
+    delete:
+      summary: Erase all of the authenticated user's scan rows and photos (NDPA right to erasure)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Scan data erased (a repeat call returns zero counts)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanDataDeleted' }
+        '401': { description: Missing or invalid bearer token }
+        '503': { description: Photo storage is not configured; nothing was deleted }
   /api/scans/{scanId}:
     get:
       summary: Read one of the authenticated user's scans

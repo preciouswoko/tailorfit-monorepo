@@ -17,6 +17,7 @@ public static class MeasurementModule
         services.AddScoped<CompleteScan>();
         services.AddScoped<GetScan>();
         services.AddScoped<ListMyScans>();
+        services.AddScoped<DeleteMyScanData>();
         return services;
     }
 }

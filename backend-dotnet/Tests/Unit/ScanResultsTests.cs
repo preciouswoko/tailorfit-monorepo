@@ -91,7 +91,14 @@ public class ScanResultsTests
                 .Take(limit)
                 .ToList());
 
+        public Task<IReadOnlyList<ScanJob>> ListAllOwnedAsync(string userId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ScanJob>>(scans
+                .Where(s => s.UserId == userId)
+                .ToList());
+
         public void Add(ScanJob scan) => throw new NotSupportedException();
+
+        public void RemoveRange(IEnumerable<ScanJob> scansToRemove) => throw new NotSupportedException();
 
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
