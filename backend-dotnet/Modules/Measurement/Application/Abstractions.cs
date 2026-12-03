@@ -6,6 +6,7 @@ public interface IScanRepository
 {
     Task<ScanJob?> FindAsync(string scanId, CancellationToken ct = default);
     Task<ScanJob?> FindOwnedAsync(string scanId, string userId, CancellationToken ct = default);
+    Task<IReadOnlyList<ScanJob>> ListOwnedAsync(string userId, int limit, CancellationToken ct = default);
     void Add(ScanJob scan);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

@@ -27,6 +27,13 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
     public Task<ScanJob?> FindOwnedAsync(string scanId, string userId, CancellationToken ct = default) =>
         Scans.FirstOrDefaultAsync(s => s.Id == scanId && s.UserId == userId, ct);
 
+    public async Task<IReadOnlyList<ScanJob>> ListOwnedAsync(string userId, int limit, CancellationToken ct = default) =>
+        await Scans.AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(s => s.CreatedAtUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+
     public void Add(ScanJob scan) => Scans.Add(scan);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
