@@ -17,3 +17,6 @@ Complete multi-stack starter for **TailorFit** (Customer, Tailor, Rider Flutter 
 - Official Logo Kit: `assets/brand/TailorFit-Logo-Kit/`
 - Interactive Admin/Tailor/Rider Prototype: `assets/brand/tailorfit-ecosystem-design.html`
 - NDPA Body-Scan Photo Privacy Policy: `docs/NDPA_DATA_POLICY.md`
+
+## Contributing
+Tasks come from the TailorFit build planner and are done in order. See [AGENTS.md](AGENTS.md) for shared rules and use the [PR template](.github/pull_request_template.md); branch `task/TNN-short-name`, one PR per task, title `TNN: ...`, CI green before review.
