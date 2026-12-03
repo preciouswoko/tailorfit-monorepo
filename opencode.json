@@ -9,7 +9,7 @@
     },
     "architect": {
       "description": "Paid frontier model for schema design, Figma-to-UI, and hard debugging",
-      "model": "anthropic/claude-sonnet-4-5"
+      "model": "anthropic/claude-sonnet-5-5"
     }
   }
 }

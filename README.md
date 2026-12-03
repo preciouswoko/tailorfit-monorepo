@@ -13,6 +13,12 @@ Complete multi-stack starter for **TailorFit** (Customer, Tailor, Rider Flutter 
    - **Mobile Apps:** `cd mobile-flutter && flutter create . && flutter pub get && flutter run`
    - **Body Scan Worker:** `cd services-python && modal deploy modal_body_scan.py`
 
+## Database
+- **Add a migration:** run `dotnet tool restore`, then `cd backend-dotnet && dotnet ef migrations add <Name>`. The API applies pending migrations on startup with `db.Database.Migrate()`.
+- **Apply manually:** `cd backend-dotnet && dotnet ef database update`.
+- **Seed dev data:** set `SEED_DEV_DATA=true` and `SEED_DEV_PASSWORD=<password>` before starting in Development. Seeding ensures 8 dev users exist (1 admin, 3 tailors, 2 riders, 2 customers) and is safe to run again.
+- **Reset local data:** `docker compose down -v` then `docker compose up -d --build`. This deletes the local Postgres and Redis volumes.
+
 ## Brand, Design & Compliance Docs
 - Official Logo Kit: `assets/brand/TailorFit-Logo-Kit/`
 - Interactive Admin/Tailor/Rider Prototype: `assets/brand/tailorfit-ecosystem-design.html`

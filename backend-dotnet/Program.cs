@@ -67,11 +67,11 @@ builder.Services.AddCors(opt =>
 
 var app = builder.Build();
 
-// Ensure PostgreSQL schema exists and optionally seed bootstrap admin
+// Apply PostgreSQL migrations and optionally seed bootstrap admin/dev data
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TailorFitDbContext>();
-    db.Database.EnsureCreated();
+    db.Database.Migrate();
 
     var adminEmail = builder.Configuration["BOOTSTRAP_ADMIN_EMAIL"];
     var adminPass = builder.Configuration["BOOTSTRAP_ADMIN_PASSWORD"];
@@ -86,6 +86,8 @@ using (var scope = app.Services.CreateScope())
             db.SaveChanges();
         }
     }
+
+    await DevSeeder.SeedAsync(db, builder.Configuration, app.Environment, app.Logger);
 }
 
 app.UseCors();
