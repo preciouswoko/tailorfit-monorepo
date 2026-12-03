@@ -9,7 +9,6 @@ public sealed class NotificationRecord
     public string TargetRole { get; private set; } = TargetRoles.All;
     public string Title { get; private set; } = string.Empty;
     public string Body { get; private set; } = string.Empty;
-    public bool Read { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
     public static NotificationRecord ForRole(string targetRole, string title, string body) =>

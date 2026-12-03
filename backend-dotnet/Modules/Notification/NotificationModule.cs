@@ -19,6 +19,7 @@ public static class NotificationModule
         services.AddSingleton<IEmailChannel, ResendEmailChannel>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<ListMyNotifications>();
+        services.AddScoped<MarkNotificationRead>();
         services.AddScoped<RegisterDeviceToken>();
         return services;
     }

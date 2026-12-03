@@ -105,6 +105,17 @@ components:
         title: { type: string }
         body: { type: string }
         sendEmail: { type: boolean, default: false }
+    Notification:
+      type: object
+      required: [id, targetRole, title, body, read, createdAtUtc]
+      properties:
+        id: { type: string }
+        userId: { type: string, nullable: true }
+        targetRole: { type: string }
+        title: { type: string }
+        body: { type: string }
+        read: { type: boolean, description: Read state of this notification for the authenticated user. }
+        createdAtUtc: { type: string, format: date-time }
     CreateTicketRequest:
       type: object
       required: [subject, description]
@@ -236,7 +247,24 @@ paths:
       summary: Fetch persisted notifications for the authenticated user
       security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: Notification list }
+        '200':
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+        '401': { description: Missing or invalid bearer token }
+  /api/notifications/{notificationId}/read:
+    post:
+      summary: Mark a notification as read for the authenticated user (idempotent)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Marked read, or already read }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Notification not visible to this user }
   /api/notifications/broadcast:
     post:
       summary: Admin-only broadcast via SignalR + FCM + optional Resend email
