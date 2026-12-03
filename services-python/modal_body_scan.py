@@ -70,6 +70,12 @@ def build_estimate_payload(req: ScanDispatchRequest) -> dict:
 
 
 if modal is not None:
+    try:
+        from fastapi import Header  # read the token from the Authorization header
+    except ImportError:  # fastapi only exists inside the Modal container
+        def Header(default=None):
+            return default
+
     app = modal.App("tailorfit-body-scan")
     image = modal.Image.debian_slim(python_version="3.11").pip_install(
         "fastapi[standard]>=0.115.0",
@@ -84,7 +90,7 @@ if modal is not None:
         secrets=[modal.Secret.from_name("tailorfit-secrets")],
     )
     @modal.fastapi_endpoint(method="POST")
-    def process_scan(req: ScanDispatchRequest, authorization: Optional[str] = None) -> dict:
+    def process_scan(req: ScanDispatchRequest, authorization: Optional[str] = Header(None)) -> dict:
         import httpx
         from fastapi import HTTPException
 

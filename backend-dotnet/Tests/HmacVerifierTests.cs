@@ -10,7 +10,7 @@ public class HmacVerifierTests
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         var ts = now.ToUnixTimeSeconds().ToString();
-        var body = "{"scanId":"SCN-1","status":"Completed"}";
+        var body = "{\"scanId\":\"SCN-1\",\"status\":\"Completed\"}";
         var secret = "super-secret-hmac-key";
         var sig = HmacVerifier.ComputeSignature(ts, body, secret);
 
