@@ -1,0 +1,145 @@
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Pricing.Contracts;
+using TailorFit.Modules.Pricing.Domain;
+
+namespace TailorFit.Modules.Pricing.Application;
+
+public interface IPricingRuleRepository
+{
+    Task<(IReadOnlyList<PricingRule> Items, int Total)> ListAsync(PricingScope? scope, string? subjectUserId, PageRequest page, CancellationToken ct = default);
+
+    Task<PricingRule?> FindAsync(string ruleId, CancellationToken ct = default);
+
+    /// <summary>Every global rule plus every override for the given users (read-only).</summary>
+    Task<IReadOnlyList<PricingRule>> ListRelevantAsync(PricingParties parties, CancellationToken ct = default);
+
+    Task<bool> AnyGlobalAsync(CancellationToken ct = default);
+
+    void Add(PricingRule rule);
+
+    Task SaveChangesAsync(CancellationToken ct = default);
+}
+
+/// <summary>Values used when the database has no global rule yet (first start). Rider fee comes from configuration.</summary>
+public sealed record PricingDefaults(int CommissionBps, long RiderFeePerLegMinor);
+
+internal static class PricingMapper
+{
+    public static PricingRuleResponse ToResponse(this PricingRule r) => new(
+        r.Id, r.Scope.ToString(), r.SubjectUserId, r.CommissionBps, r.RiderFeePerLegMinor, r.Currency, r.EffectiveFromUtc,
+        r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason);
+
+    public static bool TryParseScope(string? value, out PricingScope scope)
+    {
+        scope = default;
+        var name = Enum.GetNames<PricingScope>().FirstOrDefault(n => string.Equals(n, value?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return name is not null && Enum.TryParse(name, out scope);
+    }
+
+    public static string ScopeNames => string.Join(", ", Enum.GetNames<PricingScope>());
+}
+
+public sealed class ListPricingRules(IPricingRuleRepository rules)
+{
+    public async Task<Result<PagedResponse<PricingRuleResponse>>> HandleAsync(
+        string? scope, string? subjectUserId, PageRequest page, CancellationToken ct = default)
+    {
+        PricingScope? filter = null;
+        if (scope is not null)
+        {
+            if (!PricingMapper.TryParseScope(scope, out var parsed)) return Error.Validation($"scope must be one of {PricingMapper.ScopeNames}.");
+            filter = parsed;
+        }
+
+        var (items, total) = await rules.ListAsync(filter, string.IsNullOrWhiteSpace(subjectUserId) ? null : subjectUserId.Trim(), page, ct);
+        return new PagedResponse<PricingRuleResponse>(items.Select(r => r.ToResponse()).ToList(), page.Page, page.PageSize, total);
+    }
+}
+
+/// <summary>Adds a rule. Overrides must name an existing user whose role matches the scope.</summary>
+public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirectory users, TimeProvider clock)
+{
+    /// <summary>Allows for clock differences between the admin's device and the server.</summary>
+    private static readonly TimeSpan BackdateTolerance = TimeSpan.FromMinutes(1);
+
+    public async Task<Result<PricingRuleResponse>> HandleAsync(string adminUserId, CreatePricingRuleRequest request, CancellationToken ct = default)
+    {
+        if (!PricingMapper.TryParseScope(request.Scope, out var scope))
+            return Error.Validation($"scope must be one of {PricingMapper.ScopeNames}.");
+
+        var now = clock.GetUtcNow();
+        var effectiveFrom = request.EffectiveFromUtc ?? now;
+        if (effectiveFrom < now - BackdateTolerance)
+            return Error.Validation("effectiveFromUtc can't be in the past; past orders keep the values they were priced with.");
+
+        var subject = string.IsNullOrWhiteSpace(request.SubjectUserId) ? null : request.SubjectUserId.Trim();
+        var draft = new PricingRuleDraft(scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, effectiveFrom, request.Reason ?? string.Empty);
+        var problem = draft.Validate();
+        if (problem is not null) return Error.Validation(problem);
+
+        if (subject is not null && await users.GetRoleAsync(subject, ct) != scope.ToString())
+            return Error.Validation($"subjectUserId must be an existing {scope}.");
+
+        var rule = PricingRule.Create(draft, adminUserId, now);
+        rules.Add(rule);
+        await rules.SaveChangesAsync(ct);
+        return rule.ToResponse();
+    }
+}
+
+public sealed class RetirePricingRule(IPricingRuleRepository rules, TimeProvider clock)
+{
+    public async Task<Result<PricingRuleResponse>> HandleAsync(string adminUserId, string ruleId, RetirePricingRuleRequest request, CancellationToken ct = default)
+    {
+        if (!PricingRuleDraft.IsValidReason(request.Reason))
+            return Error.Validation($"reason is required and at most {PricingRule.MaxReasonLength} characters.");
+
+        var rule = await rules.FindAsync(ruleId, ct);
+        if (rule is null) return Error.NotFound();
+        if (rule.Scope == PricingScope.Global) return Error.Conflict("Global rules can't be retired; add a newer global rule instead.");
+        if (rule.IsRetired) return Error.Conflict("Rule is already retired.");
+
+        rule.Retire(adminUserId, request.Reason, clock.GetUtcNow());
+        await rules.SaveChangesAsync(ct);
+        return rule.ToResponse();
+    }
+}
+
+/// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
+public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider clock) : IPricingRules
+{
+    public async Task<PricingSnapshot> ResolveAsync(
+        string customerUserId, string tailorUserId, string? riderUserId = null, DateTimeOffset? at = null, CancellationToken ct = default)
+    {
+        var parties = new PricingParties(customerUserId, tailorUserId, riderUserId);
+        var moment = at ?? clock.GetUtcNow();
+        var resolved = PricingResolver.Resolve(await rules.ListRelevantAsync(parties, ct), parties, moment);
+
+        var commission = resolved.Commission.CommissionBps!.Value;
+        return new PricingSnapshot(
+            commission,
+            PricingRule.MaxBasisPoints - commission,
+            resolved.RiderFee.RiderFeePerLegMinor!.Value,
+            resolved.RiderFee.Currency,
+            resolved.Commission.Id,
+            resolved.RiderFee.Id,
+            moment);
+    }
+}
+
+/// <summary>Creates the first global rule (80% tailor, 20% TailorFit, configured rider fee) if none exists.</summary>
+public sealed class PricingSeeder(IPricingRuleRepository rules, PricingDefaults defaults, TimeProvider clock)
+{
+    public const string SystemUserId = "system";
+
+    public async Task SeedAsync(CancellationToken ct = default)
+    {
+        if (await rules.AnyGlobalAsync(ct)) return;
+
+        var draft = new PricingRuleDraft(
+            PricingScope.Global, null, defaults.CommissionBps, defaults.RiderFeePerLegMinor, DateTimeOffset.UnixEpoch, "Launch default (decision 2)");
+        rules.Add(PricingRule.Create(draft, SystemUserId, clock.GetUtcNow()));
+        await rules.SaveChangesAsync(ct);
+    }
+}

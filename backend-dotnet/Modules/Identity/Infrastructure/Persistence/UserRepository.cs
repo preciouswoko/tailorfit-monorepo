@@ -36,6 +36,9 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public Task<string?> GetEmailAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct);
 
+    public Task<string?> GetRoleAsync(string userId, CancellationToken ct = default) =>
+        Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<string>> GetEmailsByRoleAsync(string role, CancellationToken ct = default)
     {
         var query = Users.AsNoTracking();

@@ -1,0 +1,50 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TailorFit.BuildingBlocks.Api;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Pricing.Application;
+using TailorFit.Modules.Pricing.Contracts;
+
+namespace TailorFit.Modules.Pricing.Api;
+
+/// <summary>Commission and rider-fee rules. Admin only; every change is a new or retired rule with who and why.</summary>
+[ApiController]
+[Authorize(Roles = "Admin")]
+[Route("api/admin/pricing")]
+public sealed class AdminPricingController(
+    ListPricingRules list,
+    CreatePricingRule create,
+    RetirePricingRule retire,
+    IPricingRules pricing) : ControllerBase
+{
+    [HttpGet("rules")]
+    public async Task<IActionResult> List(
+        [FromQuery] string? scope, [FromQuery] string? subjectUserId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await list.HandleAsync(scope, subjectUserId, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("rules")]
+    public async Task<IActionResult> Create([FromBody] CreatePricingRuleRequest request, CancellationToken ct)
+    {
+        var result = await create.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess
+            ? Created($"/api/admin/pricing/rules?subjectUserId={result.Value!.SubjectUserId}", result.Value)
+            : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("rules/{ruleId}/retire")]
+    public async Task<IActionResult> Retire(string ruleId, [FromBody] RetirePricingRuleRequest request, CancellationToken ct)
+    {
+        var result = await retire.HandleAsync(User.UserId()!, ruleId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Preview what an order between these users would be priced with.</summary>
+    [HttpGet("resolve")]
+    public async Task<IActionResult> Resolve(
+        [FromQuery] string customerUserId, [FromQuery] string tailorUserId, [FromQuery] string? riderUserId,
+        [FromQuery] DateTimeOffset? at, CancellationToken ct) =>
+        Ok(await pricing.ResolveAsync(customerUserId, tailorUserId, riderUserId, at, ct));
+}
