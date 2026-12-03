@@ -4,3 +4,6 @@
 - Admin actions require `[Authorize(Roles = "Admin")]`.
 - `TailorFitHub` derives `userId` and `role` from JWT claims in `OnConnectedAsync`.
 - Run `dotnet test TailorFit.sln` after changes.
+
+## Upgrading a database created before migrations
+A local database created by `EnsureCreated()` has the tables but no `__EFMigrationsHistory`, so `Migrate()` fails. Local only: reset it with `docker compose down -v` (or drop the Postgres volume) and start again.
