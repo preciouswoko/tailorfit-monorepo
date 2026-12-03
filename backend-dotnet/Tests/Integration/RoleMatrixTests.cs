@@ -16,6 +16,9 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private const string AnyId = "does-not-exist";
     private static readonly string[] AnyRole = TestRoles.All;
     private static readonly string[] AdminOnly = [TestRoles.Admin];
+    private static readonly string[] TailorOnly = [TestRoles.Tailor];
+    private const string TailorDetails =
+        """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
 
     public static readonly TheoryData<string, string, string, string[]> Endpoints = new()
     {
@@ -37,6 +40,19 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/support/tickets", "", AnyRole },
         { "POST", "/api/support/tickets", """{"subject":"s","description":"d"}""", AnyRole },
         { "POST", $"/api/support/tickets/{AnyId}/resolve", """{"action":"Refund","resolutionNote":"n"}""", AdminOnly },
+        { "GET", "/api/tailors", "", AnyRole },
+        { "GET", $"/api/tailors/{AnyId}", "", AnyRole },
+        { "GET", "/api/tailors/me", "", TailorOnly },
+        { "PUT", "/api/tailors/me", TailorDetails, TailorOnly },
+        { "POST", "/api/tailors/me/photos", """{"contentType":"image/jpeg"}""", TailorOnly },
+        { "DELETE", $"/api/tailors/me/photos/{AnyId}", "", TailorOnly },
+        { "POST", "/api/tailors/me/kyc-documents", """{"type":"Portfolio","contentType":"application/pdf"}""", TailorOnly },
+        { "DELETE", $"/api/tailors/me/kyc-documents/{AnyId}", "", TailorOnly },
+        { "POST", "/api/tailors/me/kyc/submit", "", TailorOnly },
+        { "GET", "/api/admin/tailors", "", AdminOnly },
+        { "GET", $"/api/admin/tailors/{AnyId}", "", AdminOnly },
+        { "POST", $"/api/admin/tailors/{AnyId}/verify", "", AdminOnly },
+        { "POST", $"/api/admin/tailors/{AnyId}/reject", """{"reason":"r"}""", AdminOnly },
     };
 
     [Theory]

@@ -1,0 +1,65 @@
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Tailors.Contracts;
+using TailorFit.Modules.Tailors.Domain;
+
+namespace TailorFit.Modules.Tailors.Application;
+
+public sealed class GetMyTailorProfile(ITailorProfileRepository profiles, TailorMapper mapper)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, CancellationToken ct = default)
+    {
+        var profile = await profiles.FindByUserAsync(userId, ct);
+        return profile is null ? Error.NotFound(Messages.NoProfile) : mapper.ToProfile(profile, includeKycLinks: false);
+    }
+}
+
+/// <summary>Creates the caller's profile on first save, then updates it. Editing details never changes verification.</summary>
+public sealed class SaveMyTailorProfile(ITailorProfileRepository profiles, TailorMapper mapper, TimeProvider clock)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, SaveTailorProfileRequest request, CancellationToken ct = default)
+    {
+        var details = ToDetails(request);
+        if (!details.IsSuccess) return details.Error!;
+
+        var now = clock.GetUtcNow();
+        var profile = await profiles.FindByUserAsync(userId, ct);
+        if (profile is null)
+        {
+            profile = TailorProfile.Create(userId, details.Value!, now);
+            profiles.Add(profile);
+        }
+        else
+        {
+            profile.UpdateDetails(details.Value!, now);
+        }
+
+        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+        return mapper.ToProfile(profile, includeKycLinks: false);
+    }
+
+    private static Result<TailorDetails> ToDetails(SaveTailorProfileRequest request)
+    {
+        if (request.Address is null) return Error.Validation("address is required.");
+        if (!WireEnum.TryParse<PriceBand>(request.PriceBand, out var priceBand))
+            return Error.Validation($"priceBand must be one of {WireEnum.Names<PriceBand>()}.");
+
+        var address = request.Address;
+        var details = new TailorDetails(
+            Clean(request.BusinessName) ?? string.Empty,
+            Clean(request.Bio),
+            new TailorAddress(
+                Clean(address.Line) ?? string.Empty,
+                Clean(address.City) ?? string.Empty,
+                Clean(address.Region),
+                Clean(address.CountryCode)?.ToUpperInvariant() ?? string.Empty,
+                Clean(address.PostalCode)),
+            new GeoPoint(request.Latitude, request.Longitude),
+            priceBand,
+            request.LeadTimeDays);
+
+        var problem = details.Validate();
+        return problem is null ? details : Error.Validation(problem);
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

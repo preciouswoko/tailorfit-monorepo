@@ -7,3 +7,12 @@ Under the **Nigeria Data Protection Act (NDPA)**, full-body scan photographs are
 2. **Minimum Retention (Auto-Delete):** Configure a Cloudflare R2 Object Lifecycle Rule on prefix `uploads/` to **auto-delete raw scan photos after 24 hours** (or immediately after measurement extraction succeeds). Retain only numeric measurements (and optional anonymized mesh if opted in).
 3. **Strict Access Control:** Raw upload objects in R2 must remain **private** (no public bucket listing). Access only via short-lived (15-minute) pre-signed URLs. Tailors only receive numeric measurements — never raw customer photos.
 4. **Right to Erasure:** Provide a "Delete My Scan Data" button in the Customer Profile screen that purges `ScanJobs` and associated R2 objects.
+
+## Tailor KYC documents
+
+Identity documents, business registration certificates and portfolio files uploaded for tailor verification are personal data too.
+
+- They live under the R2 prefix `kyc/`, separate from public-facing tailor photos (`tailors/`). Keep the bucket private; don't add a lifecycle rule that deletes `kyc/` objects while a tailor is active.
+- Only the tailor and admins can reach them. Customers never see KYC data, street addresses or coordinates (`GET /api/tailors/{id}` returns city, region and country only).
+- Admins open documents through pre-signed links that expire after 10 minutes (`GET /api/admin/tailors/{id}`).
+- A tailor can delete a document while their profile is Draft or Rejected; the R2 object is deleted before the record.

@@ -1,0 +1,95 @@
+using TailorFit.Modules.Tailors.Domain;
+using Xunit;
+
+namespace TailorFit.Api.Tests.Unit;
+
+public class TailorDomainTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
+
+    private static TailorDetails Valid() => new(
+        "Ngozi Couture", null, new TailorAddress("12 Broad Street", "Lagos", null, "NG", null),
+        new GeoPoint(6.45, 3.39), PriceBand.Standard, 7);
+
+    [Fact]
+    public void Valid_details_pass() => Assert.Null(Valid().Validate());
+
+    [Theory]
+    [InlineData("ng")]
+    [InlineData("NGA")]
+    [InlineData("")]
+    public void Country_must_be_an_uppercase_two_letter_code(string code) =>
+        Assert.NotNull((Valid() with { Address = Valid().Address with { CountryCode = code } }).Validate());
+
+    [Theory]
+    [InlineData(-90.1, 0)]
+    [InlineData(0, 180.5)]
+    public void Coordinates_must_be_on_earth(double lat, double lng) =>
+        Assert.NotNull((Valid() with { Location = new GeoPoint(lat, lng) }).Validate());
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(121)]
+    public void Lead_time_is_one_to_120_days(int days) =>
+        Assert.NotNull((Valid() with { LeadTimeDays = days }).Validate());
+
+    [Fact]
+    public void A_new_profile_is_a_draft_missing_id_and_portfolio()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+
+        Assert.Equal(VerificationStatus.Draft, profile.Status);
+        Assert.Equal([KycDocumentType.GovernmentId, KycDocumentType.Portfolio], profile.MissingKycDocuments());
+        Assert.Throws<InvalidOperationException>(() => profile.SubmitForVerification(Now));
+    }
+
+    [Fact]
+    public void Verification_runs_draft_pending_rejected_pending_verified()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+        profile.AddKycDocument(KycDocumentType.GovernmentId, "application/pdf", Now);
+        profile.AddKycDocument(KycDocumentType.Portfolio, "image/jpeg", Now);
+
+        profile.SubmitForVerification(Now);
+        Assert.False(profile.CanEditKyc);
+        Assert.Throws<InvalidOperationException>(() => profile.AddKycDocument(KycDocumentType.Portfolio, "image/jpeg", Now));
+
+        profile.Reject("  Blurred ID  ", Now.AddHours(1));
+        Assert.Equal("Blurred ID", profile.RejectionReason);
+        Assert.True(profile.CanEditKyc);
+
+        profile.SubmitForVerification(Now.AddHours(2));
+        Assert.Null(profile.RejectionReason);
+        profile.Verify(Now.AddHours(3));
+
+        Assert.Equal(VerificationStatus.Verified, profile.Status);
+        Assert.Equal(Now.AddHours(3), profile.ReviewedAtUtc);
+        Assert.Throws<InvalidOperationException>(() => profile.Verify(Now));
+        Assert.Throws<InvalidOperationException>(() => profile.Reject("late", Now));
+    }
+
+    [Fact]
+    public void Document_limits_depend_on_type()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+
+        for (var i = 0; i < 2; i++) profile.AddKycDocument(KycDocumentType.GovernmentId, "image/png", Now);
+        for (var i = 0; i < 5; i++) profile.AddKycDocument(KycDocumentType.Portfolio, "image/png", Now);
+
+        Assert.False(profile.HasRoomFor(KycDocumentType.GovernmentId));
+        Assert.False(profile.HasRoomFor(KycDocumentType.Portfolio));
+        Assert.True(profile.HasRoomFor(KycDocumentType.BusinessRegistration));
+    }
+
+    [Fact]
+    public void Stored_files_use_separate_prefixes_for_photos_and_kyc()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+
+        var photo = profile.AddPhoto("image/webp", Now);
+        var document = profile.AddKycDocument(KycDocumentType.GovernmentId, "application/pdf", Now);
+
+        Assert.Equal($"tailors/{profile.Id}/photos/{photo.Id}.webp", photo.ObjectKey);
+        Assert.Equal($"kyc/{profile.Id}/{document.Id}.pdf", document.ObjectKey);
+    }
+}

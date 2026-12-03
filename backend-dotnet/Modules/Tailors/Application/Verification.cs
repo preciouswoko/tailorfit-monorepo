@@ -1,0 +1,90 @@
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Tailors.Contracts;
+using TailorFit.Modules.Tailors.Domain;
+
+namespace TailorFit.Modules.Tailors.Application;
+
+/// <summary>The tailor sends their profile for review. Admins are notified.</summary>
+public sealed class SubmitForVerification(
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, CancellationToken ct = default)
+    {
+        var profile = await profiles.FindByUserAsync(userId, ct);
+        if (profile is null) return Error.NotFound(Messages.NoProfile);
+        if (!profile.CanEditKyc) return Error.Conflict($"Verification is already {profile.Status}.");
+
+        var missing = profile.MissingKycDocuments();
+        if (missing.Count > 0) return Error.Validation($"Upload these documents first: {string.Join(", ", missing)}.");
+
+        profile.SubmitForVerification(clock.GetUtcNow());
+        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+
+        await notifications.NotifyRoleAsync("Admin", "Tailor verification request", $"{profile.BusinessName} ({profile.Id}) is waiting for KYC review.", ct: ct);
+        return mapper.ToProfile(profile, includeKycLinks: false);
+    }
+}
+
+/// <summary>The admin review queue, Pending by default, oldest submission first.</summary>
+public sealed class ListTailorsForReview(ITailorProfileRepository profiles)
+{
+    public async Task<Result<PagedResponse<TailorReviewSummary>>> HandleAsync(string? status, PageRequest page, CancellationToken ct = default)
+    {
+        var filter = VerificationStatus.Pending;
+        if (status is not null && !WireEnum.TryParse(status, out filter))
+            return Error.Validation($"status must be one of {WireEnum.Names<VerificationStatus>()}.");
+
+        var (items, total) = await profiles.SearchAsync(new TailorSearch(filter, page, OldestSubmissionFirst: true), ct);
+        return new PagedResponse<TailorReviewSummary>(items.Select(TailorMapper.ToReviewSummary).ToList(), page.Page, page.PageSize, total);
+    }
+}
+
+/// <summary>Everything an admin needs to decide, including short-lived links to the KYC documents.</summary>
+public sealed class GetTailorForReview(ITailorProfileRepository profiles, TailorMapper mapper)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, CancellationToken ct = default)
+    {
+        var profile = await profiles.FindAsync(tailorId, ct);
+        return profile is null ? Error.NotFound() : mapper.ToProfile(profile, includeKycLinks: true);
+    }
+}
+
+public sealed class VerifyTailor(
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, CancellationToken ct = default)
+    {
+        var profile = await profiles.FindAsync(tailorId, ct);
+        if (profile is null) return Error.NotFound();
+        if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be verified; this one is {profile.Status}.");
+
+        profile.Verify(clock.GetUtcNow());
+        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+
+        await notifications.NotifyUserAsync(
+            profile.UserId, "Tailor", "You're verified", "Your TailorFit profile is verified and now visible to customers.", sendEmail: true, ct);
+        return mapper.ToProfile(profile, includeKycLinks: true);
+    }
+}
+
+public sealed class RejectTailor(
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+{
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, RejectTailorRequest request, CancellationToken ct = default)
+    {
+        if (!TailorProfile.IsValidRejectionReason(request.Reason))
+            return Error.Validation($"reason is required and at most {TailorProfile.MaxRejectionReasonLength} characters.");
+
+        var profile = await profiles.FindAsync(tailorId, ct);
+        if (profile is null) return Error.NotFound();
+        if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be rejected; this one is {profile.Status}.");
+
+        profile.Reject(request.Reason, clock.GetUtcNow());
+        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+
+        await notifications.NotifyUserAsync(
+            profile.UserId, "Tailor", "Verification needs changes", $"Your KYC review was not approved: {profile.RejectionReason}", sendEmail: true, ct);
+        return mapper.ToProfile(profile, includeKycLinks: true);
+    }
+}

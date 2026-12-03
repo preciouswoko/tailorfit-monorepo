@@ -6,6 +6,7 @@ using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
 using TailorFit.Modules.Support;
+using TailorFit.Modules.Tailors;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,7 +22,8 @@ builder.Services
     .AddIdentityModule(builder.Configuration)
     .AddNotificationModule()
     .AddMeasurementModule()
-    .AddSupportModule();
+    .AddSupportModule()
+    .AddTailorsModule();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

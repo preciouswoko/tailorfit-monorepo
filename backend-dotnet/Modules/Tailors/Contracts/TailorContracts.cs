@@ -1,0 +1,83 @@
+namespace TailorFit.Modules.Tailors.Contracts;
+
+public record TailorAddressDto(string Line, string City, string? Region, string CountryCode, string? PostalCode);
+
+/// <summary>Creates or replaces the caller's business details. <see cref="PriceBand"/> is Budget, Standard or Premium.</summary>
+public record SaveTailorProfileRequest(
+    string BusinessName,
+    string? Bio,
+    TailorAddressDto Address,
+    double Latitude,
+    double Longitude,
+    string PriceBand,
+    int LeadTimeDays);
+
+/// <summary>
+/// The full profile, for its owner and for admins. <see cref="KycDocumentResponse.DownloadUrl"/> is set only for admins.
+/// Customers get <see cref="TailorPublicProfile"/> instead, which has no street address, coordinates or KYC data.
+/// </summary>
+public record TailorProfileResponse(
+    string TailorId,
+    string UserId,
+    string BusinessName,
+    string? Bio,
+    TailorAddressDto Address,
+    double Latitude,
+    double Longitude,
+    string PriceBand,
+    int LeadTimeDays,
+    string Status,
+    string? RejectionReason,
+    IReadOnlyList<TailorPhotoResponse> Photos,
+    IReadOnlyList<KycDocumentResponse> KycDocuments,
+    IReadOnlyList<string> MissingKycDocuments,
+    DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? ReviewedAtUtc);
+
+/// <summary><see cref="Url"/> is a short-lived pre-signed link, or null when photo storage is not configured.</summary>
+public record TailorPhotoResponse(string PhotoId, string? Url);
+
+public record KycDocumentResponse(string DocumentId, string Type, string ContentType, DateTimeOffset UploadedAtUtc, string? DownloadUrl);
+
+public record PhotoUploadRequest(string ContentType);
+public record PhotoUploadResponse(string PhotoId, string UploadUrl);
+
+/// <summary><see cref="Type"/> is GovernmentId, BusinessRegistration or Portfolio.</summary>
+public record KycUploadRequest(string Type, string ContentType);
+public record KycUploadResponse(string DocumentId, string Type, string UploadUrl);
+
+/// <summary>A verified tailor in browse results.</summary>
+public record TailorSummary(
+    string TailorId,
+    string BusinessName,
+    string City,
+    string? Region,
+    string CountryCode,
+    string PriceBand,
+    int LeadTimeDays,
+    string? CoverPhotoUrl);
+
+/// <summary>What customers see of a verified tailor.</summary>
+public record TailorPublicProfile(
+    string TailorId,
+    string BusinessName,
+    string? Bio,
+    string City,
+    string? Region,
+    string CountryCode,
+    string PriceBand,
+    int LeadTimeDays,
+    IReadOnlyList<TailorPhotoResponse> Photos);
+
+/// <summary>A profile in the admin review queue.</summary>
+public record TailorReviewSummary(
+    string TailorId,
+    string UserId,
+    string BusinessName,
+    string City,
+    string CountryCode,
+    string Status,
+    int KycDocumentCount,
+    DateTimeOffset? SubmittedAtUtc);
+
+public record RejectTailorRequest(string Reason);
