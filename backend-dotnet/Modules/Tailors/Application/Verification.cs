@@ -5,9 +5,16 @@ using TailorFit.Modules.Tailors.Domain;
 
 namespace TailorFit.Modules.Tailors.Application;
 
-/// <summary>The tailor sends their profile for review. Admins are notified.</summary>
+/// <summary>
+/// The tailor sends their profile for review once the required documents exist and every document file has really
+/// reached storage (a started but unfinished upload doesn't count). Admins are notified.
+/// </summary>
 public sealed class SubmitForVerification(
-    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+    ITailorProfileRepository profiles,
+    IObjectStorage storage,
+    TailorMapper mapper,
+    INotificationPublisher notifications,
+    TimeProvider clock)
 {
     public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, CancellationToken ct = default)
     {
@@ -17,6 +24,15 @@ public sealed class SubmitForVerification(
 
         var missing = profile.MissingKycDocuments();
         if (missing.Count > 0) return Error.Validation($"Upload these documents first: {string.Join(", ", missing)}.");
+
+        if (!storage.IsConfigured) return Error.Unavailable(Messages.StorageUnavailable);
+        var unfinished = new List<string>();
+        foreach (var document in profile.KycDocuments)
+        {
+            if (!await storage.ExistsAsync(document.ObjectKey, ct)) unfinished.Add($"{document.Type} {document.Id}");
+        }
+        if (unfinished.Count > 0)
+            return Error.Validation($"These uploads never finished; upload again or remove them: {string.Join(", ", unfinished)}.");
 
         profile.SubmitForVerification(clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);

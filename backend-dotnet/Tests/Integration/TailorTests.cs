@@ -129,6 +129,46 @@ public class TailorTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Submitting_fails_while_a_document_upload_never_finished()
+    {
+        var tailor = await api.CreateClientAsync(TestRoles.Tailor);
+        await SaveAsync(tailor, Details(NewCity()));
+        await AddKycAsync(tailor, "GovernmentId");
+        var unfinished = await AddKycAsync(tailor, "Portfolio", finishUpload: false);
+
+        var blocked = await tailor.Http.PostAsync("/api/tailors/me/kyc/submit", null);
+        api.Storage.CompleteUpload(unfinished.UploadUrl);
+        var submitted = await tailor.Http.PostAsync("/api/tailors/me/kyc/submit", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+        Assert.Contains(unfinished.DocumentId, await blocked.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_verified_tailor_who_changes_name_or_address_is_hidden_until_approved_again()
+    {
+        var city = NewCity();
+        var tailor = await PendingTailorAsync(city);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        await admin.Http.PostAsync($"/api/admin/tailors/{tailor.Id}/verify", null);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+
+        var bioOnly = await SaveAsync(tailor.Client, Details(city) with { Bio = "Now also bridal." });
+        var renamed = await SaveAsync(tailor.Client, Details(city) with { BusinessName = "Totally Different Ltd" });
+        var hidden = await customer.Http.GetAsync($"/api/tailors/{tailor.Id}");
+        var adminInbox = await admin.Http.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me");
+        await admin.Http.PostAsync($"/api/admin/tailors/{tailor.Id}/verify", null);
+        var shownAgain = await customer.Http.GetFromJsonAsync<TailorPublicProfile>($"/api/tailors/{tailor.Id}");
+
+        Assert.Equal("Verified", bioOnly.Status);
+        Assert.Equal("Pending", renamed.Status);
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Contains(adminInbox!, n => n.Body.Contains(tailor.Id) && n.Title.Contains("re-verification"));
+        Assert.Equal("Totally Different Ltd", shownAgain!.BusinessName);
+    }
+
+    [Fact]
     public async Task Admins_review_the_queue_with_document_links_and_the_tailor_is_told_the_outcome()
     {
         var tailor = await PendingTailorAsync(NewCity());
@@ -281,10 +321,14 @@ public class TailorTests(TailorFitApiFactory api)
         return (await response.Content.ReadFromJsonAsync<TailorProfileResponse>())!;
     }
 
-    private static async Task AddKycAsync(TestUserClient tailor, string type)
+    /// <summary>Reserves a KYC document and, unless told otherwise, finishes the upload to storage.</summary>
+    private async Task<KycUploadResponse> AddKycAsync(TestUserClient tailor, string type, bool finishUpload = true)
     {
         var response = await tailor.Http.PostAsJsonAsync("/api/tailors/me/kyc-documents", new KycUploadRequest(type, "application/pdf"));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var upload = (await response.Content.ReadFromJsonAsync<KycUploadResponse>())!;
+        if (finishUpload) api.Storage.CompleteUpload(upload.UploadUrl);
+        return upload;
     }
 
     /// <summary>Every page of the Pending queue (other tests add to it too).</summary>

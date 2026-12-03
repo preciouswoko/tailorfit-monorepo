@@ -711,7 +711,7 @@ paths:
         '403': { description: Tailor role required }
         '404': { description: No profile yet; create it with PUT }
     put:
-      summary: Create or update the signed-in tailor's business details (Tailor only). Does not change verification status.
+      summary: Create or update the signed-in tailor's business details (Tailor only). A Verified tailor who changes business name or address goes back to Pending (hidden from customers) and admins are notified.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -805,11 +805,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
-        '400': { description: Required documents missing (see missingKycDocuments) }
+        '400': { description: Required documents missing (see missingKycDocuments), or a document upload never finished }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
         '404': { description: No profile yet }
         '409': { description: Already Pending or Verified }
+        '503': { description: Photo storage is not configured }
   /api/admin/tailors:
     get:
       summary: KYC review queue (Admin only), oldest submission first

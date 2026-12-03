@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Tailors.Domain;
 
@@ -13,8 +14,12 @@ public sealed class GetMyTailorProfile(ITailorProfileRepository profiles, Tailor
     }
 }
 
-/// <summary>Creates the caller's profile on first save, then updates it. Editing details never changes verification.</summary>
-public sealed class SaveMyTailorProfile(ITailorProfileRepository profiles, TailorMapper mapper, TimeProvider clock)
+/// <summary>
+/// Creates the caller's profile on first save, then updates it. A Verified tailor who changes business name or address
+/// goes back to Pending for a new review, and admins are notified.
+/// </summary>
+public sealed class SaveMyTailorProfile(
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
 {
     public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, SaveTailorProfileRequest request, CancellationToken ct = default)
     {
@@ -23,6 +28,7 @@ public sealed class SaveMyTailorProfile(ITailorProfileRepository profiles, Tailo
 
         var now = clock.GetUtcNow();
         var profile = await profiles.FindByUserAsync(userId, ct);
+        var sentForReview = false;
         if (profile is null)
         {
             profile = TailorProfile.Create(userId, details.Value!, now);
@@ -30,10 +36,14 @@ public sealed class SaveMyTailorProfile(ITailorProfileRepository profiles, Tailo
         }
         else
         {
-            profile.UpdateDetails(details.Value!, now);
+            sentForReview = profile.UpdateDetails(details.Value!, now);
         }
 
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+
+        if (sentForReview)
+            await notifications.NotifyRoleAsync("Admin", "Tailor re-verification request",
+                $"{profile.BusinessName} ({profile.Id}) changed their business name or address and is waiting for KYC review.", ct: ct);
         return mapper.ToProfile(profile, includeKycLinks: false);
     }
 

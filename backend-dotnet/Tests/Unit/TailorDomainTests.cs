@@ -86,6 +86,32 @@ public class TailorDomainTests
     }
 
     [Fact]
+    public void A_verified_tailor_changing_name_or_address_goes_back_to_pending()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+        profile.AddKycDocument(KycDocumentType.GovernmentId, "application/pdf", Now);
+        profile.AddKycDocument(KycDocumentType.Portfolio, "image/jpeg", Now);
+        profile.SubmitForVerification(Now);
+        profile.Verify(Now);
+
+        Assert.False(profile.UpdateDetails(Valid() with { Bio = "New bio", LeadTimeDays = 10 }, Now.AddDays(1)));
+        Assert.Equal(VerificationStatus.Verified, profile.Status);
+
+        Assert.True(profile.UpdateDetails(Valid() with { Address = Valid().Address with { City = "Abuja" } }, Now.AddDays(2)));
+        Assert.Equal(VerificationStatus.Pending, profile.Status);
+        Assert.Equal(Now.AddDays(2), profile.SubmittedAtUtc);
+    }
+
+    [Fact]
+    public void Editing_a_draft_never_triggers_review()
+    {
+        var profile = TailorProfile.Create("USR-1", Valid(), Now);
+
+        Assert.False(profile.UpdateDetails(Valid() with { BusinessName = "Renamed" }, Now));
+        Assert.Equal(VerificationStatus.Draft, profile.Status);
+    }
+
+    [Fact]
     public void Document_limits_depend_on_type()
     {
         var profile = TailorProfile.Create("USR-1", Valid(), Now);

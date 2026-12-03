@@ -56,8 +56,14 @@ public sealed class TailorProfile
         return profile;
     }
 
-    public void UpdateDetails(TailorDetails details, DateTimeOffset now)
+    /// <summary>
+    /// Replaces the details. A Verified tailor who changes who or where they are (business name or address) goes back
+    /// to Pending, hidden from customers until an admin approves again. Returns true when that happened.
+    /// </summary>
+    public bool UpdateDetails(TailorDetails details, DateTimeOffset now)
     {
+        var needsReview = Status == VerificationStatus.Verified && ChangesIdentity(details);
+
         BusinessName = details.BusinessName;
         Bio = details.Bio;
         AddressLine = details.Address.Line;
@@ -75,7 +81,22 @@ public sealed class TailorProfile
         XHandle = details.SocialHandles.X;
         WebsiteUrl = details.SocialHandles.Website;
         UpdatedAtUtc = now;
+
+        if (needsReview)
+        {
+            Status = VerificationStatus.Pending;
+            SubmittedAtUtc = now;
+        }
+
+        return needsReview;
     }
+
+    private bool ChangesIdentity(TailorDetails d) =>
+        d.BusinessName != BusinessName
+        || d.Address.Line != AddressLine
+        || d.Address.City != City
+        || d.Address.Region != Region
+        || d.Address.CountryCode != CountryCode;
 
     public TailorPhoto AddPhoto(string contentType, DateTimeOffset now)
     {

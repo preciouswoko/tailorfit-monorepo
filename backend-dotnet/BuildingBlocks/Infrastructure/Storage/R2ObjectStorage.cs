@@ -53,6 +53,21 @@ public sealed class R2ObjectStorage : IObjectStorage
             Expires = DateTime.UtcNow.AddMinutes(expiresMinutes)
         });
 
+    public async Task<bool> ExistsAsync(string objectKey, CancellationToken ct)
+    {
+        if (!IsConfigured) throw new InvalidOperationException("Cloudflare R2 credentials are not configured.");
+
+        try
+        {
+            await _s3!.GetObjectMetadataAsync(_bucket, objectKey, ct);
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
     public async Task<int> DeleteObjectsAsync(IReadOnlyCollection<string> objectKeys, CancellationToken ct)
     {
         if (objectKeys.Count == 0) return 0;
