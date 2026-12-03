@@ -26,6 +26,13 @@
 - Never claim placeholder height-ratio math is a 3D mesh scan; always set `isEstimate: true` until SMPL-X inference is active.
 - Update `contracts/openapi.yaml` before changing API payloads across stacks.
 
+## Architecture standards (mandatory)
+- All code follows [`docs/standards/`](docs/standards/README.md): clean code and SOLID (00), ASP.NET Core modular monolith / Clean Architecture (01), Python AI (02), microservices only when justified (03), end-to-end architecture (04), Flutter feature-first clean architecture (05).
+- Before writing or reviewing code, read `docs/standards/README.md` and the standard for each stack you touch; read 04 for cross-stack work.
+- The README lists where the repo doesn't match the standards yet and which task fixes each gap. Don't fix those gaps inside unrelated tasks.
+- If a requirement conflicts with a standard, say so in the PR and get Precious's decision (or an ADR in `docs/adr/`) before deviating.
+- Reviews check every PR against the review checklist in `docs/standards/README.md`.
+
 ## Working on a task
 - Tasks come from the TailorFit build planner and are done in order (T01, T02, ...).
 - Branch name `task/TNN-short-name`; one PR per task; PR title starts with `TNN:`.
