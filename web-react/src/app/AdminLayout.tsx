@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { RingTLoader } from '../components/RingTLoader';
+import { useTailorFitRealtime } from '../hooks/useTailorFitRealtime';
+import { useAuth } from '../features/auth/AuthContext';
+
+const NAV_GROUPS = [
+  {
+    label: 'Command Center',
+    items: [
+      { to: '/overview', label: 'Overview' },
+      { to: '/users', label: 'Users & KYC' },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
+      { to: '/orders', label: 'Orders & Logistics' },
+      { to: '/support', label: 'Support & Disputes' },
+      { to: '/payouts', label: 'Payouts & Refunds' },
+    ],
+  },
+  {
+    label: 'Communications',
+    items: [{ to: '/broadcast', label: 'Notifications & Broadcast' }],
+  },
+];
+
+const HEADINGS: Record<string, { title: string; sub: string }> = {
+  '/overview': {
+    title: 'Operations Overview',
+    sub: 'Unified control across customers, tailors, riders and support.',
+  },
+  '/users': { title: 'Users & KYC', sub: 'Directory, role verification and tailor approvals.' },
+  '/orders': { title: 'Orders & Logistics', sub: 'Marketplace orders and delivery dispatch.' },
+  '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
+  '/payouts': { title: 'Payouts & Refunds', sub: 'Escrow, settlements and customer refunds.' },
+  '/broadcast': {
+    title: 'Notifications & Broadcast',
+    sub: 'Send push and in-app messages to any role.',
+  },
+};
+
+export function AdminLayout() {
+  const { user, accessToken, signOut } = useAuth();
+  const { connected, notifications } = useTailorFitRealtime(accessToken);
+  const location = useLocation();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const heading = HEADINGS[location.pathname] ?? HEADINGS['/overview'];
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <div className="tf-portal">
+      <aside className="tf-sidebar">
+        <div className="tf-brand">
+          <RingTLoader size={40} variant="dark" />
+          <div>
+            <div className="tf-eyebrow">TailorFit</div>
+            <div className="tf-brand-name">Admin &amp; Support</div>
+          </div>
+        </div>
+
+        <nav className="tf-nav" aria-label="Admin portal">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              <div className="tf-side-label">{group.label}</div>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => (isActive ? 'tf-nav-link active' : 'tf-nav-link')}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="tf-side-user">
+          <div className="tf-side-user-label">Signed in as</div>
+          <div className="tf-side-user-name">{user?.fullName ?? 'Administrator'}</div>
+          <div className="tf-side-user-email">{user?.email}</div>
+          <button className="tf-side-signout" type="button" onClick={() => void handleSignOut()} disabled={signingOut}>
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+      </aside>
+
+      <main className="tf-main">
+        <header className="tf-topbar">
+          <div>
+            <h1 className="tf-title">{heading.title}</h1>
+            <p className="tf-sub">{heading.sub}</p>
+          </div>
+
+          <div className="tf-top-actions">
+            <span className={`tf-status ${connected ? 'is-live' : 'is-waiting'}`}>
+              <span className="tf-status-dot" />
+              {connected ? 'SignalR live' : 'Reconnecting'}
+            </span>
+            <span className="tf-pill">{notifications.length} alerts</span>
+          </div>
+        </header>
+
+        <div className="tf-content">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}

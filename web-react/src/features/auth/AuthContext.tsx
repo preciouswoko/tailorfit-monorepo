@@ -1,0 +1,165 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  configureApiAuth,
+  fetchMe,
+  loginRequest,
+  logoutRequest,
+  refreshAccessToken,
+  REFRESH_TOKEN_KEY,
+  type AuthSession,
+  type UserProfile,
+} from '../../shared/api/client';
+
+type AuthStatus = 'restoring' | 'signedOut' | 'signedIn';
+
+interface AuthContextValue {
+  status: AuthStatus;
+  user: UserProfile | null;
+  accessToken: string | null;
+  notice: string | null;
+  signIn: (email: string, password: string) => Promise<boolean>;
+  signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const accessRef = useRef<string | null>(null);
+  const refreshRef = useRef<string | null>(sessionStorage.getItem(REFRESH_TOKEN_KEY));
+  const restoreStarted = useRef(false);
+
+  const [status, setStatus] = useState<AuthStatus>('restoring');
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const applySession = useCallback((session: AuthSession) => {
+    accessRef.current = session.accessToken;
+    refreshRef.current = session.refreshToken;
+    sessionStorage.setItem(REFRESH_TOKEN_KEY, session.refreshToken);
+    setAccessToken(session.accessToken);
+  }, []);
+
+  const clearSession = useCallback(() => {
+    accessRef.current = null;
+    refreshRef.current = null;
+    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    setAccessToken(null);
+  }, []);
+
+  const expire = useCallback(() => {
+    clearSession();
+    setUser(null);
+    setStatus('signedOut');
+    setNotice('Your session expired. Sign in again.');
+  }, [clearSession]);
+
+  const restore = useCallback(async () => {
+    if (!refreshRef.current) {
+      setStatus('signedOut');
+      return;
+    }
+
+    const refreshed = await refreshAccessToken();
+    if (!refreshed) return; // onExpired already moved the provider to signedOut.
+
+    try {
+      const me = await fetchMe();
+      if (me.role !== 'Admin') {
+        await rejectNonAdmin();
+        return;
+      }
+
+      setUser(me);
+      setStatus('signedIn');
+    } catch {
+      clearSession();
+      setUser(null);
+      setStatus('signedOut');
+    }
+
+    async function rejectNonAdmin() {
+      const refreshToken = refreshRef.current;
+      if (refreshToken) await logoutRequest(refreshToken).catch(() => undefined);
+      clearSession();
+      setUser(null);
+      setStatus('signedOut');
+      setNotice('This portal is for TailorFit administrators.');
+    }
+  }, [clearSession]);
+
+  useEffect(() => {
+    configureApiAuth({
+      getAccessToken: () => accessRef.current,
+      getRefreshToken: () => refreshRef.current,
+      onRefreshed: applySession,
+      onExpired: expire,
+    });
+
+    // React StrictMode runs this effect twice in development; the restore must happen once.
+    if (restoreStarted.current) return;
+    restoreStarted.current = true;
+    void restore();
+  }, [applySession, expire, restore]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      setNotice(null);
+      const session = await loginRequest(email, password);
+      applySession({ accessToken: session.token, refreshToken: session.refreshToken });
+
+      try {
+        const me = await fetchMe();
+        if (me.role !== 'Admin') {
+          const refreshToken = refreshRef.current;
+          if (refreshToken) await logoutRequest(refreshToken).catch(() => undefined);
+          clearSession();
+          setUser(null);
+          setStatus('signedOut');
+          setNotice('This portal is for TailorFit administrators.');
+          return false;
+        }
+
+        setUser(me);
+        setStatus('signedIn');
+        return true;
+      } catch (error) {
+        clearSession();
+        setUser(null);
+        setStatus('signedOut');
+        throw error;
+      }
+    },
+    [applySession, clearSession]
+  );
+
+  const signOut = useCallback(async () => {
+    const refreshToken = refreshRef.current;
+    if (refreshToken) await logoutRequest(refreshToken).catch(() => undefined);
+
+    clearSession();
+    setUser(null);
+    setStatus('signedOut');
+    setNotice(null);
+  }, [clearSession]);
+
+  return (
+    <AuthContext.Provider value={{ status, user, accessToken, notice, signIn, signOut }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used inside AuthProvider.');
+  return value;
+}

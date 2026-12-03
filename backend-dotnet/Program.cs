@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
+using TailorFit.Modules.Admin;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
@@ -21,7 +22,8 @@ builder.Services
     .AddIdentityModule(builder.Configuration)
     .AddNotificationModule()
     .AddMeasurementModule()
-    .AddSupportModule();
+    .AddSupportModule()
+    .AddAdminModule();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

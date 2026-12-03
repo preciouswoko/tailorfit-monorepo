@@ -37,6 +37,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/support/tickets", "", AnyRole },
         { "POST", "/api/support/tickets", """{"subject":"s","description":"d"}""", AnyRole },
         { "POST", $"/api/support/tickets/{AnyId}/resolve", """{"action":"Refund","resolutionNote":"n"}""", AdminOnly },
+        { "GET", "/api/admin/stats", "", AdminOnly },
     };
 
     [Theory]

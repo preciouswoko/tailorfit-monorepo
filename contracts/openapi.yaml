@@ -90,6 +90,20 @@ components:
       properties:
         fullName: { type: string, maxLength: 120, nullable: true }
         phoneNumber: { type: string, nullable: true }
+    AdminStats:
+      type: object
+      required: [usersByRole, openTickets, pendingKyc]
+      properties:
+        usersByRole:
+          type: object
+          required: [customer, tailor, rider, admin]
+          properties:
+            customer: { type: integer }
+            tailor: { type: integer }
+            rider: { type: integer }
+            admin: { type: integer }
+        openTickets: { type: integer }
+        pendingKyc: { type: integer, description: Always 0 until tailor KYC lands in T07. }
     ConsentPurpose:
       type: string
       enum: [BodyScanProcessing]
@@ -503,4 +517,16 @@ paths:
             schema: { $ref: '#/components/schemas/ResolveTicketRequest' }
       responses:
         '200': { description: Resolved }
+        '403': { description: Admin role required }
+  /api/admin/stats:
+    get:
+      summary: Admin overview counters composed from Identity and Support
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Live counters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStats' }
+        '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
