@@ -26,7 +26,7 @@ Modules/<Name>/
 Migrations/                     one shared migration history
 Tests/Architecture/             fail the build on layer or module boundary violations
 ```
-Modules today: Identity (users, auth, seeding), Measurement (scans), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors).
+Modules today: Identity (users, auth, seeding), Measurement (scans and versioned measurement sets; orders reach sets only through `IMeasurementSets`), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors).
 
 Paged lists take `page` and `pageSize` through `PageRequest` (size 1 to 50) and return `PagedResponse<T>` (BuildingBlocks/Application/Paging.cs).
 

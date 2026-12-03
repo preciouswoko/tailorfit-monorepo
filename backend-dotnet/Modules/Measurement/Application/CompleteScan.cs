@@ -6,8 +6,16 @@ using TailorFit.Modules.Notification.Contracts;
 
 namespace TailorFit.Modules.Measurement.Application;
 
-/// <summary>Handles the worker's signed callback: verify, record the result once, notify the customer and admins.</summary>
-public sealed class CompleteScan(IScanRepository scans, IWebhookSignatureVerifier verifier, INotificationPublisher notifications)
+/// <summary>
+/// Handles the worker's signed callback: verify, record the result once, save the measurements as an estimate version of
+/// the user's first measurement set (created if they have none), and notify the customer and admins.
+/// </summary>
+public sealed class CompleteScan(
+    IScanRepository scans,
+    IMeasurementSetRepository sets,
+    IWebhookSignatureVerifier verifier,
+    INotificationPublisher notifications,
+    TimeProvider clock)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -36,6 +44,10 @@ public sealed class CompleteScan(IScanRepository scans, IWebhookSignatureVerifie
             payload.AvatarGlbUrl,
             payload.Measurements is null ? null : JsonSerializer.Serialize(payload.Measurements),
             payload.ErrorMessage);
+        if (scan.Status == ScanStatus.Completed && payload.Measurements is { } measured)
+            await RecordAsSetVersionAsync(scan, measured, ct);
+
+        // One unit of work: the scan result and its measurement version are saved together.
         await scans.SaveChangesAsync(ct);
 
         var (title, message) = DescribeOutcome(scanId, payload);
@@ -43,6 +55,24 @@ public sealed class CompleteScan(IScanRepository scans, IWebhookSignatureVerifie
         await notifications.NotifyRoleAsync("Admin", $"Scan {scanId} {payload.Status}", $"User {scan.UserId} scan finished.", ct: ct);
 
         return new ScanCompletedResponse(scanId, scan.Status, scan.IsEstimate);
+    }
+
+    private async Task RecordAsSetVersionAsync(ScanJob scan, BodyMeasurements measured, CancellationToken ct)
+    {
+        var values = new MeasurementValues(
+            NeckCm: measured.NeckCm, ShoulderCm: measured.ShoulderCm, ChestCm: measured.ChestCm, WaistCm: measured.WaistCm,
+            HipsCm: measured.HipsCm, SleeveCm: measured.SleeveCm, BicepCm: null, WristCm: null, BackLengthCm: null,
+            TopLengthCm: null, InseamCm: measured.InseamCm, OutseamCm: null, ThighCm: null, KneeCm: null, AnkleCm: null,
+            HeightCm: scan.HeightCm);
+        if (values.Validate() is not null) return; // keep the scan result even if the worker sent unusable numbers
+
+        var entry = new MeasurementEntry(MeasurementSource.Scan, values, null, scan.UserId, scan.Id);
+        var now = clock.GetUtcNow();
+        var set = await sets.FindFirstOwnedAsync(scan.UserId, ct);
+        if (set is null)
+            sets.Add(MeasurementSet.Create(scan.UserId, MeasurementSet.DefaultName, entry, now));
+        else
+            set.AddVersion(entry, now);
     }
 
     private static (string Title, string Message) DescribeOutcome(string scanId, ScanCompleteWebhook payload)

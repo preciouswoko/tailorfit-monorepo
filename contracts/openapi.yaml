@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.2.0
+  version: 1.3.0
   description: Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
 servers:
   - url: https://api.tailorfit.app
@@ -365,6 +365,89 @@ components:
       required: [reason]
       properties:
         reason: { type: string, maxLength: 500, description: Shown to the tailor }
+    MeasurementValues:
+      type: object
+      description: The 16 body measurements in centimetres (1 to 300, kept to one decimal). Any may be omitted, but at least one is required. Clients that show inches convert before sending.
+      properties:
+        neckCm: { type: number, nullable: true }
+        shoulderCm: { type: number, nullable: true }
+        chestCm: { type: number, nullable: true, description: Bust or chest }
+        waistCm: { type: number, nullable: true }
+        hipsCm: { type: number, nullable: true }
+        sleeveCm: { type: number, nullable: true, description: Sleeve length }
+        bicepCm: { type: number, nullable: true, description: Round upper arm }
+        wristCm: { type: number, nullable: true }
+        backLengthCm: { type: number, nullable: true, description: Nape to waist }
+        topLengthCm: { type: number, nullable: true, description: Shirt, agbada or suit length }
+        inseamCm: { type: number, nullable: true }
+        outseamCm: { type: number, nullable: true, description: Trouser length }
+        thighCm: { type: number, nullable: true }
+        kneeCm: { type: number, nullable: true }
+        ankleCm: { type: number, nullable: true, description: Trouser bottom }
+        heightCm: { type: number, nullable: true }
+    MeasurementSource:
+      type: string
+      description: Manual (entered by the owner), Scan (from a body scan, always an estimate), Tailor (recorded by the tailor on an order)
+      enum: [Manual, Scan, Tailor]
+    CreateMeasurementSetRequest:
+      type: object
+      required: [values]
+      properties:
+        name: { type: string, maxLength: 60, nullable: true, description: Defaults to "My measurements" }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, maxLength: 1000, nullable: true, description: Fit notes for the tailor }
+    AddMeasurementVersionRequest:
+      type: object
+      description: A new version replaces every value, so send all of them, not just the changed ones.
+      required: [values]
+      properties:
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, maxLength: 1000, nullable: true }
+    MeasurementVersion:
+      type: object
+      description: One immutable version. Orders point at a versionId so the tailor always sees the exact numbers ordered with.
+      required: [versionId, setId, number, source, isEstimate, values, createdAtUtc]
+      properties:
+        versionId: { type: string }
+        setId: { type: string }
+        number: { type: integer, minimum: 1 }
+        source: { $ref: '#/components/schemas/MeasurementSource' }
+        isEstimate: { type: boolean }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, nullable: true }
+        scanId: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+    MeasurementVersionSummary:
+      type: object
+      required: [versionId, number, source, isEstimate, createdAtUtc]
+      properties:
+        versionId: { type: string }
+        number: { type: integer }
+        source: { $ref: '#/components/schemas/MeasurementSource' }
+        isEstimate: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+    MeasurementSetSummary:
+      type: object
+      required: [setId, name, current, versionCount, updatedAtUtc]
+      properties:
+        setId: { type: string }
+        name: { type: string }
+        current: { $ref: '#/components/schemas/MeasurementVersion' }
+        versionCount: { type: integer }
+        updatedAtUtc: { type: string, format: date-time }
+    MeasurementSet:
+      type: object
+      required: [setId, name, current, versions, createdAtUtc, updatedAtUtc]
+      properties:
+        setId: { type: string }
+        name: { type: string }
+        current: { $ref: '#/components/schemas/MeasurementVersion' }
+        versions:
+          type: array
+          description: Full history, newest first
+          items: { $ref: '#/components/schemas/MeasurementVersionSummary' }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
 paths:
   /health:
     get:
@@ -881,3 +964,83 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
+  /api/measurements/sets:
+    get:
+      summary: The caller's measurement sets with current values, oldest first. A completed body scan adds an estimate version to the first set (creating "My measurements" if there is none).
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The caller's sets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MeasurementSetSummary' }
+        '401': { description: Missing or invalid bearer token }
+    post:
+      summary: Create a measurement set with its first (Manual) version. At most 10 sets per user.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMeasurementSetRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementSet' }
+        '400': { description: No measurements, a value out of range, or name or notes too long }
+        '401': { description: Missing or invalid bearer token }
+        '409': { description: Already 10 sets }
+  /api/measurements/sets/{setId}:
+    get:
+      summary: One of the caller's sets with its version history
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementSet' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set for this user }
+  /api/measurements/sets/{setId}/versions:
+    post:
+      summary: Edit measurements by adding a new Manual version. Earlier versions never change.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddMeasurementVersionRequest' }
+      responses:
+        '201':
+          description: The new current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementVersion' }
+        '400': { description: No measurements, a value out of range, or notes too long }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set for this user }
+        '409': { description: Another edit was saved at the same time; reload and retry }
+  /api/measurements/sets/{setId}/versions/{number}:
+    get:
+      summary: One version of one of the caller's sets
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementVersion' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set or version for this user }
