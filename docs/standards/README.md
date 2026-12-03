@@ -17,7 +17,7 @@ The standards describe the target. The repo started before them, so some parts d
 
 | Standard says | Repo today | Closed by |
 |---|---|---|
-| Backend is a modular monolith with Domain / Application / Infrastructure / Contracts per module | One flat project: `Controllers/`, `Models/`, `Services/`, `Data/` | Planner task T02d (restructure), before new backend features |
+| Backend modules as separate projects per layer | Modular monolith in **one project**: each module is a folder with Domain / Application / Infrastructure / Contracts / Api, and architecture tests enforce the boundaries (T02d) | Split a module into its own projects when it needs independent deployment, scaling or ownership |
 | Flutter is feature-first with data / domain / presentation layers, GoRouter, Dio | A few files in `lib/services`, `lib/theme`, `lib/widgets` | Planner task T05 (Flutter foundation) builds the structure from 05 |
 | Python AI service uses FastAPI | Modal web endpoint in `modal_body_scan.py` | Keep Modal as the host. Modal serves FastAPI apps (`@modal.asgi_app`), so new Python endpoints use FastAPI + Pydantic inside Modal |
 | Decisions recorded as ADRs | None yet | Add to [`docs/adr/`](../adr/README.md) before the task that needs the decision |

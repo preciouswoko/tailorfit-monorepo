@@ -1,0 +1,40 @@
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Notification.Domain;
+
+namespace TailorFit.Modules.Notification.Application;
+
+public interface INotificationRepository
+{
+    Task AddAsync(NotificationRecord record, CancellationToken ct = default);
+    Task<IReadOnlyList<NotificationRecord>> ListVisibleToAsync(string userId, string role, int limit, CancellationToken ct = default);
+}
+
+public interface IDeviceTokenRepository
+{
+    Task<DeviceToken?> FindAsync(string userId, string fcmToken, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListTokensAsync(string userId, CancellationToken ct = default);
+    void Add(DeviceToken token);
+    Task SaveChangesAsync(CancellationToken ct = default);
+}
+
+/// <summary>In-app real-time delivery to connected clients.</summary>
+public interface IRealtimeChannel
+{
+    Task SendToRoleAsync(string targetRole, NotificationPayload payload, CancellationToken ct = default);
+    Task SendToUserAsync(string userId, NotificationPayload payload, CancellationToken ct = default);
+}
+
+/// <summary>Mobile push delivery.</summary>
+public interface IPushChannel
+{
+    bool IsConfigured { get; }
+    Task SendToRoleTopicAsync(string targetRole, string title, string body, CancellationToken ct = default);
+    Task SendToDeviceAsync(string userId, string deviceToken, string title, string body, CancellationToken ct = default);
+}
+
+/// <summary>Transactional email delivery.</summary>
+public interface IEmailChannel
+{
+    bool IsConfigured { get; }
+    Task SendAsync(string to, string subject, string text, CancellationToken ct = default);
+}
