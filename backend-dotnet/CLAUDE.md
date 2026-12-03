@@ -1,6 +1,7 @@
 # backend-dotnet (ASP.NET Core 8 + EF Core + JWT + SignalR)
 - Keep endpoints aligned with `../contracts/openapi.yaml`.
-- All endpoints (except `/health`, `/api/auth/register`, `/api/auth/login`, and HMAC-verified `/api/scans/{id}/complete`) require `[Authorize]`.
+- All endpoints require `[Authorize]` except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login` (password), `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202, reveals nothing) and `/api/auth/password-reset/confirm` (reset token).
+- Access tokens last 15 minutes; clients renew them with the refresh token (rotated on every use, reuse revokes the session).
 - Admin actions require `[Authorize(Roles = "Admin")]`.
 - `TailorFitHub` derives `userId` and `role` from JWT claims in `OnConnectedAsync`.
 - Run `dotnet test TailorFit.sln` after changes.

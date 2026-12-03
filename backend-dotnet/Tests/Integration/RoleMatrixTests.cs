@@ -20,6 +20,11 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     public static readonly TheoryData<string, string, string, string[]> Endpoints = new()
     {
         // method, path, JSON body, roles allowed
+        { "POST", "/api/auth/logout", """{"refreshToken":"unknown"}""", AnyRole },
+        { "GET", "/api/users/me", "", AnyRole },
+        { "PATCH", "/api/users/me", """{"fullName":"Renamed"}""", AnyRole },
+        { "POST", "/api/users/me/consents", """{"purpose":"BodyScanProcessing","policyVersion":"old"}""", AnyRole },
+        { "DELETE", "/api/users/me/consents/BodyScanProcessing", "", AnyRole },
         { "POST", "/api/scans", """{"heightCm":175}""", AnyRole },
         { "POST", $"/api/scans/{AnyId}/dispatch", "", AnyRole },
         { "GET", "/api/scans/me", "", AnyRole },

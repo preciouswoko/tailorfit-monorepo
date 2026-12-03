@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Notification.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration.Infrastructure;
@@ -26,7 +27,10 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
     private static readonly string Password = $"It-{Guid.NewGuid():N}";
     private static readonly string JwtSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
+    public const string ResetLinkBase = "https://app.integration.test/reset-password";
+
     public InMemoryObjectStorage Storage { get; } = new();
+    public CapturingEmail Emails { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -37,11 +41,14 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("BOOTSTRAP_ADMIN_PASSWORD", Password);
         builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);
         builder.UseSetting("SEED_DEV_DATA", "false");
+        builder.UseSetting("PASSWORD_RESET_URL", ResetLinkBase);
 
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IObjectStorage>();
             services.AddSingleton<IObjectStorage>(Storage);
+            services.RemoveAll<ITransactionalEmail>();
+            services.AddSingleton<ITransactionalEmail>(Emails);
         });
     }
 
@@ -87,7 +94,19 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
     }
 }
 
-public sealed record TestUserClient(HttpClient Http, string UserId, string Role);
+public sealed record TestUserClient(HttpClient Http, string UserId, string Role)
+{
+    /// <summary>Records the NDPA consent every scan needs, under the current policy version.</summary>
+    public async Task GrantBodyScanConsentAsync()
+    {
+        var response = await Http.PostAsJsonAsync(
+            "/api/users/me/consents",
+            new GrantConsentRequest(ConsentPurposes.BodyScanProcessing, BodyScanPolicyVersion));
+        response.EnsureSuccessStatusCode();
+    }
+
+    public const string BodyScanPolicyVersion = "2026-12-03";
+}
 
 public static class TestRoles
 {
