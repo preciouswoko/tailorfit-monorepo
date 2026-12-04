@@ -47,6 +47,23 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
 
         return await query.Select(u => u.Email).ToListAsync(ct);
     }
+
+    public async Task<UserRoleCounts> CountByRoleAsync(CancellationToken ct = default)
+    {
+        var counts = await Users.AsNoTracking()
+            .GroupBy(u => u.Role)
+            .Select(group => new { Role = group.Key, Count = group.Count() })
+            .ToListAsync(ct);
+
+        int CountFor(string role) =>
+            counts.FirstOrDefault(c => c.Role.Equals(role, StringComparison.OrdinalIgnoreCase))?.Count ?? 0;
+
+        return new UserRoleCounts(
+            CountFor(Roles.Customer),
+            CountFor(Roles.Tailor),
+            CountFor(Roles.Rider),
+            CountFor(Roles.Admin));
+    }
 }
 
 internal sealed class RefreshTokenRepository(TailorFitDbContext db) : IRefreshTokenRepository

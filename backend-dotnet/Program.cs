@@ -1,7 +1,11 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
+using TailorFit.Modules.Admin;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
@@ -20,16 +24,50 @@ builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
 
 // Modules (see docs/standards/01-aspnet-core.md)
 builder.Services
-    .AddIdentityModule(builder.Configuration)
+    .AddIdentityModule(builder.Configuration, builder.Environment)
     .AddNotificationModule()
     .AddMeasurementModule()
     .AddSupportModule()
     .AddTailorsModule()
-    .AddPricingModule(builder.Configuration);
+    .AddPricingModule(builder.Configuration)
+    .AddAdminModule();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// Caddy is the only ingress in docker-compose, so its X-Forwarded-For is the real client address. ForwardLimit = 1
+// makes the middleware read the entry Caddy appended, not anything a client may have sent earlier in the chain.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.ForwardLimit = 1;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+var authRateLimit = Math.Max(1, builder.Configuration.GetValue("AUTH_RATE_LIMIT_PER_MINUTE", 10));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "Too many sign-in attempts. Try again in a minute." }, ct);
+    };
+
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authRateLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var allowedOrigins = (builder.Configuration["ALLOWED_ORIGINS"] ?? "http://localhost:5173,http://localhost")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -53,9 +91,11 @@ using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.SeedPricingAsync();
 }
 
+app.UseForwardedHeaders();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {

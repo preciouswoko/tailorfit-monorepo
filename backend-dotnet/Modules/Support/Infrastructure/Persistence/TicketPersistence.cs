@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Support.Application;
+using TailorFit.Modules.Support.Contracts;
 using TailorFit.Modules.Support.Domain;
 
 namespace TailorFit.Modules.Support.Infrastructure.Persistence;
@@ -16,9 +17,12 @@ internal sealed class SupportTicketConfiguration : IEntityTypeConfiguration<Supp
     }
 }
 
-internal sealed class TicketRepository(TailorFitDbContext db) : ITicketRepository
+internal sealed class TicketRepository(TailorFitDbContext db) : ITicketRepository, ISupportStats
 {
     private DbSet<SupportTicket> Tickets => db.Set<SupportTicket>();
+
+    public Task<int> CountOpenAsync(CancellationToken ct = default) =>
+        Tickets.CountAsync(t => t.Status == TicketStatus.Open, ct);
 
     public async Task<IReadOnlyList<SupportTicket>> ListAsync(string? ownerUserId, string? role, int limit, CancellationToken ct = default)
     {

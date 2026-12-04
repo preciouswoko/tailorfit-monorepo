@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
+using TailorFit.Modules.Admin;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
@@ -27,14 +28,15 @@ public class CompositionTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["JWT_SECRET"] = new string('k', 48) })
             .Build();
 
+        var environment = new TestHostEnvironment();
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(config)
-            .AddSingleton<IHostEnvironment>(new TestHostEnvironment())
+            .AddSingleton<IHostEnvironment>(environment)
             .AddSingleton<IHostApplicationLifetime, TestApplicationLifetime>();
         services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
-        services.AddIdentityModule(config).AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config);
+        services.AddIdentityModule(config, environment).AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
@@ -45,7 +47,7 @@ public class CompositionTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
 
-        Assert.Equal(11, controllerTypes.Count);
+        Assert.Equal(12, controllerTypes.Count);
         foreach (var type in controllerTypes)
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
     }
