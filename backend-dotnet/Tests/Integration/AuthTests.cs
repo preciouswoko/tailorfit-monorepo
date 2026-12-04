@@ -17,7 +17,7 @@ public class AuthTests(TailorFitApiFactory api)
         var client = api.CreateAnonymousClient();
         var email = NewEmail();
 
-        var register = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Customer"));
+        var register = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Customer", null, await api.TermsForAsync("Customer")));
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
         var registered = (await register.Content.ReadFromJsonAsync<AuthResponse>())!;
 
@@ -35,7 +35,7 @@ public class AuthTests(TailorFitApiFactory api)
     {
         var client = api.CreateAnonymousClient();
         var email = NewEmail();
-        await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Customer"));
+        await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Customer", null, await api.TermsForAsync("Customer")));
 
         var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "Wrong-password-1"));
 
@@ -47,9 +47,9 @@ public class AuthTests(TailorFitApiFactory api)
     {
         var client = api.CreateAnonymousClient();
         var email = NewEmail();
-        await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Tailor"));
+        await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Tailor", null, await api.TermsForAsync("Tailor")));
 
-        var again = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Tailor"));
+        var again = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, Password, "Ada", "Tailor", null, await api.TermsForAsync("Tailor")));
 
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
     }

@@ -1,8 +1,12 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.4.0
-  description: Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
+  version: 1.5.0
+  description: >-
+    Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
+    Terms gate: once a new version of a legal document the caller's role must accept is published, every
+    authenticated call by a Customer, Tailor or Rider returns 428 with a TermsRequired body until the caller
+    accepts it through POST /api/legal/me/accept. /api/auth/* and /api/legal/* are never gated, and Admins are exempt.
 servers:
   - url: https://api.tailorfit.app
     description: Production VM (Caddy HTTPS)
@@ -24,13 +28,17 @@ components:
       example: '+2348012345678'
     RegisterRequest:
       type: object
-      required: [email, password, fullName, role]
+      required: [email, password, fullName, role, acceptedTerms]
       properties:
         email: { type: string, format: email }
         password: { type: string, minLength: 8 }
         fullName: { type: string, maxLength: 120 }
         role: { type: string, enum: [Customer, Tailor, Rider] }
         phoneNumber: { $ref: '#/components/schemas/PhoneNumber' }
+        acceptedTerms:
+          type: array
+          description: The current version of every legal document the role must accept (from GET /api/legal/documents/current?role=...). Sign-up is refused without them.
+          items: { $ref: '#/components/schemas/TermsReference' }
     LoginRequest:
       type: object
       description: Sign in with email or phone number. If both are sent, email is used.
@@ -104,6 +112,93 @@ components:
             admin: { type: integer }
         openTickets: { type: integer }
         pendingKyc: { type: integer, description: Tailor profiles waiting for a KYC decision. }
+    LegalDocumentKind:
+      type: string
+      description: TermsOfUse and PrivacyPolicy apply to every role; TailorAgreement to Tailors; RiderAgreement to Riders.
+      enum: [TermsOfUse, PrivacyPolicy, TailorAgreement, RiderAgreement]
+    TermsReference:
+      type: object
+      required: [kind, version]
+      properties:
+        kind: { $ref: '#/components/schemas/LegalDocumentKind' }
+        version: { type: string }
+    LegalDocument:
+      type: object
+      description: One published version of a legal document. Versions are never edited; a change is a new version.
+      required: [id, kind, version, title, body, publishedAtUtc, isPlaceholder]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/LegalDocumentKind' }
+        version: { type: string }
+        title: { type: string }
+        body: { type: string, description: Markdown }
+        changeSummary: { type: string, nullable: true }
+        publishedAtUtc: { type: string, format: date-time }
+        isPlaceholder: { type: boolean, description: True for the seeded stand-in text used until real terms are published }
+    AcceptedTerms:
+      type: object
+      required: [kind, version, acceptedAtUtc]
+      properties:
+        kind: { $ref: '#/components/schemas/LegalDocumentKind' }
+        version: { type: string }
+        acceptedAtUtc: { type: string, format: date-time }
+    MyTermsStatus:
+      type: object
+      required: [allAccepted, pending, accepted]
+      properties:
+        allAccepted: { type: boolean }
+        pending: { type: array, description: Current documents for the caller's role not yet accepted, items: { $ref: '#/components/schemas/LegalDocument' } }
+        accepted: { type: array, description: Every version the caller has accepted, newest first, items: { $ref: '#/components/schemas/AcceptedTerms' } }
+    AcceptTermsRequest:
+      type: object
+      required: [accepted]
+      properties:
+        accepted: { type: array, minItems: 1, items: { $ref: '#/components/schemas/TermsReference' } }
+    TermsRequired:
+      type: object
+      description: Body of a 428 from the terms gate.
+      required: [error, code, pending]
+      properties:
+        error: { type: string }
+        code: { type: string, enum: [terms_acceptance_required] }
+        pending: { type: array, items: { $ref: '#/components/schemas/TermsReference' } }
+    PublishLegalDocumentRequest:
+      type: object
+      required: [kind, version, title, body]
+      properties:
+        kind: { $ref: '#/components/schemas/LegalDocumentKind' }
+        version: { type: string, maxLength: 40, description: 'Unique per kind, for example 2027-01-15' }
+        title: { type: string, maxLength: 200 }
+        body: { type: string, maxLength: 200000, description: Markdown }
+        changeSummary: { type: string, maxLength: 1000, nullable: true, description: Shown to users asked to accept again }
+    LegalDocumentPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LegalDocument' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    TermsAcceptanceRecord:
+      type: object
+      required: [userId, email, role, kind, version, acceptedAtUtc]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        role: { type: string }
+        kind: { $ref: '#/components/schemas/LegalDocumentKind' }
+        version: { type: string }
+        acceptedAtUtc: { type: string, format: date-time }
+        ipAddress: { type: string, nullable: true }
+        userAgent: { type: string, nullable: true }
+    TermsAcceptancePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TermsAcceptanceRecord' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     ConsentPurpose:
       type: string
       enum: [BodyScanProcessing]
@@ -544,7 +639,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { description: Invalid email, password, name, role or phone number }
+        '400': { description: Invalid email, password, name, role or phone number, or the current terms for the role were not accepted }
         '409': { description: Email or phone number already registered }
   /api/auth/login:
     post:
@@ -612,6 +707,46 @@ paths:
       responses:
         '204': { description: Password changed }
         '400': { description: Link invalid, used or expired, or new password too short }
+  /api/legal/documents/current:
+    get:
+      summary: Current legal documents, for showing before sign-up. Public, read-only.
+      parameters:
+        - { name: role, in: query, schema: { type: string, enum: [Customer, Tailor, Rider] }, description: Only the documents this role must accept. Omit for all current documents. }
+      responses:
+        '200':
+          description: Current version of each document
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/LegalDocument' } }
+        '400': { description: Unknown role }
+  /api/legal/me:
+    get:
+      summary: Which current documents the caller has accepted and which are pending (never blocked by the terms gate)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyTermsStatus' }
+        '401': { description: Missing or invalid bearer token }
+  /api/legal/me/accept:
+    post:
+      summary: Accept current document versions. Records time, IP address and device. Accepting again is harmless.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptTermsRequest' }
+      responses:
+        '200':
+          description: Updated status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyTermsStatus' }
+        '400': { description: A version is not current or the document does not apply to the caller's role }
+        '401': { description: Missing or invalid bearer token }
   /api/users/me:
     get:
       summary: Read the signed-in user's profile and consents
@@ -836,6 +971,58 @@ paths:
               schema: { $ref: '#/components/schemas/AdminStats' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/admin/legal/documents:
+    get:
+      summary: Every published version, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/LegalDocumentKind' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalDocumentPage' }
+        '400': { description: Unknown kind }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Publish a new version. Every user whose role needs it must accept it before using the API again (Admin only).
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublishLegalDocumentRequest' }
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegalDocument' }
+        '400': { description: Missing or too long field, or unknown kind }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: That version already exists for the kind }
+  /api/admin/legal/documents/{documentId}/acceptances:
+    get:
+      summary: Who accepted this version, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TermsAcceptancePage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such document }
   /api/tailors:
     get:
       summary: Browse verified tailors (any signed-in role). Unverified tailors never appear.

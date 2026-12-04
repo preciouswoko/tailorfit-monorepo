@@ -4,11 +4,17 @@ using TailorFit.Modules.Identity.Domain;
 
 namespace TailorFit.Modules.Identity.Application;
 
-public sealed class RegisterUser(IUserRepository users, IPasswordHasher hasher, SessionIssuer sessions)
+public sealed class RegisterUser(
+    IUserRepository users,
+    IPasswordHasher hasher,
+    SessionIssuer sessions,
+    CurrentLegalDocuments legalDocuments,
+    ITermsAcceptanceRepository acceptances,
+    TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
 
-    public async Task<Result<AuthResponse>> HandleAsync(RegisterRequest request, CancellationToken ct = default)
+    public async Task<Result<AuthResponse>> HandleAsync(RegisterRequest request, RequestOrigin origin, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || (request.Password?.Length ?? 0) < MinPasswordLength)
             return Error.Validation("Valid email and password (min 8 chars) required.");
@@ -19,6 +25,12 @@ public sealed class RegisterUser(IUserRepository users, IPasswordHasher hasher, 
         var role = Roles.MatchSelfRegisterable(request.Role);
         if (role is null)
             return Error.Validation("Role must be Customer, Tailor, or Rider.");
+
+        var required = await legalDocuments.ForRoleAsync(role, ct);
+        var (accepted, termsError) = TermsMatching.Match(required, request.AcceptedTerms);
+        if (termsError is not null) return Error.Validation(termsError);
+        var missing = required.Except(accepted).ToList();
+        if (missing.Count > 0) return Error.Validation(TermsMatching.MissingMessage(missing));
 
         string? phone = null;
         if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
@@ -34,6 +46,11 @@ public sealed class RegisterUser(IUserRepository users, IPasswordHasher hasher, 
 
         var user = User.Create(email, request.FullName!, role, phone);
         user.SetPasswordHash(hasher.Hash(user, request.Password!));
+
+        // Saved together with the user, so no account ever exists without its acceptances.
+        var now = clock.GetUtcNow();
+        foreach (var document in accepted)
+            acceptances.Add(TermsAcceptance.Record(user.Id, document, origin, now));
         await users.AddAsync(user, ct);
 
         return await sessions.StartAsync(user, ct);

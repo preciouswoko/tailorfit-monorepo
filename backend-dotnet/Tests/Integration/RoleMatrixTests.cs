@@ -63,6 +63,11 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", $"/api/admin/tailors/{AnyId}/verify", "", AdminOnly },
         { "POST", $"/api/admin/tailors/{AnyId}/reject", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/stats", "", AdminOnly },
+        { "GET", "/api/legal/me", "", AnyRole },
+        { "POST", "/api/legal/me/accept", """{"accepted":[]}""", AnyRole },
+        { "GET", "/api/admin/legal/documents", "", AdminOnly },
+        { "POST", "/api/admin/legal/documents", """{"kind":"TermsOfUse"}""", AdminOnly },
+        { "GET", $"/api/admin/legal/documents/{AnyId}/acceptances", "", AdminOnly },
     };
 
     [Theory]
