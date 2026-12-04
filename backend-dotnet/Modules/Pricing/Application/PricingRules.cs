@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Pricing.Contracts;
 using TailorFit.Modules.Pricing.Domain;
@@ -58,7 +59,7 @@ public sealed class ListPricingRules(IPricingRuleRepository rules)
 }
 
 /// <summary>Adds a rule. Overrides must name an existing user whose role matches the scope.</summary>
-public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirectory users, TimeProvider clock)
+public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirectory users, IAuditLog audit, TimeProvider clock)
 {
     /// <summary>Allows for clock differences between the admin's device and the server.</summary>
     private static readonly TimeSpan BackdateTolerance = TimeSpan.FromMinutes(1);
@@ -85,11 +86,20 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
         var rule = PricingRule.Create(draft, adminUserId, now);
         rules.Add(rule);
         await rules.SaveChangesAsync(ct);
+
+        await audit.RecordAsync(
+            adminUserId,
+            AuditActions.PricingRuleCreated,
+            AuditSubjectTypes.PricingRule,
+            rule.Id,
+            $"scope={rule.Scope}; subject={rule.SubjectUserId ?? "global"}; commissionBps={rule.CommissionBps}; " +
+            $"riderFeePerLegMinor={rule.RiderFeePerLegMinor}; riderCommissionBps={rule.RiderCommissionBps}; reason={rule.Reason}",
+            ct);
         return rule.ToResponse();
     }
 }
 
-public sealed class RetirePricingRule(IPricingRuleRepository rules, TimeProvider clock)
+public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<PricingRuleResponse>> HandleAsync(string adminUserId, string ruleId, RetirePricingRuleRequest request, CancellationToken ct = default)
     {
@@ -103,6 +113,9 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, TimeProvider
 
         rule.Retire(adminUserId, request.Reason, clock.GetUtcNow());
         await rules.SaveChangesAsync(ct);
+
+        await audit.RecordAsync(
+            adminUserId, AuditActions.PricingRuleRetired, AuditSubjectTypes.PricingRule, rule.Id, $"reason: {request.Reason}", ct);
         return rule.ToResponse();
     }
 }

@@ -11,7 +11,7 @@ namespace TailorFit.Modules.Notification.Api;
 public sealed class NotificationsController(
     ListMyNotifications listMine,
     MarkNotificationRead markRead,
-    INotificationPublisher publisher) : ControllerBase
+    BroadcastNotification broadcast) : ControllerBase
 {
     [Authorize]
     [HttpGet("me")]
@@ -28,9 +28,6 @@ public sealed class NotificationsController(
 
     [Authorize(Roles = "Admin")]
     [HttpPost("broadcast")]
-    public async Task<IActionResult> Broadcast([FromBody] BroadcastNotificationRequest request, CancellationToken ct)
-    {
-        await publisher.NotifyRoleAsync(request.TargetRole, request.Title, request.Body, request.SendEmail, ct);
-        return Ok(new { dispatched = true, request.TargetRole, request.Title });
-    }
+    public async Task<IActionResult> Broadcast([FromBody] BroadcastNotificationRequest request, CancellationToken ct) =>
+        Ok(await broadcast.HandleAsync(User.UserId()!, request, ct));
 }

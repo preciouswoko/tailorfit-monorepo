@@ -6,6 +6,7 @@ using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
 using TailorFit.Modules.Admin;
+using TailorFit.Modules.Audit;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
@@ -25,6 +26,7 @@ builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
 // Modules (see docs/standards/01-aspnet-core.md)
 builder.Services
     .AddIdentityModule(builder.Configuration, builder.Environment)
+    .AddAuditModule()
     .AddNotificationModule()
     .AddMeasurementModule()
     .AddSupportModule()

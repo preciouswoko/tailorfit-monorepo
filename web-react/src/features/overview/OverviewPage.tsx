@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import { fetchAdminStats, type AdminStats } from '../../shared/api/client';
+import { KYC_CHANGED_EVENT } from '../../shared/events';
 
 interface Kpi {
   label: string;
@@ -28,6 +29,12 @@ export function OverviewPage() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const reload = () => void load();
+    window.addEventListener(KYC_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(KYC_CHANGED_EVENT, reload);
   }, [load]);
 
   if (loading) {
@@ -100,23 +107,23 @@ export function OverviewPage() {
           <div className="tf-mini-grid">
             <div className="tf-mini">
               <strong>Users &amp; KYC</strong>
-              <span>Coming in a later task</span>
+              <span>Live now</span>
             </div>
             <div className="tf-mini">
               <strong>Orders &amp; Logistics</strong>
-              <span>Coming in a later task</span>
+              <span>Coming soon</span>
             </div>
             <div className="tf-mini">
               <strong>Support &amp; Disputes</strong>
-              <span>Coming in a later task</span>
+              <span>Coming soon</span>
             </div>
             <div className="tf-mini">
               <strong>Payouts &amp; Refunds</strong>
-              <span>Coming in a later task</span>
+              <span>Coming soon</span>
             </div>
             <div className="tf-mini">
               <strong>Notifications &amp; Broadcast</strong>
-              <span>Coming in a later task</span>
+              <span>Coming soon</span>
             </div>
           </div>
         </article>

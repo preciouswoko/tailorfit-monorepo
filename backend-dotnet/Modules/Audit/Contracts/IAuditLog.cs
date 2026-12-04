@@ -1,0 +1,47 @@
+namespace TailorFit.Modules.Audit.Contracts;
+
+/// <summary>What an audit entry can be about. Other modules pass one of these when they record a change.</summary>
+public static class AuditSubjectTypes
+{
+    public const string Tailor = "Tailor";
+    public const string PricingRule = "PricingRule";
+    public const string LegalDocument = "LegalDocument";
+
+    /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
+    public const string User = "User";
+
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, LegalDocument, User];
+
+    /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
+    public static string? Match(string? value) =>
+        All.FirstOrDefault(t => t.Equals(value?.Trim(), StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>The actions TailorFit writes today. Dotted, lower case, one per meaningful decision.</summary>
+public static class AuditActions
+{
+    public const string TailorVerified = "tailor.verified";
+    public const string TailorRejected = "tailor.rejected";
+    public const string PricingRuleCreated = "pricing.rule_created";
+    public const string PricingRuleRetired = "pricing.rule_retired";
+    public const string LegalDocumentPublished = "legal.document_published";
+    public const string NotificationBroadcast = "notification.broadcast";
+
+    public static readonly IReadOnlyList<string> All =
+        [TailorVerified, TailorRejected, PricingRuleCreated, PricingRuleRetired, LegalDocumentPublished, NotificationBroadcast];
+}
+
+/// <summary>
+/// How a module writes to the audit log. Call it only after the change it describes has been saved, so a failed
+/// change never leaves an entry behind.
+/// </summary>
+public interface IAuditLog
+{
+    Task RecordAsync(
+        string actorUserId,
+        string action,
+        string subjectType,
+        string subjectId,
+        string? details,
+        CancellationToken ct = default);
+}

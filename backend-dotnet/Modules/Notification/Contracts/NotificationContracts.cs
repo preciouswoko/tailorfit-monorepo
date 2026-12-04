@@ -3,6 +3,9 @@ namespace TailorFit.Modules.Notification.Contracts;
 public record RegisterDeviceTokenRequest(string FcmToken, string Platform);
 public record BroadcastNotificationRequest(string TargetRole, string Title, string Body, bool SendEmail = false);
 
+/// <summary>What was dispatched, as returned by <c>POST /api/notifications/broadcast</c>.</summary>
+public record BroadcastResult(bool Dispatched, string TargetRole, string Title);
+
 /// <summary>Real-time payload sent over SignalR.</summary>
 public record NotificationPayload(string Id, string TargetRole, string Title, string Body, DateTimeOffset CreatedAtUtc);
 

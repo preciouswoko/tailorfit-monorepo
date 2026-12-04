@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Tailors.Domain;
@@ -67,9 +68,9 @@ public sealed class GetTailorForReview(ITailorProfileRepository profiles, Tailor
 }
 
 public sealed class VerifyTailor(
-    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, IAuditLog audit, TimeProvider clock)
 {
-    public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, CancellationToken ct = default)
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string adminUserId, string tailorId, CancellationToken ct = default)
     {
         var profile = await profiles.FindAsync(tailorId, ct);
         if (profile is null) return Error.NotFound();
@@ -78,6 +79,7 @@ public sealed class VerifyTailor(
         profile.Verify(clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        await audit.RecordAsync(adminUserId, AuditActions.TailorVerified, AuditSubjectTypes.Tailor, profile.Id, "KYC documents approved", ct);
         await notifications.NotifyUserAsync(
             profile.UserId, "Tailor", "You're verified", "Your TailorFit profile is verified and now visible to customers.", sendEmail: true, ct);
         return mapper.ToProfile(profile, includeKycLinks: true);
@@ -85,9 +87,10 @@ public sealed class VerifyTailor(
 }
 
 public sealed class RejectTailor(
-    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, IAuditLog audit, TimeProvider clock)
 {
-    public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, RejectTailorRequest request, CancellationToken ct = default)
+    public async Task<Result<TailorProfileResponse>> HandleAsync(
+        string adminUserId, string tailorId, RejectTailorRequest request, CancellationToken ct = default)
     {
         if (!TailorProfile.IsValidRejectionReason(request.Reason))
             return Error.Validation($"reason is required and at most {TailorProfile.MaxRejectionReasonLength} characters.");
@@ -99,6 +102,8 @@ public sealed class RejectTailor(
         profile.Reject(request.Reason, clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        await audit.RecordAsync(
+            adminUserId, AuditActions.TailorRejected, AuditSubjectTypes.Tailor, profile.Id, $"reason: {profile.RejectionReason}", ct);
         await notifications.NotifyUserAsync(
             profile.UserId, "Tailor", "Verification needs changes", $"Your KYC review was not approved: {profile.RejectionReason}", sendEmail: true, ct);
         return mapper.ToProfile(profile, includeKycLinks: true);

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
 
@@ -178,7 +179,8 @@ public sealed class AcceptTerms(
 }
 
 /// <summary>Publishes a new version. From then on the gate asks every user whose role needs it to accept it.</summary>
-public sealed class PublishLegalDocument(ILegalDocumentRepository documents, CurrentLegalDocuments current, TimeProvider clock)
+public sealed class PublishLegalDocument(
+    ILegalDocumentRepository documents, CurrentLegalDocuments current, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<LegalDocumentResponse>> HandleAsync(
         string adminUserId, PublishLegalDocumentRequest request, CancellationToken ct = default)
@@ -192,6 +194,13 @@ public sealed class PublishLegalDocument(ILegalDocumentRepository documents, Cur
             return Error.Conflict($"{document.Kind} version {document.Version} already exists. Use a new version.");
 
         current.Invalidate();
+        await audit.RecordAsync(
+            adminUserId,
+            AuditActions.LegalDocumentPublished,
+            AuditSubjectTypes.LegalDocument,
+            document.Id,
+            $"{document.Kind} {document.Version}",
+            ct);
         return TermsMapping.ToResponse(document);
     }
 }

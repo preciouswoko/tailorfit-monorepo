@@ -112,6 +112,58 @@ components:
             admin: { type: integer }
         openTickets: { type: integer }
         pendingKyc: { type: integer, description: Tailor profiles waiting for a KYC decision. }
+    AuditSubjectType:
+      type: string
+      enum: [Tailor, PricingRule, LegalDocument, User]
+    AuditEntry:
+      type: object
+      description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
+      required: [id, actorUserId, action, subjectType, subjectId, details, createdAtUtc]
+      properties:
+        id: { type: string }
+        actorUserId: { type: string, description: The admin who made the change }
+        action: { type: string, description: 'Dotted action name, for example tailor.verified' }
+        subjectType: { $ref: '#/components/schemas/AuditSubjectType' }
+        subjectId: { type: string, description: The tailor, rule or document id; for a broadcast, the target role }
+        details:
+          type: string
+          maxLength: 2000
+          description: Short text. Never tokens, passwords, document links or personal data beyond ids.
+        createdAtUtc: { type: string, format: date-time }
+    AuditEntryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    AdminUserSummary:
+      type: object
+      required: [userId, email, fullName, role, createdAtUtc]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        phoneNumber: { type: string, nullable: true, description: E.164 }
+        createdAtUtc: { type: string, format: date-time }
+    AdminUserDetail:
+      description: The directory row plus every legal document version the user has accepted, newest first.
+      allOf:
+        - $ref: '#/components/schemas/AdminUserSummary'
+        - type: object
+          required: [termsAccepted]
+          properties:
+            termsAccepted: { type: array, items: { $ref: '#/components/schemas/AcceptedTerms' } }
+    AdminUserPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminUserSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     LegalDocumentKind:
       type: string
       description: TermsOfUse and PrivacyPolicy apply to every role; TailorAgreement to Tailors; RiderAgreement to Riders.
@@ -969,6 +1021,59 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminStats' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/users:
+    get:
+      summary: User directory with role filter and search (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' }, description: Omit or "All" for every role }
+        - { name: search, in: query, schema: { type: string }, description: Case-insensitive contains match on email, full name or phone }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page, newest accounts first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserPage' }
+        '400': { description: Unknown role }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/users/{userId}:
+    get:
+      summary: One account with the terms it accepted (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user }
+  /api/admin/audit:
+    get:
+      summary: Privileged actions, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: action, in: query, schema: { type: string }, description: 'Exact action, for example tailor.verified' }
+        - { name: subjectType, in: query, schema: { $ref: '#/components/schemas/AuditSubjectType' } }
+        - { name: subjectId, in: query, schema: { type: string } }
+        - { name: actorUserId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEntryPage' }
+        '400': { description: Unknown subjectType }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
   /api/admin/legal/documents:

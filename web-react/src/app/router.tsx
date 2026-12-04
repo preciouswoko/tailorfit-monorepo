@@ -4,6 +4,8 @@ import { SignInPage } from '../features/auth/SignInPage';
 import { useAuth } from '../features/auth/AuthContext';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { PlaceholderPage } from '../features/overview/PlaceholderPage';
+import { UsersPage } from '../features/users/UsersPage';
+import { AuditLogPage } from '../features/audit/AuditLogPage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
@@ -31,23 +33,12 @@ export function AppRoutes() {
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
           <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/users" element={<PlaceholderPage title="Users & KYC" task="a later task" />} />
-          <Route
-            path="/orders"
-            element={<PlaceholderPage title="Orders & Logistics" task="a later task" />}
-          />
-          <Route
-            path="/support"
-            element={<PlaceholderPage title="Support & Disputes" task="a later task" />}
-          />
-          <Route
-            path="/payouts"
-            element={<PlaceholderPage title="Payouts & Refunds" task="a later task" />}
-          />
-          <Route
-            path="/broadcast"
-            element={<PlaceholderPage title="Notifications & Broadcast" task="a later task" />}
-          />
+          <Route path="/users" element={<UsersPage />} />
+          <Route path="/audit" element={<AuditLogPage />} />
+          <Route path="/orders" element={<PlaceholderPage title="Orders & Logistics" />} />
+          <Route path="/support" element={<PlaceholderPage title="Support & Disputes" />} />
+          <Route path="/payouts" element={<PlaceholderPage title="Payouts & Refunds" />} />
+          <Route path="/broadcast" element={<PlaceholderPage title="Notifications & Broadcast" />} />
         </Route>
       </Route>
 
