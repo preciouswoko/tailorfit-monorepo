@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TailorFit.Modules.Measurement.Application;
+using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Measurement.Infrastructure;
 using TailorFit.Modules.Measurement.Infrastructure.Persistence;
 
@@ -18,6 +20,15 @@ public static class MeasurementModule
         services.AddScoped<GetScan>();
         services.AddScoped<ListMyScans>();
         services.AddScoped<DeleteMyScanData>();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IMeasurementSetRepository, MeasurementSetRepository>();
+        services.AddScoped<IMeasurementSets, MeasurementSetsForOrders>();
+        services.AddScoped<ListMyMeasurementSets>();
+        services.AddScoped<CreateMeasurementSet>();
+        services.AddScoped<GetMyMeasurementSet>();
+        services.AddScoped<AddMyMeasurementVersion>();
+        services.AddScoped<GetMyMeasurementVersion>();
         return services;
     }
 }

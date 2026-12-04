@@ -31,22 +31,22 @@ export function AppRoutes() {
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
           <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/users" element={<PlaceholderPage title="Users & KYC" task="T07" />} />
+          <Route path="/users" element={<PlaceholderPage title="Users & KYC" task="a later task" />} />
           <Route
             path="/orders"
-            element={<PlaceholderPage title="Orders & Logistics" task="T08" />}
+            element={<PlaceholderPage title="Orders & Logistics" task="a later task" />}
           />
           <Route
             path="/support"
-            element={<PlaceholderPage title="Support & Disputes" task="T09" />}
+            element={<PlaceholderPage title="Support & Disputes" task="a later task" />}
           />
           <Route
             path="/payouts"
-            element={<PlaceholderPage title="Payouts & Refunds" task="T10" />}
+            element={<PlaceholderPage title="Payouts & Refunds" task="a later task" />}
           />
           <Route
             path="/broadcast"
-            element={<PlaceholderPage title="Notifications & Broadcast" task="T11" />}
+            element={<PlaceholderPage title="Notifications & Broadcast" task="a later task" />}
           />
         </Route>
       </Route>

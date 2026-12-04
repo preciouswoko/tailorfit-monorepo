@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.1.0
+  version: 1.4.0
   description: Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
 servers:
   - url: https://api.tailorfit.app
@@ -103,7 +103,7 @@ components:
             rider: { type: integer }
             admin: { type: integer }
         openTickets: { type: integer }
-        pendingKyc: { type: integer, description: Always 0 until tailor KYC lands in T07. }
+        pendingKyc: { type: integer, description: Tailor profiles waiting for a KYC decision. }
     ConsentPurpose:
       type: string
       enum: [BodyScanProcessing]
@@ -218,6 +218,312 @@ components:
           type: string
           enum: [ApproveFreeRemake, IssueRefund, ReleaseEscrow, ReassignTailor, ReassignRider, UnlockScanQuota, GeneralResolve]
         resolutionNote: { type: string }
+    PriceBand:
+      type: string
+      enum: [Budget, Standard, Premium]
+    VerificationStatus:
+      type: string
+      description: Draft (not yet submitted), Pending (waiting for an admin), Verified (visible to customers), Rejected (see rejectionReason; fix and resubmit)
+      enum: [Draft, Pending, Verified, Rejected]
+    KycDocumentType:
+      type: string
+      description: 'GovernmentId (passport, national ID or driver licence; up to 2), BusinessRegistration (for example a CAC certificate; optional; up to 2), Portfolio (past work; up to 5). GovernmentId and Portfolio are required to submit.'
+      enum: [GovernmentId, BusinessRegistration, Portfolio]
+    TailorAddress:
+      type: object
+      required: [line, city, countryCode]
+      properties:
+        line: { type: string, maxLength: 200 }
+        city: { type: string, maxLength: 200 }
+        region: { type: string, maxLength: 200, nullable: true }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2, for example NG or GB }
+        postalCode: { type: string, maxLength: 200, nullable: true }
+    SocialHandles:
+      type: object
+      description: Optional social media accounts, used as KYC evidence. Visible to the tailor and admins only, never to customers. A leading @ is removed.
+      properties:
+        instagram: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        tikTok: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        facebook: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        x: { type: string, maxLength: 50, nullable: true, pattern: '^@?[A-Za-z0-9._-]+$' }
+        website: { type: string, format: uri, maxLength: 200, nullable: true, description: http or https link }
+    SaveTailorProfileRequest:
+      type: object
+      required: [businessName, address, latitude, longitude, priceBand, leadTimeDays]
+      properties:
+        businessName: { type: string, maxLength: 120 }
+        bio: { type: string, maxLength: 2000, nullable: true }
+        address: { $ref: '#/components/schemas/TailorAddress' }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        priceBand: { $ref: '#/components/schemas/PriceBand' }
+        leadTimeDays: { type: integer, minimum: 1, maximum: 120 }
+        socialHandles: { $ref: '#/components/schemas/SocialHandles', description: Optional. Omitting it clears saved handles (PUT replaces the whole profile). }
+    TailorPhoto:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: { type: string }
+        url: { type: string, format: uri, nullable: true, description: Pre-signed GET link valid for 60 minutes; null when storage is not configured }
+    KycDocument:
+      type: object
+      required: [documentId, type, contentType, uploadedAtUtc]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/KycDocumentType' }
+        contentType: { type: string }
+        uploadedAtUtc: { type: string, format: date-time }
+        downloadUrl: { type: string, format: uri, nullable: true, description: Admins only; pre-signed GET link valid for 10 minutes }
+    TailorProfile:
+      type: object
+      description: The full profile, returned to its owner and to admins only
+      required: [tailorId, userId, businessName, address, latitude, longitude, priceBand, leadTimeDays, socialHandles, status, photos, kycDocuments, missingKycDocuments]
+      properties:
+        tailorId: { type: string }
+        userId: { type: string }
+        businessName: { type: string }
+        bio: { type: string, nullable: true }
+        address: { $ref: '#/components/schemas/TailorAddress' }
+        latitude: { type: number }
+        longitude: { type: number }
+        priceBand: { $ref: '#/components/schemas/PriceBand' }
+        leadTimeDays: { type: integer }
+        socialHandles: { $ref: '#/components/schemas/SocialHandles' }
+        status: { $ref: '#/components/schemas/VerificationStatus' }
+        rejectionReason: { type: string, nullable: true }
+        photos: { type: array, items: { $ref: '#/components/schemas/TailorPhoto' } }
+        kycDocuments: { type: array, items: { $ref: '#/components/schemas/KycDocument' } }
+        missingKycDocuments: { type: array, items: { $ref: '#/components/schemas/KycDocumentType' } }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+        reviewedAtUtc: { type: string, format: date-time, nullable: true }
+    TailorPublicProfile:
+      type: object
+      description: What any signed-in user sees of a verified tailor. No street address, coordinates or KYC data.
+      required: [tailorId, businessName, city, countryCode, priceBand, leadTimeDays, photos]
+      properties:
+        tailorId: { type: string }
+        businessName: { type: string }
+        bio: { type: string, nullable: true }
+        city: { type: string }
+        region: { type: string, nullable: true }
+        countryCode: { type: string }
+        priceBand: { $ref: '#/components/schemas/PriceBand' }
+        leadTimeDays: { type: integer }
+        photos: { type: array, items: { $ref: '#/components/schemas/TailorPhoto' } }
+    TailorSummary:
+      type: object
+      required: [tailorId, businessName, city, countryCode, priceBand, leadTimeDays]
+      properties:
+        tailorId: { type: string }
+        businessName: { type: string }
+        city: { type: string }
+        region: { type: string, nullable: true }
+        countryCode: { type: string }
+        priceBand: { $ref: '#/components/schemas/PriceBand' }
+        leadTimeDays: { type: integer }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+    TailorSummaryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TailorSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    TailorReviewSummary:
+      type: object
+      required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
+      properties:
+        tailorId: { type: string }
+        userId: { type: string }
+        businessName: { type: string }
+        city: { type: string }
+        countryCode: { type: string }
+        status: { $ref: '#/components/schemas/VerificationStatus' }
+        kycDocumentCount: { type: integer }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+    TailorReviewPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TailorReviewSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    PhotoUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    PhotoUploadResponse:
+      type: object
+      required: [photoId, uploadUrl]
+      properties:
+        photoId: { type: string }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+    KycUploadRequest:
+      type: object
+      required: [type, contentType]
+      properties:
+        type: { $ref: '#/components/schemas/KycDocumentType' }
+        contentType: { type: string, enum: [image/jpeg, image/png, application/pdf] }
+    KycUploadResponse:
+      type: object
+      required: [documentId, type, uploadUrl]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/KycDocumentType' }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+    RejectTailorRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500, description: Shown to the tailor }
+    MeasurementValues:
+      type: object
+      description: The 16 body measurements in centimetres (1 to 300, kept to one decimal). Any may be omitted, but at least one is required. Clients that show inches convert before sending.
+      properties:
+        neckCm: { type: number, nullable: true }
+        shoulderCm: { type: number, nullable: true }
+        chestCm: { type: number, nullable: true, description: Bust or chest }
+        waistCm: { type: number, nullable: true }
+        hipsCm: { type: number, nullable: true }
+        sleeveCm: { type: number, nullable: true, description: Sleeve length }
+        bicepCm: { type: number, nullable: true, description: Round upper arm }
+        wristCm: { type: number, nullable: true }
+        backLengthCm: { type: number, nullable: true, description: Nape to waist }
+        topLengthCm: { type: number, nullable: true, description: Shirt, agbada or suit length }
+        inseamCm: { type: number, nullable: true }
+        outseamCm: { type: number, nullable: true, description: Trouser length }
+        thighCm: { type: number, nullable: true }
+        kneeCm: { type: number, nullable: true }
+        ankleCm: { type: number, nullable: true, description: Trouser bottom }
+        heightCm: { type: number, nullable: true }
+    MeasurementSource:
+      type: string
+      description: Manual (entered by the owner), Scan (from a body scan, always an estimate), Tailor (recorded by the tailor on an order)
+      enum: [Manual, Scan, Tailor]
+    CreateMeasurementSetRequest:
+      type: object
+      required: [values]
+      properties:
+        name: { type: string, maxLength: 60, nullable: true, description: Defaults to "My measurements" }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, maxLength: 1000, nullable: true, description: Fit notes for the tailor }
+    AddMeasurementVersionRequest:
+      type: object
+      description: A new version replaces every value, so send all of them, not just the changed ones.
+      required: [values]
+      properties:
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, maxLength: 1000, nullable: true }
+    MeasurementVersion:
+      type: object
+      description: One immutable version. Orders point at a versionId so the tailor always sees the exact numbers ordered with.
+      required: [versionId, setId, number, source, isEstimate, values, createdAtUtc]
+      properties:
+        versionId: { type: string }
+        setId: { type: string }
+        number: { type: integer, minimum: 1 }
+        source: { $ref: '#/components/schemas/MeasurementSource' }
+        isEstimate: { type: boolean }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, nullable: true }
+        scanId: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+    MeasurementVersionSummary:
+      type: object
+      required: [versionId, number, source, isEstimate, createdAtUtc]
+      properties:
+        versionId: { type: string }
+        number: { type: integer }
+        source: { $ref: '#/components/schemas/MeasurementSource' }
+        isEstimate: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+    MeasurementSetSummary:
+      type: object
+      required: [setId, name, current, versionCount, updatedAtUtc]
+      properties:
+        setId: { type: string }
+        name: { type: string }
+        current: { $ref: '#/components/schemas/MeasurementVersion' }
+        versionCount: { type: integer }
+        updatedAtUtc: { type: string, format: date-time }
+    MeasurementSet:
+      type: object
+      required: [setId, name, current, versions, createdAtUtc, updatedAtUtc]
+      properties:
+        setId: { type: string }
+        name: { type: string }
+        current: { $ref: '#/components/schemas/MeasurementVersion' }
+        versions:
+          type: array
+          description: Full history, newest first
+          items: { $ref: '#/components/schemas/MeasurementVersionSummary' }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    PricingScope:
+      type: string
+      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission and the delivery fee; Tailor overrides set the tailor commission only; Rider overrides set the delivery fee and the rider commission.
+      enum: [Global, Customer, Tailor, Rider]
+    CreatePricingRuleRequest:
+      type: object
+      required: [scope, reason]
+      properties:
+        scope: { $ref: '#/components/schemas/PricingScope' }
+        subjectUserId: { type: string, nullable: true, description: Required for Customer, Tailor and Rider (must be a user with that role); empty for Global }
+        commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
+        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Delivery fee per leg in minor units (kobo) }
+        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
+        reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
+    RetirePricingRuleRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    PricingRule:
+      type: object
+      description: Rules are never edited. A change is a new rule; retiring records who and why. Together they are the audit trail.
+      required: [ruleId, scope, currency, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        ruleId: { type: string }
+        scope: { $ref: '#/components/schemas/PricingScope' }
+        subjectUserId: { type: string, nullable: true }
+        commissionBps: { type: integer, nullable: true }
+        riderFeePerLegMinor: { type: integer, format: int64, nullable: true }
+        riderCommissionBps: { type: integer, nullable: true }
+        currency: { type: string, example: NGN }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    PricingRulePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PricingRule' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    PricingSnapshot:
+      type: object
+      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
+      required: [commissionBps, tailorShareBps, riderFeePerLegMinor, riderCommissionBps, riderShareBps, currency, commissionRuleId, riderFeeRuleId, riderCommissionRuleId, resolvedAtUtc]
+      properties:
+        commissionBps: { type: integer }
+        tailorShareBps: { type: integer }
+        riderFeePerLegMinor: { type: integer, format: int64 }
+        riderCommissionBps: { type: integer }
+        riderShareBps: { type: integer }
+        currency: { type: string }
+        commissionRuleId: { type: string }
+        riderFeeRuleId: { type: string }
+        riderCommissionRuleId: { type: string }
+        resolvedAtUtc: { type: string, format: date-time }
 paths:
   /health:
     get:
@@ -520,7 +826,7 @@ paths:
         '403': { description: Admin role required }
   /api/admin/stats:
     get:
-      summary: Admin overview counters composed from Identity and Support
+      summary: Admin overview counters composed from Identity, Support and Tailors
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -530,3 +836,372 @@ paths:
               schema: { $ref: '#/components/schemas/AdminStats' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/tailors:
+    get:
+      summary: Browse verified tailors (any signed-in role). Unverified tailors never appear.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: city, in: query, schema: { type: string }, description: Case-insensitive exact match }
+        - { name: countryCode, in: query, schema: { type: string } }
+        - { name: priceBand, in: query, schema: { $ref: '#/components/schemas/PriceBand' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page, ordered by business name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorSummaryPage' }
+        '400': { description: Unknown priceBand }
+        '401': { description: Missing or invalid bearer token }
+  /api/tailors/{tailorId}:
+    get:
+      summary: A verified tailor's public profile (any signed-in role)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Public profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorPublicProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No verified tailor with this id }
+  /api/tailors/me:
+    get:
+      summary: The signed-in tailor's own profile, photos and KYC status (Tailor only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No profile yet; create it with PUT }
+    put:
+      summary: Create or update the signed-in tailor's business details (Tailor only). A Verified tailor who changes business name or address goes back to Pending (hidden from customers) and admins are notified.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveTailorProfileRequest' }
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '400': { description: Invalid details }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '409': { description: Changed by another request at the same time; retry }
+  /api/tailors/me/photos:
+    post:
+      summary: Add a showcase photo and get a pre-signed upload URL (Tailor only, at most 12)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload the photo to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No profile yet }
+        '409': { description: Photo limit reached }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/photos/{photoId}:
+    delete:
+      summary: Remove a photo from the profile and from storage (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No such photo on the caller's profile }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/kyc-documents:
+    post:
+      summary: Add a KYC document and get a pre-signed upload URL (Tailor only, while Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KycUploadRequest' }
+      responses:
+        '201':
+          description: Upload the document to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KycUploadResponse' }
+        '400': { description: Unknown type or unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No profile yet }
+        '409': { description: Documents are locked (Pending or Verified) or the limit for this type is reached }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/kyc-documents/{documentId}:
+    delete:
+      summary: Remove a KYC document from the profile and from storage (Tailor only, while Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No such document on the caller's profile }
+        '409': { description: Documents are locked (Pending or Verified) }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/kyc/submit:
+    post:
+      summary: Send the profile for KYC review (Tailor only). Draft or Rejected becomes Pending; admins are notified.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Pending profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '400': { description: Required documents missing (see missingKycDocuments), or a document upload never finished }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No profile yet }
+        '409': { description: Already Pending or Verified }
+        '503': { description: Photo storage is not configured }
+  /api/admin/tailors:
+    get:
+      summary: KYC review queue (Admin only), oldest submission first
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/VerificationStatus' }, description: Defaults to Pending }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorReviewPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/tailors/{tailorId}:
+    get:
+      summary: A tailor's full profile with short-lived KYC document links (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+  /api/admin/tailors/{tailorId}/verify:
+    post:
+      summary: Verify a Pending tailor (Admin only). The tailor becomes visible to customers and is notified.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Verified profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+        '409': { description: Not Pending }
+  /api/admin/tailors/{tailorId}/reject:
+    post:
+      summary: Reject a Pending tailor with a reason (Admin only). The tailor is notified and can fix and resubmit.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectTailorRequest' }
+      responses:
+        '200':
+          description: Rejected profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorProfile' }
+        '400': { description: Reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+        '409': { description: Not Pending }
+  /api/measurements/sets:
+    get:
+      summary: The caller's measurement sets with current values, oldest first. A completed body scan adds an estimate version to the first set (creating "My measurements" if there is none).
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The caller's sets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MeasurementSetSummary' }
+        '401': { description: Missing or invalid bearer token }
+    post:
+      summary: Create a measurement set with its first (Manual) version. At most 10 sets per user.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMeasurementSetRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementSet' }
+        '400': { description: No measurements, a value out of range, or name or notes too long }
+        '401': { description: Missing or invalid bearer token }
+        '409': { description: Already 10 sets }
+  /api/measurements/sets/{setId}:
+    get:
+      summary: One of the caller's sets with its version history
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementSet' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set for this user }
+  /api/measurements/sets/{setId}/versions:
+    post:
+      summary: Edit measurements by adding a new Manual version. Earlier versions never change.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddMeasurementVersionRequest' }
+      responses:
+        '201':
+          description: The new current version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementVersion' }
+        '400': { description: No measurements, a value out of range, or notes too long }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set for this user }
+        '409': { description: Another edit was saved at the same time; reload and retry }
+  /api/measurements/sets/{setId}/versions/{number}:
+    get:
+      summary: One version of one of the caller's sets
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+        - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementVersion' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set or version for this user }
+  /api/admin/pricing/rules:
+    get:
+      summary: Pricing rules, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { $ref: '#/components/schemas/PricingScope' } }
+        - { name: subjectUserId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRulePage' }
+        '400': { description: Unknown scope }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add a global rule or a per-user override (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePricingRuleRequest' }
+      responses:
+        '201':
+          description: Rule added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+        '400': { description: Invalid values, a backdated start, a value the scope can't set, or a subject that isn't a user with that role }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/rules/{ruleId}/retire:
+    post:
+      summary: Stop an override applying from now (Admin only). Global rules are replaced by a newer rule instead.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ruleId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetirePricingRuleRequest' }
+      responses:
+        '200':
+          description: Retired rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such rule }
+        '409': { description: Already retired, or a Global rule }
+  /api/admin/pricing/resolve:
+    get:
+      summary: Preview the values an order between these users would use (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: customerUserId, in: query, required: true, schema: { type: string } }
+        - { name: tailorUserId, in: query, required: true, schema: { type: string } }
+        - { name: riderUserId, in: query, schema: { type: string } }
+        - { name: at, in: query, schema: { type: string, format: date-time }, description: Defaults to now }
+      responses:
+        '200':
+          description: Resolved values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingSnapshot' }
+        '400': { description: customerUserId or tailorUserId missing }

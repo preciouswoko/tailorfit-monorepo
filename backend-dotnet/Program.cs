@@ -9,7 +9,9 @@ using TailorFit.Modules.Admin;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
+using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Support;
+using TailorFit.Modules.Tailors;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +28,8 @@ builder.Services
     .AddNotificationModule()
     .AddMeasurementModule()
     .AddSupportModule()
+    .AddTailorsModule()
+    .AddPricingModule(builder.Configuration)
     .AddAdminModule();
 
 builder.Services.AddControllers();
@@ -79,11 +83,12 @@ builder.Services.AddCors(opt =>
 
 var app = builder.Build();
 
-// Apply PostgreSQL migrations, then seed the bootstrap admin and (Development only) dev users
+// Apply PostgreSQL migrations, then seed the bootstrap admin, (Development only) dev users and default pricing
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<TailorFitDbContext>().Database.Migrate();
     await scope.ServiceProvider.SeedIdentityAsync();
+    await scope.ServiceProvider.SeedPricingAsync();
 }
 
 app.UseForwardedHeaders();

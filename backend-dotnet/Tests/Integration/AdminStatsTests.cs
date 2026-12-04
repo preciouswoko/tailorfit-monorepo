@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Admin.Contracts;
 using TailorFit.Modules.Support.Contracts;
+using TailorFit.Modules.Tailors.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration;
@@ -35,7 +36,28 @@ public class AdminStatsTests(TailorFitApiFactory api)
         Assert.Equal(before.UsersByRole.Rider + 1, after.UsersByRole.Rider);
         Assert.Equal(before.UsersByRole.Admin, after.UsersByRole.Admin);
         Assert.Equal(before.OpenTickets + 1, after.OpenTickets);
-        Assert.Equal(0, after.PendingKyc);
+        Assert.Equal(before.PendingKyc, after.PendingKyc);
+    }
+
+    [Fact]
+    public async Task Admin_stats_count_tailors_waiting_for_kyc()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var before = await admin.Http.GetFromJsonAsync<AdminStatsResponse>("/api/admin/stats");
+
+        var tailor = await api.CreateClientAsync(TestRoles.Tailor);
+        var save = await tailor.Http.PutAsJsonAsync("/api/tailors/me", Details());
+        Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+        await AddKycAsync(tailor, "GovernmentId");
+        await AddKycAsync(tailor, "Portfolio");
+        var submit = await tailor.Http.PostAsync("/api/tailors/me/kyc/submit", null);
+        Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
+
+        var after = await admin.Http.GetFromJsonAsync<AdminStatsResponse>("/api/admin/stats");
+
+        Assert.NotNull(before);
+        Assert.NotNull(after);
+        Assert.Equal(before.PendingKyc + 1, after.PendingKyc);
     }
 
     [Fact]
@@ -47,4 +69,23 @@ public class AdminStatsTests(TailorFitApiFactory api)
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    private async Task AddKycAsync(TestUserClient tailor, string type)
+    {
+        var response = await tailor.Http.PostAsJsonAsync(
+            "/api/tailors/me/kyc-documents",
+            new KycUploadRequest(type, "application/pdf"));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var upload = (await response.Content.ReadFromJsonAsync<KycUploadResponse>())!;
+        api.Storage.CompleteUpload(upload.UploadUrl);
+    }
+
+    private static SaveTailorProfileRequest Details() => new(
+        "KYC Stats Tailor",
+        null,
+        new TailorAddressDto("1 Stats Road", "Lagos", null, "NG", null),
+        6.4541,
+        3.3947,
+        "Standard",
+        7);
 }

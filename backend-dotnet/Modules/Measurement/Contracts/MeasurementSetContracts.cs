@@ -1,0 +1,74 @@
+using TailorFit.BuildingBlocks.Application;
+
+namespace TailorFit.Modules.Measurement.Contracts;
+
+/// <summary>The 16 body measurements in centimetres. Clients showing inches convert before sending.</summary>
+public record MeasurementValuesDto(
+    double? NeckCm = null,
+    double? ShoulderCm = null,
+    double? ChestCm = null,
+    double? WaistCm = null,
+    double? HipsCm = null,
+    double? SleeveCm = null,
+    double? BicepCm = null,
+    double? WristCm = null,
+    double? BackLengthCm = null,
+    double? TopLengthCm = null,
+    double? InseamCm = null,
+    double? OutseamCm = null,
+    double? ThighCm = null,
+    double? KneeCm = null,
+    double? AnkleCm = null,
+    double? HeightCm = null);
+
+/// <summary>Creates a set with its first (Manual) version. <see cref="Name"/> defaults to "My measurements".</summary>
+public record CreateMeasurementSetRequest(string? Name, MeasurementValuesDto Values, string? Notes = null);
+
+/// <summary>Adds a new Manual version. It replaces every value, so send all of them, not just the changed ones.</summary>
+public record AddMeasurementVersionRequest(MeasurementValuesDto Values, string? Notes = null);
+
+/// <summary>One immutable version. <see cref="Source"/> is Manual, Scan or Tailor; Scan versions are estimates.</summary>
+public record MeasurementVersionResponse(
+    string VersionId,
+    string SetId,
+    int Number,
+    string Source,
+    bool IsEstimate,
+    MeasurementValuesDto Values,
+    string? Notes,
+    string? ScanId,
+    DateTimeOffset CreatedAtUtc);
+
+public record MeasurementVersionSummary(string VersionId, int Number, string Source, bool IsEstimate, DateTimeOffset CreatedAtUtc);
+
+public record MeasurementSetSummary(string SetId, string Name, MeasurementVersionResponse Current, int VersionCount, DateTimeOffset UpdatedAtUtc);
+
+/// <summary>A set with its current values and its full history, newest first.</summary>
+public record MeasurementSetResponse(
+    string SetId,
+    string Name,
+    MeasurementVersionResponse Current,
+    IReadOnlyList<MeasurementVersionSummary> Versions,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// For the orders module. Measurement has no idea who is on which order, so it offers no tailor endpoint: orders check
+/// that the caller is on the order and then read or record through this contract. That keeps tailors limited to the
+/// sets attached to their own orders.
+/// </summary>
+public interface IMeasurementSets
+{
+    /// <summary>The version if <paramref name="ownerUserId"/> owns it (use when a customer places an order).</summary>
+    Task<MeasurementVersionResponse?> FindOwnedVersionAsync(string ownerUserId, string versionId, CancellationToken ct = default);
+
+    /// <summary>Any version by id. The caller must already have checked that the requester may see it.</summary>
+    Task<MeasurementVersionResponse?> FindVersionAsync(string versionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// A tailor's corrected measurements, added as a new version of the customer's set. The caller must already have
+    /// checked that the tailor is on an order for that set.
+    /// </summary>
+    Task<Result<MeasurementVersionResponse>> RecordTailorVersionAsync(
+        string setId, string tailorUserId, MeasurementValuesDto values, string? notes, CancellationToken ct = default);
+}

@@ -65,7 +65,7 @@ export function OverviewPage() {
     {
       label: 'Pending KYC',
       value: stats.pendingKyc,
-      note: 'Tailor verification lands in T07',
+      note: 'Tailor profiles awaiting a KYC decision',
       tone: 'dark',
     },
   ];
@@ -94,29 +94,29 @@ export function OverviewPage() {
             <span className="tf-pill">Live from the API</span>
           </div>
           <p className="tf-muted">
-            Counts come from Identity and Support through their public contracts. Overview is the
-            first live workspace; the rest of the sidebar arrives in later tasks.
+            Counts come from Identity, Support and Tailors through their public contracts. Overview is
+            the first live workspace; the rest of the sidebar arrives in later tasks.
           </p>
           <div className="tf-mini-grid">
             <div className="tf-mini">
               <strong>Users &amp; KYC</strong>
-              <span>Coming in T07</span>
+              <span>Coming in a later task</span>
             </div>
             <div className="tf-mini">
               <strong>Orders &amp; Logistics</strong>
-              <span>Coming in T08</span>
+              <span>Coming in a later task</span>
             </div>
             <div className="tf-mini">
               <strong>Support &amp; Disputes</strong>
-              <span>Coming in T09</span>
+              <span>Coming in a later task</span>
             </div>
             <div className="tf-mini">
               <strong>Payouts &amp; Refunds</strong>
-              <span>Coming in T10</span>
+              <span>Coming in a later task</span>
             </div>
             <div className="tf-mini">
               <strong>Notifications &amp; Broadcast</strong>
-              <span>Coming in T11</span>
+              <span>Coming in a later task</span>
             </div>
           </div>
         </article>

@@ -140,6 +140,8 @@ public class DeleteMyScanDataTests
         public string CreatePresignedGetUrl(string objectKey, int expiresMinutes = 15) =>
             throw new NotSupportedException();
 
+        public Task<bool> ExistsAsync(string objectKey, CancellationToken ct) => throw new NotSupportedException();
+
         public Task<int> DeleteObjectsAsync(IReadOnlyCollection<string> objectKeys, CancellationToken ct)
         {
             DeleteCalls++;
