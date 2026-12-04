@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.6.0
+  version: 1.7.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -115,6 +115,142 @@ components:
             admin: { type: integer }
         openTickets: { type: integer }
         pendingKyc: { type: integer, description: Tailor profiles waiting for a KYC decision. }
+    NextOfKin:
+      type: object
+      required: [fullName, relationship, phoneNumber, address]
+      properties:
+        fullName: { type: string, maxLength: 120 }
+        relationship: { type: string, maxLength: 60 }
+        phoneNumber: { type: string, description: 'E.164, for example +2348012345678' }
+        address: { type: string, maxLength: 300 }
+    GuarantorStatus:
+      type: string
+      enum: [Pending, Verified, Rejected]
+    GuarantorRequest:
+      type: object
+      required: [fullName, phoneNumber, address, occupation, relationship, idType, idNumber]
+      properties:
+        fullName: { type: string, maxLength: 120 }
+        phoneNumber: { type: string, description: E.164 }
+        email: { type: string, format: email, nullable: true }
+        address: { type: string, maxLength: 300 }
+        occupation: { type: string, maxLength: 100 }
+        relationship: { type: string, maxLength: 60 }
+        idType: { type: string, enum: [NIN, Passport, DriversLicence, VotersCard] }
+        idNumber: { type: string, maxLength: 40 }
+    Guarantor:
+      type: object
+      required: [id, fullName, phoneNumber, address, occupation, relationship, idType, idNumber, status, createdAtUtc]
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        phoneNumber: { type: string }
+        email: { type: string, nullable: true }
+        address: { type: string }
+        occupation: { type: string }
+        relationship: { type: string }
+        idType: { type: string }
+        idNumber: { type: string, description: 'Masked to the last 4 characters for the owner, full for admins' }
+        status: { $ref: '#/components/schemas/GuarantorStatus' }
+        rejectionReason: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        decidedAtUtc: { type: string, format: date-time, nullable: true }
+    GuarantorInvestigation:
+      type: object
+      description: Admin-only details of the investigation.
+      properties:
+        contactChecked: { type: boolean }
+        idChecked: { type: boolean }
+        addressChecked: { type: boolean }
+        notes: { type: string, nullable: true }
+        decidedBy: { type: string, nullable: true }
+    AdminGuarantor:
+      allOf:
+        - { $ref: '#/components/schemas/Guarantor' }
+        - type: object
+          required: [userId, userEmail, userRole, investigation]
+          properties:
+            userId: { type: string }
+            userEmail: { type: string }
+            userRole: { type: string }
+            investigation: { $ref: '#/components/schemas/GuarantorInvestigation' }
+    AdminGuarantorPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminGuarantor' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    VerifyGuarantorRequest:
+      type: object
+      description: All three checks must be true to verify.
+      required: [contactChecked, idChecked, addressChecked]
+      properties:
+        contactChecked: { type: boolean, description: Spoke to the guarantor on the given phone and they confirmed }
+        idChecked: { type: boolean, description: ID document matches the name and number }
+        addressChecked: { type: boolean, description: Address confirmed (visit, utility bill or similar) }
+        notes: { type: string, maxLength: 2000, nullable: true }
+    RejectGuarantorRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500, description: Shown to the user }
+        notes: { type: string, maxLength: 2000, nullable: true, description: Admin only }
+    DueDiligenceLevel:
+      type: string
+      description: 'None, then Basic (phone number on the account and a next of kin), then Verified (role checks passed: tailor KYC verified; rider gave 2 guarantors and at least one is verified). Customers stop at Basic until ID checks exist.'
+      enum: [None, Basic, Verified]
+    DueDiligenceStatus:
+      type: object
+      required: [userId, role, level, missing, nextOfKin, guarantors, guarantorsRequired, canRiderGoOnline]
+      properties:
+        userId: { type: string }
+        role: { type: string }
+        level: { $ref: '#/components/schemas/DueDiligenceLevel' }
+        missing: { type: array, items: { type: string }, description: 'What is still needed for the next level, in plain words' }
+        nextOfKin: { allOf: [{ $ref: '#/components/schemas/NextOfKin' }], nullable: true }
+        guarantors: { type: array, items: { $ref: '#/components/schemas/Guarantor' } }
+        guarantorsRequired: { type: integer, description: '2 for riders, 0 for other roles' }
+        canRiderGoOnline: { type: boolean, description: 'Riders only: true when the rider gave 2 guarantors and at least one is Verified' }
+    BlacklistKind:
+      type: string
+      enum: [Email, Phone, IdNumber, Device, BankAccount]
+    CreateBlacklistEntryRequest:
+      type: object
+      required: [kind, value, reason]
+      properties:
+        kind: { $ref: '#/components/schemas/BlacklistKind' }
+        value: { type: string, maxLength: 120, description: 'Email, E.164 phone, ID number, app device id or bank account number' }
+        reason: { type: string, maxLength: 500 }
+        evidence: { type: string, maxLength: 2000, nullable: true }
+    RemoveBlacklistEntryRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    BlacklistEntry:
+      type: object
+      required: [id, kind, value, reason, createdBy, createdAtUtc]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/BlacklistKind' }
+        value: { type: string, description: Normalized }
+        reason: { type: string }
+        evidence: { type: string, nullable: true }
+        createdBy: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        removedBy: { type: string, nullable: true }
+        removedAtUtc: { type: string, format: date-time, nullable: true }
+        removalReason: { type: string, nullable: true }
+    BlacklistPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/BlacklistEntry' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     LoginChallenge:
       type: object
       required: [challengeId, sentTo, expiresAtUtc]
@@ -701,6 +837,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '400': { description: Invalid email, password, name, role or phone number, or the current terms for the role were not accepted }
+        '403': { description: The email, phone or device is blacklisted }
         '409': { description: Email or phone number already registered }
   /api/auth/login:
     post:
@@ -724,6 +861,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginChallenge' }
         '401': { description: Invalid credentials }
+        '403': { description: The account's email, phone or device is blacklisted }
         '429': { description: Too many sign-in attempts from this address }
   /api/auth/login/verify:
     post:
@@ -757,6 +895,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { description: Refresh token unknown, expired, revoked or reused; sign in again }
+        '403': { description: The account's email, phone or device is blacklisted }
   /api/auth/logout:
     post:
       summary: End this device's session by revoking its refresh token
@@ -1098,6 +1237,219 @@ paths:
               schema: { $ref: '#/components/schemas/AdminStats' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/compliance/me:
+    get:
+      summary: The caller's due diligence level, next of kin and guarantors
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DueDiligenceStatus' }
+        '401': { description: Missing or invalid bearer token }
+  /api/compliance/me/next-of-kin:
+    put:
+      summary: Set or replace the caller's next of kin
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NextOfKin' }
+      responses:
+        '200':
+          description: Updated status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DueDiligenceStatus' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+  /api/compliance/me/guarantors:
+    post:
+      summary: Add a guarantor (at most 2). Admins are asked to investigate.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuarantorRequest' }
+      responses:
+        '201':
+          description: Added, Pending investigation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+        '400': { description: Missing or invalid field, the caller's own phone, or 2 guarantors already }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: The guarantor's phone or ID number is blacklisted }
+  /api/compliance/me/guarantors/{guarantorId}:
+    put:
+      summary: Correct a Pending or Rejected guarantor; it goes back to Pending
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: guarantorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuarantorRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: The guarantor's phone or ID number is blacklisted }
+        '404': { description: Not one of the caller's guarantors }
+        '409': { description: Verified guarantors can't be changed }
+    delete:
+      summary: Remove a Pending or Rejected guarantor
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: guarantorId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Not one of the caller's guarantors }
+        '409': { description: Verified guarantors can't be removed by the user; ask support }
+  /api/admin/compliance/users/{userId}:
+    get:
+      summary: A user's due diligence status with full guarantor details (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DueDiligenceStatus' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user }
+  /api/admin/compliance/guarantors:
+    get:
+      summary: Guarantor investigation queue, oldest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/GuarantorStatus' }, description: Defaults to Pending }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminGuarantorPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/compliance/guarantors/{guarantorId}/verify:
+    post:
+      summary: Record a passed investigation (Admin only). The user is notified.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: guarantorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyGuarantorRequest' }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminGuarantor' }
+        '400': { description: A check is not done }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required, or the guarantor's phone or ID number is blacklisted }
+        '404': { description: No such guarantor }
+        '409': { description: Not Pending }
+  /api/admin/compliance/guarantors/{guarantorId}/reject:
+    post:
+      summary: Record a failed investigation with a reason (Admin only). The user is notified and can correct it.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: guarantorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectGuarantorRequest' }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminGuarantor' }
+        '400': { description: Reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such guarantor }
+        '409': { description: Not Pending }
+  /api/admin/compliance/blacklist:
+    get:
+      summary: Blacklist entries, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/BlacklistKind' } }
+        - { name: search, in: query, schema: { type: string }, description: Matches value or reason }
+        - { name: includeRemoved, in: query, schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlacklistPage' }
+        '400': { description: Unknown kind }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Blacklist an email, phone, ID number, device or bank account (Admin only). Matching users can't sign up, sign in, renew sessions or be a guarantor.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBlacklistEntryRequest' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlacklistEntry' }
+        '400': { description: Invalid kind, value or reason }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Already blacklisted }
+  /api/admin/compliance/blacklist/{entryId}/remove:
+    post:
+      summary: Lift a blacklist entry with a reason (Admin only). The entry is kept for the record.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoveBlacklistEntryRequest' }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlacklistEntry' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such entry }
+        '409': { description: Already removed }
   /api/admin/security/users/{userId}:
     get:
       summary: A user's devices, recent geo-tagged events and dormancy (Admin only)
@@ -1374,7 +1726,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: Admin role required }
+        '403': { description: Admin role required, or the tailor's email or phone is blacklisted }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
   /api/admin/tailors/{tailorId}/reject:

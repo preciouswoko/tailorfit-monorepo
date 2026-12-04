@@ -74,6 +74,18 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/security/me/sign-out-everywhere", "", AnyRole },
         { "GET", $"/api/admin/security/users/{AnyId}", "", AdminOnly },
         { "GET", "/api/admin/security/events", "", AdminOnly },
+        { "GET", "/api/compliance/me", "", AnyRole },
+        { "PUT", "/api/compliance/me/next-of-kin", "{}", AnyRole },
+        { "POST", "/api/compliance/me/guarantors", "{}", AnyRole },
+        { "PUT", $"/api/compliance/me/guarantors/{AnyId}", "{}", AnyRole },
+        { "DELETE", $"/api/compliance/me/guarantors/{AnyId}", "", AnyRole },
+        { "GET", $"/api/admin/compliance/users/{AnyId}", "", AdminOnly },
+        { "GET", "/api/admin/compliance/guarantors", "", AdminOnly },
+        { "POST", $"/api/admin/compliance/guarantors/{AnyId}/verify", "{}", AdminOnly },
+        { "POST", $"/api/admin/compliance/guarantors/{AnyId}/reject", "{}", AdminOnly },
+        { "GET", "/api/admin/compliance/blacklist", "", AdminOnly },
+        { "POST", "/api/admin/compliance/blacklist", "{}", AdminOnly },
+        { "POST", $"/api/admin/compliance/blacklist/{AnyId}/remove", "{}", AdminOnly },
     };
 
     [Theory]

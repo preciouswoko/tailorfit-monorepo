@@ -5,6 +5,9 @@ public enum ErrorKind
 {
     Validation,
     Unauthorized,
+
+    /// <summary>The caller is known but not allowed to do this, for example a blacklisted account (HTTP 403).</summary>
+    Forbidden,
     NotFound,
     Conflict,
     Unavailable,
@@ -19,6 +22,7 @@ public sealed record Error(ErrorKind Kind, string? Message = null)
 {
     public static Error Validation(string? message = null) => new(ErrorKind.Validation, message);
     public static Error Unauthorized(string? message = null) => new(ErrorKind.Unauthorized, message);
+    public static Error Forbidden(string? message = null) => new(ErrorKind.Forbidden, message);
     public static Error NotFound(string? message = null) => new(ErrorKind.NotFound, message);
     public static Error Conflict(string? message = null) => new(ErrorKind.Conflict, message);
     public static Error Unavailable(string? message = null) => new(ErrorKind.Unavailable, message);

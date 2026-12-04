@@ -29,3 +29,13 @@ TailorFit records sign-in activity to protect accounts (T08a). It is personal da
 - **Who sees it:** the account owner (their own devices and history) and admins. Nothing is shared with other users.
 - **Retention:** security events are deleted 12 months after they happen, by the daily account-security sweep. Devices and events are deleted with the account.
 - **Dormancy:** accounts with no sign-in for `DORMANT_AFTER_DAYS` (default 90) are emailed and marked dormant, and payouts stay frozen until the user signs in again.
+
+## Due diligence data (next of kin, guarantors, blacklist)
+
+TailorFit collects due diligence details to protect customers and the business (T08b). Riders collect payments for TailorFit, so each rider gives two guarantors and at least one must pass an investigation before the rider can go online. Guarantors and next of kin are third parties: the user must tell them their details are being shared and why.
+
+- **Next of kin:** name, relationship, phone number and address. One per user; saving again replaces it.
+- **Guarantors:** name, phone, optional email, address, occupation, relationship to the user, ID type and ID number. Admins record the investigation: whether contact, ID and address were checked, notes, who decided and when.
+- **Who sees it:** the user sees their own entries with ID numbers masked to the last 4 characters. Admins see everything. Tailors, customers and riders never see each other's due diligence data.
+- **Retention:** a guarantor the user removes is kept, marked removed, so earlier investigations can be checked; removed guarantors and next of kin are deleted with the account. The T34 review sets a fixed retention period after an account closes.
+- **Blacklist:** admins can blacklist an email, phone number, ID number, app device id or bank account with a reason and evidence. Matching accounts can't sign up, sign in, renew sessions or pass tailor KYC (403), and matching people can't be guarantors. Lifting an entry keeps it with who lifted it and why. Blacklisting is a decision about a person, so the reason must be specific and the user can contest it through support.

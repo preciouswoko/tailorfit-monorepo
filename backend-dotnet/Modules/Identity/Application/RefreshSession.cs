@@ -1,19 +1,23 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 
 namespace TailorFit.Modules.Identity.Application;
 
 /// <summary>
 /// Swaps a refresh token for a new access token and a new refresh token (rotation). A token that was already used
-/// is treated as stolen: its whole family is revoked, which signs out every device that shared it.
+/// is treated as stolen: its whole family is revoked, which signs out every device that shared it. A blacklisted
+/// account or device gets 403 and its session ends, so blacklisting takes effect within one access-token lifetime.
 /// </summary>
 public sealed class RefreshSession(
     IRefreshTokenRepository refreshTokens,
     IUserRepository users,
     SessionIssuer sessions,
+    IBlacklist blacklist,
     TimeProvider clock)
 {
-    public async Task<Result<AuthResponse>> HandleAsync(RefreshSessionRequest request, CancellationToken ct = default)
+    public async Task<Result<AuthResponse>> HandleAsync(
+        RefreshSessionRequest request, ClientOrigin origin, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
             return Error.Unauthorized(Messages.InvalidSession);
@@ -25,16 +29,19 @@ public sealed class RefreshSession(
 
         if (current.IsRevoked)
         {
-            foreach (var sibling in await refreshTokens.ListActiveInFamilyAsync(current.FamilyId, ct))
-                sibling.Revoke(now);
-            await refreshTokens.TrySaveChangesAsync(ct); // a racing request may have revoked them already
-
+            await RevokeFamilyAsync(current.FamilyId, now, ct);
             return Error.Unauthorized(Messages.InvalidSession);
         }
 
         var user = await users.FindByIdAsync(current.UserId, ct);
         if (user is null)
             return Error.Unauthorized(Messages.InvalidSession);
+
+        if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
+        {
+            await RevokeFamilyAsync(current.FamilyId, now, ct);
+            return Error.Forbidden(Messages.Blacklisted);
+        }
 
         var (token, hash) = OpaqueToken.Create();
         refreshTokens.Add(current.Rotate(hash, now));
@@ -43,5 +50,12 @@ public sealed class RefreshSession(
             return Error.Unauthorized(Messages.InvalidSession);
 
         return sessions.Respond(user, token);
+    }
+
+    private async Task RevokeFamilyAsync(string familyId, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (var token in await refreshTokens.ListActiveInFamilyAsync(familyId, ct))
+            token.Revoke(now);
+        await refreshTokens.TrySaveChangesAsync(ct); // a racing request may have revoked them already
     }
 }
