@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
@@ -69,14 +70,24 @@ public sealed class GetTailorForReview(ITailorProfileRepository profiles, Tailor
     }
 }
 
+/// <summary>Verifies a Pending profile. A tailor whose email or phone is blacklisted can't pass KYC.</summary>
 public sealed class VerifyTailor(
-    ITailorProfileRepository profiles, TailorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+    ITailorProfileRepository profiles,
+    TailorMapper mapper,
+    INotificationPublisher notifications,
+    IUserDirectory users,
+    IBlacklist blacklist,
+    TimeProvider clock)
 {
     public async Task<Result<TailorProfileResponse>> HandleAsync(string tailorId, CancellationToken ct = default)
     {
         var profile = await profiles.FindAsync(tailorId, ct);
         if (profile is null) return Error.NotFound();
         if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be verified; this one is {profile.Status}.");
+
+        var owner = await users.GetContactAsync(profile.UserId, ct);
+        if (owner is not null && await blacklist.IsBlacklistedAsync(new BlacklistCheck(owner.Email, owner.PhoneNumber), ct))
+            return Error.Forbidden("This tailor is blacklisted and can't be verified.");
 
         profile.Verify(clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);

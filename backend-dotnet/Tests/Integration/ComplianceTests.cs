@@ -6,6 +6,7 @@ using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Tailors.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration;
@@ -317,6 +318,28 @@ public class ComplianceTests(TailorFitApiFactory api)
 
         Assert.Equal(request.IdNumber, Assert.Single(status!.Guarantors).IdNumber);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_blacklisted_tailor_cannot_pass_KYC()
+    {
+        var (tailor, _, _) = await SignUpAsync(TestRoles.Tailor, phone: out var phone);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var saved = await tailor.PutAsJsonAsync("/api/tailors/me", new SaveTailorProfileRequest(
+            "Due Diligence Couture", "Bespoke.", new TailorAddressDto("1 Marina", $"City{Guid.NewGuid():N}"[..20], "Lagos", "NG", "101001"),
+            6.45, 3.39, "Standard", 7));
+        var tailorId = (await saved.Content.ReadFromJsonAsync<TailorProfileResponse>())!.TailorId;
+        foreach (var type in new[] { "GovernmentId", "Portfolio" })
+        {
+            var upload = await tailor.PostAsJsonAsync("/api/tailors/me/kyc-documents", new KycUploadRequest(type, "application/pdf"));
+            api.Storage.CompleteUpload((await upload.Content.ReadFromJsonAsync<KycUploadResponse>())!.UploadUrl);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await tailor.PostAsync("/api/tailors/me/kyc/submit", null)).StatusCode);
+        await BlacklistAsync(admin.Http, "Phone", phone);
+
+        var verify = await admin.Http.PostAsync($"/api/admin/tailors/{tailorId}/verify", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, verify.StatusCode);
     }
 
     private const string DeviceId = "compliance-device-01";

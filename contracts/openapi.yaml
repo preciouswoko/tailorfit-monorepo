@@ -1726,7 +1726,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: Admin role required }
+        '403': { description: Admin role required, or the tailor's email or phone is blacklisted }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
   /api/admin/tailors/{tailorId}/reject:
