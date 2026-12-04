@@ -10,11 +10,12 @@ public sealed class RegisterUser(
     SessionIssuer sessions,
     CurrentLegalDocuments legalDocuments,
     ITermsAcceptanceRepository acceptances,
+    AccountActivity activity,
     TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
 
-    public async Task<Result<AuthResponse>> HandleAsync(RegisterRequest request, RequestOrigin origin, CancellationToken ct = default)
+    public async Task<Result<AuthResponse>> HandleAsync(RegisterRequest request, ClientOrigin origin, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || (request.Password?.Length ?? 0) < MinPasswordLength)
             return Error.Validation("Valid email and password (min 8 chars) required.");
@@ -51,9 +52,10 @@ public sealed class RegisterUser(
         var now = clock.GetUtcNow();
         foreach (var document in accepted)
             acceptances.Add(TermsAcceptance.Record(user.Id, document, origin, now));
+        activity.TrackSignUp(user, origin);
         await users.AddAsync(user, ct);
 
-        return await sessions.StartAsync(user, ct);
+        return await sessions.StartAsync(user, DeviceKeys.For(origin), ct);
     }
 }
 

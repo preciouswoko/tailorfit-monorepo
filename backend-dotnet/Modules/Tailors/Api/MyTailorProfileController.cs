@@ -64,7 +64,7 @@ public sealed class MyTailorProfileController(
     [HttpPost("kyc/submit")]
     public async Task<IActionResult> Submit(CancellationToken ct)
     {
-        var result = await submit.HandleAsync(User.UserId()!, ct);
+        var result = await submit.HandleAsync(User.UserId()!, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

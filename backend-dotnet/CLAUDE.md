@@ -1,6 +1,6 @@
 # backend-dotnet (ASP.NET Core 8 + EF Core + JWT + SignalR)
 - Keep endpoints aligned with `../contracts/openapi.yaml`.
-- All endpoints require `[Authorize]` except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login` (password), `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202, reveals nothing) and `/api/auth/password-reset/confirm` (reset token), and the read-only `GET /api/legal/documents/current` (public terms text shown before sign-up).
+- All endpoints require `[Authorize]` except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login` (password), `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202, reveals nothing) and `/api/auth/password-reset/confirm` (reset token), `/api/auth/login/verify` (emailed sign-in code), and the read-only `GET /api/legal/documents/current` (public terms text shown before sign-up).
 - Access tokens last 15 minutes; clients renew them with the refresh token (rotated on every use, reuse revokes the session).
 - Admin actions require `[Authorize(Roles = "Admin")]`.
 - `TailorFitHub` derives `userId` and `role` from JWT claims in `OnConnectedAsync`.
@@ -26,7 +26,7 @@ Modules/<Name>/
 Migrations/                     one shared migration history
 Tests/Architecture/             fail the build on layer or module boundary violations
 ```
-Modules today: Identity (users, auth, seeding, terms and conditions: sign-up needs the current legal documents for the role, and `TermsGateFilter` answers 428 to a Customer, Tailor or Rider who has not accepted a newly published version; `/api/auth` and `/api/legal` are never gated, Admins are exempt), Measurement (scans and versioned measurement sets; orders reach sets only through `IMeasurementSets`), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors), Pricing (commission and rider-fee rules; orders take a `PricingSnapshot` from `IPricingRules` at checkout).
+Modules today: Identity (users, auth, seeding, terms and conditions: sign-up needs the current legal documents for the role, and `TermsGateFilter` answers 428 to a Customer, Tailor or Rider who has not accepted a newly published version; `/api/auth` and `/api/legal` are never gated, Admins are exempt; account security: known devices, geo-tagged `SecurityEvent`s, emailed 6-digit codes for sign-ins from a new device or country, alerts, "this wasn't me", dormancy sweep; other modules geo-tag actions through `ISecurityEvents` and check `IAccountStatus.IsDormantAsync` before payouts), Measurement (scans and versioned measurement sets; orders reach sets only through `IMeasurementSets`), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors), Pricing (commission and rider-fee rules; orders take a `PricingSnapshot` from `IPricingRules` at checkout).
 
 Paged lists take `page` and `pageSize` through `PageRequest` (size 1 to 50) and return `PagedResponse<T>` (BuildingBlocks/Application/Paging.cs).
 

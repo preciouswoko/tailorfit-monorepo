@@ -29,6 +29,9 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
 
     public const string ResetLinkBase = "https://app.integration.test/reset-password";
 
+    /// <summary>Stands in for a trusted edge header such as CF-IPCountry.</summary>
+    public const string CountryHeader = "X-Test-Country";
+
     public InMemoryObjectStorage Storage { get; } = new();
     public CapturingEmail Emails { get; } = new();
 
@@ -43,6 +46,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);
         builder.UseSetting("SEED_DEV_DATA", "false");
         builder.UseSetting("PASSWORD_RESET_URL", ResetLinkBase);
+        builder.UseSetting("GEOIP_COUNTRY_HEADER", CountryHeader);
 
         builder.ConfigureTestServices(services =>
         {
@@ -79,6 +83,10 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
         return new TestUserClient(client, auth.UserId, auth.Role);
     }
+
+    /// <summary>Signs in as the bootstrap admin through <paramref name="client"/> (its own device and country headers).</summary>
+    public Task<HttpResponseMessage> LoginAdminAsync(HttpClient client) =>
+        client.PostAsJsonAsync("/api/auth/login", new LoginRequest(AdminEmail, Password));
 
     /// <summary>The current legal documents a new user of <paramref name="role"/> must accept at sign-up.</summary>
     public async Task<IReadOnlyList<TermsReference>> TermsForAsync(string role)

@@ -6,10 +6,11 @@ namespace TailorFit.Modules.Identity.Application;
 /// <summary>Starts a new sign-in session: a short-lived access token plus a new refresh-token family.</summary>
 public sealed class SessionIssuer(IAccessTokenIssuer accessTokens, IRefreshTokenRepository refreshTokens, TimeProvider clock)
 {
-    public async Task<AuthResponse> StartAsync(User user, CancellationToken ct = default)
+    /// <summary>Saves everything pending in the unit of work (user, device, events) together with the new session.</summary>
+    public async Task<AuthResponse> StartAsync(User user, string? deviceKey, CancellationToken ct = default)
     {
         var (token, hash) = OpaqueToken.Create();
-        refreshTokens.Add(RefreshToken.StartFamily(user.Id, hash, clock.GetUtcNow()));
+        refreshTokens.Add(RefreshToken.StartFamily(user.Id, hash, clock.GetUtcNow(), deviceKey));
         await refreshTokens.SaveChangesAsync(ct);
         return Respond(user, token);
     }

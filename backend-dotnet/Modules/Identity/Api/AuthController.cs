@@ -8,14 +8,15 @@ using TailorFit.Modules.Identity.Contracts;
 namespace TailorFit.Modules.Identity.Api;
 
 /// <summary>
-/// Sign-up, sign-in and session endpoints. Register, login, refresh and the two password-reset endpoints are
-/// anonymous by design: each is authenticated by what it carries (password, refresh token or reset token).
+/// Sign-up, sign-in and session endpoints. Register, login, login/verify, refresh and the two password-reset endpoints
+/// are anonymous by design: each is authenticated by what it carries (password, emailed code, refresh token or reset token).
 /// </summary>
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
     RegisterUser registerUser,
     LoginUser loginUser,
+    VerifyLogin verifyLogin,
     RefreshSession refreshSession,
     Logout logout,
     RequestPasswordReset requestPasswordReset,
@@ -24,7 +25,7 @@ public sealed class AuthController(
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        var result = await registerUser.HandleAsync(request, HttpContext.Origin(), ct);
+        var result = await registerUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess
             ? Created("/api/users/me", result.Value)
             : result.Error!.ToActionResult();
@@ -34,7 +35,17 @@ public sealed class AuthController(
     [EnableRateLimiting("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var result = await loginUser.HandleAsync(request, ct);
+        var result = await loginUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
+        if (result.IsSuccess && result.Value!.Challenge is { } challenge)
+            return Accepted(challenge);
+        return result.IsSuccess ? Ok(result.Value!.Session) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("login/verify")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> VerifyLogin([FromBody] VerifyLoginRequest request, CancellationToken ct)
+    {
+        var result = await verifyLogin.HandleAsync(request, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

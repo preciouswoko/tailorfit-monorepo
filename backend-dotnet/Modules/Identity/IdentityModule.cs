@@ -8,6 +8,7 @@ using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Infrastructure;
 using TailorFit.Modules.Identity.Infrastructure.Persistence;
+using TailorFit.Modules.Identity.Infrastructure.Security;
 using TailorFit.Modules.Identity.Infrastructure.Seeding;
 
 namespace TailorFit.Modules.Identity;
@@ -92,6 +93,27 @@ public static class IdentityModule
         services.AddScoped<LegalDocumentSeeder>();
         services.AddScoped<TermsGateFilter>();
         services.Configure<MvcOptions>(options => options.Filters.AddService<TermsGateFilter>());
+
+        // Account security (T08a): devices, geo-tagged events, sign-in codes, alerts and dormancy.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IIpGeolocator, HeaderIpGeolocator>();
+        services.AddSingleton(new AccountSecurityOptions(TimeSpan.FromDays(Math.Max(1, config.GetValue("DORMANT_AFTER_DAYS", 90)))));
+        services.AddScoped<IKnownDeviceRepository, KnownDeviceRepository>();
+        services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
+        services.AddScoped<ILoginChallengeRepository, LoginChallengeRepository>();
+        services.AddScoped<IDormancyQueries, DormancyQueries>();
+        services.AddScoped<AccountActivity>();
+        services.AddScoped<LoginChallenges>();
+        services.AddScoped<VerifyLogin>();
+        services.AddScoped<ListMyDevices>();
+        services.AddScoped<RemoveMyDevice>();
+        services.AddScoped<SignOutEverywhere>();
+        services.AddScoped<ListSecurityEvents>();
+        services.AddScoped<GetUserSecurityOverview>();
+        services.AddScoped<AccountSecuritySweep>();
+        services.AddScoped<ISecurityEvents, SecurityEvents>();
+        services.AddScoped<IAccountStatus, AccountStatus>();
+        services.AddHostedService<AccountSecurityWorker>();
         return services;
     }
 
