@@ -6,6 +6,7 @@ using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
 using TailorFit.Modules.Admin;
+using TailorFit.Modules.Compliance;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
@@ -30,6 +31,7 @@ builder.Services
     .AddSupportModule()
     .AddTailorsModule()
     .AddPricingModule(builder.Configuration)
+    .AddComplianceModule()
     .AddAdminModule();
 
 builder.Services.AddControllers();

@@ -52,7 +52,7 @@ public sealed class AuthController(
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshSessionRequest request, CancellationToken ct)
     {
-        var result = await refreshSession.HandleAsync(request, ct);
+        var result = await refreshSession.HandleAsync(request, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 
