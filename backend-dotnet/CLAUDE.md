@@ -1,6 +1,6 @@
 # backend-dotnet (ASP.NET Core 8 + EF Core + JWT + SignalR)
 - Keep endpoints aligned with `../contracts/openapi.yaml`.
-- All endpoints require `[Authorize]` except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login` (password), `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202, reveals nothing) and `/api/auth/password-reset/confirm` (reset token).
+- All endpoints require `[Authorize]` except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login` (password), `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202, reveals nothing) and `/api/auth/password-reset/confirm` (reset token), and the read-only `GET /api/legal/documents/current` (public terms text shown before sign-up).
 - Access tokens last 15 minutes; clients renew them with the refresh token (rotated on every use, reuse revokes the session).
 - Admin actions require `[Authorize(Roles = "Admin")]`.
 - `TailorFitHub` derives `userId` and `role` from JWT claims in `OnConnectedAsync`.
@@ -26,7 +26,7 @@ Modules/<Name>/
 Migrations/                     one shared migration history
 Tests/Architecture/             fail the build on layer or module boundary violations
 ```
-Modules today: Identity (users, auth, seeding), Measurement (scans and versioned measurement sets; orders reach sets only through `IMeasurementSets`), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors), Pricing (commission and rider-fee rules; orders take a `PricingSnapshot` from `IPricingRules` at checkout).
+Modules today: Identity (users, auth, seeding, terms and conditions: sign-up needs the current legal documents for the role, and `TermsGateFilter` answers 428 to a Customer, Tailor or Rider who has not accepted a newly published version; `/api/auth` and `/api/legal` are never gated, Admins are exempt), Measurement (scans and versioned measurement sets; orders reach sets only through `IMeasurementSets`), Notification (in-app, SignalR, FCM, email, device tokens), Support (tickets), Tailors (tailor profiles, photos, KYC and verification; customers only ever see Verified tailors), Pricing (commission and rider-fee rules; orders take a `PricingSnapshot` from `IPricingRules` at checkout).
 
 Paged lists take `page` and `pageSize` through `PageRequest` (size 1 to 50) and return `PagedResponse<T>` (BuildingBlocks/Application/Paging.cs).
 
@@ -35,7 +35,7 @@ Adding a feature: put it in the owning module; add a use-case class in `Applicat
 ## Integration tests
 `Tests/Integration/` runs the real API (all modules, JWT auth, EF Core migrations) against a real PostgreSQL 17 container started by Testcontainers. **Docker must be running** for `dotnet test`; GitHub's Ubuntu runners have it.
 - `TailorFitApiFactory` hosts the API. Cloudflare R2 is replaced by `InMemoryObjectStorage`; Firebase, Resend and Modal stay unconfigured.
-- `await api.CreateClientAsync(TestRoles.Customer)` gives a client signed in as a brand-new user of that role (`Admin` signs in as the bootstrap admin). `api.CreateAnonymousClient()` has no token.
+- `await api.CreateClientAsync(TestRoles.Customer)` gives a client signed in as a brand-new user of that role (`Admin` signs in as the bootstrap admin). Registering by hand? Pass `await api.TermsForAsync(role)` as `AcceptedTerms`. `api.CreateAnonymousClient()` has no token.
 - Tests don't reset tables between runs; each test creates its own users, so data never overlaps.
 - Mark a test class `[Collection(IntegrationCollection.Name)]` and take `TailorFitApiFactory` in its constructor.
 - **New endpoint?** Add a row to `RoleMatrixTests.Endpoints` with the roles allowed. The matrix checks 401 for anonymous, 403 for other roles, and that allowed roles get through.

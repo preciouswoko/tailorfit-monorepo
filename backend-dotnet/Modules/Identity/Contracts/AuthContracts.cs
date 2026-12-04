@@ -1,7 +1,16 @@
 namespace TailorFit.Modules.Identity.Contracts;
 
-/// <summary>Sign-up. <see cref="PhoneNumber"/> is optional and must be E.164 (for example +2348012345678).</summary>
-public record RegisterRequest(string Email, string Password, string FullName, string Role, string? PhoneNumber = null);
+/// <summary>
+/// Sign-up. <see cref="PhoneNumber"/> is optional and must be E.164 (for example +2348012345678).
+/// <see cref="AcceptedTerms"/> must name the current version of every legal document the role must accept.
+/// </summary>
+public record RegisterRequest(
+    string Email,
+    string Password,
+    string FullName,
+    string Role,
+    string? PhoneNumber = null,
+    IReadOnlyList<TermsReference>? AcceptedTerms = null);
 
 /// <summary>Sign in with an email or a phone number, plus the password.</summary>
 public record LoginRequest(string? Email, string Password, string? PhoneNumber = null);

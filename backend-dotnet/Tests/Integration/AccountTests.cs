@@ -34,8 +34,8 @@ public partial class AccountTests(TailorFitApiFactory api)
         await RegisterAsync(NewEmail(), phone: phone);
         var client = api.CreateAnonymousClient();
 
-        var local = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(NewEmail(), Password, "Ada", "Customer", "08012345678"));
-        var taken = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(NewEmail(), Password, "Ada", "Customer", phone));
+        var local = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(NewEmail(), Password, "Ada", "Customer", "08012345678", await api.TermsForAsync("Customer")));
+        var taken = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(NewEmail(), Password, "Ada", "Customer", phone, await api.TermsForAsync("Customer")));
 
         Assert.Equal(HttpStatusCode.BadRequest, local.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
@@ -181,7 +181,7 @@ public partial class AccountTests(TailorFitApiFactory api)
     private async Task<AuthResponse> RegisterAsync(string email, string? phone = null)
     {
         var response = await api.CreateAnonymousClient().PostAsJsonAsync(
-            "/api/auth/register", new RegisterRequest(email, Password, "Ada Obi", "Customer", phone));
+            "/api/auth/register", new RegisterRequest(email, Password, "Ada Obi", "Customer", phone, await api.TermsForAsync("Customer")));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
     }

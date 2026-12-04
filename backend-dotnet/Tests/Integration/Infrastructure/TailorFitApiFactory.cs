@@ -72,11 +72,19 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         else
         {
             var email = $"{role.ToLowerInvariant()}-{Guid.NewGuid():N}@integration.test";
-            auth = await PostAuthAsync(client, "/api/auth/register", new RegisterRequest(email, Password, $"Test {role}", role));
+            auth = await PostAuthAsync(
+                client, "/api/auth/register", new RegisterRequest(email, Password, $"Test {role}", role, null, await TermsForAsync(role)));
         }
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
         return new TestUserClient(client, auth.UserId, auth.Role);
+    }
+
+    /// <summary>The current legal documents a new user of <paramref name="role"/> must accept at sign-up.</summary>
+    public async Task<IReadOnlyList<TermsReference>> TermsForAsync(string role)
+    {
+        var documents = await CreateClient().GetFromJsonAsync<List<LegalDocumentResponse>>($"/api/legal/documents/current?role={role}");
+        return documents!.Select(d => new TermsReference(d.Kind, d.Version)).ToList();
     }
 
     private static async Task<AuthResponse> PostAuthAsync<T>(HttpClient client, string path, T body)

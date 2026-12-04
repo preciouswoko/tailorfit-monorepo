@@ -24,7 +24,7 @@ public sealed class AuthController(
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        var result = await registerUser.HandleAsync(request, ct);
+        var result = await registerUser.HandleAsync(request, HttpContext.Origin(), ct);
         return result.IsSuccess
             ? Created("/api/users/me", result.Value)
             : result.Error!.ToActionResult();

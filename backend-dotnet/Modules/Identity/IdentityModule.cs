@@ -1,7 +1,9 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using TailorFit.Modules.Identity.Api;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Infrastructure;
@@ -74,9 +76,28 @@ public static class IdentityModule
         services.AddScoped<WithdrawConsent>();
         services.AddScoped<IConsentRegistry, ConsentRegistry>();
         services.AddScoped<IdentitySeeder>();
+
+        // Terms and conditions (T04a): versioned documents, acceptance at sign-up, and a gate on every other call.
+        services.AddMemoryCache();
+        services.AddScoped<ILegalDocumentRepository, LegalDocumentRepository>();
+        services.AddScoped<ITermsAcceptanceRepository, TermsAcceptanceRepository>();
+        services.AddScoped<CurrentLegalDocuments>();
+        services.AddScoped<TermsGate>();
+        services.AddScoped<GetCurrentLegalDocuments>();
+        services.AddScoped<GetMyTermsStatus>();
+        services.AddScoped<AcceptTerms>();
+        services.AddScoped<PublishLegalDocument>();
+        services.AddScoped<ListLegalDocuments>();
+        services.AddScoped<ListTermsAcceptances>();
+        services.AddScoped<LegalDocumentSeeder>();
+        services.AddScoped<TermsGateFilter>();
+        services.Configure<MvcOptions>(options => options.Filters.AddService<TermsGateFilter>());
         return services;
     }
 
-    public static Task SeedIdentityAsync(this IServiceProvider scopedServices, CancellationToken ct = default) =>
-        scopedServices.GetRequiredService<IdentitySeeder>().SeedAsync(ct);
+    public static async Task SeedIdentityAsync(this IServiceProvider scopedServices, CancellationToken ct = default)
+    {
+        await scopedServices.GetRequiredService<IdentitySeeder>().SeedAsync(ct);
+        await scopedServices.GetRequiredService<LegalDocumentSeeder>().SeedAsync(ct);
+    }
 }
