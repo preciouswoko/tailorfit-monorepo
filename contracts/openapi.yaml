@@ -1205,3 +1205,5 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PricingSnapshot' }
         '400': { description: customerUserId or tailorUserId missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
