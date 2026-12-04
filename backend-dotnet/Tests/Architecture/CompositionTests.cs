@@ -26,14 +26,15 @@ public class CompositionTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["JWT_SECRET"] = new string('k', 48) })
             .Build();
 
+        var environment = new TestHostEnvironment();
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(config)
-            .AddSingleton<IHostEnvironment>(new TestHostEnvironment())
+            .AddSingleton<IHostEnvironment>(environment)
             .AddSingleton<IHostApplicationLifetime, TestApplicationLifetime>();
         services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
-        services.AddIdentityModule(config).AddNotificationModule().AddMeasurementModule().AddSupportModule().AddAdminModule();
+        services.AddIdentityModule(config, environment).AddNotificationModule().AddMeasurementModule().AddSupportModule().AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)

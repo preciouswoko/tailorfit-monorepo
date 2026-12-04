@@ -40,6 +40,8 @@ internal sealed class IdentitySeeder(
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             return;
 
+        PlaceholderSecrets.EnsureBootstrapPasswordIsNotPlaceholder(password, environment.IsDevelopment());
+
         if (await AddIfMissingAsync(new SeedUser(email, "TailorFit Admin", Roles.Admin), password, ct))
             await db.SaveChangesAsync(ct);
     }

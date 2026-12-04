@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
@@ -30,6 +31,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var result = await loginUser.HandleAsync(request, ct);

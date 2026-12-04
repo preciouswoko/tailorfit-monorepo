@@ -15,9 +15,12 @@ public static class IdentityModule
     /// <summary>SignalR clients send the JWT as a query string; only accepted on this hub path.</summary>
     public const string HubPath = "/hubs/tailorfit";
 
-    public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration config)
+    public static IServiceCollection AddIdentityModule(
+        this IServiceCollection services,
+        IConfiguration config,
+        IHostEnvironment environment)
     {
-        var jwt = JwtOptions.FromConfiguration(config);
+        var jwt = JwtOptions.FromConfiguration(config, environment.IsDevelopment());
         services.AddSingleton(jwt);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

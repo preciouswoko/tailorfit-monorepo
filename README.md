@@ -3,7 +3,7 @@
 Complete multi-stack starter for **TailorFit** (Customer, Tailor, Rider Flutter apps + Admin/Support React Portal + ASP.NET Core 8 API + Modal Body Scan).
 
 ## Quick Start (Local / Single VM)
-1. Copy `.env.example` to `.env` and set strong `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ chars), and `MODAL_WEBHOOK_HMAC_SECRET`.
+1. Copy `.env.example` to `.env` and set strong `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ chars), and `MODAL_WEBHOOK_HMAC_SECRET`. The API refuses the example `JWT_SECRET` and `BOOTSTRAP_ADMIN_PASSWORD` when `ASPNETCORE_ENVIRONMENT` is not `Development`, so set it to `Production` on deployments.
 2. Start core services:
    ```bash
    docker compose up -d --build
