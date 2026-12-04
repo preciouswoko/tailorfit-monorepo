@@ -153,7 +153,7 @@ public sealed class AcceptTerms(
     TimeProvider clock)
 {
     public async Task<Result<MyTermsStatusResponse>> HandleAsync(
-        string userId, string role, AcceptTermsRequest request, RequestOrigin origin, CancellationToken ct = default)
+        string userId, string role, AcceptTermsRequest request, ClientOrigin origin, CancellationToken ct = default)
     {
         if (request.Accepted is not { Count: > 0 })
             return Error.Validation("Name at least one document to accept.");

@@ -18,3 +18,14 @@ Identity documents, business registration certificates and portfolio files uploa
 - Only the tailor and admins can reach them. Customers never see KYC data, social handles, street addresses or coordinates (`GET /api/tailors/{id}` returns city, region and country only).
 - Admins open documents through pre-signed links that expire after 10 minutes (`GET /api/admin/tailors/{id}`).
 - A tailor can delete a document while their profile is Draft or Rejected; the R2 object is deleted before the record.
+
+## Account security data (devices, sign-in locations, sign-in codes)
+
+TailorFit records sign-in activity to protect accounts (T08a). It is personal data, kept to the minimum needed.
+
+- **What:** for sign-up, sign-in (successful and failed), new devices, removed devices, sign-out-everywhere, dormancy and KYC submission: time, IP address, country from IP geolocation (only when a trusted edge header such as `CF-IPCountry` is configured), the device's own location when the user allows the app to share it (rounded to 4 decimal places, about 11 m), and a device label from the User-Agent.
+- **Devices:** a list of devices that signed in (app install id or a User-Agent hash, label, first and last seen, last IP and country). Users can see and remove their devices.
+- **Sign-in codes:** only a hash of each 6-digit code is stored. Codes expire after 10 minutes and the records are deleted a day later.
+- **Who sees it:** the account owner (their own devices and history) and admins. Nothing is shared with other users.
+- **Retention:** security events are deleted 12 months after they happen, by the daily account-security sweep. Devices and events are deleted with the account.
+- **Dormancy:** accounts with no sign-in for `DORMANT_AFTER_DAYS` (default 90) are emailed and marked dormant, and payouts stay frozen until the user signs in again.

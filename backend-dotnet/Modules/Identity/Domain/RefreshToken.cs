@@ -20,17 +20,20 @@ public sealed class RefreshToken
     public DateTimeOffset? RevokedAtUtc { get; private set; }
     public string? ReplacedByTokenId { get; private set; }
 
+    /// <summary>The device the session was started on (see <see cref="DeviceKeys"/>), so removing a device ends its sessions.</summary>
+    public string? DeviceKey { get; private set; }
+
     public bool IsRevoked => RevokedAtUtc is not null;
 
-    public static RefreshToken StartFamily(string userId, string tokenHash, DateTimeOffset now) =>
-        Create(userId, Guid.NewGuid().ToString("N"), tokenHash, now);
+    public static RefreshToken StartFamily(string userId, string tokenHash, DateTimeOffset now, string? deviceKey = null) =>
+        Create(userId, Guid.NewGuid().ToString("N"), tokenHash, now, deviceKey);
 
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAtUtc;
 
     /// <summary>Revokes this token and returns its successor in the same family.</summary>
     public RefreshToken Rotate(string newTokenHash, DateTimeOffset now)
     {
-        var next = Create(UserId, FamilyId, newTokenHash, now);
+        var next = Create(UserId, FamilyId, newTokenHash, now, DeviceKey);
         RevokedAtUtc = now;
         ReplacedByTokenId = next.Id;
         return next;
@@ -38,8 +41,9 @@ public sealed class RefreshToken
 
     public void Revoke(DateTimeOffset now) => RevokedAtUtc ??= now;
 
-    private static RefreshToken Create(string userId, string familyId, string tokenHash, DateTimeOffset now) => new()
+    private static RefreshToken Create(string userId, string familyId, string tokenHash, DateTimeOffset now, string? deviceKey) => new()
     {
+        DeviceKey = deviceKey,
         UserId = userId,
         FamilyId = familyId,
         TokenHash = tokenHash,
