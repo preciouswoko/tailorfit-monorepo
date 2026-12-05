@@ -48,6 +48,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("SEED_DEV_DATA", "false");
         builder.UseSetting("PASSWORD_RESET_URL", ResetLinkBase);
         builder.UseSetting("GEOIP_COUNTRY_HEADER", CountryHeader);
+        // Production launches with no tax; the tests run with 7.5% Nigeria VAT so the tax paths are exercised.
+        builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");
         builder.UseSetting("PAYSTACK_SECRET_KEY", FakePaystack.SecretKey);
         builder.UseSetting("PAYSTACK_BASE_URL", "https://api.paystack.test");
 

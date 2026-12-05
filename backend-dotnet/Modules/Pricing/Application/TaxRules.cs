@@ -84,12 +84,15 @@ public sealed class RetireTaxRule(ITaxRuleRepository rules, IAuditLog audit, Tim
     }
 }
 
-/// <summary>Seeds the default tax once, when no tax rule exists at all.</summary>
+/// <summary>
+/// Seeds the configured default tax once, when one is configured (rate above zero) and no tax rule exists at all.
+/// With no default, orders carry no tax until an admin adds a rule for the country.
+/// </summary>
 public sealed class TaxSeeder(ITaxRuleRepository rules, TaxDefaults defaults, TimeProvider clock)
 {
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        if (await rules.AnyAsync(ct)) return;
+        if (defaults.RateBps <= 0 || await rules.AnyAsync(ct)) return;
         rules.Add(TaxRule.Create(
             new TaxRuleDraft(defaults.CountryCode, defaults.Name, defaults.RateBps, true, true, true, DateTimeOffset.UnixEpoch,
                 "Launch default; confirm with TailorFit's tax adviser"),

@@ -17,8 +17,11 @@ public static class PricingModule
     /// <summary>Placeholder delivery fee per leg until set in configuration or by an admin rule.</summary>
     public const long DefaultRiderFeePerLegNgn = 2000;
 
-    /// <summary>Nigeria VAT, 7.5%, until an admin adds a newer rule. Confirm with a tax adviser before launch.</summary>
-    public const int DefaultVatBps = 750;
+    /// <summary>
+    /// No tax is seeded unless PRICING_DEFAULT_VAT_BPS is set above zero: TailorFit launches without charging VAT (a
+    /// small company under the Nigeria Tax Act 2025 turnover threshold) and an admin adds a tax rule when it must.
+    /// </summary>
+    public const int DefaultVatBps = 0;
 
     public static IServiceCollection AddPricingModule(this IServiceCollection services, IConfiguration config)
     {
