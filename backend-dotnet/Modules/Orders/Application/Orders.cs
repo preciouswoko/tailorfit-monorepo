@@ -157,8 +157,18 @@ public sealed class TransitionOrder(OrderStateMachine machine)
 }
 
 /// <summary>The platform's own moves, for payments, dispatch and timers.</summary>
-public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository orders, TimeProvider clock) : IOrderWorkflow
+public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository orders, IOrderQueries queries, TimeProvider clock) : IOrderWorkflow
 {
+    public async Task<OrderPaymentInfo?> FindForPaymentAsync(string orderId, CancellationToken ct = default) =>
+        (await queries.FindManyAsync([orderId], ct)).Select(ToPaymentInfo).FirstOrDefault();
+
+    public async Task<IReadOnlyList<OrderPaymentInfo>> FindManyForPaymentAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>
+        (await queries.FindManyAsync(orderIds, ct)).Select(ToPaymentInfo).ToList();
+
+    private static OrderPaymentInfo ToPaymentInfo(Order o) => new(
+        o.Id, o.CustomerUserId, o.TailorUserId, o.Title, o.Status.ToString(), OrderStatuses.IsFunded(o.Status) || o.Status == OrderStatus.Disputed,
+        o.PriceMinor, o.Currency);
+
     public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
         machine.MoveAsync(orderId, toStatus, OrderActor.System, null, reason, null, ct);

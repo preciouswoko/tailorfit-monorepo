@@ -15,6 +15,9 @@ public interface IOrderQueries
 {
     Task<(IReadOnlyList<Order> Items, int Total)> ListAsync(OrderListQuery query, CancellationToken ct = default);
 
+    /// <summary>Orders by id, untracked.</summary>
+    Task<IReadOnlyList<Order>> FindManyAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default);
+
     /// <summary>The customer's orders still waiting for the tailor or for payment.</summary>
     Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default);
 }

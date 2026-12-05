@@ -1,0 +1,187 @@
+using Microsoft.Extensions.Logging;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Payments.Contracts;
+using TailorFit.Modules.Payments.Domain;
+
+namespace TailorFit.Modules.Payments.Application;
+
+internal static class PaymentMapper
+{
+    public static PaymentResponse ToResponse(Payment p) => new(
+        p.Id, p.OrderId, p.Reference, p.Provider, p.Status.ToString(), p.AmountMinor, p.Currency, p.FailureReason, p.CreatedAtUtc, p.PaidAtUtc);
+}
+
+/// <summary>The customer on an accepted order starts a hosted checkout for the order's price.</summary>
+public sealed class StartOrderPayment(
+    IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock)
+{
+    public async Task<Result<PaymentCheckoutResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default)
+    {
+        var order = await orders.FindForPaymentAsync(orderId, ct);
+        if (order is null || order.CustomerUserId != customerUserId) return Error.NotFound();
+        if (order.Status != "Accepted")
+            return Error.Conflict(order.IsFunded ? "This order is already paid." : "An order can be paid once the tailor accepts it.");
+        if (await payments.HasSucceededAsync(orderId, ct)) return Error.Conflict("This order is already paid.");
+        if (!provider.IsConfigured) return Error.Unavailable("Payments are not available right now.");
+
+        var contact = await users.GetContactAsync(customerUserId, ct);
+        if (contact is null) return Error.NotFound();
+
+        var payment = Payment.Start(order.OrderId, customerUserId, provider.Name, order.PriceMinor, order.Currency, clock.GetUtcNow());
+        var checkout = await provider.StartCheckoutAsync(
+            new ProviderCheckoutRequest(payment.Reference, contact.Email, payment.AmountMinor, payment.Currency, payment.OrderId), ct);
+        if (checkout is null) return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
+
+        payment.CheckoutReady(checkout.AuthorizationUrl);
+        payments.Add(payment);
+        if (!await payments.TrySaveChangesAsync(ct)) return Error.Conflict("Try again.");
+        return new PaymentCheckoutResponse(
+            payment.Id, payment.Reference, payment.Provider, checkout.AuthorizationUrl, checkout.AccessCode, payment.AmountMinor, payment.Currency);
+    }
+}
+
+/// <summary>
+/// Settles a payment from what the provider itself reports (never from the webhook body or the client): the full amount
+/// in the right currency moves the money into the order's escrow and the order to Paid. Safe to run any number of times
+/// for the same reference, from webhooks and status checks at once.
+/// </summary>
+public sealed class SettlePayment(
+    IPaymentRepository payments,
+    IPaymentProvider provider,
+    IOrderWorkflow orders,
+    INotificationPublisher notifications,
+    TimeProvider clock,
+    ILogger<SettlePayment> logger)
+{
+    public async Task<Result<Payment>> HandleAsync(string reference, CancellationToken ct = default)
+    {
+        var payment = await payments.FindByReferenceAsync(reference, ct);
+        if (payment is null) return Error.NotFound();
+
+        if (payment.Status == PaymentStatus.Pending)
+        {
+            var transaction = await provider.VerifyAsync(reference, ct);
+            if (transaction is null) return Error.Unavailable("Couldn't confirm the payment with the provider.");
+
+            if (transaction.Succeeded && (transaction.AmountMinor != payment.AmountMinor || transaction.Currency != payment.Currency))
+            {
+                payment.MarkFailed($"Provider reported {transaction.AmountMinor} {transaction.Currency}, expected {payment.AmountMinor} {payment.Currency}.");
+                logger.LogWarning("Payment {PaymentId} amount mismatch: {Reason}", payment.Id, payment.FailureReason);
+                await payments.TrySaveChangesAsync(ct);
+                await notifications.NotifyRoleAsync(
+                    "Admin", "Payment amount mismatch", $"Payment {payment.Reference} for order {payment.OrderId}: {payment.FailureReason}", ct: ct);
+                return payment;
+            }
+
+            if (transaction.Failed)
+            {
+                payment.MarkFailed($"The provider reported the payment as {transaction.Status}.");
+                await payments.TrySaveChangesAsync(ct);
+                return payment;
+            }
+
+            if (!transaction.Succeeded) return payment;
+
+            payment.MarkSucceeded(transaction.ProviderTransactionId ?? string.Empty, transaction.PaidAtUtc ?? clock.GetUtcNow());
+            payments.Add(LedgerTransaction.Capture(payment, clock.GetUtcNow()));
+            if (!await payments.TrySaveChangesAsync(ct))
+            {
+                // Another settlement of the same reference won the race; carry on from what it saved.
+                payment = await payments.FindByReferenceAsync(reference, ct);
+                if (payment is null || payment.Status != PaymentStatus.Succeeded) return Error.Conflict("Try again.");
+            }
+        }
+
+        if (payment.Status == PaymentStatus.Succeeded) await MarkOrderPaidAsync(payment, ct);
+        return payment;
+    }
+
+    private async Task MarkOrderPaidAsync(Payment payment, CancellationToken ct)
+    {
+        var order = await orders.FindForPaymentAsync(payment.OrderId, ct);
+        if (order is null || order.IsFunded) return;
+
+        if (order.Status == "Accepted")
+        {
+            var moved = await orders.ApplySystemTransitionAsync(order.OrderId, "Paid", null, ct);
+            if (moved.IsSuccess) return;
+            order = await orders.FindForPaymentAsync(payment.OrderId, ct);
+            if (order is null || order.IsFunded) return;
+        }
+
+        // Paid for an order that can no longer take money (cancelled meanwhile): the money stays in escrow until refunded.
+        logger.LogWarning("Payment {PaymentId} succeeded for order {OrderId} in state {Status}; refund needed", payment.Id, order.OrderId, order.Status);
+        await notifications.NotifyRoleAsync(
+            "Admin", "Refund needed",
+            $"Payment {payment.Reference} arrived for order {order.OrderId}, which is {order.Status}. The money is held in escrow; refund it.",
+            ct: ct);
+    }
+}
+
+/// <summary>A provider's webhook. Fails closed: no secret or a bad signature means nothing is read.</summary>
+public sealed class HandlePaymentWebhook(IPaymentProvider provider, SettlePayment settle, ILogger<HandlePaymentWebhook> logger)
+{
+    public async Task<Result<bool>> HandleAsync(byte[] rawBody, string? signature, CancellationToken ct = default)
+    {
+        if (!provider.IsConfigured) return Error.Unavailable();
+        if (!provider.IsValidWebhook(rawBody, signature)) return Error.Unauthorized();
+
+        var webhook = provider.ReadWebhook(rawBody);
+        if (webhook is null) return Error.Validation("Unreadable event.");
+        if (!webhook.IsChargeSucceeded || string.IsNullOrWhiteSpace(webhook.Reference)) return true;
+
+        var settled = await settle.HandleAsync(webhook.Reference, ct);
+        if (settled.IsSuccess) return true;
+        if (settled.Error!.Kind == ErrorKind.NotFound)
+        {
+            logger.LogWarning("{Provider} webhook for unknown reference {Reference}", provider.Name, webhook.Reference);
+            return true;
+        }
+
+        // Not confirmed yet: answer with an error so the provider sends the event again later.
+        return settled.Error;
+    }
+}
+
+/// <summary>The customer (after checkout) or an admin checks a payment. A pending one is confirmed with the provider first.</summary>
+public sealed class GetPayment(IPaymentRepository payments, SettlePayment settle)
+{
+    public async Task<Result<PaymentResponse>> HandleAsync(string userId, string role, string reference, CancellationToken ct = default)
+    {
+        var payment = await payments.FindByReferenceAsync(reference, ct);
+        if (payment is null || (role != "Admin" && payment.CustomerUserId != userId)) return Error.NotFound();
+
+        if (payment.Status == PaymentStatus.Pending)
+        {
+            var settled = await settle.HandleAsync(reference, ct);
+            if (settled.IsSuccess) payment = settled.Value!;
+        }
+        return PaymentMapper.ToResponse(payment);
+    }
+}
+
+/// <summary>Admin view of one order's money: payments, ledger entries and escrow.</summary>
+public sealed class GetOrderMoney(IOrderWorkflow orders, IPaymentRepository payments, ILedgerQueries ledger)
+{
+    public async Task<Result<OrderMoneyResponse>> HandleAsync(string orderId, CancellationToken ct = default)
+    {
+        var order = await orders.FindForPaymentAsync(orderId, ct);
+        if (order is null) return Error.NotFound();
+
+        var entries = await ledger.EntriesForOrderAsync(orderId, ct);
+        return new OrderMoneyResponse(
+            order.OrderId, order.Status, order.PriceMinor, await ledger.EscrowBalanceAsync(orderId, ct),
+            (await payments.ListForOrderAsync(orderId, ct)).Select(PaymentMapper.ToResponse).ToList(),
+            entries.Select(e => new LedgerEntryResponse(
+                e.Transaction.Id, e.Transaction.Kind.ToString(), e.Entry.Account, e.Entry.AmountMinor, e.Transaction.Description,
+                e.Transaction.CreatedAtUtc)).ToList());
+    }
+}
+
+public sealed class Escrow(ILedgerQueries ledger) : IEscrow
+{
+    public Task<long> GetBalanceAsync(string orderId, CancellationToken ct = default) => ledger.EscrowBalanceAsync(orderId, ct);
+}

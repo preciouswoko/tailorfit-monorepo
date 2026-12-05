@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.11.0
+  version: 1.12.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -874,6 +874,72 @@ components:
             measurements: { allOf: [{ $ref: '#/components/schemas/OrderMeasurements' }], nullable: true, description: Customer and tailor and Admin only }
             deliveryAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
+    PaymentCheckout:
+      type: object
+      description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
+      required: [paymentId, reference, provider, authorizationUrl, amountMinor, currency]
+      properties:
+        paymentId: { type: string }
+        reference: { type: string }
+        provider: { type: string, enum: [paystack] }
+        authorizationUrl: { type: string, format: uri }
+        accessCode: { type: string, nullable: true }
+        amountMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+    PaymentStatus:
+      type: string
+      enum: [Pending, Succeeded, Failed]
+    Payment:
+      type: object
+      required: [paymentId, orderId, reference, provider, status, amountMinor, currency, createdAtUtc]
+      properties:
+        paymentId: { type: string }
+        orderId: { type: string }
+        reference: { type: string }
+        provider: { type: string }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        amountMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        failureReason: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        paidAtUtc: { type: string, format: date-time, nullable: true }
+    LedgerEntry:
+      type: object
+      required: [transactionId, kind, account, amountMinor, description, createdAtUtc]
+      properties:
+        transactionId: { type: string }
+        kind: { type: string, enum: [PaymentCaptured] }
+        account: { type: string, description: 'clearing:{provider} (money at the provider) or escrow:{orderId} (held for an order)' }
+        amountMinor: { type: integer, format: int64, description: 'Debit positive, credit negative; each transaction sums to zero' }
+        description: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+    OrderMoney:
+      type: object
+      required: [orderId, orderStatus, priceMinor, escrowBalanceMinor, payments, ledger]
+      properties:
+        orderId: { type: string }
+        orderStatus: { $ref: '#/components/schemas/OrderStatus' }
+        priceMinor: { type: integer, format: int64 }
+        escrowBalanceMinor: { type: integer, format: int64, description: Money held for this order now }
+        payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        ledger: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+    ReconciliationMismatch:
+      type: object
+      required: [kind, detail]
+      properties:
+        kind: { type: string, enum: [UnbalancedTransaction, MissingCapture, CaptureAmount, CaptureWithoutPayment, EscrowAmount, UnpaidOrderHoldsMoney, RefundDue] }
+        orderId: { type: string, nullable: true }
+        paymentId: { type: string, nullable: true }
+        detail: { type: string }
+    ReconciliationReport:
+      type: object
+      required: [generatedAtUtc, paymentsChecked, ledgerTransactionsChecked, escrowHeldMinor, mismatches]
+      properties:
+        generatedAtUtc: { type: string, format: date-time }
+        paymentsChecked: { type: integer }
+        ledgerTransactionsChecked: { type: integer }
+        escrowHeldMinor: { type: integer, format: int64, description: Total held for all orders }
+        mismatches: { type: array, items: { $ref: '#/components/schemas/ReconciliationMismatch' }, description: Empty when the ledger, payments and orders agree }
     TailorReviewSummary:
       type: object
       required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
@@ -2209,6 +2275,88 @@ paths:
               schema: { $ref: '#/components/schemas/OrderDetail' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: 'No such order, or the caller is not part of it' }
+  /api/orders/{orderId}/payments:
+    post:
+      summary: Start paying for an accepted order (the order's customer only)
+      description: >-
+        Starts a hosted checkout with the payment provider (Paystack) for the order's price. Each call starts a new
+        attempt with a new reference. The order moves to Paid only when the provider confirms the full amount.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: Checkout started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentCheckout' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: 'The tailor hasn''t accepted the order yet, or it is already paid' }
+        '502': { description: 'The payment provider didn''t respond' }
+        '503': { description: Payments are not configured }
+  /api/payments/{reference}:
+    get:
+      summary: A payment's status (its customer, or Admin). A pending payment is first confirmed with the provider.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: reference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such payment, or it isn''t the caller''s' }
+  /api/payments/paystack/webhook:
+    post:
+      summary: Paystack events (no JWT; signed)
+      description: >-
+        x-paystack-signature must be the hex HMAC-SHA512 of the raw body with the Paystack secret key, or nothing is
+        read. Only charge.success is acted on, and only after the API confirms the reference, amount and currency with
+        Paystack's verify API. Delivering the same event again changes nothing. Unknown references and other events
+        are acknowledged and ignored.
+      parameters:
+        - { name: x-paystack-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Handled or ignored }
+        '400': { description: Unreadable event }
+        '401': { description: Missing or wrong signature }
+        '503': { description: 'Payments are not configured, or Paystack couldn''t confirm the payment yet (Paystack retries)' }
+  /api/admin/payments/orders/{orderId}:
+    get:
+      summary: An order's payments, ledger entries and escrow balance (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order's money
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderMoney' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+  /api/admin/payments/reconciliation:
+    get:
+      summary: Checks that the ledger, payments and orders agree (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The report; mismatches is empty when everything agrees
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationReport' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
   /api/orders/{orderId}/timeline:
     get:
       summary: An order's state, the caller's next actions and every change so far (the customer, tailor and riders on the order, and Admins)

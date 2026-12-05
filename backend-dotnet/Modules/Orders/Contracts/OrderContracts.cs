@@ -69,6 +69,16 @@ public interface IOrderWorkflow
     Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default);
 
+    /// <summary>What payments need to know about an order, or null when there is no such order.</summary>
+    Task<OrderPaymentInfo?> FindForPaymentAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>The same for many orders at once (reconciliation). Unknown ids are left out.</summary>
+    Task<IReadOnlyList<OrderPaymentInfo>> FindManyForPaymentAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default);
+
     /// <summary>Lets a rider read the order and move its delivery states.</summary>
     Task<Result<bool>> AddRiderAsync(string orderId, string riderUserId, CancellationToken ct = default);
 }
+
+/// <summary>An order as payments see it. <see cref="IsFunded"/> is true from Paid until completion or cancellation.</summary>
+public record OrderPaymentInfo(
+    string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency);
