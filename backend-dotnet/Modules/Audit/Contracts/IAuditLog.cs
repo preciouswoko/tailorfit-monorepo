@@ -35,8 +35,16 @@ public static class AuditActions
 
     public static readonly IReadOnlyList<string> All =
     [
-        TailorVerified, TailorRejected, PricingRuleCreated, PricingRuleRetired, LegalDocumentPublished,
-        NotificationBroadcast, GuarantorVerified, GuarantorRejected, BlacklistAdded, BlacklistRemoved,
+        TailorVerified,
+        TailorRejected,
+        PricingRuleCreated,
+        PricingRuleRetired,
+        LegalDocumentPublished,
+        NotificationBroadcast,
+        GuarantorVerified,
+        GuarantorRejected,
+        BlacklistAdded,
+        BlacklistRemoved,
     ];
 }
 
