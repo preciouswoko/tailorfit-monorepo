@@ -13,6 +13,7 @@ using TailorFit.Modules.Compliance;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
+using TailorFit.Modules.Orders;
 using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Support;
 using TailorFit.Modules.Tailors;
@@ -38,7 +39,7 @@ public class CompositionTests
             .AddSingleton<IHostApplicationLifetime, TestApplicationLifetime>();
         services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
-        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddAdminModule();
+        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddOrdersModule().AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
@@ -49,7 +50,7 @@ public class CompositionTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
 
-        Assert.Equal(22, controllerTypes.Count);
+        Assert.Equal(23, controllerTypes.Count);
         foreach (var type in controllerTypes)
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
     }

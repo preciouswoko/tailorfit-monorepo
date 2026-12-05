@@ -11,6 +11,7 @@ using TailorFit.Modules.Compliance;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
+using TailorFit.Modules.Orders;
 using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Support;
 using TailorFit.Modules.Tailors;
@@ -34,6 +35,7 @@ builder.Services
     .AddTailorsModule()
     .AddPricingModule(builder.Configuration)
     .AddComplianceModule()
+    .AddOrdersModule()
     .AddAdminModule();
 
 builder.Services.AddControllers();

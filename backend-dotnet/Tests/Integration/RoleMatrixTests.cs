@@ -77,6 +77,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/security/me/sign-out-everywhere", "", AnyRole },
         { "GET", $"/api/admin/security/users/{AnyId}", "", AdminOnly },
         { "GET", "/api/admin/security/events", "", AdminOnly },
+        { "GET", $"/api/orders/{AnyId}/timeline", "", AnyRole },
+        { "POST", $"/api/orders/{AnyId}/transitions", """{"to":"Accepted"}""", AnyRole },
         { "GET", "/api/designs", "", AnyRole },
         { "GET", "/api/designs/best-sellers", "", AnyRole },
         { "GET", $"/api/designs/{AnyId}", "", AnyRole },

@@ -1,0 +1,192 @@
+using System.Reflection;
+using TailorFit.Modules.Orders.Domain;
+using Xunit;
+
+namespace TailorFit.Api.Tests.Unit;
+
+/// <summary>
+/// The transition table (T14). The expected table below is written out by hand, separately from
+/// <see cref="OrderTransitions"/>, so a change to the rules has to change both.
+/// </summary>
+public class OrderTransitionTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+    private const OrderActor C = OrderActor.Customer, T = OrderActor.Tailor, R = OrderActor.Rider, A = OrderActor.Admin, S = OrderActor.System;
+
+    private static readonly OrderStatus[] Funded =
+    [
+        OrderStatus.Paid,
+        OrderStatus.MaterialPickup,
+        OrderStatus.MaterialReceived,
+        OrderStatus.TimelineIssued,
+        OrderStatus.Cutting,
+        OrderStatus.Sewing,
+        OrderStatus.FittingQC,
+        OrderStatus.ReadyForPickup,
+        OrderStatus.OutForDelivery,
+        OrderStatus.Delivered,
+        OrderStatus.Rework
+    ];
+
+    /// <summary>Who may make this move, for an order that does or doesn't need material collected and was disputed at Sewing.</summary>
+    private static OrderActor[] Expected(OrderStatus from, OrderStatus to, bool pickup)
+    {
+        switch (from, to)
+        {
+            case (OrderStatus.Placed, OrderStatus.Accepted): return [T];
+            case (OrderStatus.Placed, OrderStatus.Cancelled): return [C, T, A];
+            case (OrderStatus.Accepted, OrderStatus.Paid): return [S];
+            case (OrderStatus.Accepted, OrderStatus.Cancelled): return [C, T, A, S];
+            case (OrderStatus.Paid, OrderStatus.MaterialPickup): return pickup ? [S, A] : [];
+            case (OrderStatus.Paid, OrderStatus.TimelineIssued): return pickup ? [] : [T];
+            case (OrderStatus.MaterialPickup, OrderStatus.MaterialReceived): return [T, S];
+            case (OrderStatus.MaterialReceived, OrderStatus.TimelineIssued): return [T];
+            case (OrderStatus.TimelineIssued, OrderStatus.Cutting): return [T];
+            case (OrderStatus.Cutting, OrderStatus.Sewing): return [T];
+            case (OrderStatus.Sewing, OrderStatus.FittingQC): return [T];
+            case (OrderStatus.FittingQC, OrderStatus.Sewing): return [T];
+            case (OrderStatus.FittingQC, OrderStatus.ReadyForPickup): return [T];
+            case (OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery): return [R, S];
+            case (OrderStatus.OutForDelivery, OrderStatus.Delivered): return [R, S];
+            case (OrderStatus.Delivered, OrderStatus.Completed): return [C, S];
+            case (OrderStatus.Delivered, OrderStatus.Rework): return [C, A];
+            case (OrderStatus.Rework, OrderStatus.Sewing): return [T];
+            case (OrderStatus.Disputed, OrderStatus.Completed or OrderStatus.Cancelled or OrderStatus.Rework): return [A];
+            case (OrderStatus.Disputed, OrderStatus.Sewing): return [A]; // resumes where it stopped
+        }
+        if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, A];
+        if (Funded.Contains(from) && to == OrderStatus.Cancelled) return [A];
+        return [];
+    }
+
+    [Fact]
+    public void Only_the_listed_moves_are_allowed_and_only_for_the_listed_actors()
+    {
+        var mismatches = new List<string>();
+        foreach (var pickup in new[] { true, false })
+            foreach (var from in Enum.GetValues<OrderStatus>())
+                foreach (var to in Enum.GetValues<OrderStatus>())
+                    foreach (var actor in Enum.GetValues<OrderActor>())
+                    {
+                        var order = OrderAt(from, pickup, beforeDispute: OrderStatus.Sewing);
+                        var allowed = OrderTransitions.Find(order, to, actor).Rule is not null;
+                        if (allowed != Expected(from, to, pickup).Contains(actor))
+                            mismatches.Add($"{from}->{to} by {actor} (pickup {pickup}): table says {(allowed ? "allowed" : "refused")}");
+                    }
+
+        Assert.Empty(mismatches);
+    }
+
+    [Fact]
+    public void Completed_and_cancelled_orders_never_move()
+    {
+        foreach (var from in new[] { OrderStatus.Completed, OrderStatus.Cancelled })
+            foreach (var actor in Enum.GetValues<OrderActor>())
+                Assert.Empty(OrderTransitions.NextFor(OrderAt(from), actor));
+    }
+
+    [Fact]
+    public void Nobody_but_the_platform_can_mark_an_order_paid()
+    {
+        var paidRules = OrderTransitions.Rules.Where(r => r.To == OrderStatus.Paid && r.From != OrderStatus.Disputed);
+        Assert.All(paidRules, r => Assert.Equal([S], r.Actors));
+    }
+
+    [Fact]
+    public void Every_cancel_dispute_and_rework_needs_a_reason()
+    {
+        var needReason = OrderTransitions.Rules.Where(r =>
+            r.To is OrderStatus.Cancelled or OrderStatus.Disputed or OrderStatus.Rework || r.From == OrderStatus.Disputed);
+        Assert.All(needReason, r => Assert.True(r.ReasonRequired, $"{r.From}->{r.To}"));
+    }
+
+    [Fact]
+    public void A_happy_path_writes_one_event_per_change_in_order()
+    {
+        var order = Order.Place("cus", "TLR-1", "tlr", "DSN-1", "Agbada", 50_000_00, requiresMaterialPickup: true, Now);
+
+        Assert.Null(order.Apply(OrderStatus.Accepted, T, "tlr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.Paid, S, null, null, Now));
+        Assert.Null(order.Apply(OrderStatus.MaterialPickup, S, null, null, Now));
+        Assert.Null(order.Apply(OrderStatus.MaterialReceived, T, "tlr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.TimelineIssued, T, "tlr", null, Now, DateOnly.FromDateTime(Now.UtcDateTime).AddDays(14)));
+        Assert.Null(order.Apply(OrderStatus.Cutting, T, "tlr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.Sewing, T, "tlr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.FittingQC, T, "tlr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.ReadyForPickup, T, "tlr", null, Now));
+        order.AddRider("rdr", Now);
+        Assert.Null(order.Apply(OrderStatus.OutForDelivery, R, "rdr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.Delivered, R, "rdr", null, Now));
+        Assert.Null(order.Apply(OrderStatus.Completed, C, "cus", null, Now));
+
+        Assert.Equal(OrderStatus.Completed, order.Status);
+        Assert.Equal(Enumerable.Range(1, 13), order.Events.Select(e => e.Sequence));
+        Assert.Null(order.Events[0].FromStatus);
+        Assert.All(order.Events.Skip(1).Zip(order.Events), p => Assert.Equal(p.Second.ToStatus, p.First.FromStatus));
+        Assert.Equal(DateOnly.FromDateTime(Now.UtcDateTime).AddDays(14), order.CompletionDate);
+    }
+
+    [Fact]
+    public void Someone_not_on_the_order_is_refused_and_nothing_changes()
+    {
+        var order = Order.Place("cus", "TLR-1", "tlr", null, "Kaftan", 20_000_00, false, Now);
+
+        Assert.Equal(OrderRefusalKind.NotParticipant, order.Apply(OrderStatus.Accepted, T, "other-tailor", null, Now)!.Kind);
+        Assert.Equal(OrderRefusalKind.NotParticipant, order.Apply(OrderStatus.OutForDelivery, R, "rdr", null, Now)!.Kind);
+        Assert.Equal(OrderStatus.Placed, order.Status);
+        Assert.Single(order.Events);
+    }
+
+    [Fact]
+    public void Missing_or_long_reasons_and_bad_completion_dates_are_refused()
+    {
+        var order = Order.Place("cus", "TLR-1", "tlr", null, "Kaftan", 20_000_00, false, Now);
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+
+        Assert.Equal(OrderRefusalKind.Invalid, order.Apply(OrderStatus.Cancelled, C, "cus", "  ", Now)!.Kind);
+        Assert.Equal(OrderRefusalKind.Invalid, order.Apply(OrderStatus.Cancelled, C, "cus", new string('x', 501), Now)!.Kind);
+
+        order.Apply(OrderStatus.Accepted, T, "tlr", null, Now);
+        order.Apply(OrderStatus.Paid, S, null, null, Now);
+        foreach (var date in new DateOnly?[] { null, today, today.AddDays(366) })
+            Assert.Equal(OrderRefusalKind.Invalid, order.Apply(OrderStatus.TimelineIssued, T, "tlr", null, Now, date)!.Kind);
+        Assert.Equal(OrderStatus.Paid, order.Status);
+        Assert.Null(order.CompletionDate);
+    }
+
+    [Fact]
+    public void A_dispute_resumes_only_where_it_stopped()
+    {
+        var order = OrderAt(OrderStatus.Cutting);
+        Assert.Null(order.Apply(OrderStatus.Disputed, C, "cus", "Tailor stopped answering", Now));
+        Assert.Equal(OrderStatus.Cutting, order.StatusBeforeDispute);
+        Assert.Equal([OrderStatus.Cutting, OrderStatus.Completed, OrderStatus.Cancelled, OrderStatus.Rework],
+            OrderTransitions.NextFor(order, A).OrderBy(s => s));
+
+        Assert.Equal(OrderRefusalKind.NotAllowed, order.Apply(OrderStatus.Sewing, A, "adm", "Resume", Now)!.Kind);
+        Assert.Null(order.Apply(OrderStatus.Cutting, A, "adm", "Tailor answered", Now));
+        Assert.Null(order.StatusBeforeDispute);
+    }
+
+    [Fact]
+    public void Each_role_is_offered_only_its_own_next_steps()
+    {
+        var order = OrderAt(OrderStatus.Delivered);
+
+        Assert.Equal([OrderStatus.Completed, OrderStatus.Disputed, OrderStatus.Rework], OrderTransitions.NextFor(order, C).OrderBy(s => s));
+        Assert.Equal([OrderStatus.Disputed], OrderTransitions.NextFor(order, T));
+        Assert.Empty(OrderTransitions.NextFor(order, R));
+    }
+
+    /// <summary>An order already at a state, built by setting its private fields (the table, not the path, is under test).</summary>
+    private static Order OrderAt(OrderStatus status, bool pickup = false, OrderStatus? beforeDispute = null)
+    {
+        var order = Order.Place("cus", "TLR-1", "tlr", null, "Senator", 30_000_00, pickup, Now);
+        Set(order, nameof(Order.Status), status);
+        if (status == OrderStatus.Disputed) Set(order, nameof(Order.StatusBeforeDispute), beforeDispute);
+        return order;
+    }
+
+    private static void Set(Order order, string property, object? value) =>
+        typeof(Order).GetProperty(property, BindingFlags.Public | BindingFlags.Instance)!.SetValue(order, value);
+}
