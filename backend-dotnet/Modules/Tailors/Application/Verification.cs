@@ -1,5 +1,6 @@
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Contracts;
+using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Tailors.Domain;
@@ -15,9 +16,10 @@ public sealed class SubmitForVerification(
     IObjectStorage storage,
     TailorMapper mapper,
     INotificationPublisher notifications,
+    ISecurityEvents securityEvents,
     TimeProvider clock)
 {
-    public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, CancellationToken ct = default)
+    public async Task<Result<TailorProfileResponse>> HandleAsync(string userId, ClientOrigin origin, CancellationToken ct = default)
     {
         var profile = await profiles.FindByUserAsync(userId, ct);
         if (profile is null) return Error.NotFound(Messages.NoProfile);
@@ -38,6 +40,7 @@ public sealed class SubmitForVerification(
         profile.SubmitForVerification(clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        await securityEvents.RecordAsync(userId, SecurityEventNames.KycSubmitted, origin, profile.Id, ct);
         await notifications.NotifyRoleAsync("Admin", "Tailor verification request", $"{profile.BusinessName} ({profile.Id}) is waiting for KYC review.", ct: ct);
         return mapper.ToProfile(profile, includeKycLinks: false);
     }

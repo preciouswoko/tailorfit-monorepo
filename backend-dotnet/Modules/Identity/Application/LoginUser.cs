@@ -1,19 +1,49 @@
+using Microsoft.Extensions.Logging;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
 
 namespace TailorFit.Modules.Identity.Application;
 
-/// <summary>Signs in by email or by phone number. Unknown accounts and wrong passwords look the same (401).</summary>
-public sealed class LoginUser(IUserRepository users, IPasswordHasher hasher, SessionIssuer sessions)
+/// <summary>
+/// Signs in by email or by phone number. Unknown accounts and wrong passwords look the same (401). A Customer, Tailor
+/// or Rider signing in from a new device or country (after their first device) gets an emailed code instead of a
+/// session. Every attempt on a real account is geo-tagged; the owner is alerted about new devices, new countries and
+/// repeated failures.
+/// </summary>
+public sealed class LoginUser(
+    IUserRepository users,
+    IPasswordHasher hasher,
+    SessionIssuer sessions,
+    AccountActivity activity,
+    LoginChallenges challenges,
+    ILogger<LoginUser> logger)
 {
-    public async Task<Result<AuthResponse>> HandleAsync(LoginRequest request, CancellationToken ct = default)
+    public async Task<Result<LoginOutcome>> HandleAsync(LoginRequest request, ClientOrigin origin, CancellationToken ct = default)
     {
         var user = await FindAsync(request, ct);
         if (user is null || string.IsNullOrEmpty(request.Password) || !hasher.Verify(user, request.Password))
+        {
+            if (user is not null) await activity.TrackFailedSignInAsync(user, origin, ct);
             return Error.Unauthorized(Messages.InvalidCredentials);
+        }
 
-        return await sessions.StartAsync(user, ct);
+        var assessment = await activity.AssessAsync(user, origin, ct);
+        if (assessment.IsRisky && user.Role != Roles.Admin)
+        {
+            if (challenges.CanSend)
+            {
+                activity.TrackChallenge(user, origin, assessment);
+                var challenge = await challenges.IssueAsync(user, assessment.DeviceKey, ct);
+                await users.SaveChangesAsync(ct);
+                return new LoginOutcome(null, challenge);
+            }
+
+            logger.LogWarning("Risky sign-in allowed without a code because email delivery is not configured.");
+        }
+
+        await activity.TrackSignInAsync(user, origin, assessment, ct);
+        return new LoginOutcome(await sessions.StartAsync(user, assessment.DeviceKey, ct), null);
     }
 
     private Task<User?> FindAsync(LoginRequest request, CancellationToken ct)

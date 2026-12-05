@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.5.0
+  version: 1.6.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
     authenticated call by a Customer, Tailor or Rider returns 428 with a TermsRequired body until the caller
     accepts it through POST /api/legal/me/accept. /api/auth/* and /api/legal/* are never gated, and Admins are exempt.
+    Device headers: apps send X-TailorFit-Device-Id (a random id created once per install, 8-64 characters of
+    letters, digits, - or _) on every call, and may send X-TailorFit-Location ("latitude,longitude") when the user
+    allows location. Without a device id, the device is identified by its User-Agent.
 servers:
   - url: https://api.tailorfit.app
     description: Production VM (Caddy HTTPS)
@@ -164,6 +167,64 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    LoginChallenge:
+      type: object
+      required: [challengeId, sentTo, expiresAtUtc]
+      properties:
+        challengeId: { type: string }
+        sentTo: { type: string, description: 'Masked email, for example a***@gmail.com' }
+        expiresAtUtc: { type: string, format: date-time }
+    VerifyLoginRequest:
+      type: object
+      required: [challengeId, code]
+      properties:
+        challengeId: { type: string }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    SecurityEventType:
+      type: string
+      enum: [SignUp, SignIn, SignInFailed, SignInChallenged, NewDevice, NewCountry, RepeatedFailedSignIns, DeviceRemoved, SignedOutEverywhere, DormantAlert, KycSubmitted]
+    KnownDevice:
+      type: object
+      required: [id, label, firstSeenAtUtc, lastSeenAtUtc]
+      properties:
+        id: { type: string }
+        label: { type: string, description: Readable name from the User-Agent, for example "Android app" }
+        firstSeenAtUtc: { type: string, format: date-time }
+        lastSeenAtUtc: { type: string, format: date-time }
+        lastIpAddress: { type: string, nullable: true }
+        lastCountry: { type: string, nullable: true, description: ISO 3166 alpha-2 from IP geolocation }
+    SecurityEvent:
+      type: object
+      description: One geo-tagged account event. Kept 12 months (docs/NDPA_DATA_POLICY.md).
+      required: [id, userId, type, createdAtUtc]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        type: { $ref: '#/components/schemas/SecurityEventType' }
+        createdAtUtc: { type: string, format: date-time }
+        ipAddress: { type: string, nullable: true }
+        country: { type: string, nullable: true }
+        latitude: { type: number, nullable: true, description: Device-reported (X-TailorFit-Location) }
+        longitude: { type: number, nullable: true }
+        deviceLabel: { type: string, nullable: true }
+        detail: { type: string, nullable: true }
+    SecurityEventPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/SecurityEvent' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    UserSecurityOverview:
+      type: object
+      required: [userId, devices, recentEvents, isDormant]
+      properties:
+        userId: { type: string }
+        lastActiveAtUtc: { type: string, format: date-time, nullable: true }
+        isDormant: { type: boolean }
+        devices: { type: array, items: { $ref: '#/components/schemas/KnownDevice' } }
+        recentEvents: { type: array, description: Latest 50, items: { $ref: '#/components/schemas/SecurityEvent' } }
     LegalDocumentKind:
       type: string
       description: TermsOfUse and PrivacyPolicy apply to every role; TailorAgreement to Tailors; RiderAgreement to Riders.
@@ -707,7 +768,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '202':
+          description: >-
+            Password correct, but the sign-in is from a new device or country, so a 6-digit code was emailed.
+            Complete it at /api/auth/login/verify. (Customers, Tailors and Riders; never on the first device.)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginChallenge' }
         '401': { description: Invalid credentials }
+        '429': { description: Too many sign-in attempts from this address }
+  /api/auth/login/verify:
+    post:
+      summary: Finish a sign-in that needed a code. Anonymous; the challenge id and emailed code are the proof.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyLoginRequest' }
+      responses:
+        '200':
+          description: Authenticated; this device is now known
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { description: Wrong, expired or used code; 5 wrong codes end the challenge }
+        '429': { description: Too many attempts from this address }
   /api/auth/refresh:
     post:
       summary: Exchange a refresh token for a new access token and refresh token (rotation)
@@ -759,6 +844,48 @@ paths:
       responses:
         '204': { description: Password changed }
         '400': { description: Link invalid, used or expired, or new password too short }
+  /api/security/me/devices:
+    get:
+      summary: Devices that have signed in to the caller's account
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Devices, most recent first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/KnownDevice' } }
+        '401': { description: Missing or invalid bearer token }
+  /api/security/me/devices/{deviceId}:
+    delete:
+      summary: Forget a device and end its sessions. Its next sign-in needs an emailed code.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Not one of the caller's devices }
+  /api/security/me/events:
+    get:
+      summary: The caller's own sign-in history, newest first
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityEventPage' }
+        '401': { description: Missing or invalid bearer token }
+  /api/security/me/sign-out-everywhere:
+    post:
+      summary: '"This wasn''t me": ends every session on every device, including this one'
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: All sessions ended }
+        '401': { description: Missing or invalid bearer token }
   /api/legal/documents/current:
     get:
       summary: Current legal documents, for showing before sign-up. Public, read-only.
@@ -1074,6 +1201,39 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuditEntryPage' }
         '400': { description: Unknown subjectType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/security/users/{userId}:
+    get:
+      summary: A user's devices, recent geo-tagged events and dormancy (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserSecurityOverview' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user }
+  /api/admin/security/events:
+    get:
+      summary: Security events across all users, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/SecurityEventType' } }
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityEventPage' }
+        '400': { description: Unknown type }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
   /api/admin/legal/documents:

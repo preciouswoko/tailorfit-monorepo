@@ -32,7 +32,7 @@ public sealed class LegalController(
     [HttpPost("me/accept")]
     public async Task<IActionResult> Accept([FromBody] AcceptTermsRequest request, CancellationToken ct)
     {
-        var result = await acceptTerms.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, HttpContext.Origin(), ct);
+        var result = await acceptTerms.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

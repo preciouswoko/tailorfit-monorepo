@@ -44,10 +44,3 @@ internal sealed class TermsGateFilter(TermsGate gate) : IAsyncActionFilter
         };
     }
 }
-
-internal static class RequestOriginExtensions
-{
-    /// <summary>The client address (after forwarded headers) and User-Agent, kept as evidence with an acceptance.</summary>
-    public static RequestOrigin Origin(this HttpContext http) =>
-        new(http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null);
-}

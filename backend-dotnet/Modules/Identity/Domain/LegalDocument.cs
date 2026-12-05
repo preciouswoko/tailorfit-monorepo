@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Application;
+
 namespace TailorFit.Modules.Identity.Domain;
 
 /// <summary>The legal documents users accept, and which roles must accept each one.</summary>
@@ -96,7 +98,7 @@ public sealed class TermsAcceptance
     public string? IpAddress { get; private set; }
     public string? UserAgent { get; private set; }
 
-    public static TermsAcceptance Record(string userId, LegalDocument document, RequestOrigin origin, DateTimeOffset now) => new()
+    public static TermsAcceptance Record(string userId, LegalDocument document, ClientOrigin origin, DateTimeOffset now) => new()
     {
         UserId = userId,
         DocumentId = document.Id,
@@ -106,10 +108,4 @@ public sealed class TermsAcceptance
         IpAddress = origin.IpAddress,
         UserAgent = origin.UserAgent is { Length: > MaxUserAgentLength } ua ? ua[..MaxUserAgentLength] : origin.UserAgent
     };
-}
-
-/// <summary>Where a request came from, kept as evidence with an acceptance.</summary>
-public sealed record RequestOrigin(string? IpAddress, string? UserAgent)
-{
-    public static readonly RequestOrigin Unknown = new(null, null);
 }

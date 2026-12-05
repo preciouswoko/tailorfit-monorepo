@@ -38,6 +38,7 @@ public sealed class RefreshSession(
 
         var (token, hash) = OpaqueToken.Create();
         refreshTokens.Add(current.Rotate(hash, now));
+        user.MarkActive(now); // saved with the rotation
         if (!await refreshTokens.TrySaveChangesAsync(ct))
             return Error.Unauthorized(Messages.InvalidSession);
 
