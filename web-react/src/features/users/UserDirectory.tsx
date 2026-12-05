@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { LevelBadge } from '../../components/LevelBadge';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchAdminUser,
   fetchAdminUsers,
+  fetchUserDueDiligence,
+  fetchUserSecurity,
   type AdminUserDetail,
   type AdminUserSummary,
+  type DueDiligenceStatus,
   type PagedResponse,
+  type UserSecurityOverview,
 } from '../../shared/api/client';
+import { isAlertEvent, locationUrl } from '../../shared/security';
 
 const ROLES = ['All', 'Customer', 'Tailor', 'Rider', 'Admin'];
 const PAGE_SIZE = 20;
@@ -25,6 +32,10 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Could not load the user directory.';
 }
 
+function formatDate(value: string | null): string {
+  return value ? new Date(value).toLocaleString() : '—';
+}
+
 export function UserDirectory() {
   const [role, setRole] = useState('All');
   const [search, setSearch] = useState('');
@@ -33,7 +44,15 @@ export function UserDirectory() {
   const [result, setResult] = useState<PagedResponse<AdminUserSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('user');
+
+  const select = (userId: string | null) => {
+    const next = new URLSearchParams(params);
+    if (userId) next.set('user', userId);
+    else next.delete('user');
+    setParams(next, { replace: true });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -131,11 +150,11 @@ export function UserDirectory() {
                       key={user.userId}
                       className={user.userId === selectedId ? 'is-selected' : undefined}
                       tabIndex={0}
-                      onClick={() => setSelectedId(user.userId)}
+                      onClick={() => select(user.userId)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault();
-                          setSelectedId(user.userId);
+                          select(user.userId);
                         }
                       }}
                     >
@@ -177,9 +196,7 @@ export function UserDirectory() {
         </div>
       </div>
 
-      {selectedId && (
-        <UserDetailPanel key={selectedId} userId={selectedId} onClose={() => setSelectedId(null)} />
-      )}
+      {selectedId && <UserDetailPanel key={selectedId} userId={selectedId} onClose={() => select(null)} />}
     </div>
   );
 }
@@ -240,7 +257,7 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             <dt>Phone</dt>
             <dd>{detail.phoneNumber ?? '—'}</dd>
             <dt>Joined</dt>
-            <dd>{new Date(detail.createdAtUtc).toLocaleString()}</dd>
+            <dd>{formatDate(detail.createdAtUtc)}</dd>
           </dl>
 
           <h4 className="tf-panel-heading">Terms accepted</h4>
@@ -251,13 +268,229 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
               {detail.termsAccepted.map((terms) => (
                 <li key={`${terms.kind}-${terms.version}`}>
                   <strong>{terms.kind}</strong> v{terms.version}
-                  <span className="tf-muted"> · {new Date(terms.acceptedAtUtc).toLocaleString()}</span>
+                  <span className="tf-muted"> · {formatDate(terms.acceptedAtUtc)}</span>
                 </li>
               ))}
             </ul>
           )}
+
+          <DueDiligenceSection userId={userId} />
+          <SecuritySection userId={userId} />
         </>
       )}
     </aside>
+  );
+}
+
+function DueDiligenceSection({ userId }: { userId: string }) {
+  const [status, setStatus] = useState<DueDiligenceStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setStatus(await fetchUserDueDiligence(userId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load due diligence.');
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section>
+      <h4 className="tf-panel-heading">Due diligence</h4>
+      {loading ? (
+        <div className="tf-inline-state" aria-live="polite">
+          <RingTLoader size={32} />
+          <p>Loading due diligence…</p>
+        </div>
+      ) : error || !status ? (
+        <div className="tf-inline-state" role="alert">
+          <p>{error ?? 'Due diligence could not be loaded.'}</p>
+          <button className="tf-button tf-button-inline" type="button" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <div className="tf-stack">
+          <div className="tf-inline-row">
+            <LevelBadge level={status.level} />
+            {status.role === 'Rider' && (
+              <span className="tf-muted">Can go online: {status.canRiderGoOnline ? 'yes' : 'no'}</span>
+            )}
+          </div>
+
+          {status.missing.length > 0 ? (
+            <ul className="tf-plain-list tf-missing-list">
+              {status.missing.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="tf-muted">Nothing missing for this role.</p>
+          )}
+
+          <div>
+            <div className="tf-mini-heading">Next of kin</div>
+            {status.nextOfKin ? (
+              <dl className="tf-detail-list">
+                <dt>Name</dt>
+                <dd>{status.nextOfKin.fullName}</dd>
+                <dt>Relationship</dt>
+                <dd>{status.nextOfKin.relationship}</dd>
+                <dt>Phone</dt>
+                <dd>{status.nextOfKin.phoneNumber}</dd>
+                <dt>Address</dt>
+                <dd>{status.nextOfKin.address}</dd>
+              </dl>
+            ) : (
+              <p className="tf-muted">Not provided.</p>
+            )}
+          </div>
+
+          <div>
+            <div className="tf-mini-heading">Guarantors</div>
+            {status.guarantors.length === 0 ? (
+              <p className="tf-muted">No guarantors.</p>
+            ) : (
+              <ul className="tf-plain-list">
+                {status.guarantors.map((guarantor) => (
+                  <li key={guarantor.id}>
+                    <div className="tf-inline-row">
+                      <strong>{guarantor.fullName}</strong>
+                      <span className={`tf-chip tf-chip-${guarantor.status.toLowerCase()}`}>{guarantor.status}</span>
+                    </div>
+                    <div className="tf-muted">
+                      {guarantor.relationship} · {guarantor.idType}{' '}
+                      <span className="tf-mono">{guarantor.idNumber}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SecuritySection({ userId }: { userId: string }) {
+  const [overview, setOverview] = useState<UserSecurityOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setOverview(await fetchUserSecurity(userId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load account security.');
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section>
+      <div className="tf-section-head">
+        <h4 className="tf-panel-heading">Devices</h4>
+        {overview?.isDormant && <span className="tf-chip tf-chip-warning">Dormant</span>}
+      </div>
+      {loading ? (
+        <div className="tf-inline-state" aria-live="polite">
+          <RingTLoader size={32} />
+          <p>Loading devices and sign-ins…</p>
+        </div>
+      ) : error || !overview ? (
+        <div className="tf-inline-state" role="alert">
+          <p>{error ?? 'Account security could not be loaded.'}</p>
+          <button className="tf-button tf-button-inline" type="button" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <div className="tf-stack">
+          <p className="tf-muted">Last active: {formatDate(overview.lastActiveAtUtc)}</p>
+
+          {overview.devices.length === 0 ? (
+            <p className="tf-muted">No devices recorded.</p>
+          ) : (
+            <ul className="tf-plain-list">
+              {overview.devices.map((device) => (
+                <li key={device.id}>
+                  <div className="tf-inline-row">
+                    <strong>{device.label}</strong>
+                    <span className="tf-mono">{device.id}</span>
+                  </div>
+                  <div className="tf-muted">
+                    First seen {formatDate(device.firstSeenAtUtc)} · last seen {formatDate(device.lastSeenAtUtc)}
+                  </div>
+                  <div className="tf-muted">
+                    IP {device.lastIpAddress ?? '—'} · {device.lastCountry ?? 'Unknown country'}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="tf-section-head">
+            <h4 className="tf-panel-heading">Recent sign-ins and alerts</h4>
+            <Link
+              className="tf-table-link"
+              to={`/compliance?tab=alerts&userId=${encodeURIComponent(userId)}`}
+            >
+              See all
+            </Link>
+          </div>
+
+          {overview.recentEvents.length === 0 ? (
+            <p className="tf-muted">No security events recorded.</p>
+          ) : (
+            <ul className="tf-plain-list">
+              {overview.recentEvents.map((event) => {
+                const map = locationUrl(event.latitude, event.longitude);
+                return (
+                  <li key={event.id} className="tf-event-row">
+                    <div className="tf-inline-row">
+                      {isAlertEvent(event.type) ? (
+                        <span className="tf-chip tf-chip-warning">{event.type}</span>
+                      ) : (
+                        <span className="tf-chip">{event.type}</span>
+                      )}
+                      <span className="tf-muted">{formatDate(event.createdAtUtc)}</span>
+                    </div>
+                    <div className="tf-muted">
+                      {event.country ?? 'Unknown country'} · {event.ipAddress ?? 'No IP'}
+                      {event.deviceLabel ? ` · ${event.deviceLabel}` : ''}
+                      {map && (
+                        <>
+                          {' · '}
+                          <a href={map} target="_blank" rel="noopener noreferrer">
+                            Map
+                          </a>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

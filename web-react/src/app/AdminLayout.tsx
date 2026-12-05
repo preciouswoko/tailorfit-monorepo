@@ -10,6 +10,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/overview', label: 'Overview' },
       { to: '/users', label: 'Users & KYC' },
+      { to: '/compliance', label: 'Risk & Compliance' },
       { to: '/audit', label: 'Audit log' },
     ],
   },
@@ -33,6 +34,10 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     sub: 'Unified control across customers, tailors, riders and support.',
   },
   '/users': { title: 'Users & KYC', sub: 'Directory, role verification and tailor approvals.' },
+  '/compliance': {
+    title: 'Risk & Compliance',
+    sub: 'Guarantor checks, blacklist and security alerts.',
+  },
   '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
   '/orders': { title: 'Orders & Logistics', sub: 'Marketplace orders and delivery dispatch.' },
   '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
