@@ -17,6 +17,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private static readonly string[] AnyRole = TestRoles.All;
     private static readonly string[] AdminOnly = [TestRoles.Admin];
     private static readonly string[] TailorOnly = [TestRoles.Tailor];
+    private static readonly string[] CustomerOnly = [TestRoles.Customer];
+    private static readonly string[] PartiesOnly = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Rider];
     private const string TailorDetails =
         """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
 
@@ -77,6 +79,9 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/security/me/sign-out-everywhere", "", AnyRole },
         { "GET", $"/api/admin/security/users/{AnyId}", "", AdminOnly },
         { "GET", "/api/admin/security/events", "", AdminOnly },
+        { "POST", "/api/orders", """{"designId":"none"}""", CustomerOnly },
+        { "GET", "/api/orders/me", "", PartiesOnly },
+        { "GET", $"/api/orders/{AnyId}", "", AnyRole },
         { "GET", $"/api/orders/{AnyId}/timeline", "", AnyRole },
         { "POST", $"/api/orders/{AnyId}/transitions", """{"to":"Accepted"}""", AnyRole },
         { "GET", "/api/designs", "", AnyRole },

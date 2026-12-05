@@ -103,7 +103,7 @@ public class OrderTransitionTests
     [Fact]
     public void A_happy_path_writes_one_event_per_change_in_order()
     {
-        var order = Order.Place("cus", "TLR-1", "tlr", "DSN-1", "Agbada", 50_000_00, requiresMaterialPickup: true, Now);
+        var order = Place("Agbada", 50_000_00, pickup: true);
 
         Assert.Null(order.Apply(OrderStatus.Accepted, T, "tlr", null, Now));
         Assert.Null(order.Apply(OrderStatus.Paid, S, null, null, Now));
@@ -129,7 +129,7 @@ public class OrderTransitionTests
     [Fact]
     public void Someone_not_on_the_order_is_refused_and_nothing_changes()
     {
-        var order = Order.Place("cus", "TLR-1", "tlr", null, "Kaftan", 20_000_00, false, Now);
+        var order = Place("Kaftan", 20_000_00, pickup: false);
 
         Assert.Equal(OrderRefusalKind.NotParticipant, order.Apply(OrderStatus.Accepted, T, "other-tailor", null, Now)!.Kind);
         Assert.Equal(OrderRefusalKind.NotParticipant, order.Apply(OrderStatus.OutForDelivery, R, "rdr", null, Now)!.Kind);
@@ -140,7 +140,7 @@ public class OrderTransitionTests
     [Fact]
     public void Missing_or_long_reasons_and_bad_completion_dates_are_refused()
     {
-        var order = Order.Place("cus", "TLR-1", "tlr", null, "Kaftan", 20_000_00, false, Now);
+        var order = Place("Kaftan", 20_000_00, pickup: false);
         var today = DateOnly.FromDateTime(Now.UtcDateTime);
 
         Assert.Equal(OrderRefusalKind.Invalid, order.Apply(OrderStatus.Cancelled, C, "cus", "  ", Now)!.Kind);
@@ -181,10 +181,20 @@ public class OrderTransitionTests
     /// <summary>An order already at a state, built by setting its private fields (the table, not the path, is under test).</summary>
     private static Order OrderAt(OrderStatus status, bool pickup = false, OrderStatus? beforeDispute = null)
     {
-        var order = Order.Place("cus", "TLR-1", "tlr", null, "Senator", 30_000_00, pickup, Now);
+        var order = Place("Senator", 30_000_00, pickup);
         Set(order, nameof(Order.Status), status);
         if (status == OrderStatus.Disputed) Set(order, nameof(Order.StatusBeforeDispute), beforeDispute);
         return order;
+    }
+
+    /// <summary>A placed order between customer "cus" and tailor "tlr".</summary>
+    internal static Order Place(string title, long priceMinor, bool pickup, string customer = "cus", string tailor = "tlr", DateTimeOffset? now = null)
+    {
+        var address = new OrderAddress("1 Allen Avenue", "Ikeja", "Lagos", "NG", null, "+2348012345678", null);
+        var pricing = new OrderPricing(2000, 8000, 200_000, 1000, 9000, "PRC-1", "PRC-1", "PRC-1", Now);
+        return Order.Place(
+            new OrderPlacement(customer, "TLR-1", tailor, "DSN-1", title, priceMinor, "SET-1", "VER-1", address, pickup ? address : null, null, pricing),
+            now ?? Now);
     }
 
     private static void Set(Order order, string property, object? value) =>

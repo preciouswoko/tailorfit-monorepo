@@ -145,7 +145,7 @@ public class OrderTests(TailorFitApiFactory api)
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var tailor = await api.CreateClientAsync(TestRoles.Tailor);
-        var order = Order.Place(customer.UserId, "TLR-TEST", tailor.UserId, null, "Test agbada", 45_000_00, requiresPickup, DateTimeOffset.UtcNow);
+        var order = Unit.OrderTransitionTests.Place("Test agbada", 45_000_00, requiresPickup, customer.UserId, tailor.UserId, DateTimeOffset.UtcNow);
 
         using var scope = api.Services.CreateScope();
         var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();

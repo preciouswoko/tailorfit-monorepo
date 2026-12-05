@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Measurement.Contracts;
 
 namespace TailorFit.Modules.Orders.Contracts;
 
@@ -15,6 +16,47 @@ public record OrderTimelineResponse(
     DateOnly? CompletionDate,
     IReadOnlyList<string> NextActions,
     IReadOnlyList<OrderEventResponse> Events);
+
+public record OrderAddressDto(
+    string? Line, string? City, string? Region, string? CountryCode, string? PostalCode, string? PhoneNumber, string? Directions);
+
+public record PlaceOrderRequest(
+    string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes);
+
+public record OrderMeasurementsResponse(
+    string VersionId, string SetId, int Number, bool IsEstimate, MeasurementValuesDto Values, string? Notes);
+
+public record OrderSummaryResponse(
+    string OrderId,
+    string? DesignId,
+    string Title,
+    string Status,
+    string Group,
+    long PriceMinor,
+    string Currency,
+    DateOnly? CompletionDate,
+    DateTimeOffset PlacedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>The timeline plus what the caller's role may see: tailors get measurements, riders get addresses.</summary>
+public record OrderDetailResponse(
+    string OrderId,
+    string Title,
+    string Status,
+    string Group,
+    long PriceMinor,
+    string Currency,
+    bool RequiresMaterialPickup,
+    DateOnly? CompletionDate,
+    IReadOnlyList<string> NextActions,
+    IReadOnlyList<OrderEventResponse> Events,
+    string? DesignId,
+    string TailorId,
+    DateTimeOffset PlacedAtUtc,
+    string? Notes,
+    OrderMeasurementsResponse? Measurements,
+    OrderAddressDto? DeliveryAddress,
+    OrderAddressDto? MaterialPickupAddress);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 
