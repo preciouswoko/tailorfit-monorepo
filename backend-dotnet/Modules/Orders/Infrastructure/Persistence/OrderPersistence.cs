@@ -32,8 +32,37 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Navigation(o => o.Events).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(o => o.Riders).UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.Property(o => o.MeasurementSetId).HasMaxLength(64);
+        builder.Property(o => o.MeasurementVersionId).HasMaxLength(64);
+        builder.Property(o => o.Notes).HasMaxLength(Order.MaxNotesLength);
+        builder.OwnsOne(o => o.DeliveryAddress, a => ConfigureAddress(a, "Delivery"));
+        builder.OwnsOne(o => o.MaterialPickupAddress, a => ConfigureAddress(a, "Pickup"));
+        builder.OwnsOne(o => o.Pricing, p =>
+        {
+            p.Property(x => x.CommissionBps).HasColumnName("PricingCommissionBps");
+            p.Property(x => x.TailorShareBps).HasColumnName("PricingTailorShareBps");
+            p.Property(x => x.RiderFeePerLegMinor).HasColumnName("PricingRiderFeePerLegMinor");
+            p.Property(x => x.RiderCommissionBps).HasColumnName("PricingRiderCommissionBps");
+            p.Property(x => x.RiderShareBps).HasColumnName("PricingRiderShareBps");
+            p.Property(x => x.CommissionRuleId).HasColumnName("PricingCommissionRuleId").HasMaxLength(64);
+            p.Property(x => x.RiderFeeRuleId).HasColumnName("PricingRiderFeeRuleId").HasMaxLength(64);
+            p.Property(x => x.RiderCommissionRuleId).HasColumnName("PricingRiderCommissionRuleId").HasMaxLength(64);
+            p.Property(x => x.ResolvedAtUtc).HasColumnName("PricingResolvedAtUtc");
+        });
+
         // Two racing transitions: only one wins; the other gets 409.
         builder.Property<uint>("Version").IsRowVersion();
+    }
+
+    private static void ConfigureAddress<T>(OwnedNavigationBuilder<Order, T> a, string prefix) where T : class
+    {
+        a.Property(nameof(OrderAddress.Line)).HasColumnName($"{prefix}Line").HasMaxLength(OrderAddress.MaxLineLength);
+        a.Property(nameof(OrderAddress.City)).HasColumnName($"{prefix}City").HasMaxLength(OrderAddress.MaxCityLength);
+        a.Property(nameof(OrderAddress.Region)).HasColumnName($"{prefix}Region").HasMaxLength(OrderAddress.MaxRegionLength);
+        a.Property(nameof(OrderAddress.CountryCode)).HasColumnName($"{prefix}CountryCode").HasMaxLength(2);
+        a.Property(nameof(OrderAddress.PostalCode)).HasColumnName($"{prefix}PostalCode").HasMaxLength(OrderAddress.MaxPostalCodeLength);
+        a.Property(nameof(OrderAddress.PhoneNumber)).HasColumnName($"{prefix}PhoneNumber").HasMaxLength(OrderAddress.MaxPhoneLength);
+        a.Property(nameof(OrderAddress.Directions)).HasColumnName($"{prefix}Directions").HasMaxLength(OrderAddress.MaxDirectionsLength);
     }
 }
 
@@ -87,4 +116,30 @@ internal sealed class OrderRepository(TailorFitDbContext db) : IOrderRepository
             return false;
         }
     }
+}
+
+internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
+{
+    private static readonly OrderStatus[] Awaiting = [OrderStatus.Placed, OrderStatus.Accepted];
+
+    public async Task<(IReadOnlyList<Order> Items, int Total)> ListAsync(OrderListQuery query, CancellationToken ct = default)
+    {
+        var orders = db.Set<Order>().AsNoTracking();
+        orders = query.Party switch
+        {
+            OrderActor.Customer => orders.Where(o => o.CustomerUserId == query.UserId),
+            OrderActor.Tailor => orders.Where(o => o.TailorUserId == query.UserId),
+            OrderActor.Rider => orders.Where(o => o.Riders.Any(r => r.RiderUserId == query.UserId)),
+            _ => orders.Where(_ => false)
+        };
+        if (query.Statuses is not null) orders = orders.Where(o => query.Statuses.Contains(o.Status));
+
+        var total = await orders.CountAsync(ct);
+        var items = await orders.OrderByDescending(o => o.PlacedAtUtc).ThenBy(o => o.Id)
+            .Skip(query.Page.Skip).Take(query.Page.PageSize).ToListAsync(ct);
+        return (items, total);
+    }
+
+    public Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default) =>
+        db.Set<Order>().CountAsync(o => o.CustomerUserId == customerUserId && Awaiting.Contains(o.Status), ct);
 }

@@ -965,6 +965,18 @@ namespace TailorFit.Api.Migrations
                     b.Property<int>("LastSequence")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MeasurementSetId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("MeasurementVersionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTimeOffset>("PlacedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1558,6 +1570,174 @@ namespace TailorFit.Api.Migrations
                         .HasForeignKey("NotificationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
+                {
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderAddress", "DeliveryAddress", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<string>("City")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("DeliveryCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("DeliveryCountryCode");
+
+                            b1.Property<string>("Directions")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("DeliveryDirections");
+
+                            b1.Property<string>("Line")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("DeliveryLine");
+
+                            b1.Property<string>("PhoneNumber")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("DeliveryPhoneNumber");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("DeliveryPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("DeliveryRegion");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderAddress", "MaterialPickupAddress", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<string>("City")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("PickupCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("PickupCountryCode");
+
+                            b1.Property<string>("Directions")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("PickupDirections");
+
+                            b1.Property<string>("Line")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("PickupLine");
+
+                            b1.Property<string>("PhoneNumber")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("PickupPhoneNumber");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("PickupPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("PickupRegion");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderPricing", "Pricing", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<int>("CommissionBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("PricingCommissionBps");
+
+                            b1.Property<string>("CommissionRuleId")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)")
+                                .HasColumnName("PricingCommissionRuleId");
+
+                            b1.Property<DateTimeOffset>("ResolvedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("PricingResolvedAtUtc");
+
+                            b1.Property<int>("RiderCommissionBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("PricingRiderCommissionBps");
+
+                            b1.Property<string>("RiderCommissionRuleId")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)")
+                                .HasColumnName("PricingRiderCommissionRuleId");
+
+                            b1.Property<long>("RiderFeePerLegMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("PricingRiderFeePerLegMinor");
+
+                            b1.Property<string>("RiderFeeRuleId")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)")
+                                .HasColumnName("PricingRiderFeeRuleId");
+
+                            b1.Property<int>("RiderShareBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("PricingRiderShareBps");
+
+                            b1.Property<int>("TailorShareBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("PricingTailorShareBps");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
+                    b.Navigation("DeliveryAddress");
+
+                    b.Navigation("MaterialPickupAddress");
+
+                    b.Navigation("Pricing");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.OrderEvent", b =>

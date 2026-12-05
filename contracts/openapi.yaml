@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.10.0
+  version: 1.11.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -801,6 +801,79 @@ components:
         to: { $ref: '#/components/schemas/OrderStatus' }
         reason: { type: string, maxLength: 500, nullable: true, description: 'Required to cancel, dispute, send to rework, send back to sewing from fitting, and for every admin dispute resolution' }
         completionDate: { type: string, format: date, nullable: true, description: 'Required for TimelineIssued: after today, within 365 days' }
+    OrderAddress:
+      type: object
+      required: [line, city, countryCode, phoneNumber]
+      properties:
+        line: { type: string, maxLength: 200 }
+        city: { type: string, maxLength: 100 }
+        region: { type: string, maxLength: 100, nullable: true }
+        countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alpha-2 }
+        postalCode: { type: string, maxLength: 20, nullable: true }
+        phoneNumber: { type: string, maxLength: 20, description: 'Who the rider calls at this address, international format (+234...)' }
+        directions: { type: string, maxLength: 300, nullable: true, description: Landmarks or gate instructions for the rider }
+    PlaceOrderRequest:
+      type: object
+      required: [designId, measurementVersionId, deliveryAddress]
+      properties:
+        designId: { type: string, description: 'A Published, available design of a Verified tailor' }
+        measurementVersionId: { type: string, description: 'A version of one of the customer''s own measurement sets. The tailor sees exactly these numbers.' }
+        deliveryAddress: { $ref: '#/components/schemas/OrderAddress' }
+        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Set when the customer supplies the fabric; a rider collects it after payment' }
+        notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
+    OrderMeasurements:
+      type: object
+      required: [versionId, setId, number, isEstimate, values]
+      properties:
+        versionId: { type: string }
+        setId: { type: string }
+        number: { type: integer }
+        isEstimate: { type: boolean }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, nullable: true }
+    OrderGroup:
+      type: string
+      description: 'InProgress is every state except Completed and Cancelled (Disputed and Rework included)'
+      enum: [InProgress, Completed, Cancelled]
+    OrderSummary:
+      type: object
+      required: [orderId, title, status, group, priceMinor, currency, placedAtUtc, updatedAtUtc]
+      properties:
+        orderId: { type: string }
+        designId: { type: string, nullable: true }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        group: { $ref: '#/components/schemas/OrderGroup' }
+        priceMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+        completionDate: { type: string, format: date, nullable: true }
+        placedAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    OrderDetail:
+      description: >-
+        What each party needs and no more. Customer and Admin see everything. The tailor sees the measurements and
+        notes but no addresses. An assigned rider sees the addresses but not the measurements.
+      allOf:
+        - { $ref: '#/components/schemas/OrderTimeline' }
+        - type: object
+          required: [group, tailorId, placedAtUtc]
+          properties:
+            group: { $ref: '#/components/schemas/OrderGroup' }
+            designId: { type: string, nullable: true }
+            tailorId: { type: string }
+            placedAtUtc: { type: string, format: date-time }
+            notes: { type: string, nullable: true, description: Customer and tailor and Admin only }
+            measurements: { allOf: [{ $ref: '#/components/schemas/OrderMeasurements' }], nullable: true, description: Customer and tailor and Admin only }
+            deliveryAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
+            materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
     TailorReviewSummary:
       type: object
       required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
@@ -1015,8 +1088,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { description: Invalid email, password, name, role or phone number, or the current terms for the role were not accepted }
-        '403': { description: The email, phone or device is blacklisted }
+        '400': { description: 'Invalid email, password, name, role or phone number, or the current terms for the role were not accepted' }
+        '403': { description: 'The email, phone or device is blacklisted' }
         '409': { description: Email or phone number already registered }
   /api/auth/login:
     post:
@@ -1040,7 +1113,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginChallenge' }
         '401': { description: Invalid credentials }
-        '403': { description: The account's email, phone or device is blacklisted }
+        '403': { description: 'The account''s email, phone or device is blacklisted' }
         '429': { description: Too many sign-in attempts from this address }
   /api/auth/login/verify:
     post:
@@ -1056,7 +1129,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '401': { description: Wrong, expired or used code; 5 wrong codes end the challenge }
+        '401': { description: 'Wrong, expired or used code; 5 wrong codes end the challenge' }
         '429': { description: Too many attempts from this address }
   /api/auth/refresh:
     post:
@@ -1073,8 +1146,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '401': { description: Refresh token unknown, expired, revoked or reused; sign in again }
-        '403': { description: The account's email, phone or device is blacklisted }
+        '401': { description: 'Refresh token unknown, expired, revoked or reused; sign in again' }
+        '403': { description: 'The account''s email, phone or device is blacklisted' }
   /api/auth/logout:
     post:
       summary: End this device's session by revoking its refresh token
@@ -1097,7 +1170,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordResetRequest' }
       responses:
-        '202': { description: If the account exists, a link has been emailed }
+        '202': { description: 'If the account exists, a link has been emailed' }
   /api/auth/password-reset/confirm:
     post:
       summary: Set a new password from a reset link
@@ -1109,7 +1182,7 @@ paths:
             schema: { $ref: '#/components/schemas/PasswordResetConfirmRequest' }
       responses:
         '204': { description: Password changed }
-        '400': { description: Link invalid, used or expired, or new password too short }
+        '400': { description: 'Link invalid, used or expired, or new password too short' }
   /api/security/me/devices:
     get:
       summary: Devices that have signed in to the caller's account
@@ -1359,7 +1432,7 @@ paths:
       parameters:
         - { name: notificationId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: Marked read, or already read }
+        '204': { description: 'Marked read, or already read' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: Notification not visible to this user }
   /api/notifications/broadcast:
@@ -1459,7 +1532,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Guarantor' }
-        '400': { description: Missing or invalid field, the caller's own phone, or 2 guarantors already }
+        '400': { description: 'Missing or invalid field, the caller''s own phone, or 2 guarantors already' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: The guarantor's phone or ID number is blacklisted }
   /api/compliance/me/guarantors/{guarantorId}:
@@ -1545,7 +1618,7 @@ paths:
               schema: { $ref: '#/components/schemas/AdminGuarantor' }
         '400': { description: A check is not done }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: Admin role required, or the guarantor's phone or ID number is blacklisted }
+        '403': { description: 'Admin role required, or the guarantor''s phone or ID number is blacklisted' }
         '404': { description: No such guarantor }
         '409': { description: Not Pending }
   /api/admin/compliance/guarantors/{guarantorId}/reject:
@@ -1603,7 +1676,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BlacklistEntry' }
-        '400': { description: Invalid kind, value or reason }
+        '400': { description: 'Invalid kind, value or reason' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: Already blacklisted }
@@ -1635,7 +1708,7 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' }, description: Omit or "All" for every role }
-        - { name: search, in: query, schema: { type: string }, description: Case-insensitive contains match on email, full name or phone }
+        - { name: search, in: query, schema: { type: string }, description: 'Case-insensitive contains match on email, full name or phone' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
       responses:
@@ -1746,7 +1819,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LegalDocument' }
-        '400': { description: Missing or too long field, or unknown kind }
+        '400': { description: 'Missing or too long field, or unknown kind' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: That version already exists for the kind }
@@ -1914,7 +1987,7 @@ paths:
               schema: { $ref: '#/components/schemas/Design' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
     put:
       summary: Change a design's details (Tailor only). A Published design stays Published.
       security: [{ BearerAuth: [] }]
@@ -1932,7 +2005,7 @@ paths:
         '400': { description: Missing or invalid field }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
         '409': { description: Changed by another request }
     delete:
       summary: Archive a design (Tailor only). Customers stop seeing it; past orders keep their copy.
@@ -1941,7 +2014,7 @@ paths:
         '204': { description: Archived }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
   /api/tailors/me/designs/{designId}/publish:
     post:
       summary: Show a design to customers (Tailor only). Needs at least one photo that finished uploading.
@@ -1957,7 +2030,7 @@ paths:
         '400': { description: No finished photo yet }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
         '503': { description: Photo storage is not configured }
   /api/tailors/me/designs/{designId}/unpublish:
     post:
@@ -1973,7 +2046,7 @@ paths:
               schema: { $ref: '#/components/schemas/Design' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
   /api/tailors/me/designs/{designId}/photos:
     post:
       summary: Add a photo to a design and get a pre-signed upload URL (Tailor only, at most 6 per design)
@@ -1994,7 +2067,7 @@ paths:
         '400': { description: Unsupported content type }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
-        '404': { description: Not one of the caller's designs, or Archived }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
         '409': { description: Photo limit reached }
         '503': { description: Photo storage is not configured }
   /api/tailors/me/designs/{designId}/photos/{photoId}:
@@ -2048,7 +2121,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DesignSummaryPage' }
-        '400': { description: Unknown category or sort, or minPrice above maxPrice }
+        '400': { description: 'Unknown category or sort, or minPrice above maxPrice' }
         '401': { description: Missing or invalid bearer token }
   /api/designs/best-sellers:
     get:
@@ -2081,7 +2154,61 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DesignDetail' }
         '401': { description: Missing or invalid bearer token }
-        '404': { description: Not found, not published, or the tailor is not verified }
+        '404': { description: 'Not found, not published, or the tailor is not verified' }
+  /api/orders:
+    post:
+      summary: Place an order from a design (Customer only)
+      description: >-
+        The price, title and tailor are copied from the design, and the commission and rider-fee rules in force are
+        stored with the order, so later edits never change it. The tailor is notified. Payment follows acceptance (T16).
+        A customer can have at most 20 orders waiting for acceptance or payment.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+      responses:
+        '201':
+          description: Placed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '400': { description: 'Invalid address or notes, the design can''t be ordered now, or the measurement version isn''t the customer''s' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Too many orders waiting for acceptance or payment }
+  /api/orders/me:
+    get:
+      summary: My orders, newest first (Customer, Tailor, or Rider for orders they carry)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: group, in: query, required: false, schema: { $ref: '#/components/schemas/OrderGroup' }, description: Omit for all }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+        '400': { description: Unknown group }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: 'Customer, Tailor or Rider role required' }
+  /api/orders/{orderId}:
+    get:
+      summary: One order with what the caller's role may see (the customer, tailor and riders on the order, and Admins)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such order, or the caller is not part of it' }
   /api/orders/{orderId}/timeline:
     get:
       summary: An order's state, the caller's next actions and every change so far (the customer, tailor and riders on the order, and Admins)
@@ -2095,7 +2222,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OrderTimeline' }
         '401': { description: Missing or invalid bearer token }
-        '404': { description: No such order, or the caller is not part of it }
+        '404': { description: 'No such order, or the caller is not part of it' }
   /api/orders/{orderId}/transitions:
     post:
       summary: Move an order to another state. Only moves in the transition table, by the caller's role, are allowed.
@@ -2116,9 +2243,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderTimeline' }
-        '400': { description: Unknown state, or a required reason or completion date is missing or invalid }
+        '400': { description: 'Unknown state, or a required reason or completion date is missing or invalid' }
         '401': { description: Missing or invalid bearer token }
-        '404': { description: No such order, or the caller is not part of it }
+        '404': { description: 'No such order, or the caller is not part of it' }
         '409': { description: 'The move is not allowed from the current state, for the caller''s role, or the order changed meanwhile' }
   /api/tailors/me/kyc-documents:
     post:
@@ -2164,7 +2291,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
-        '400': { description: Required documents missing (see missingKycDocuments), or a document upload never finished }
+        '400': { description: 'Required documents missing (see missingKycDocuments), or a document upload never finished' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
         '404': { description: No profile yet }
@@ -2215,7 +2342,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: Admin role required, or the tailor's email or phone is blacklisted }
+        '403': { description: 'Admin role required, or the tailor''s email or phone is blacklisted' }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
   /api/admin/tailors/{tailorId}/reject:
@@ -2267,7 +2394,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MeasurementSet' }
-        '400': { description: No measurements, a value out of range, or name or notes too long }
+        '400': { description: 'No measurements, a value out of range, or name or notes too long' }
         '401': { description: Missing or invalid bearer token }
         '409': { description: Already 10 sets }
   /api/measurements/sets/{setId}:
@@ -2301,7 +2428,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MeasurementVersion' }
-        '400': { description: No measurements, a value out of range, or notes too long }
+        '400': { description: 'No measurements, a value out of range, or notes too long' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set for this user }
         '409': { description: Another edit was saved at the same time; reload and retry }
@@ -2352,7 +2479,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PricingRule' }
-        '400': { description: Invalid values, a backdated start, a value the scope can't set, or a subject that isn't a user with that role }
+        '400': { description: 'Invalid values, a backdated start, a value the scope can''t set, or a subject that isn''t a user with that role' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
   /api/admin/pricing/rules/{ruleId}/retire:
@@ -2376,7 +2503,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such rule }
-        '409': { description: Already retired, or a Global rule }
+        '409': { description: 'Already retired, or a Global rule' }
   /api/admin/pricing/resolve:
     get:
       summary: Preview the values an order between these users would use (Admin only)

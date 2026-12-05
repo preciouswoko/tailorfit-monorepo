@@ -12,6 +12,11 @@ public static class OrdersModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IOrderQueries, OrderQueries>();
+        services.AddScoped<OrderDetailMapper>();
+        services.AddScoped<PlaceOrder>();
+        services.AddScoped<GetOrder>();
+        services.AddScoped<ListMyOrders>();
         services.AddScoped<OrderStateMachine>();
         services.AddScoped<IOrderWorkflow, OrderWorkflow>();
         services.AddScoped<GetOrderTimeline>();

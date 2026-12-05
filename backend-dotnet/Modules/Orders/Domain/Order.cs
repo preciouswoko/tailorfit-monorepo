@@ -10,6 +10,7 @@ public sealed class Order
     public const int MaxTitleLength = 120;
     public const int MaxReasonLength = 500;
     public const int MaxCompletionDays = 365;
+    public const int MaxNotesLength = 1000;
 
     private readonly List<OrderEvent> _events = [];
     private readonly List<OrderRider> _riders = [];
@@ -45,24 +46,45 @@ public sealed class Order
     public IReadOnlyList<OrderEvent> Events => _events;
     public IReadOnlyList<OrderRider> Riders => _riders;
 
-    public static Order Place(
-        string customerUserId, string tailorId, string tailorUserId, string? designId, string title, long priceMinor,
-        bool requiresMaterialPickup, DateTimeOffset now)
+    public string? MeasurementSetId { get; private set; }
+
+    /// <summary>The exact measurement version ordered with. Versions never change, so the tailor sees these numbers.</summary>
+    public string? MeasurementVersionId { get; private set; }
+
+    /// <summary>Fit or style notes from the customer, for the tailor.</summary>
+    public string? Notes { get; private set; }
+
+    public OrderAddress? DeliveryAddress { get; private set; }
+
+    /// <summary>Where a rider collects the customer's fabric; set only when <see cref="RequiresMaterialPickup"/>.</summary>
+    public OrderAddress? MaterialPickupAddress { get; private set; }
+
+    /// <summary>Commission and rider-fee values in force when the order was placed. Later rule changes never alter it.</summary>
+    public OrderPricing? Pricing { get; private set; }
+
+    public static Order Place(OrderPlacement placement, DateTimeOffset now)
     {
         var order = new Order
         {
-            CustomerUserId = customerUserId,
-            TailorId = tailorId,
-            TailorUserId = tailorUserId,
-            DesignId = designId,
-            Title = title.Length > MaxTitleLength ? title[..MaxTitleLength] : title,
-            PriceMinor = priceMinor,
-            RequiresMaterialPickup = requiresMaterialPickup,
+            CustomerUserId = placement.CustomerUserId,
+            TailorId = placement.TailorId,
+            TailorUserId = placement.TailorUserId,
+            DesignId = placement.DesignId,
+            Title = placement.Title.Length > MaxTitleLength ? placement.Title[..MaxTitleLength] : placement.Title,
+            PriceMinor = placement.PriceMinor,
+            MeasurementSetId = placement.MeasurementSetId,
+            MeasurementVersionId = placement.MeasurementVersionId,
+            Notes = string.IsNullOrWhiteSpace(placement.Notes) ? null : placement.Notes.Trim(),
+            // Copies: the same address object can't be stored twice (an owned value belongs to one place).
+            DeliveryAddress = placement.DeliveryAddress with { },
+            MaterialPickupAddress = placement.MaterialPickupAddress is null ? null : placement.MaterialPickupAddress with { },
+            RequiresMaterialPickup = placement.MaterialPickupAddress is not null,
+            Pricing = placement.Pricing,
             Status = OrderStatus.Placed,
             PlacedAtUtc = now,
             UpdatedAtUtc = now
         };
-        order.Append(null, OrderStatus.Placed, OrderActor.Customer, customerUserId, null, now);
+        order.Append(null, OrderStatus.Placed, OrderActor.Customer, placement.CustomerUserId, null, now);
         return order;
     }
 

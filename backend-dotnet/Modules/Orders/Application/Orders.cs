@@ -133,6 +133,8 @@ public static class OrderNotices
             OrderStatus.OutForDelivery => ("Out for delivery", $"{name} is on its way."),
             OrderStatus.Delivered => ("Delivered", $"{name} was delivered. Confirm you received it, or ask for changes."),
             OrderStatus.Completed => ("Order completed", $"{name} is complete."),
+            OrderStatus.Cancelled when change is { FromStatus: OrderStatus.Placed, Actor: OrderActor.Tailor } =>
+                ("Order declined", $"The tailor declined {name}."),
             OrderStatus.Cancelled => ("Order cancelled", $"{name} was cancelled."),
             OrderStatus.Disputed => ("Order disputed", $"{name} is on hold while TailorFit looks into it."),
             OrderStatus.Rework => ("Changes requested", $"{name} is going back to the tailor for changes."),
