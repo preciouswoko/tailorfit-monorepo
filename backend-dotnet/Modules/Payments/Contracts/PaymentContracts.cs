@@ -1,7 +1,9 @@
 namespace TailorFit.Modules.Payments.Contracts;
 
+/// <summary>AmountMinor is the order's tax-inclusive checkout total; TaxMinor is the tax inside it.</summary>
 public record PaymentCheckoutResponse(
-    string PaymentId, string Reference, string Provider, string AuthorizationUrl, string? AccessCode, long AmountMinor, string Currency);
+    string PaymentId, string Reference, string Provider, string AuthorizationUrl, string? AccessCode, long AmountMinor, string Currency,
+    long TaxMinor);
 
 public record PaymentResponse(
     string PaymentId,
@@ -11,6 +13,7 @@ public record PaymentResponse(
     string Status,
     long AmountMinor,
     string Currency,
+    long TaxMinor,
     string? FailureReason,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? PaidAtUtc);
@@ -18,7 +21,7 @@ public record PaymentResponse(
 public record LedgerEntryResponse(string TransactionId, string Kind, string Account, long AmountMinor, string Description, DateTimeOffset CreatedAtUtc);
 
 public record OrderMoneyResponse(
-    string OrderId, string OrderStatus, long PriceMinor, long EscrowBalanceMinor, IReadOnlyList<PaymentResponse> Payments, IReadOnlyList<LedgerEntryResponse> Ledger);
+    string OrderId, string OrderStatus, long PriceMinor, long TotalMinor, long TaxMinor, long EscrowBalanceMinor, IReadOnlyList<PaymentResponse> Payments, IReadOnlyList<LedgerEntryResponse> Ledger);
 
 public record ReconciliationMismatch(string Kind, string? OrderId, string? PaymentId, string Detail);
 

@@ -167,7 +167,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
 
     private static OrderPaymentInfo ToPaymentInfo(Order o) => new(
         o.Id, o.CustomerUserId, o.TailorUserId, o.Title, o.Status.ToString(), OrderStatuses.IsFunded(o.Status) || o.Status == OrderStatus.Disputed,
-        o.PriceMinor, o.Currency);
+        o.PriceMinor, o.Currency, o.Charges?.TotalMinor ?? 0, o.Charges?.TaxMinor ?? 0,
+        o.Charges is { TaxName: not null, TaxMinor: > 0 } c ? $"{c.TaxName}:{c.TaxCountryCode}" : null);
 
     public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>

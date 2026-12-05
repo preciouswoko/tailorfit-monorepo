@@ -15,7 +15,8 @@ public sealed record OrderPlacement(
     OrderAddress DeliveryAddress,
     OrderAddress? MaterialPickupAddress,
     string? Notes,
-    OrderPricing Pricing);
+    OrderPricing Pricing,
+    OrderCharges Charges);
 
 /// <summary>A place a rider goes: the customer's delivery address or where their fabric is collected.</summary>
 public sealed partial record OrderAddress(
@@ -72,4 +73,36 @@ public sealed record OrderPricing(
     string CommissionRuleId,
     string RiderFeeRuleId,
     string RiderCommissionRuleId,
-    DateTimeOffset ResolvedAtUtc);
+    DateTimeOffset ResolvedAtUtc,
+    int ServiceFeeBps,
+    string? ServiceFeeRuleId);
+
+/// <summary>
+/// What the customer pays, frozen when the order is placed. Every amount is tax-inclusive and its tax is the part
+/// already inside it. <see cref="TotalMinor"/> is the checkout amount; <see cref="TaxMinor"/> is recorded separately in
+/// the ledger. Later pricing or tax rule changes never alter it.
+/// </summary>
+public sealed record OrderCharges(
+    long GarmentMinor,
+    long GarmentTaxMinor,
+    int DeliveryLegs,
+    long DeliveryFeeMinor,
+    long DeliveryTaxMinor,
+    long ServiceFeeMinor,
+    long ServiceFeeTaxMinor,
+    long TotalMinor,
+    long TaxMinor,
+    string? TaxRuleId,
+    string? TaxName,
+    string TaxCountryCode,
+    int TaxRateBps)
+{
+    /// <summary>Throws when the parts don't add up: a snapshot that doesn't balance is a bug, not user input.</summary>
+    public OrderCharges Checked()
+    {
+        if (GarmentMinor + DeliveryFeeMinor + ServiceFeeMinor != TotalMinor) throw new InvalidOperationException("Charges don't add up to the total.");
+        if (GarmentTaxMinor + DeliveryTaxMinor + ServiceFeeTaxMinor != TaxMinor) throw new InvalidOperationException("Taxes don't add up.");
+        if (TaxMinor < 0 || TaxMinor > TotalMinor) throw new InvalidOperationException("Tax must be part of the total.");
+        return this;
+    }
+}

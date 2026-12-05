@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.12.0
+  version: 1.13.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, User]
+      enum: [Tailor, PricingRule, TaxRule, LegalDocument, Guarantor, Blacklist, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -857,6 +857,34 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    OrderChargeLine:
+      type: object
+      required: [kind, amountMinor, taxMinor]
+      properties:
+        kind: { type: string, enum: [Garment, Delivery, ServiceFee] }
+        amountMinor: { type: integer, format: int64, description: What the customer pays for this line, tax included }
+        taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
+    OrderCharges:
+      type: object
+      description: >-
+        The customer's checkout, frozen when the order is placed. Every price is tax-inclusive; taxMinor is the tax
+        inside totalMinor (shown as "includes VAT"), never added on top. Later pricing or tax rule changes never alter it.
+      required: [lines, totalMinor, taxMinor, currency, deliveryLegs]
+      properties:
+        lines: { type: array, items: { $ref: '#/components/schemas/OrderChargeLine' } }
+        totalMinor: { type: integer, format: int64, description: The amount the customer pays }
+        taxMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        deliveryLegs: { type: integer, description: 'Rider trips the customer pays for: delivery, plus fabric pickup' }
+        tax:
+          type: object
+          nullable: true
+          description: Null when the delivery country has no tax rule
+          required: [name, countryCode, rateBps]
+          properties:
+            name: { type: string }
+            countryCode: { type: string }
+            rateBps: { type: integer }
     OrderDetail:
       description: >-
         What each party needs and no more. Customer and Admin see everything. The tailor sees the measurements and
@@ -874,6 +902,7 @@ components:
             measurements: { allOf: [{ $ref: '#/components/schemas/OrderMeasurements' }], nullable: true, description: Customer and tailor and Admin only }
             deliveryAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
+            charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
     PaymentCheckout:
       type: object
       description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
@@ -884,8 +913,9 @@ components:
         provider: { type: string, enum: [paystack] }
         authorizationUrl: { type: string, format: uri }
         accessCode: { type: string, nullable: true }
-        amountMinor: { type: integer, format: int64, description: Kobo }
+        amountMinor: { type: integer, format: int64, description: 'The order''s checkout total in kobo, tax included' }
         currency: { type: string, enum: [NGN] }
+        taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
     PaymentStatus:
       type: string
       enum: [Pending, Succeeded, Failed]
@@ -898,8 +928,9 @@ components:
         reference: { type: string }
         provider: { type: string }
         status: { $ref: '#/components/schemas/PaymentStatus' }
-        amountMinor: { type: integer, format: int64 }
+        amountMinor: { type: integer, format: int64, description: Gross, tax included }
         currency: { type: string, enum: [NGN] }
+        taxMinor: { type: integer, format: int64 }
         failureReason: { type: string, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         paidAtUtc: { type: string, format: date-time, nullable: true }
@@ -909,17 +940,19 @@ components:
       properties:
         transactionId: { type: string }
         kind: { type: string, enum: [PaymentCaptured] }
-        account: { type: string, description: 'clearing:{provider} (money at the provider) or escrow:{orderId} (held for an order)' }
+        account: { type: string, description: 'clearing:{provider} (money at the provider), escrow:{orderId} (held for an order) or tax:{name}:{country} (tax owed, for example tax:vat:ng)' }
         amountMinor: { type: integer, format: int64, description: 'Debit positive, credit negative; each transaction sums to zero' }
         description: { type: string }
         createdAtUtc: { type: string, format: date-time }
     OrderMoney:
       type: object
-      required: [orderId, orderStatus, priceMinor, escrowBalanceMinor, payments, ledger]
+      required: [orderId, orderStatus, priceMinor, totalMinor, taxMinor, escrowBalanceMinor, payments, ledger]
       properties:
         orderId: { type: string }
         orderStatus: { $ref: '#/components/schemas/OrderStatus' }
-        priceMinor: { type: integer, format: int64 }
+        priceMinor: { type: integer, format: int64, description: Garment price }
+        totalMinor: { type: integer, format: int64, description: Checkout total the customer pays }
+        taxMinor: { type: integer, format: int64, description: 'Tax inside the total; held in the tax account, not escrow' }
         escrowBalanceMinor: { type: integer, format: int64, description: Money held for this order now }
         payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
         ledger: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
@@ -927,7 +960,7 @@ components:
       type: object
       required: [kind, detail]
       properties:
-        kind: { type: string, enum: [UnbalancedTransaction, MissingCapture, CaptureAmount, CaptureWithoutPayment, EscrowAmount, UnpaidOrderHoldsMoney, RefundDue] }
+        kind: { type: string, enum: [UnbalancedTransaction, MissingCapture, CaptureAmount, TaxAmount, CaptureWithoutPayment, EscrowAmount, UnpaidOrderHoldsMoney, RefundDue] }
         orderId: { type: string, nullable: true }
         paymentId: { type: string, nullable: true }
         detail: { type: string }
@@ -1074,7 +1107,7 @@ components:
         updatedAtUtc: { type: string, format: date-time }
     PricingScope:
       type: string
-      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission and the delivery fee; Tailor overrides set the tailor commission only; Rider overrides set the delivery fee and the rider commission.
+      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission, the delivery fee and the service fee; Tailor overrides set the tailor commission and the service fee; Rider overrides set the delivery fee and the rider commission.
       enum: [Global, Customer, Tailor, Rider]
     CreatePricingRuleRequest:
       type: object
@@ -1087,6 +1120,7 @@ components:
         riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
         effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
         reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
+        customerServiceFeeBps: { type: integer, minimum: 0, maximum: 2000, nullable: true, description: 'Customer-facing service fee as basis points of the garment price (250 = 2.5%), tax-inclusive. Unset everywhere means no service fee.' }
     RetirePricingRuleRequest:
       type: object
       required: [reason]
@@ -1103,6 +1137,7 @@ components:
         commissionBps: { type: integer, nullable: true }
         riderFeePerLegMinor: { type: integer, format: int64, nullable: true }
         riderCommissionBps: { type: integer, nullable: true }
+        customerServiceFeeBps: { type: integer, nullable: true }
         currency: { type: string, example: NGN }
         effectiveFromUtc: { type: string, format: date-time }
         reason: { type: string }
@@ -1121,7 +1156,7 @@ components:
         total: { type: integer }
     PricingSnapshot:
       type: object
-      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
+      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; service fee from the Customer, then Tailor, then Global rule (none means 0); within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
       required: [commissionBps, tailorShareBps, riderFeePerLegMinor, riderCommissionBps, riderShareBps, currency, commissionRuleId, riderFeeRuleId, riderCommissionRuleId, resolvedAtUtc]
       properties:
         commissionBps: { type: integer }
@@ -1134,6 +1169,55 @@ components:
         riderFeeRuleId: { type: string }
         riderCommissionRuleId: { type: string }
         resolvedAtUtc: { type: string, format: date-time }
+        serviceFeeBps: { type: integer, description: 0 when no rule sets a service fee }
+        serviceFeeRuleId: { type: string, nullable: true }
+    CreateTaxRuleRequest:
+      type: object
+      description: >-
+        A sales tax (VAT, GST) for one country. Customer prices are tax-inclusive: the tax is the part already inside
+        each price, never added on top. The latest rule in effect for the delivery country applies to new orders;
+        placed orders keep the tax they were priced with.
+      required: [countryCode, name, rateBps, appliesToGarment, appliesToDelivery, appliesToServiceFee, reason]
+      properties:
+        countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alpha-2 country of the delivery address }
+        name: { type: string, maxLength: 32, example: VAT }
+        rateBps: { type: integer, minimum: 0, maximum: 5000, description: 'Basis points (750 = 7.5%)' }
+        appliesToGarment: { type: boolean }
+        appliesToDelivery: { type: boolean }
+        appliesToServiceFee: { type: boolean }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
+        reason: { type: string, maxLength: 500 }
+    RetireTaxRuleRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    TaxRule:
+      type: object
+      required: [taxRuleId, countryCode, name, rateBps, appliesToGarment, appliesToDelivery, appliesToServiceFee, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        taxRuleId: { type: string }
+        countryCode: { type: string }
+        name: { type: string }
+        rateBps: { type: integer }
+        appliesToGarment: { type: boolean }
+        appliesToDelivery: { type: boolean }
+        appliesToServiceFee: { type: boolean }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    TaxRulePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TaxRule' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
 paths:
   /health:
     get:
@@ -2225,8 +2309,8 @@ paths:
     post:
       summary: Place an order from a design (Customer only)
       description: >-
-        The price, title and tailor are copied from the design, and the commission and rider-fee rules in force are
-        stored with the order, so later edits never change it. The tailor is notified. Payment follows acceptance (T16).
+        The price, title and tailor are copied from the design, and the commission, delivery-fee, service-fee and tax
+        rules in force are stored with the order as its checkout (charges), so later edits never change it. The tailor is notified. Payment follows acceptance (T16).
         A customer can have at most 20 orders waiting for acceptance or payment.
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -2244,6 +2328,25 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
         '409': { description: Too many orders waiting for acceptance or payment }
+  /api/orders/quote:
+    post:
+      summary: The checkout breakdown for an order, without placing it (Customer only)
+      description: Same body as placing an order; measurementVersionId isn't needed. Prices are tax-inclusive.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+      responses:
+        '200':
+          description: What the customer would pay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderCharges' }
+        '400': { description: 'Invalid address, or the design can''t be ordered now' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
   /api/orders/me:
     get:
       summary: My orders, newest first (Customer, Tailor, or Rider for orders they carry)
@@ -2279,8 +2382,10 @@ paths:
     post:
       summary: Start paying for an accepted order (the order's customer only)
       description: >-
-        Starts a hosted checkout with the payment provider (Paystack) for the order's price. Each call starts a new
-        attempt with a new reference. The order moves to Paid only when the provider confirms the full amount.
+        Starts a hosted checkout with the payment provider (Paystack) for the order's checkout total (garment,
+        delivery and any service fee, tax included). Each call starts a new attempt with a new reference. The order
+        moves to Paid only when the provider confirms the full amount. The ledger records the gross amount; the tax
+        inside it goes to the tax account and the rest to the order's escrow.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
@@ -2652,6 +2757,61 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such rule }
         '409': { description: 'Already retired, or a Global rule' }
+  /api/admin/pricing/tax-rules:
+    get:
+      summary: Tax rules by country, newest first within a country (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: countryCode, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRulePage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add a tax rate for a country (Admin only; audit-logged)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaxRuleRequest' }
+      responses:
+        '201':
+          description: Rule added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRule' }
+        '400': { description: 'Invalid country, name, rate or reason, or a backdated start' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/tax-rules/{taxRuleId}/retire:
+    post:
+      summary: Stop a tax rule applying from now (Admin only; audit-logged). The previous rule for the country applies again, if any.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: taxRuleId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetireTaxRuleRequest' }
+      responses:
+        '200':
+          description: Retired rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRule' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such rule }
+        '409': { description: Already retired }
   /api/admin/pricing/resolve:
     get:
       summary: Preview the values an order between these users would use (Admin only)

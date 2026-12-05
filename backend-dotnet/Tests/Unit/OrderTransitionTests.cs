@@ -191,10 +191,26 @@ public class OrderTransitionTests
     internal static Order Place(string title, long priceMinor, bool pickup, string customer = "cus", string tailor = "tlr", DateTimeOffset? now = null)
     {
         var address = new OrderAddress("1 Allen Avenue", "Ikeja", "Lagos", "NG", null, "+2348012345678", null);
-        var pricing = new OrderPricing(2000, 8000, 200_000, 1000, 9000, "PRC-1", "PRC-1", "PRC-1", Now);
+        var pricing = new OrderPricing(2000, 8000, DeliveryFeePerLeg, 1000, 9000, "PRC-1", "PRC-1", "PRC-1", Now, 0, null);
         return Order.Place(
-            new OrderPlacement(customer, "TLR-1", tailor, "DSN-1", title, priceMinor, "SET-1", "VER-1", address, pickup ? address : null, null, pricing),
+            new OrderPlacement(
+                customer, "TLR-1", tailor, "DSN-1", title, priceMinor, "SET-1", "VER-1", address, pickup ? address : null, null, pricing,
+                ChargesFor(priceMinor, pickup)),
             now ?? Now);
+    }
+
+    public const long DeliveryFeePerLeg = 200_000;
+    public const int VatBps = 750;
+
+    /// <summary>Nigeria VAT 7.5% inside the garment price and each delivery leg, no service fee.</summary>
+    public static OrderCharges ChargesFor(long priceMinor, bool pickup)
+    {
+        var legs = pickup ? 2 : 1;
+        var delivery = DeliveryFeePerLeg * legs;
+        var garmentTax = TailorFit.Modules.Pricing.Domain.CheckoutCalculator.IncludedTax(priceMinor, VatBps);
+        var deliveryTax = TailorFit.Modules.Pricing.Domain.CheckoutCalculator.IncludedTax(delivery, VatBps);
+        return new OrderCharges(
+            priceMinor, garmentTax, legs, delivery, deliveryTax, 0, 0, priceMinor + delivery, garmentTax + deliveryTax, "TAX-TEST", "VAT", "NG", VatBps);
     }
 
     private static void Set(Order order, string property, object? value) =>

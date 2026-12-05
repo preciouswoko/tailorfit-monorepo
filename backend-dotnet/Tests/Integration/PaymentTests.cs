@@ -15,6 +15,9 @@ namespace TailorFit.Api.Tests.Integration;
 public class PaymentTests(TailorFitApiFactory api)
 {
     private const long Price = 75_000_00;
+    private static readonly long Total = Unit.OrderTransitionTests.ChargesFor(Price, false).TotalMinor;
+    private static readonly long Tax = Unit.OrderTransitionTests.ChargesFor(Price, false).TaxMinor;
+    private static readonly long Held = Total - Tax;
 
     [Fact]
     public async Task A_verified_payment_puts_the_price_in_escrow_and_marks_the_order_paid()
@@ -22,22 +25,26 @@ public class PaymentTests(TailorFitApiFactory api)
         var (customer, _, orderId) = await AcceptedOrderAsync();
 
         var checkout = await StartAsync(customer, orderId);
-        Assert.Equal(Price, checkout.AmountMinor);
+        Assert.Equal(Total, checkout.AmountMinor);
+        Assert.Equal(Tax, checkout.TaxMinor);
         Assert.Equal("paystack", checkout.Provider);
         Assert.StartsWith("https://checkout.paystack.test/", checkout.AuthorizationUrl);
-        Assert.Equal(Price, api.Paystack.Find(checkout.Reference)!.AmountMinor);
+        Assert.Equal(Total, api.Paystack.Find(checkout.Reference)!.AmountMinor);
 
         api.Paystack.Complete(checkout.Reference);
         Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference))).StatusCode);
 
         Assert.Equal("Paid", (await TimelineAsync(customer, orderId)).Status);
+        // Gross in, VAT recorded on its own, the rest held for the order.
         var money = await MoneyAsync(orderId);
-        Assert.Equal(Price, money.EscrowBalanceMinor);
+        Assert.Equal(Held, money.EscrowBalanceMinor);
+        Assert.Equal(Total, money.TotalMinor);
         Assert.Equal("Succeeded", Assert.Single(money.Payments).Status);
-        Assert.Equal(2, money.Ledger.Count);
+        Assert.Equal(3, money.Ledger.Count);
         Assert.Equal(0, money.Ledger.Sum(e => e.AmountMinor));
-        Assert.Contains(money.Ledger, e => e.Account == "clearing:paystack" && e.AmountMinor == Price);
-        Assert.Contains(money.Ledger, e => e.Account == $"escrow:{orderId}" && e.AmountMinor == -Price);
+        Assert.Contains(money.Ledger, e => e.Account == "clearing:paystack" && e.AmountMinor == Total);
+        Assert.Contains(money.Ledger, e => e.Account == $"escrow:{orderId}" && e.AmountMinor == -Held);
+        Assert.Contains(money.Ledger, e => e.Account == "tax:vat:ng" && e.AmountMinor == -Tax);
 
         Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId);
         var inbox = await customer.Http.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me");
@@ -59,8 +66,8 @@ public class PaymentTests(TailorFitApiFactory api)
         Assert.Equal("Succeeded", poll!.Status);
 
         var money = await MoneyAsync(orderId);
-        Assert.Equal(Price, money.EscrowBalanceMinor);
-        Assert.Equal(2, money.Ledger.Count);
+        Assert.Equal(Held, money.EscrowBalanceMinor);
+        Assert.Equal(3, money.Ledger.Count);
         Assert.Equal(["Placed", "Accepted", "Paid"], (await TimelineAsync(customer, orderId)).Events.Select(e => e.ToStatus));
     }
 
@@ -92,7 +99,7 @@ public class PaymentTests(TailorFitApiFactory api)
         var checkout = await StartAsync(customer, orderId);
 
         // Signed event says success, but Paystack's verify still says abandoned: nothing is paid.
-        Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference, Price))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference, Total))).StatusCode);
         Assert.Equal("Accepted", (await TimelineAsync(customer, orderId)).Status);
 
         // The customer returns from checkout after paying; the status check confirms with Paystack.
@@ -153,7 +160,7 @@ public class PaymentTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference))).StatusCode);
 
         Assert.Equal("Cancelled", (await TimelineAsync(customer, orderId)).Status);
-        Assert.Equal(Price, (await MoneyAsync(orderId)).EscrowBalanceMinor);
+        Assert.Equal(Held, (await MoneyAsync(orderId)).EscrowBalanceMinor);
         var refund = Assert.Single((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId);
         Assert.Equal("RefundDue", refund.Kind);
     }

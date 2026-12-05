@@ -9,9 +9,10 @@ namespace TailorFit.Modules.Payments.Application;
 /// <list type="bullet">
 /// <item>UnbalancedTransaction: a ledger transaction whose entries don't sum to zero.</item>
 /// <item>MissingCapture: a succeeded payment with no capture in the ledger.</item>
-/// <item>CaptureAmount: a capture that doesn't equal its payment's amount.</item>
+/// <item>CaptureAmount: a capture that doesn't equal its payment's gross amount.</item>
+/// <item>TaxAmount: a capture whose tax credit doesn't equal the payment's tax.</item>
 /// <item>CaptureWithoutPayment: a capture whose payment isn't Succeeded.</item>
-/// <item>EscrowAmount: a paid order whose escrow isn't exactly its price.</item>
+/// <item>EscrowAmount: a paid order whose escrow isn't exactly its checkout total less tax.</item>
 /// <item>UnpaidOrderHoldsMoney: escrow on an order that was never marked Paid.</item>
 /// <item>RefundDue: escrow on a cancelled order.</item>
 /// </list>
@@ -38,6 +39,9 @@ public sealed class ReconcilePayments(ILedgerQueries ledger, IOrderWorkflow orde
             else if (captured.Sum(c => c.Debits) != payment.AmountMinor)
                 mismatches.Add(new("CaptureAmount", payment.OrderId, payment.Id,
                     $"Captured {captured.Sum(c => c.Debits)}, payment is {payment.AmountMinor}."));
+            else if (captured.Sum(c => c.TaxCredits) != payment.TaxMinor)
+                mismatches.Add(new("TaxAmount", payment.OrderId, payment.Id,
+                    $"Tax recorded {captured.Sum(c => c.TaxCredits)}, payment's tax is {payment.TaxMinor}."));
         }
 
         foreach (var capture in captures.SelectMany(g => g))
@@ -65,9 +69,10 @@ public sealed class ReconcilePayments(ILedgerQueries ledger, IOrderWorkflow orde
             }
             else if (order.IsFunded || order.Status == "Completed")
             {
-                // Completed orders keep their escrow until payouts (T17) release it.
-                if (balance != order.PriceMinor)
-                    mismatches.Add(new("EscrowAmount", orderId, null, $"Escrow is {balance}, order price is {order.PriceMinor}."));
+                // Completed orders keep their escrow until payouts (T17) release it. Tax goes to the tax account, not escrow.
+                var expected = order.TotalMinor - order.TaxMinor;
+                if (balance != expected)
+                    mismatches.Add(new("EscrowAmount", orderId, null, $"Escrow is {balance}, expected {expected} (total {order.TotalMinor} less tax {order.TaxMinor})."));
             }
             else if (balance != 0)
             {

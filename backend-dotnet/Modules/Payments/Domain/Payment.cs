@@ -27,7 +27,14 @@ public sealed class Payment
     /// <summary>Our reference, sent to the provider. Unique; letters, digits and dashes only.</summary>
     public string Reference { get; private set; } = string.Empty;
 
+    /// <summary>The gross amount the customer pays, tax included.</summary>
     public long AmountMinor { get; private set; }
+
+    /// <summary>The tax inside <see cref="AmountMinor"/>, copied from the order's checkout; recorded separately in the ledger.</summary>
+    public long TaxMinor { get; private set; }
+
+    /// <summary>Which tax <see cref="TaxMinor"/> belongs to, for example "VAT:NG"; null when no tax applies.</summary>
+    public string? TaxAccount { get; private set; }
     public string Currency { get; private set; } = "NGN";
     public PaymentStatus Status { get; private set; }
     public string? ProviderTransactionId { get; private set; }
@@ -36,9 +43,13 @@ public sealed class Payment
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset? PaidAtUtc { get; private set; }
 
-    public static Payment Start(string orderId, string customerUserId, string provider, long amountMinor, string currency, DateTimeOffset now)
+    public static Payment Start(
+        string orderId, string customerUserId, string provider, long amountMinor, string currency, DateTimeOffset now,
+        long taxMinor = 0, string? taxAccount = null)
     {
         if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A payment must be for more than zero.");
+        if (taxMinor < 0 || taxMinor >= amountMinor || (taxMinor > 0 && string.IsNullOrWhiteSpace(taxAccount)))
+            throw new ArgumentOutOfRangeException(nameof(taxMinor), "Tax must be part of the amount and name its tax.");
         return new Payment
         {
             OrderId = orderId,
@@ -46,6 +57,8 @@ public sealed class Payment
             Provider = provider,
             Reference = $"TF-{Guid.NewGuid():N}",
             AmountMinor = amountMinor,
+            TaxMinor = taxMinor,
+            TaxAccount = taxMinor > 0 ? taxAccount : null,
             Currency = currency,
             Status = PaymentStatus.Pending,
             CreatedAtUtc = now

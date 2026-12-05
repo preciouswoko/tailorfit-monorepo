@@ -29,7 +29,7 @@ internal static class PricingMapper
 {
     public static PricingRuleResponse ToResponse(this PricingRule r) => new(
         r.Id, r.Scope.ToString(), r.SubjectUserId, r.CommissionBps, r.RiderFeePerLegMinor, r.RiderCommissionBps, r.Currency, r.EffectiveFromUtc,
-        r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason);
+        r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason, r.CustomerServiceFeeBps);
 
     public static bool TryParseScope(string? value, out PricingScope scope)
     {
@@ -76,7 +76,8 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
 
         var subject = string.IsNullOrWhiteSpace(request.SubjectUserId) ? null : request.SubjectUserId.Trim();
         var draft = new PricingRuleDraft(
-            scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, request.RiderCommissionBps, effectiveFrom, request.Reason ?? string.Empty);
+            scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, request.RiderCommissionBps, effectiveFrom, request.Reason ?? string.Empty,
+            request.CustomerServiceFeeBps);
         var problem = draft.Validate();
         if (problem is not null) return Error.Validation(problem);
 
@@ -93,7 +94,8 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
             AuditSubjectTypes.PricingRule,
             rule.Id,
             $"scope={rule.Scope}; subject={rule.SubjectUserId ?? "global"}; commissionBps={rule.CommissionBps}; " +
-            $"riderFeePerLegMinor={rule.RiderFeePerLegMinor}; riderCommissionBps={rule.RiderCommissionBps}; reason={rule.Reason}",
+            $"riderFeePerLegMinor={rule.RiderFeePerLegMinor}; riderCommissionBps={rule.RiderCommissionBps}; " +
+            $"customerServiceFeeBps={rule.CustomerServiceFeeBps}; reason={rule.Reason}",
             ct);
         return rule.ToResponse();
     }
@@ -121,8 +123,28 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog au
 }
 
 /// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
-public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider clock) : IPricingRules
+public sealed class PricingResolution(IPricingRuleRepository rules, ITaxRuleRepository taxes, TimeProvider clock) : IPricingRules
 {
+    public async Task<CheckoutQuote> QuoteAsync(CheckoutQuoteRequest request, CancellationToken ct = default)
+    {
+        var moment = request.At ?? clock.GetUtcNow();
+        var pricing = await ResolveAsync(request.CustomerUserId, request.TailorUserId, null, moment, ct);
+        if (pricing.Currency != request.Currency)
+            throw new InvalidOperationException($"Delivery fees are in {pricing.Currency} but the garment is in {request.Currency}.");
+
+        var country = request.CountryCode.Trim().ToUpperInvariant();
+        var tax = TaxRule.Resolve(await taxes.ListForCountryAsync(country, ct), country, moment);
+        var totals = CheckoutCalculator.Calculate(request.GarmentMinor, pricing.RiderFeePerLegMinor, request.DeliveryLegs, pricing.ServiceFeeBps, tax);
+
+        return new CheckoutQuote(
+            pricing,
+            totals.Lines.Select(l => new ChargeLine(l.Kind.ToString(), l.AmountMinor, l.TaxMinor)).ToList(),
+            totals.TotalMinor,
+            totals.TaxMinor,
+            request.Currency,
+            tax is null ? null : new AppliedTax(tax.Id, tax.Name, tax.CountryCode, tax.RateBps));
+    }
+
     public async Task<PricingSnapshot> ResolveAsync(
         string customerUserId, string tailorUserId, string? riderUserId = null, DateTimeOffset? at = null, CancellationToken ct = default)
     {
@@ -142,7 +164,9 @@ public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider
             resolved.Commission.Id,
             resolved.RiderFee.Id,
             resolved.RiderCommission.Id,
-            moment);
+            moment,
+            resolved.ServiceFee?.CustomerServiceFeeBps ?? 0,
+            resolved.ServiceFee?.Id);
     }
 }
 

@@ -14,6 +14,11 @@ public static class LedgerAccounts
 
     public const string EscrowPrefix = "escrow:";
 
+    /// <summary>Tax collected from customers and owed to a tax authority, for example "tax:vat:ng" (liability).</summary>
+    public static string TaxPayable(string taxAccount) => $"{TaxPrefix}{taxAccount.ToLowerInvariant()}";
+
+    public const string TaxPrefix = "tax:";
+
     public static string? OrderIdOfEscrow(string account) =>
         account.StartsWith(EscrowPrefix, StringComparison.Ordinal) ? account[EscrowPrefix.Length..] : null;
 }
@@ -70,16 +75,30 @@ public sealed class LedgerTransaction
         return transaction;
     }
 
-    /// <summary>Money from a verified payment goes into the order's escrow.</summary>
-    public static LedgerTransaction Capture(Payment payment, DateTimeOffset now) => Post(
-        LedgerTransactionKind.PaymentCaptured,
-        $"capture:{payment.Id}",
-        payment.OrderId,
-        payment.Id,
-        payment.Currency,
-        $"Payment {payment.Reference} for order {payment.OrderId}",
-        [(LedgerAccounts.ProviderClearing(payment.Provider), payment.AmountMinor), (LedgerAccounts.Escrow(payment.OrderId), -payment.AmountMinor)],
-        now);
+    /// <summary>
+    /// A verified payment at its gross amount: the provider's clearing account is debited with everything the customer
+    /// paid; the tax inside it is credited to the tax account and the rest to the order's escrow. Provider fees are
+    /// booked separately at settlement (T17), never netted here.
+    /// </summary>
+    public static LedgerTransaction Capture(Payment payment, DateTimeOffset now)
+    {
+        var lines = new List<(string, long)>
+        {
+            (LedgerAccounts.ProviderClearing(payment.Provider), payment.AmountMinor),
+            (LedgerAccounts.Escrow(payment.OrderId), -(payment.AmountMinor - payment.TaxMinor))
+        };
+        if (payment.TaxMinor > 0) lines.Add((LedgerAccounts.TaxPayable(payment.TaxAccount!), -payment.TaxMinor));
+
+        return Post(
+            LedgerTransactionKind.PaymentCaptured,
+            $"capture:{payment.Id}",
+            payment.OrderId,
+            payment.Id,
+            payment.Currency,
+            $"Payment {payment.Reference} for order {payment.OrderId}",
+            lines,
+            now);
+    }
 }
 
 public sealed class LedgerEntry

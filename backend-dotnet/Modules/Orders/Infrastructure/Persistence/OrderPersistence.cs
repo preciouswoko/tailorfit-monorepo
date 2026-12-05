@@ -48,6 +48,24 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             p.Property(x => x.RiderFeeRuleId).HasColumnName("PricingRiderFeeRuleId").HasMaxLength(64);
             p.Property(x => x.RiderCommissionRuleId).HasColumnName("PricingRiderCommissionRuleId").HasMaxLength(64);
             p.Property(x => x.ResolvedAtUtc).HasColumnName("PricingResolvedAtUtc");
+            p.Property(x => x.ServiceFeeBps).HasColumnName("PricingServiceFeeBps");
+            p.Property(x => x.ServiceFeeRuleId).HasColumnName("PricingServiceFeeRuleId").HasMaxLength(64);
+        });
+        builder.OwnsOne(o => o.Charges, c =>
+        {
+            c.Property(x => x.GarmentMinor).HasColumnName("ChargeGarmentMinor");
+            c.Property(x => x.GarmentTaxMinor).HasColumnName("ChargeGarmentTaxMinor");
+            c.Property(x => x.DeliveryLegs).HasColumnName("ChargeDeliveryLegs");
+            c.Property(x => x.DeliveryFeeMinor).HasColumnName("ChargeDeliveryFeeMinor");
+            c.Property(x => x.DeliveryTaxMinor).HasColumnName("ChargeDeliveryTaxMinor");
+            c.Property(x => x.ServiceFeeMinor).HasColumnName("ChargeServiceFeeMinor");
+            c.Property(x => x.ServiceFeeTaxMinor).HasColumnName("ChargeServiceFeeTaxMinor");
+            c.Property(x => x.TotalMinor).HasColumnName("ChargeTotalMinor");
+            c.Property(x => x.TaxMinor).HasColumnName("ChargeTaxMinor");
+            c.Property(x => x.TaxRuleId).HasColumnName("ChargeTaxRuleId").HasMaxLength(16);
+            c.Property(x => x.TaxName).HasColumnName("ChargeTaxName").HasMaxLength(32);
+            c.Property(x => x.TaxCountryCode).HasColumnName("ChargeTaxCountryCode").HasMaxLength(2);
+            c.Property(x => x.TaxRateBps).HasColumnName("ChargeTaxRateBps");
         });
 
         // Two racing transitions: only one wins; the other gets 409.

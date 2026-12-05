@@ -38,6 +38,15 @@ public record OrderSummaryResponse(
     DateTimeOffset PlacedAtUtc,
     DateTimeOffset UpdatedAtUtc);
 
+/// <summary>Kind is Garment, Delivery or ServiceFee. AmountMinor already includes TaxMinor.</summary>
+public record OrderChargeLine(string Kind, long AmountMinor, long TaxMinor);
+
+public record OrderTaxResponse(string Name, string CountryCode, int RateBps);
+
+/// <summary>What the customer pays, line by line. Prices include tax; TaxMinor is the tax inside TotalMinor.</summary>
+public record OrderChargesResponse(
+    IReadOnlyList<OrderChargeLine> Lines, long TotalMinor, long TaxMinor, string Currency, int DeliveryLegs, OrderTaxResponse? Tax);
+
 /// <summary>The timeline plus what the caller's role may see: tailors get measurements, riders get addresses.</summary>
 public record OrderDetailResponse(
     string OrderId,
@@ -56,7 +65,8 @@ public record OrderDetailResponse(
     string? Notes,
     OrderMeasurementsResponse? Measurements,
     OrderAddressDto? DeliveryAddress,
-    OrderAddressDto? MaterialPickupAddress);
+    OrderAddressDto? MaterialPickupAddress,
+    OrderChargesResponse? Charges);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 
@@ -80,5 +90,9 @@ public interface IOrderWorkflow
 }
 
 /// <summary>An order as payments see it. <see cref="IsFunded"/> is true from Paid until completion or cancellation.</summary>
+/// <param name="TotalMinor">What the customer pays (tax-inclusive); 0 when the order has no checkout snapshot.</param>
+/// <param name="TaxMinor">The tax inside <paramref name="TotalMinor"/>, recorded separately in the ledger.</param>
+/// <param name="TaxAccount">Which tax the money belongs to, for example "vat:NG"; null when no tax applies.</param>
 public record OrderPaymentInfo(
-    string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency);
+    string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
+    long TotalMinor, long TaxMinor, string? TaxAccount);

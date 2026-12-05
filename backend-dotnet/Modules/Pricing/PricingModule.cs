@@ -17,6 +17,9 @@ public static class PricingModule
     /// <summary>Placeholder delivery fee per leg until set in configuration or by an admin rule.</summary>
     public const long DefaultRiderFeePerLegNgn = 2000;
 
+    /// <summary>Nigeria VAT, 7.5%, until an admin adds a newer rule. Confirm with a tax adviser before launch.</summary>
+    public const int DefaultVatBps = 750;
+
     public static IServiceCollection AddPricingModule(this IServiceCollection services, IConfiguration config)
     {
         var riderFeeNgn = long.TryParse(config["PRICING_DEFAULT_RIDER_FEE_PER_LEG_NGN"], NumberStyles.None, CultureInfo.InvariantCulture, out var configured)
@@ -31,9 +34,20 @@ public static class PricingModule
         services.AddScoped<CreatePricingRule>();
         services.AddScoped<RetirePricingRule>();
         services.AddScoped<PricingSeeder>();
+
+        var vatBps = int.TryParse(config["PRICING_DEFAULT_VAT_BPS"], NumberStyles.None, CultureInfo.InvariantCulture, out var vat) ? vat : DefaultVatBps;
+        services.AddSingleton(new TaxDefaults(config["PRICING_DEFAULT_TAX_COUNTRY"] ?? "NG", "VAT", vatBps));
+        services.AddScoped<ITaxRuleRepository, TaxRuleRepository>();
+        services.AddScoped<ListTaxRules>();
+        services.AddScoped<CreateTaxRule>();
+        services.AddScoped<RetireTaxRule>();
+        services.AddScoped<TaxSeeder>();
         return services;
     }
 
-    public static Task SeedPricingAsync(this IServiceProvider scopedServices, CancellationToken ct = default) =>
-        scopedServices.GetRequiredService<PricingSeeder>().SeedAsync(ct);
+    public static async Task SeedPricingAsync(this IServiceProvider scopedServices, CancellationToken ct = default)
+    {
+        await scopedServices.GetRequiredService<PricingSeeder>().SeedAsync(ct);
+        await scopedServices.GetRequiredService<TaxSeeder>().SeedAsync(ct);
+    }
 }

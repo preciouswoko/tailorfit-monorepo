@@ -11,7 +11,7 @@ namespace TailorFit.Modules.Payments.Application;
 internal static class PaymentMapper
 {
     public static PaymentResponse ToResponse(Payment p) => new(
-        p.Id, p.OrderId, p.Reference, p.Provider, p.Status.ToString(), p.AmountMinor, p.Currency, p.FailureReason, p.CreatedAtUtc, p.PaidAtUtc);
+        p.Id, p.OrderId, p.Reference, p.Provider, p.Status.ToString(), p.AmountMinor, p.Currency, p.TaxMinor, p.FailureReason, p.CreatedAtUtc, p.PaidAtUtc);
 }
 
 /// <summary>The customer on an accepted order starts a hosted checkout for the order's price.</summary>
@@ -25,12 +25,14 @@ public sealed class StartOrderPayment(
         if (order.Status != "Accepted")
             return Error.Conflict(order.IsFunded ? "This order is already paid." : "An order can be paid once the tailor accepts it.");
         if (await payments.HasSucceededAsync(orderId, ct)) return Error.Conflict("This order is already paid.");
+        if (order.TotalMinor <= 0) return Error.Conflict("This order has no checkout total. Place it again.");
         if (!provider.IsConfigured) return Error.Unavailable("Payments are not available right now.");
 
         var contact = await users.GetContactAsync(customerUserId, ct);
         if (contact is null) return Error.NotFound();
 
-        var payment = Payment.Start(order.OrderId, customerUserId, provider.Name, order.PriceMinor, order.Currency, clock.GetUtcNow());
+        var payment = Payment.Start(
+            order.OrderId, customerUserId, provider.Name, order.TotalMinor, order.Currency, clock.GetUtcNow(), order.TaxMinor, order.TaxAccount);
         var checkout = await provider.StartCheckoutAsync(
             new ProviderCheckoutRequest(payment.Reference, contact.Email, payment.AmountMinor, payment.Currency, payment.OrderId), ct);
         if (checkout is null) return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
@@ -39,7 +41,8 @@ public sealed class StartOrderPayment(
         payments.Add(payment);
         if (!await payments.TrySaveChangesAsync(ct)) return Error.Conflict("Try again.");
         return new PaymentCheckoutResponse(
-            payment.Id, payment.Reference, payment.Provider, checkout.AuthorizationUrl, checkout.AccessCode, payment.AmountMinor, payment.Currency);
+            payment.Id, payment.Reference, payment.Provider, checkout.AuthorizationUrl, checkout.AccessCode, payment.AmountMinor, payment.Currency,
+            payment.TaxMinor);
     }
 }
 
@@ -173,7 +176,7 @@ public sealed class GetOrderMoney(IOrderWorkflow orders, IPaymentRepository paym
 
         var entries = await ledger.EntriesForOrderAsync(orderId, ct);
         return new OrderMoneyResponse(
-            order.OrderId, order.Status, order.PriceMinor, await ledger.EscrowBalanceAsync(orderId, ct),
+            order.OrderId, order.Status, order.PriceMinor, order.TotalMinor, order.TaxMinor, await ledger.EscrowBalanceAsync(orderId, ct),
             (await payments.ListForOrderAsync(orderId, ct)).Select(PaymentMapper.ToResponse).ToList(),
             entries.Select(e => new LedgerEntryResponse(
                 e.Transaction.Id, e.Transaction.Kind.ToString(), e.Entry.Account, e.Entry.AmountMinor, e.Transaction.Description,

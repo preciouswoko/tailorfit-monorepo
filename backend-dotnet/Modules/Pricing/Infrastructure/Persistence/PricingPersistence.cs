@@ -23,6 +23,51 @@ internal sealed class PricingRuleConfiguration : IEntityTypeConfiguration<Pricin
     }
 }
 
+internal sealed class TaxRuleConfiguration : IEntityTypeConfiguration<TaxRule>
+{
+    public void Configure(EntityTypeBuilder<TaxRule> builder)
+    {
+        builder.ToTable("TaxRules");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasMaxLength(16);
+        builder.Property(r => r.CountryCode).HasMaxLength(2);
+        builder.Property(r => r.Name).HasMaxLength(TaxRule.MaxNameLength);
+        builder.Property(r => r.Reason).HasMaxLength(PricingRule.MaxReasonLength);
+        builder.Property(r => r.RetiredReason).HasMaxLength(PricingRule.MaxReasonLength);
+        builder.Property(r => r.CreatedByUserId).HasMaxLength(64);
+        builder.Property(r => r.RetiredByUserId).HasMaxLength(64);
+        builder.HasIndex(r => r.CountryCode);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.Ignore(r => r.IsRetired);
+    }
+}
+
+internal sealed class TaxRuleRepository(TailorFitDbContext db) : ITaxRuleRepository
+{
+    private DbSet<TaxRule> Rules => db.Set<TaxRule>();
+
+    public async Task<(IReadOnlyList<TaxRule> Items, int Total)> ListAsync(string? countryCode, PageRequest page, CancellationToken ct = default)
+    {
+        var query = Rules.AsNoTracking();
+        if (countryCode is not null) query = query.Where(r => r.CountryCode == countryCode);
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderBy(r => r.CountryCode).ThenByDescending(r => r.EffectiveFromUtc).ThenByDescending(r => r.CreatedAtUtc)
+            .Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<TaxRule>> ListForCountryAsync(string countryCode, CancellationToken ct = default) =>
+        await Rules.AsNoTracking().Where(r => r.CountryCode == countryCode).ToListAsync(ct);
+
+    public Task<TaxRule?> FindAsync(string taxRuleId, CancellationToken ct = default) => Rules.FirstOrDefaultAsync(r => r.Id == taxRuleId, ct);
+
+    public Task<bool> AnyAsync(CancellationToken ct = default) => Rules.AnyAsync(ct);
+
+    public void Add(TaxRule rule) => Rules.Add(rule);
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+}
+
 internal sealed class PricingRuleRepository(TailorFitDbContext db) : IPricingRuleRepository
 {
     private DbSet<PricingRule> Rules => db.Set<PricingRule>();

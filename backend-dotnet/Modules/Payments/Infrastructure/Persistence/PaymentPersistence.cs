@@ -19,6 +19,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Provider).HasMaxLength(32);
         builder.Property(p => p.Reference).HasMaxLength(64);
         builder.Property(p => p.Currency).HasMaxLength(3);
+        builder.Property(p => p.TaxAccount).HasMaxLength(48);
         builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(p => p.ProviderTransactionId).HasMaxLength(64);
         builder.Property(p => p.AuthorizationUrl).HasMaxLength(500);
@@ -117,7 +118,13 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
 
         var sums = await db.Set<LedgerEntry>()
             .GroupBy(e => e.TransactionId)
-            .Select(g => new { TransactionId = g.Key, Sum = g.Sum(e => e.AmountMinor), Debits = g.Where(e => e.AmountMinor > 0).Sum(e => e.AmountMinor) })
+            .Select(g => new
+            {
+                TransactionId = g.Key,
+                Sum = g.Sum(e => e.AmountMinor),
+                Debits = g.Where(e => e.AmountMinor > 0).Sum(e => e.AmountMinor),
+                TaxCredits = -g.Where(e => e.Account.StartsWith(LedgerAccounts.TaxPrefix)).Sum(e => e.AmountMinor)
+            })
             .ToListAsync(ct);
         var headers = await db.Set<LedgerTransaction>().AsNoTracking()
             .Select(t => new { t.Id, t.Kind, t.PaymentId }).ToListAsync(ct);
@@ -125,7 +132,7 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
         var transactions = headers.Select(h =>
         {
             var s = sumById.GetValueOrDefault(h.Id);
-            return (h.Id, h.Kind.ToString(), h.PaymentId, s?.Sum ?? 0, s?.Debits ?? 0);
+            return (h.Id, h.Kind.ToString(), h.PaymentId, s?.Sum ?? 0, s?.Debits ?? 0, s?.TaxCredits ?? 0);
         }).ToList();
 
         var escrow = await db.Set<LedgerEntry>()

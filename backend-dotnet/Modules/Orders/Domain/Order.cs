@@ -62,6 +62,9 @@ public sealed class Order
     /// <summary>Commission and rider-fee values in force when the order was placed. Later rule changes never alter it.</summary>
     public OrderPricing? Pricing { get; private set; }
 
+    /// <summary>The customer's checkout: garment, delivery, service fee and the tax inside them. Null only for orders from before T16.</summary>
+    public OrderCharges? Charges { get; private set; }
+
     public static Order Place(OrderPlacement placement, DateTimeOffset now)
     {
         var order = new Order
@@ -80,6 +83,7 @@ public sealed class Order
             MaterialPickupAddress = placement.MaterialPickupAddress is null ? null : placement.MaterialPickupAddress with { },
             RequiresMaterialPickup = placement.MaterialPickupAddress is not null,
             Pricing = placement.Pricing,
+            Charges = placement.Charges.Checked(),
             Status = OrderStatus.Placed,
             PlacedAtUtc = now,
             UpdatedAtUtc = now

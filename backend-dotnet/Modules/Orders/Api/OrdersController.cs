@@ -24,6 +24,15 @@ public sealed class OrdersController(
             : result.Error!.ToActionResult();
     }
 
+    /// <summary>The checkout breakdown for these choices, without placing the order. Same body as placing; measurements not needed.</summary>
+    [HttpPost("quote")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> Quote([FromBody] PlaceOrderRequest request, CancellationToken ct)
+    {
+        var result = await place.QuoteAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("me")]
     [Authorize(Roles = "Customer,Tailor,Rider")]
     public async Task<IActionResult> Mine([FromQuery] string? group, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)

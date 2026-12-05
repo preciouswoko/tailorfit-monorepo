@@ -62,5 +62,5 @@ public interface ILedgerQueries
 
 public sealed record ReconciliationData(
     IReadOnlyList<Payment> Payments,
-    IReadOnlyList<(string TransactionId, string Kind, string? PaymentId, long Sum, long Debits)> Transactions,
+    IReadOnlyList<(string TransactionId, string Kind, string? PaymentId, long Sum, long Debits, long TaxCredits)> Transactions,
     IReadOnlyList<(string OrderId, long Balance)> EscrowBalances);
