@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.8.0
+  version: 1.9.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -674,6 +674,95 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    DesignCategory:
+      type: string
+      enum: [Agbada, Kaftan, Senator, Suit, Shirt, Trousers, Dress, Gown, SkirtAndBlouse, Bridal, Kids, Other]
+    DesignStatus:
+      type: string
+      description: 'Draft: only the tailor sees it. Published: customers see it while the tailor is Verified. Archived: deleted by the tailor; kept so past orders still resolve.'
+      enum: [Draft, Published, Archived]
+    SaveDesignRequest:
+      type: object
+      required: [title, category, priceMinor, turnaroundDays, isAvailable]
+      properties:
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000, nullable: true }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64, minimum: 10000, maximum: 10000000000, description: 'Price in kobo (NGN minor units), from 100 to 100,000,000 naira' }
+        turnaroundDays: { type: integer, minimum: 1, maximum: 120 }
+        isAvailable: { type: boolean, description: 'False keeps a published design visible on the tailor profile but it can''t be ordered' }
+    DesignPhoto:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: { type: string }
+        url: { type: string, format: uri, nullable: true, description: Pre-signed link that expires after 60 minutes }
+    Design:
+      type: object
+      description: The tailor's own view of a design.
+      required: [designId, tailorId, title, category, priceMinor, currency, turnaroundDays, isAvailable, status, photos, completedOrders, ratingCount, createdAtUtc, updatedAtUtc]
+      properties:
+        designId: { type: string }
+        tailorId: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        turnaroundDays: { type: integer }
+        isAvailable: { type: boolean }
+        status: { $ref: '#/components/schemas/DesignStatus' }
+        photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
+        completedOrders: { type: integer }
+        averageRating: { type: number, nullable: true }
+        ratingCount: { type: integer }
+        publishedAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    DesignPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Design' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    DesignSummary:
+      type: object
+      description: A design card for customers. Only Published designs of Verified tailors.
+      required: [designId, tailorId, tailorBusinessName, tailorCity, tailorCountryCode, title, category, priceMinor, currency, turnaroundDays, isAvailable, completedOrders, ratingCount]
+      properties:
+        designId: { type: string }
+        tailorId: { type: string }
+        tailorBusinessName: { type: string }
+        tailorCity: { type: string }
+        tailorCountryCode: { type: string }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        turnaroundDays: { type: integer }
+        isAvailable: { type: boolean }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+        completedOrders: { type: integer }
+        averageRating: { type: number, nullable: true }
+        ratingCount: { type: integer }
+    DesignSummaryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DesignSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    DesignDetail:
+      allOf:
+        - { $ref: '#/components/schemas/DesignSummary' }
+        - type: object
+          required: [photos]
+          properties:
+            description: { type: string, nullable: true }
+            photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
     TailorReviewSummary:
       type: object
       required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
@@ -1736,6 +1825,225 @@ paths:
         '403': { description: Tailor role required }
         '404': { description: No such photo on the caller's profile }
         '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs:
+    get:
+      summary: The caller's own designs, newest first, Archived excluded (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DesignStatus' }, description: Draft or Published; omit for both }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No tailor profile yet }
+    post:
+      summary: Add a design as a Draft (Tailor only, at most 200 designs that are not Archived)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveDesignRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No tailor profile yet }
+        '409': { description: Design limit reached }
+  /api/tailors/me/designs/{designId}:
+    parameters:
+      - { name: designId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One of the caller's designs (Tailor only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The design
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+    put:
+      summary: Change a design's details (Tailor only). A Published design stays Published.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveDesignRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+        '409': { description: Changed by another request }
+    delete:
+      summary: Archive a design (Tailor only). Customers stop seeing it; past orders keep their copy.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: Archived }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+  /api/tailors/me/designs/{designId}/publish:
+    post:
+      summary: Show a design to customers (Tailor only). Needs at least one photo that finished uploading.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: No finished photo yet }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs/{designId}/unpublish:
+    post:
+      summary: Hide a design from customers again (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Back to Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+  /api/tailors/me/designs/{designId}/photos:
+    post:
+      summary: Add a photo to a design and get a pre-signed upload URL (Tailor only, at most 6 per design)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload the photo to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of the caller's designs, or Archived }
+        '409': { description: Photo limit reached }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs/{designId}/photos/{photoId}:
+    delete:
+      summary: Remove a design photo and its stored file (Tailor only). Removing the last photo moves a Published design back to Draft.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No such photo on the caller's design }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/{tailorId}/designs:
+    get:
+      summary: A verified tailor's published designs, newest first, including unavailable ones
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No verified tailor with that id }
+  /api/designs:
+    get:
+      summary: Browse and search published designs of verified tailors
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: 'Matches title, description or tailor business name' }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: countryCode, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: minPrice, in: query, schema: { type: integer, format: int64 }, description: Kobo }
+        - { name: maxPrice, in: query, schema: { type: integer, format: int64 }, description: Kobo }
+        - { name: maxTurnaroundDays, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: includeUnavailable, in: query, schema: { type: boolean, default: false } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, priceLow, priceHigh, bestSelling], default: newest } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '400': { description: Unknown category or sort, or minPrice above maxPrice }
+        '401': { description: Missing or invalid bearer token }
+  /api/designs/best-sellers:
+    get:
+      summary: Available designs ranked by completed orders, then average rating, then newest
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: countryCode, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '400': { description: Unknown category }
+        '401': { description: Missing or invalid bearer token }
+  /api/designs/{designId}:
+    get:
+      summary: One published design of a verified tailor, with all photos
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The design
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: Not found, not published, or the tailor is not verified }
   /api/tailors/me/kyc-documents:
     post:
       summary: Add a KYC document and get a pre-signed upload URL (Tailor only, while Draft or Rejected)

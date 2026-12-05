@@ -89,3 +89,63 @@ public record TailorReviewSummary(
     DateTimeOffset? SubmittedAtUtc);
 
 public record RejectTailorRequest(string Reason);
+
+public record SaveDesignRequest(
+    string? Title, string? Description, string? Category, long? PriceMinor, int? TurnaroundDays, bool? IsAvailable);
+
+public record DesignPhotoResponse(string PhotoId, string? Url);
+
+public record DesignResponse(
+    string DesignId,
+    string TailorId,
+    string Title,
+    string? Description,
+    string Category,
+    long PriceMinor,
+    string Currency,
+    int TurnaroundDays,
+    bool IsAvailable,
+    string Status,
+    IReadOnlyList<DesignPhotoResponse> Photos,
+    int CompletedOrders,
+    double? AverageRating,
+    int RatingCount,
+    DateTimeOffset? PublishedAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public record DesignSummary(
+    string DesignId,
+    string TailorId,
+    string TailorBusinessName,
+    string TailorCity,
+    string TailorCountryCode,
+    string Title,
+    string Category,
+    long PriceMinor,
+    string Currency,
+    int TurnaroundDays,
+    bool IsAvailable,
+    string? CoverPhotoUrl,
+    int CompletedOrders,
+    double? AverageRating,
+    int RatingCount);
+
+public record DesignDetail(
+    string DesignId,
+    string TailorId,
+    string TailorBusinessName,
+    string TailorCity,
+    string TailorCountryCode,
+    string Title,
+    string Category,
+    long PriceMinor,
+    string Currency,
+    int TurnaroundDays,
+    bool IsAvailable,
+    string? CoverPhotoUrl,
+    int CompletedOrders,
+    double? AverageRating,
+    int RatingCount,
+    string? Description,
+    IReadOnlyList<DesignPhotoResponse> Photos);
