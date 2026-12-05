@@ -329,6 +329,243 @@ export interface AuditQuery {
   pageSize?: number;
 }
 
+export type GuarantorStatus = 'Pending' | 'Verified' | 'Rejected';
+
+export interface Guarantor {
+  id: string;
+  fullName: string;
+  phoneNumber: string;
+  email: string | null;
+  address: string;
+  occupation: string;
+  relationship: string;
+  idType: string;
+  idNumber: string;
+  status: GuarantorStatus;
+  rejectionReason: string | null;
+  createdAtUtc: string;
+  decidedAtUtc: string | null;
+}
+
+export interface GuarantorInvestigation {
+  contactChecked: boolean;
+  idChecked: boolean;
+  addressChecked: boolean;
+  notes: string | null;
+  decidedBy: string | null;
+}
+
+export interface AdminGuarantor extends Guarantor {
+  userId: string;
+  userEmail: string;
+  userRole: string;
+  investigation: GuarantorInvestigation;
+}
+
+export interface NextOfKin {
+  fullName: string;
+  relationship: string;
+  phoneNumber: string;
+  address: string;
+}
+
+export type DueDiligenceLevel = 'None' | 'Basic' | 'Verified';
+
+export interface DueDiligenceStatus {
+  userId: string;
+  role: string;
+  level: DueDiligenceLevel;
+  missing: string[];
+  nextOfKin: NextOfKin | null;
+  guarantors: Guarantor[];
+  guarantorsRequired: number;
+  canRiderGoOnline: boolean;
+}
+
+export interface GuarantorQueueQuery {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export function fetchGuarantorQueue(query: GuarantorQueueQuery): Promise<PagedResponse<AdminGuarantor>> {
+  return send<PagedResponse<AdminGuarantor>>(
+    `/api/admin/compliance/guarantors${queryString({
+      status: query.status,
+      page: query.page,
+      pageSize: query.pageSize,
+    })}`,
+    {},
+    true
+  );
+}
+
+export function fetchUserDueDiligence(userId: string): Promise<DueDiligenceStatus> {
+  return send<DueDiligenceStatus>(`/api/admin/compliance/users/${encodeURIComponent(userId)}`, {}, true);
+}
+
+export interface VerifyGuarantorRequest {
+  contactChecked: boolean;
+  idChecked: boolean;
+  addressChecked: boolean;
+  notes: string | null;
+}
+
+export function verifyGuarantor(id: string, request: VerifyGuarantorRequest): Promise<AdminGuarantor> {
+  return send<AdminGuarantor>(
+    `/api/admin/compliance/guarantors/${encodeURIComponent(id)}/verify`,
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export interface RejectGuarantorRequest {
+  reason: string;
+  notes: string | null;
+}
+
+export function rejectGuarantor(id: string, request: RejectGuarantorRequest): Promise<AdminGuarantor> {
+  return send<AdminGuarantor>(
+    `/api/admin/compliance/guarantors/${encodeURIComponent(id)}/reject`,
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export type BlacklistKind = 'Email' | 'Phone' | 'IdNumber' | 'Device' | 'BankAccount';
+
+export interface BlacklistEntry {
+  id: string;
+  kind: BlacklistKind;
+  value: string;
+  reason: string;
+  evidence: string | null;
+  createdBy: string;
+  createdAtUtc: string;
+  removedBy: string | null;
+  removedAtUtc: string | null;
+  removalReason: string | null;
+}
+
+export interface BlacklistQuery {
+  kind?: string;
+  search?: string;
+  includeRemoved?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export function fetchBlacklist(query: BlacklistQuery): Promise<PagedResponse<BlacklistEntry>> {
+  return send<PagedResponse<BlacklistEntry>>(
+    `/api/admin/compliance/blacklist${queryString({
+      kind: query.kind,
+      search: query.search,
+      includeRemoved: query.includeRemoved ? 'true' : undefined,
+      page: query.page,
+      pageSize: query.pageSize,
+    })}`,
+    {},
+    true
+  );
+}
+
+export interface CreateBlacklistEntryRequest {
+  kind: BlacklistKind;
+  value: string;
+  reason: string;
+  evidence: string | null;
+}
+
+export function addBlacklistEntry(request: CreateBlacklistEntryRequest): Promise<BlacklistEntry> {
+  return send<BlacklistEntry>(
+    '/api/admin/compliance/blacklist',
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export interface RemoveBlacklistEntryRequest {
+  reason: string;
+}
+
+export function removeBlacklistEntry(
+  entryId: string,
+  request: RemoveBlacklistEntryRequest
+): Promise<BlacklistEntry> {
+  return send<BlacklistEntry>(
+    `/api/admin/compliance/blacklist/${encodeURIComponent(entryId)}/remove`,
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export type SecurityEventType =
+  | 'SignUp'
+  | 'SignIn'
+  | 'SignInFailed'
+  | 'SignInChallenged'
+  | 'NewDevice'
+  | 'NewCountry'
+  | 'RepeatedFailedSignIns'
+  | 'DeviceRemoved'
+  | 'SignedOutEverywhere'
+  | 'DormantAlert'
+  | 'KycSubmitted';
+
+export interface KnownDevice {
+  id: string;
+  label: string;
+  firstSeenAtUtc: string;
+  lastSeenAtUtc: string;
+  lastIpAddress: string | null;
+  lastCountry: string | null;
+}
+
+export interface SecurityEvent {
+  id: string;
+  userId: string;
+  type: SecurityEventType;
+  createdAtUtc: string;
+  ipAddress: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  deviceLabel: string | null;
+  detail: string | null;
+}
+
+export interface UserSecurityOverview {
+  userId: string;
+  lastActiveAtUtc: string | null;
+  isDormant: boolean;
+  devices: KnownDevice[];
+  recentEvents: SecurityEvent[];
+}
+
+export interface SecurityEventQuery {
+  type?: string;
+  userId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export function fetchUserSecurity(userId: string): Promise<UserSecurityOverview> {
+  return send<UserSecurityOverview>(`/api/admin/security/users/${encodeURIComponent(userId)}`, {}, true);
+}
+
+export function fetchSecurityEvents(query: SecurityEventQuery): Promise<PagedResponse<SecurityEvent>> {
+  return send<PagedResponse<SecurityEvent>>(
+    `/api/admin/security/events${queryString({
+      type: query.type,
+      userId: query.userId,
+      page: query.page,
+      pageSize: query.pageSize,
+    })}`,
+    {},
+    true
+  );
+}
+
 export function fetchAuditEntries(query: AuditQuery): Promise<PagedResponse<AuditEntry>> {
   return send<PagedResponse<AuditEntry>>(
     `/api/admin/audit${queryString({

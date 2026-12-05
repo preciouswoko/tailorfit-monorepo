@@ -6,6 +6,7 @@ import { OverviewPage } from '../features/overview/OverviewPage';
 import { PlaceholderPage } from '../features/overview/PlaceholderPage';
 import { UsersPage } from '../features/users/UsersPage';
 import { AuditLogPage } from '../features/audit/AuditLogPage';
+import { CompliancePage } from '../features/compliance/CompliancePage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
@@ -34,6 +35,7 @@ export function AppRoutes() {
         <Route element={<AdminLayout />}>
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/users" element={<UsersPage />} />
+          <Route path="/compliance" element={<CompliancePage />} />
           <Route path="/audit" element={<AuditLogPage />} />
           <Route path="/orders" element={<PlaceholderPage title="Orders & Logistics" />} />
           <Route path="/support" element={<PlaceholderPage title="Support & Disputes" />} />
