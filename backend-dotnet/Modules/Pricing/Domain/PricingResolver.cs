@@ -4,12 +4,13 @@ namespace TailorFit.Modules.Pricing.Domain;
 public sealed record PricingParties(string CustomerUserId, string TailorUserId, string? RiderUserId = null);
 
 /// <summary>The rules that won for each value.</summary>
-public sealed record ResolvedPricing(PricingRule Commission, PricingRule RiderFee, PricingRule RiderCommission);
+/// <summary>The rules that won for each value. <see cref="ServiceFee"/> is null when no rule sets one (no service fee).</summary>
+public sealed record ResolvedPricing(PricingRule Commission, PricingRule RiderFee, PricingRule RiderCommission, PricingRule? ServiceFee = null);
 
 /// <summary>
 /// Picks, for each value separately, the most specific rule that applies at a moment:
 /// tailor commission from Customer, then Tailor, then Global; delivery fee from Customer, then Rider, then Global;
-/// rider commission from Rider, then Global.
+/// rider commission from Rider, then Global; customer service fee from Customer, then Tailor, then Global (optional).
 /// Within a scope the latest effective rule wins.
 /// </summary>
 public static class PricingResolver
@@ -17,6 +18,7 @@ public static class PricingResolver
     private static readonly PricingScope[] CommissionOrder = [PricingScope.Customer, PricingScope.Tailor, PricingScope.Global];
     private static readonly PricingScope[] RiderFeeOrder = [PricingScope.Customer, PricingScope.Rider, PricingScope.Global];
     private static readonly PricingScope[] RiderCommissionOrder = [PricingScope.Rider, PricingScope.Global];
+    private static readonly PricingScope[] ServiceFeeOrder = [PricingScope.Customer, PricingScope.Tailor, PricingScope.Global];
 
     public static ResolvedPricing Resolve(IEnumerable<PricingRule> rules, PricingParties parties, DateTimeOffset at)
     {
@@ -25,7 +27,8 @@ public static class PricingResolver
         return new ResolvedPricing(
             Pick(candidates, CommissionOrder, r => r.CommissionBps is not null, "commission"),
             Pick(candidates, RiderFeeOrder, r => r.RiderFeePerLegMinor is not null, "rider fee"),
-            Pick(candidates, RiderCommissionOrder, r => r.RiderCommissionBps is not null, "rider commission"));
+            Pick(candidates, RiderCommissionOrder, r => r.RiderCommissionBps is not null, "rider commission"),
+            PickOptional(candidates, ServiceFeeOrder, r => r.CustomerServiceFeeBps is not null));
     }
 
     private static bool IsFor(PricingRule rule, PricingParties parties) => rule.Scope switch
@@ -37,7 +40,11 @@ public static class PricingResolver
         _ => false
     };
 
-    private static PricingRule Pick(List<PricingRule> candidates, PricingScope[] order, Func<PricingRule, bool> sets, string what)
+    private static PricingRule Pick(List<PricingRule> candidates, PricingScope[] order, Func<PricingRule, bool> sets, string what) =>
+        PickOptional(candidates, order, sets)
+        ?? throw new InvalidOperationException($"No global {what} rule applies; the default rules are seeded at startup.");
+
+    private static PricingRule? PickOptional(List<PricingRule> candidates, PricingScope[] order, Func<PricingRule, bool> sets)
     {
         foreach (var scope in order)
         {
@@ -49,6 +56,6 @@ public static class PricingResolver
             if (winner is not null) return winner;
         }
 
-        throw new InvalidOperationException($"No global {what} rule applies; the default rules are seeded at startup.");
+        return null;
     }
 }

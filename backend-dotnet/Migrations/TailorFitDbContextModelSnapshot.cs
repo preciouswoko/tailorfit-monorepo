@@ -1096,6 +1096,165 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("OrderRiders", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.LedgerEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TransactionId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Account");
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("LedgerEntries", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.LedgerTransaction", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("OrderId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("PaymentId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.ToTable("LedgerTransactions", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.Payment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("AuthorizationUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ProviderTransactionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TaxAccount")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
+
+                    b.Property<long>("TaxMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "Status");
+
+                    b.ToTable("Payments", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.PricingRule", b =>
                 {
                     b.Property<string>("Id")
@@ -1115,6 +1274,9 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<int?>("CustomerServiceFeeBps")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("EffectiveFromUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1159,6 +1321,74 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("Scope", "SubjectUserId");
 
                     b.ToTable("PricingRules", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.TaxRule", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("AppliesToDelivery")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AppliesToGarment")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AppliesToServiceFee")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("EffectiveFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("RateBps")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RetiredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RetiredByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RetiredReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CountryCode");
+
+                    b.ToTable("TaxRules", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Support.Domain.SupportTicket", b =>
@@ -1678,6 +1908,75 @@ namespace TailorFit.Api.Migrations
                                 .HasForeignKey("OrderId");
                         });
 
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderCharges", "Charges", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<long>("DeliveryFeeMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeDeliveryFeeMinor");
+
+                            b1.Property<int>("DeliveryLegs")
+                                .HasColumnType("integer")
+                                .HasColumnName("ChargeDeliveryLegs");
+
+                            b1.Property<long>("DeliveryTaxMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeDeliveryTaxMinor");
+
+                            b1.Property<long>("GarmentMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeGarmentMinor");
+
+                            b1.Property<long>("GarmentTaxMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeGarmentTaxMinor");
+
+                            b1.Property<long>("ServiceFeeMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeServiceFeeMinor");
+
+                            b1.Property<long>("ServiceFeeTaxMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeServiceFeeTaxMinor");
+
+                            b1.Property<string>("TaxCountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("ChargeTaxCountryCode");
+
+                            b1.Property<long>("TaxMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeTaxMinor");
+
+                            b1.Property<string>("TaxName")
+                                .HasMaxLength(32)
+                                .HasColumnType("character varying(32)")
+                                .HasColumnName("ChargeTaxName");
+
+                            b1.Property<int>("TaxRateBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("ChargeTaxRateBps");
+
+                            b1.Property<string>("TaxRuleId")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("ChargeTaxRuleId");
+
+                            b1.Property<long>("TotalMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeTotalMinor");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
                     b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderPricing", "Pricing", b1 =>
                         {
                             b1.Property<string>("OrderId")
@@ -1721,6 +2020,15 @@ namespace TailorFit.Api.Migrations
                                 .HasColumnType("integer")
                                 .HasColumnName("PricingRiderShareBps");
 
+                            b1.Property<int>("ServiceFeeBps")
+                                .HasColumnType("integer")
+                                .HasColumnName("PricingServiceFeeBps");
+
+                            b1.Property<string>("ServiceFeeRuleId")
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)")
+                                .HasColumnName("PricingServiceFeeRuleId");
+
                             b1.Property<int>("TailorShareBps")
                                 .HasColumnType("integer")
                                 .HasColumnName("PricingTailorShareBps");
@@ -1732,6 +2040,8 @@ namespace TailorFit.Api.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("OrderId");
                         });
+
+                    b.Navigation("Charges");
 
                     b.Navigation("DeliveryAddress");
 
@@ -1755,6 +2065,15 @@ namespace TailorFit.Api.Migrations
                         .WithMany("Riders")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.LedgerEntry", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Payments.Domain.LedgerTransaction", null)
+                        .WithMany("Entries")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -1804,6 +2123,11 @@ namespace TailorFit.Api.Migrations
                     b.Navigation("Events");
 
                     b.Navigation("Riders");
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.LedgerTransaction", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.Design", b =>

@@ -20,7 +20,7 @@
 - `docs/NDPA_DATA_POLICY.md` — Nigeria Data Protection Act (NDPA) policy for body-scan photos.
 
 ## Core Security & Engineering Rules
-- Every API endpoint MUST require JWT authentication and role checks, except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login`, `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202) and `/api/auth/password-reset/confirm` (reset token), `/api/auth/login/verify` (emailed sign-in code), plus the read-only `GET /api/legal/documents/current` (public terms text shown before sign-up).
+- Every API endpoint MUST require JWT authentication and role checks, except `/health`, HMAC-verified `/api/scans/{id}/complete`, and the auth endpoints that carry their own proof: `/api/auth/register`, `/api/auth/login`, `/api/auth/refresh` (refresh token), `/api/auth/password-reset/request` (always 202) and `/api/auth/password-reset/confirm` (reset token), `/api/auth/login/verify` (emailed sign-in code), `/api/payments/paystack/webhook` (HMAC-SHA512 signature with the Paystack secret key, fails closed when unset, payment confirmed with Paystack's verify API before money is recorded), plus the read-only `GET /api/legal/documents/current` (public terms text shown before sign-up).
 - SignalR `TailorFitHub` derives `userId` and `role` strictly from JWT claims — never trust client-supplied group names.
 - Modal callbacks MUST fail closed when `MODAL_WEBHOOK_HMAC_SECRET` is unset, enforce a 5-minute replay window (`X-TailorFit-Timestamp`), and match URL `scanId` to body `scanId`.
 - Never claim placeholder height-ratio math is a 3D mesh scan; always set `isEstimate: true` until SMPL-X inference is active.

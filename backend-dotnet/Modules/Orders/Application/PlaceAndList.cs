@@ -15,6 +15,9 @@ public interface IOrderQueries
 {
     Task<(IReadOnlyList<Order> Items, int Total)> ListAsync(OrderListQuery query, CancellationToken ct = default);
 
+    /// <summary>Orders by id, untracked.</summary>
+    Task<IReadOnlyList<Order>> FindManyAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default);
+
     /// <summary>The customer's orders still waiting for the tailor or for payment.</summary>
     Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default);
 }
@@ -59,7 +62,19 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             seesWork ? order.Notes : null,
             measurements,
             seesAddresses ? ToDto(order.DeliveryAddress) : null,
-            seesAddresses ? ToDto(order.MaterialPickupAddress) : null);
+            seesAddresses ? ToDto(order.MaterialPickupAddress) : null,
+            viewer is OrderActor.Customer or OrderActor.Admin ? ToResponse(order.Charges, order.Currency) : null);
+    }
+
+    public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency)
+    {
+        if (c is null) return null;
+        var lines = new List<OrderChargeLine> { new("Garment", c.GarmentMinor, c.GarmentTaxMinor) };
+        if (c.DeliveryFeeMinor > 0) lines.Add(new("Delivery", c.DeliveryFeeMinor, c.DeliveryTaxMinor));
+        if (c.ServiceFeeMinor > 0) lines.Add(new("ServiceFee", c.ServiceFeeMinor, c.ServiceFeeTaxMinor));
+        return new OrderChargesResponse(
+            lines, c.TotalMinor, c.TaxMinor, currency, c.DeliveryLegs,
+            c.TaxName is null ? null : new OrderTaxResponse(c.TaxName, c.TaxCountryCode, c.TaxRateBps));
     }
 
     public static OrderSummaryResponse ToSummary(Order order) => new(
@@ -88,8 +103,50 @@ public sealed class PlaceOrder(
 
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(request.DesignId)) return Error.Validation("designId is required.");
         if (string.IsNullOrWhiteSpace(request.MeasurementVersionId)) return Error.Validation("measurementVersionId is required.");
+        var prepared = await PrepareAsync(customerUserId, request, ct);
+        if (!prepared.IsSuccess) return prepared.Error!;
+        var (design, delivery, pickup, quote) = prepared.Value!;
+
+        var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
+        if (version is null) return Error.Validation("Choose one of your own measurement versions.");
+
+        if (await queries.CountAwaitingAsync(customerUserId, ct) >= MaxAwaitingOrders)
+            return Error.Conflict($"You have {MaxAwaitingOrders} orders waiting for a tailor or payment. Pay for or cancel some first.");
+
+        var rules = quote.Pricing;
+        var order = Order.Place(new OrderPlacement(
+            customerUserId, design.TailorId, design.TailorUserId, design.DesignId, design.Title, design.PriceMinor,
+            version.SetId, version.VersionId, delivery, pickup, request.Notes,
+            new OrderPricing(
+                rules.CommissionBps, rules.TailorShareBps, rules.RiderFeePerLegMinor, rules.RiderCommissionBps, rules.RiderShareBps,
+                rules.CommissionRuleId, rules.RiderFeeRuleId, rules.RiderCommissionRuleId, rules.ResolvedAtUtc,
+                rules.ServiceFeeBps, rules.ServiceFeeRuleId),
+            ToCharges(quote, delivery.CountryCode, pickup is null ? 1 : 2)),
+            clock.GetUtcNow());
+
+        orders.Add(order);
+        if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
+
+        await notifications.NotifyUserAsync(
+            order.TailorUserId, "Tailor", "New order",
+            $"You have a new order for \"{order.Title}\". Accept or decline it.", ct: ct);
+        return await mapper.ToDetailAsync(order, OrderActor.Customer, ct);
+    }
+
+    /// <summary>The checkout breakdown the customer would get now, without placing the order.</summary>
+    public async Task<Result<OrderChargesResponse>> QuoteAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
+    {
+        var prepared = await PrepareAsync(customerUserId, request, ct);
+        if (!prepared.IsSuccess) return prepared.Error!;
+        var (design, delivery, pickup, quote) = prepared.Value!;
+        return OrderDetailMapper.ToResponse(ToCharges(quote, delivery.CountryCode, pickup is null ? 1 : 2), design.Currency)!;
+    }
+
+    private async Task<Result<(OrderableDesign Design, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote)>> PrepareAsync(
+        string customerUserId, PlaceOrderRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.DesignId)) return Error.Validation("designId is required.");
         if (request.DeliveryAddress is null) return Error.Validation("deliveryAddress is required.");
         if (request.Notes?.Trim().Length > Order.MaxNotesLength)
             return Error.Validation($"notes is too long (max {Order.MaxNotesLength} characters).");
@@ -107,28 +164,25 @@ public sealed class PlaceOrder(
         if (design is null) return Error.Validation("This design can't be ordered right now.");
         if (design.Currency != "NGN") return Error.Validation("This design's currency isn't supported yet.");
 
-        var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
-        if (version is null) return Error.Validation("Choose one of your own measurement versions.");
+        // The customer pays for the delivery leg, plus the fabric pickup leg when they supply the fabric.
+        var legs = pickup is null ? 1 : 2;
+        var quote = await pricing.QuoteAsync(
+            new CheckoutQuoteRequest(customerUserId, design.TailorUserId, design.PriceMinor, design.Currency, legs, delivery!.CountryCode), ct);
+        return (design, delivery, pickup, quote);
+    }
 
-        if (await queries.CountAwaitingAsync(customerUserId, ct) >= MaxAwaitingOrders)
-            return Error.Conflict($"You have {MaxAwaitingOrders} orders waiting for a tailor or payment. Pay for or cancel some first.");
-
-        var rules = await pricing.ResolveAsync(customerUserId, design.TailorUserId, ct: ct);
-        var order = Order.Place(new OrderPlacement(
-            customerUserId, design.TailorId, design.TailorUserId, design.DesignId, design.Title, design.PriceMinor,
-            version.SetId, version.VersionId, delivery!, pickup, request.Notes,
-            new OrderPricing(
-                rules.CommissionBps, rules.TailorShareBps, rules.RiderFeePerLegMinor, rules.RiderCommissionBps, rules.RiderShareBps,
-                rules.CommissionRuleId, rules.RiderFeeRuleId, rules.RiderCommissionRuleId, rules.ResolvedAtUtc)),
-            clock.GetUtcNow());
-
-        orders.Add(order);
-        if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
-
-        await notifications.NotifyUserAsync(
-            order.TailorUserId, "Tailor", "New order",
-            $"You have a new order for \"{order.Title}\". Accept or decline it.", ct: ct);
-        return await mapper.ToDetailAsync(order, OrderActor.Customer, ct);
+    private static OrderCharges ToCharges(CheckoutQuote quote, string countryCode, int deliveryLegs)
+    {
+        ChargeLine? Line(string kind) => quote.Lines.FirstOrDefault(l => l.Kind == kind);
+        var garment = Line("Garment")!;
+        var delivery = Line("Delivery");
+        var service = Line("ServiceFee");
+        return new OrderCharges(
+            garment.AmountMinor, garment.TaxMinor,
+            deliveryLegs, delivery?.AmountMinor ?? 0, delivery?.TaxMinor ?? 0,
+            service?.AmountMinor ?? 0, service?.TaxMinor ?? 0,
+            quote.TotalMinor, quote.TaxMinor,
+            quote.Tax?.TaxRuleId, quote.Tax?.Name, quote.Tax?.CountryCode ?? countryCode, quote.Tax?.RateBps ?? 0).Checked();
     }
 
     private static (OrderAddress? Address, string? Problem) ToAddress(string label, OrderAddressDto dto) =>

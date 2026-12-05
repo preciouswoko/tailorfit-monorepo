@@ -7,7 +7,7 @@ using TailorFit.Modules.Pricing.Contracts;
 
 namespace TailorFit.Modules.Pricing.Api;
 
-/// <summary>Commission and rider-fee rules. Admin only; every change is a new or retired rule with who and why.</summary>
+/// <summary>Commission, rider-fee, service-fee and tax rules. Admin only; every change is a new or retired rule with who and why.</summary>
 [ApiController]
 [Authorize(Roles = "Admin")]
 [Route("api/admin/pricing")]
@@ -15,8 +15,31 @@ public sealed class AdminPricingController(
     ListPricingRules list,
     CreatePricingRule create,
     RetirePricingRule retire,
-    IPricingRules pricing) : ControllerBase
+    IPricingRules pricing,
+    ListTaxRules listTaxes,
+    CreateTaxRule createTax,
+    RetireTaxRule retireTax) : ControllerBase
 {
+    [HttpGet("tax-rules")]
+    public async Task<IActionResult> ListTaxRules([FromQuery] string? countryCode, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
+        Ok(await listTaxes.HandleAsync(countryCode, new PageRequest(page, pageSize), ct));
+
+    [HttpPost("tax-rules")]
+    public async Task<IActionResult> CreateTaxRule([FromBody] CreateTaxRuleRequest request, CancellationToken ct)
+    {
+        var result = await createTax.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess
+            ? Created($"/api/admin/pricing/tax-rules?countryCode={result.Value!.CountryCode}", result.Value)
+            : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("tax-rules/{taxRuleId}/retire")]
+    public async Task<IActionResult> RetireTaxRule(string taxRuleId, [FromBody] RetireTaxRuleRequest request, CancellationToken ct)
+    {
+        var result = await retireTax.HandleAsync(User.UserId()!, taxRuleId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("rules")]
     public async Task<IActionResult> List(
         [FromQuery] string? scope, [FromQuery] string? subjectUserId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)

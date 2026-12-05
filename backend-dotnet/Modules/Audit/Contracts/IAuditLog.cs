@@ -5,6 +5,7 @@ public static class AuditSubjectTypes
 {
     public const string Tailor = "Tailor";
     public const string PricingRule = "PricingRule";
+    public const string TaxRule = "TaxRule";
     public const string LegalDocument = "LegalDocument";
     public const string Guarantor = "Guarantor";
     public const string Blacklist = "Blacklist";
@@ -12,7 +13,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, LegalDocument, Guarantor, Blacklist, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -26,6 +27,8 @@ public static class AuditActions
     public const string TailorRejected = "tailor.rejected";
     public const string PricingRuleCreated = "pricing.rule_created";
     public const string PricingRuleRetired = "pricing.rule_retired";
+    public const string TaxRuleCreated = "pricing.tax_rule_created";
+    public const string TaxRuleRetired = "pricing.tax_rule_retired";
     public const string LegalDocumentPublished = "legal.document_published";
     public const string NotificationBroadcast = "notification.broadcast";
     public const string GuarantorVerified = "guarantor.verified";
@@ -39,6 +42,8 @@ public static class AuditActions
         TailorRejected,
         PricingRuleCreated,
         PricingRuleRetired,
+        TaxRuleCreated,
+        TaxRuleRetired,
         LegalDocumentPublished,
         NotificationBroadcast,
         GuarantorVerified,
