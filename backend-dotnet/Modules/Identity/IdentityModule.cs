@@ -90,6 +90,8 @@ public static class IdentityModule
         services.AddScoped<PublishLegalDocument>();
         services.AddScoped<ListLegalDocuments>();
         services.AddScoped<ListTermsAcceptances>();
+        services.AddScoped<ListUsers>();
+        services.AddScoped<GetAdminUser>();
         services.AddScoped<LegalDocumentSeeder>();
         services.AddScoped<TermsGateFilter>();
         services.Configure<MvcOptions>(options => options.Filters.AddService<TermsGateFilter>());

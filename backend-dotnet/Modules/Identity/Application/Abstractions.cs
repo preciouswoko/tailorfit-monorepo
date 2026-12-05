@@ -1,3 +1,4 @@
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Domain;
 
 namespace TailorFit.Modules.Identity.Application;
@@ -9,6 +10,11 @@ public interface IUserRepository
     Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct = default);
     Task<User?> FindByPhoneAsync(string e164, CancellationToken ct = default);
     Task<User?> FindByIdAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>The admin directory page: optional role, optional contains match on email, full name or phone.</summary>
+    Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(
+        string? role, string? search, PageRequest page, CancellationToken ct = default);
+
     Task AddAsync(User user, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

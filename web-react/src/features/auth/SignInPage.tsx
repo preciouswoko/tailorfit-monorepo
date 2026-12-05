@@ -6,7 +6,7 @@ import { useAuth } from './AuthContext';
 
 export function SignInPage() {
   const { status, notice, signIn } = useAuth();
-  const [email, setEmail] = useState('admin@tailorfit.app');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +83,7 @@ export function SignInPage() {
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="admin@tailorfit.app"
+              placeholder="you@example.com"
               autoComplete="username"
               required
             />

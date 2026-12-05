@@ -22,6 +22,7 @@ public static class NotificationModule
         services.AddScoped<ListMyNotifications>();
         services.AddScoped<MarkNotificationRead>();
         services.AddScoped<RegisterDeviceToken>();
+        services.AddScoped<BroadcastNotification>();
         return services;
     }
 

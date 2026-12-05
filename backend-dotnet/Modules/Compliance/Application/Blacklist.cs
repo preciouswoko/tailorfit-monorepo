@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Compliance.Domain;
 
@@ -25,7 +26,7 @@ public sealed class BlacklistChecker(IBlacklistRepository entries) : IBlacklist
     }
 }
 
-public sealed class AddBlacklistEntry(IBlacklistRepository entries, TimeProvider clock)
+public sealed class AddBlacklistEntry(IBlacklistRepository entries, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<BlacklistEntryResponse>> HandleAsync(
         string adminUserId, CreateBlacklistEntryRequest request, CancellationToken ct = default)
@@ -39,6 +40,9 @@ public sealed class AddBlacklistEntry(IBlacklistRepository entries, TimeProvider
         entries.Add(entry);
         if (!await entries.TrySaveChangesAsync(ct))
             return Error.Conflict($"That {kind} is already blacklisted.");
+        await audit.RecordAsync(
+            adminUserId, AuditActions.BlacklistAdded, AuditSubjectTypes.Blacklist, entry.Id,
+            $"kind: {entry.Kind}", ct);
         return BlacklistMapping.ToResponse(entry);
     }
 }
@@ -63,7 +67,7 @@ public sealed class ListBlacklistEntries(IBlacklistRepository entries)
 }
 
 /// <summary>Lifts an entry. It stays in the list (includeRemoved) with who lifted it and why.</summary>
-public sealed class LiftBlacklistEntry(IBlacklistRepository entries, TimeProvider clock)
+public sealed class LiftBlacklistEntry(IBlacklistRepository entries, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<BlacklistEntryResponse>> HandleAsync(
         string adminUserId, string entryId, RemoveBlacklistEntryRequest request, CancellationToken ct = default)
@@ -77,6 +81,9 @@ public sealed class LiftBlacklistEntry(IBlacklistRepository entries, TimeProvide
 
         entry.Lift(adminUserId, request.Reason!, clock.GetUtcNow());
         if (!await entries.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+        await audit.RecordAsync(
+            adminUserId, AuditActions.BlacklistRemoved, AuditSubjectTypes.Blacklist, entry.Id,
+            $"kind: {entry.Kind}", ct);
         return BlacklistMapping.ToResponse(entry);
     }
 }

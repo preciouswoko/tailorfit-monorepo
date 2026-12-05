@@ -34,14 +34,14 @@ public sealed class AdminTailorsController(
     [HttpPost("{tailorId}/verify")]
     public async Task<IActionResult> Verify(string tailorId, CancellationToken ct)
     {
-        var result = await verify.HandleAsync(tailorId, ct);
+        var result = await verify.HandleAsync(User.UserId()!, tailorId, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 
     [HttpPost("{tailorId}/reject")]
     public async Task<IActionResult> Reject(string tailorId, [FromBody] RejectTailorRequest request, CancellationToken ct)
     {
-        var result = await reject.HandleAsync(tailorId, request, ct);
+        var result = await reject.HandleAsync(User.UserId()!, tailorId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

@@ -10,6 +10,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/overview', label: 'Overview' },
       { to: '/users', label: 'Users & KYC' },
+      { to: '/audit', label: 'Audit log' },
     ],
   },
   {
@@ -32,6 +33,7 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     sub: 'Unified control across customers, tailors, riders and support.',
   },
   '/users': { title: 'Users & KYC', sub: 'Directory, role verification and tailor approvals.' },
+  '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
   '/orders': { title: 'Orders & Logistics', sub: 'Marketplace orders and delivery dispatch.' },
   '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
   '/payouts': { title: 'Payouts & Refunds', sub: 'Escrow, settlements and customer refunds.' },
@@ -42,8 +44,8 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
 };
 
 export function AdminLayout() {
-  const { user, accessToken, signOut } = useAuth();
-  const { connected, notifications } = useTailorFitRealtime(accessToken);
+  const { user, getAccessToken, signOut } = useAuth();
+  const { connected, notifications } = useTailorFitRealtime(getAccessToken);
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
 

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
@@ -24,6 +25,32 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
 
     public Task<User?> FindByIdAsync(string userId, CancellationToken ct = default) =>
         Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+    public async Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(
+        string? role, string? search, PageRequest page, CancellationToken ct = default)
+    {
+        var query = Users.AsNoTracking();
+        if (role is not null) query = query.Where(u => u.Role == role);
+
+        if (search is not null)
+        {
+            var term = search.ToLowerInvariant();
+            query = query.Where(u =>
+                u.Email.ToLower().Contains(term)
+                || u.FullName.ToLower().Contains(term)
+                || (u.PhoneNumber != null && u.PhoneNumber.Contains(term)));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(u => u.CreatedAtUtc)
+            .ThenBy(u => u.Id)
+            .Skip(page.Skip)
+            .Take(page.PageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
 
     public async Task AddAsync(User user, CancellationToken ct = default)
     {

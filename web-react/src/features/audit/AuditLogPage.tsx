@@ -1,0 +1,211 @@
+import { useCallback, useEffect, useState } from 'react';
+import { RingTLoader } from '../../components/RingTLoader';
+import {
+  fetchAuditEntries,
+  type AuditEntry,
+  type AuditSubjectType,
+  type PagedResponse,
+} from '../../shared/api/client';
+
+const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
+  'All',
+  'Tailor',
+  'PricingRule',
+  'LegalDocument',
+  'Guarantor',
+  'Blacklist',
+  'User',
+];
+const ACTIONS = [
+  'tailor.verified',
+  'tailor.rejected',
+  'pricing.rule_created',
+  'pricing.rule_retired',
+  'legal.document_published',
+  'notification.broadcast',
+  'guarantor.verified',
+  'guarantor.rejected',
+  'blacklist.added',
+  'blacklist.removed',
+];
+const PAGE_SIZE = 20;
+const FILTER_DEBOUNCE_MS = 300;
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+export function AuditLogPage() {
+  const [action, setAction] = useState('');
+  const [subjectType, setSubjectType] = useState<AuditSubjectType | 'All'>('All');
+  const [subjectId, setSubjectId] = useState('');
+  const [page, setPage] = useState(1);
+
+  const debouncedAction = useDebouncedValue(action.trim(), FILTER_DEBOUNCE_MS);
+  const debouncedSubjectId = useDebouncedValue(subjectId.trim(), FILTER_DEBOUNCE_MS);
+
+  const [result, setResult] = useState<PagedResponse<AuditEntry> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setResult(
+        await fetchAuditEntries({
+          action: debouncedAction || undefined,
+          subjectType: subjectType === 'All' ? undefined : subjectType,
+          subjectId: debouncedSubjectId || undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load the audit log.');
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedAction, subjectType, debouncedSubjectId, page]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const total = result?.total ?? 0;
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  return (
+    <section className="tf-card">
+      <div className="tf-toolbar">
+        <label className="tf-field tf-field-inline">
+          <span>Action</span>
+          <input
+            className="tf-input"
+            type="search"
+            list="tf-audit-actions"
+            value={action}
+            onChange={(event) => {
+              setAction(event.target.value);
+              setPage(1);
+            }}
+            placeholder="All actions"
+          />
+          <datalist id="tf-audit-actions">
+            {ACTIONS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </label>
+        <label className="tf-field tf-field-inline">
+          <span>Subject type</span>
+          <select
+            className="tf-select"
+            value={subjectType}
+            onChange={(event) => {
+              setSubjectType(event.target.value as AuditSubjectType | 'All');
+              setPage(1);
+            }}
+          >
+            {SUBJECT_TYPES.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="tf-field tf-field-grow">
+          <span>Subject id</span>
+          <input
+            className="tf-input"
+            type="search"
+            value={subjectId}
+            onChange={(event) => {
+              setSubjectId(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Tailor, rule or document id"
+          />
+        </label>
+        <span className="tf-pill tf-toolbar-count">{total} entries</span>
+      </div>
+
+      <p className="tf-muted tf-audit-note">
+        Append-only. Entries record admin decisions and can never be edited or deleted.
+      </p>
+
+      {loading ? (
+        <div className="tf-inline-state" aria-live="polite">
+          <RingTLoader size={40} />
+          <p>Loading the audit log…</p>
+        </div>
+      ) : error ? (
+        <div className="tf-inline-state" role="alert">
+          <p>{error}</p>
+          <button className="tf-button tf-button-inline" type="button" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : !result || result.items.length === 0 ? (
+        <p className="tf-empty">No audit entries match these filters.</p>
+      ) : (
+        <div className="tf-table-wrap">
+          <table className="tf-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Action</th>
+                <th>Subject</th>
+                <th>Actor</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.items.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{new Date(entry.createdAtUtc).toLocaleString()}</td>
+                  <td>
+                    <code className="tf-code">{entry.action}</code>
+                  </td>
+                  <td>
+                    <span className="tf-chip">{entry.subjectType}</span>
+                    <div className="tf-muted tf-mono">{entry.subjectId}</div>
+                  </td>
+                  <td className="tf-mono">{entry.actorUserId}</td>
+                  <td className="tf-details-cell">{entry.details || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="tf-pager">
+        <button
+          className="tf-button tf-button-secondary tf-button-inline"
+          type="button"
+          disabled={page <= 1 || loading}
+          onClick={() => setPage((current) => Math.max(1, current - 1))}
+        >
+          Previous
+        </button>
+        <span>
+          Page {page} of {lastPage}
+        </span>
+        <button
+          className="tf-button tf-button-secondary tf-button-inline"
+          type="button"
+          disabled={page >= lastPage || loading}
+          onClick={() => setPage((current) => current + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </section>
+  );
+}

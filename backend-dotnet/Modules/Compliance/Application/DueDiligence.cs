@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Compliance.Domain;
 using TailorFit.Modules.Identity.Contracts;
@@ -244,6 +245,7 @@ public sealed class VerifyGuarantor(
     GuarantorChecks checks,
     AdminGuarantorMapper mapper,
     INotificationPublisher notifications,
+    IAuditLog audit,
     TimeProvider clock)
 {
     public async Task<Result<AdminGuarantorResponse>> HandleAsync(
@@ -267,6 +269,9 @@ public sealed class VerifyGuarantor(
         guarantor.Verify(adminUserId, request.Notes, clock.GetUtcNow());
         if (!await guarantors.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        await audit.RecordAsync(
+            adminUserId, AuditActions.GuarantorVerified, AuditSubjectTypes.Guarantor, guarantor.Id,
+            "contact, ID and address checks passed", ct);
         var response = await mapper.ToResponseAsync(guarantor, ct);
         await notifications.NotifyUserAsync(
             guarantor.UserId, response.UserRole, "Guarantor verified",
@@ -277,7 +282,8 @@ public sealed class VerifyGuarantor(
 
 /// <summary>Records a failed investigation. The user sees the reason and can correct the details or replace the guarantor.</summary>
 public sealed class RejectGuarantor(
-    IGuarantorRepository guarantors, AdminGuarantorMapper mapper, INotificationPublisher notifications, TimeProvider clock)
+    IGuarantorRepository guarantors, AdminGuarantorMapper mapper, INotificationPublisher notifications,
+    IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<AdminGuarantorResponse>> HandleAsync(
         string adminUserId, string guarantorId, RejectGuarantorRequest request, CancellationToken ct = default)
@@ -295,6 +301,9 @@ public sealed class RejectGuarantor(
         guarantor.Reject(adminUserId, request.Reason!, request.Notes, clock.GetUtcNow());
         if (!await guarantors.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        await audit.RecordAsync(
+            adminUserId, AuditActions.GuarantorRejected, AuditSubjectTypes.Guarantor, guarantor.Id,
+            $"reason: {guarantor.RejectionReason}", ct);
         var response = await mapper.ToResponseAsync(guarantor, ct);
         await notifications.NotifyUserAsync(
             guarantor.UserId, response.UserRole, "Guarantor not accepted",

@@ -24,6 +24,8 @@ interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
   accessToken: string | null;
+  /** Reads the live access token; safe to hand to long-lived transports such as SignalR. */
+  getAccessToken: () => string | null;
   notice: string | null;
   signIn: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -54,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     setAccessToken(null);
   }, []);
+
+  const readAccessToken = useCallback(() => accessRef.current, []);
 
   const expire = useCallback(() => {
     clearSession();
@@ -152,7 +156,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   return (
-    <AuthContext.Provider value={{ status, user, accessToken, notice, signIn, signOut }}>
+    <AuthContext.Provider
+      value={{ status, user, accessToken, getAccessToken: readAccessToken, notice, signIn, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );
