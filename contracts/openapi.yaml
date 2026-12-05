@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.9.0
+  version: 1.10.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -763,6 +763,44 @@ components:
           properties:
             description: { type: string, nullable: true }
             photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
+    OrderStatus:
+      type: string
+      description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework.'
+      enum: [Placed, Accepted, Paid, MaterialPickup, MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed, Cancelled, Disputed, Rework]
+    OrderActor:
+      type: string
+      description: System is the platform itself (verified payment, dispatch, timers).
+      enum: [Customer, Tailor, Rider, Admin, System]
+    OrderEvent:
+      type: object
+      required: [sequence, toStatus, actor, occurredAtUtc]
+      properties:
+        sequence: { type: integer, description: '1 for Placed, then one more per change' }
+        fromStatus: { allOf: [{ $ref: '#/components/schemas/OrderStatus' }], nullable: true }
+        toStatus: { $ref: '#/components/schemas/OrderStatus' }
+        actor: { $ref: '#/components/schemas/OrderActor' }
+        reason: { type: string, nullable: true }
+        occurredAtUtc: { type: string, format: date-time }
+    OrderTimeline:
+      type: object
+      required: [orderId, title, status, priceMinor, currency, requiresMaterialPickup, nextActions, events]
+      properties:
+        orderId: { type: string }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        priceMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+        requiresMaterialPickup: { type: boolean }
+        completionDate: { type: string, format: date, nullable: true }
+        nextActions: { type: array, items: { $ref: '#/components/schemas/OrderStatus' }, description: 'States the caller may move the order to now' }
+        events: { type: array, items: { $ref: '#/components/schemas/OrderEvent' }, description: Oldest first }
+    OrderTransitionRequest:
+      type: object
+      required: [to]
+      properties:
+        to: { $ref: '#/components/schemas/OrderStatus' }
+        reason: { type: string, maxLength: 500, nullable: true, description: 'Required to cancel, dispute, send to rework, send back to sewing from fitting, and for every admin dispute resolution' }
+        completionDate: { type: string, format: date, nullable: true, description: 'Required for TimelineIssued: after today, within 365 days' }
     TailorReviewSummary:
       type: object
       required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
@@ -2044,6 +2082,44 @@ paths:
               schema: { $ref: '#/components/schemas/DesignDetail' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: Not found, not published, or the tailor is not verified }
+  /api/orders/{orderId}/timeline:
+    get:
+      summary: An order's state, the caller's next actions and every change so far (the customer, tailor and riders on the order, and Admins)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTimeline' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such order, or the caller is not part of it }
+  /api/orders/{orderId}/transitions:
+    post:
+      summary: Move an order to another state. Only moves in the transition table, by the caller's role, are allowed.
+      description: >-
+        Paid comes only from a verified payment and is never accepted here. Each change is recorded as an event and
+        notifies the other people on the order in the app and by push. Admins are told about disputes.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderTransitionRequest' }
+      responses:
+        '200':
+          description: Moved; the updated timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTimeline' }
+        '400': { description: Unknown state, or a required reason or completion date is missing or invalid }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such order, or the caller is not part of it }
+        '409': { description: 'The move is not allowed from the current state, for the caller''s role, or the order changed meanwhile' }
   /api/tailors/me/kyc-documents:
     post:
       summary: Add a KYC document and get a pre-signed upload URL (Tailor only, while Draft or Rejected)
