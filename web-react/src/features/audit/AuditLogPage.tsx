@@ -12,6 +12,8 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'Tailor',
   'PricingRule',
   'LegalDocument',
+  'Guarantor',
+  'Blacklist',
   'User',
 ];
 const ACTIONS = [
@@ -21,6 +23,10 @@ const ACTIONS = [
   'pricing.rule_retired',
   'legal.document_published',
   'notification.broadcast',
+  'guarantor.verified',
+  'guarantor.rejected',
+  'blacklist.added',
+  'blacklist.removed',
 ];
 const PAGE_SIZE = 20;
 const FILTER_DEBOUNCE_MS = 300;

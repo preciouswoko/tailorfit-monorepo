@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
 
@@ -17,6 +18,7 @@ public sealed class LoginUser(
     SessionIssuer sessions,
     AccountActivity activity,
     LoginChallenges challenges,
+    IBlacklist blacklist,
     ILogger<LoginUser> logger)
 {
     public async Task<Result<LoginOutcome>> HandleAsync(LoginRequest request, ClientOrigin origin, CancellationToken ct = default)
@@ -27,6 +29,10 @@ public sealed class LoginUser(
             if (user is not null) await activity.TrackFailedSignInAsync(user, origin, ct);
             return Error.Unauthorized(Messages.InvalidCredentials);
         }
+
+        // Only after the password matched, so the 403 can't be used to learn whether an email is blacklisted.
+        if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
+            return Error.Forbidden(Messages.Blacklisted);
 
         var assessment = await activity.AssessAsync(user, origin, ct);
         if (assessment.IsRisky && user.Role != Roles.Admin)

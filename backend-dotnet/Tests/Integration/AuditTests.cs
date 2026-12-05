@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Contracts;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Pricing.Contracts;
@@ -142,6 +143,56 @@ public class AuditTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.MethodNotAllowed, recreate.StatusCode);
     }
 
+    [Fact]
+    public async Task Guarantor_decisions_are_audited()
+    {
+        var rider = await api.CreateClientAsync(TestRoles.Rider);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var verified = await AddGuarantorAsync(rider.Http);
+        var rejected = await AddGuarantorAsync(rider.Http);
+
+        var verify = await admin.Http.PostAsJsonAsync(
+            $"/api/admin/compliance/guarantors/{verified.Id}/verify",
+            new VerifyGuarantorRequest(true, true, true, null));
+        var reject = await admin.Http.PostAsJsonAsync(
+            $"/api/admin/compliance/guarantors/{rejected.Id}/reject",
+            new RejectGuarantorRequest("Phone number did not answer.", "Tried three times."));
+
+        var verifiedEntries = await EntriesAsync($"action={AuditActions.GuarantorVerified}&subjectId={verified.Id}");
+        var rejectedEntries = await EntriesAsync($"action={AuditActions.GuarantorRejected}&subjectId={rejected.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, reject.StatusCode);
+        var entry = Assert.Single(verifiedEntries.Items);
+        Assert.Equal(AuditSubjectTypes.Guarantor, entry.SubjectType);
+        Assert.Equal(admin.UserId, entry.ActorUserId);
+        Assert.Contains("reason: Phone number did not answer.", Assert.Single(rejectedEntries.Items).Details);
+    }
+
+    [Fact]
+    public async Task Blacklist_decisions_are_audited_without_recording_the_value()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var value = $"+234{Random.Shared.NextInt64(7_000_000_000, 9_999_999_999)}";
+
+        var add = await admin.Http.PostAsJsonAsync(
+            "/api/admin/compliance/blacklist", new CreateBlacklistEntryRequest("Phone", value, "Chargeback fraud", null));
+        var entry = (await add.Content.ReadFromJsonAsync<BlacklistEntryResponse>())!;
+        var remove = await admin.Http.PostAsJsonAsync(
+            $"/api/admin/compliance/blacklist/{entry.Id}/remove", new RemoveBlacklistEntryRequest("Cleared after review."));
+        var added = await EntriesAsync($"action={AuditActions.BlacklistAdded}&subjectId={entry.Id}");
+        var removed = await EntriesAsync($"action={AuditActions.BlacklistRemoved}&subjectId={entry.Id}");
+        var allAdded = await EntriesAsync($"action={AuditActions.BlacklistAdded}&pageSize=50");
+
+        Assert.Equal(HttpStatusCode.Created, add.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
+        var addEntry = Assert.Single(added.Items);
+        Assert.Equal(AuditSubjectTypes.Blacklist, addEntry.SubjectType);
+        Assert.Contains("Phone", addEntry.Details);
+        Assert.Equal(AuditSubjectTypes.Blacklist, Assert.Single(removed.Items).SubjectType);
+        Assert.DoesNotContain(allAdded.Items, e => e.Details.Contains(value));
+    }
+
     private sealed record PendingTailor(TestUserClient Client, string Id);
 
     private async Task<PendingTailor> PendingTailorAsync()
@@ -173,6 +224,23 @@ public class AuditTests(TailorFitApiFactory api)
         var upload = (await response.Content.ReadFromJsonAsync<KycUploadResponse>())!;
         // Every reserved document needs a finished upload before the profile can be submitted.
         api.Storage.CompleteUpload(upload.UploadUrl);
+    }
+
+    private static GuarantorRequest Guarantor() => new(
+        "Audit Guarantor",
+        $"+234{Random.Shared.NextInt64(7_000_000_000, 9_999_999_999)}",
+        null,
+        "1 Audit Street, Lagos",
+        "Civil servant",
+        "Uncle",
+        "NIN",
+        $"{Random.Shared.NextInt64(10_000_000_000, 99_999_999_999)}");
+
+    private static async Task<GuarantorResponse> AddGuarantorAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync("/api/compliance/me/guarantors", Guarantor());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<GuarantorResponse>())!;
     }
 
     private async Task<PagedResponse<AuditEntryResponse>> EntriesAsync(string query)

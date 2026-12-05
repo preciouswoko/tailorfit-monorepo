@@ -63,6 +63,11 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public Task<string?> GetEmailAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct);
 
+    public Task<UserContact?> GetContactAsync(string userId, CancellationToken ct = default) =>
+        Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber))
+            .FirstOrDefaultAsync(ct);
+
     public Task<string?> GetRoleAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync(ct);
 

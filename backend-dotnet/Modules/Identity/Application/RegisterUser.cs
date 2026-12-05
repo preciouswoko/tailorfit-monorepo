@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
 
@@ -11,6 +12,7 @@ public sealed class RegisterUser(
     CurrentLegalDocuments legalDocuments,
     ITermsAcceptanceRepository acceptances,
     AccountActivity activity,
+    IBlacklist blacklist,
     TimeProvider clock)
 {
     public const int MinPasswordLength = 8;
@@ -42,6 +44,8 @@ public sealed class RegisterUser(
         }
 
         var email = User.NormalizeEmail(request.Email);
+        if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(email, phone, origin.DeviceId), ct))
+            return Error.Forbidden(Messages.Blacklisted);
         if (await users.EmailExistsAsync(email, ct))
             return Error.Conflict("An account with that email already exists.");
 
@@ -65,5 +69,6 @@ internal static class Messages
     public const string PhoneTaken = "An account with that phone number already exists.";
     public const string InvalidCredentials = "Invalid credentials.";
     public const string InvalidSession = "Session expired. Please sign in again.";
+    public const string Blacklisted = "This account can't be used. Contact support.";
     public const string InvalidResetLink = "This reset link is invalid or has expired. Request a new one.";
 }
