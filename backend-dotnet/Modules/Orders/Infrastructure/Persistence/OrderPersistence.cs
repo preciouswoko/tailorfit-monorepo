@@ -66,7 +66,37 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             c.Property(x => x.TaxName).HasColumnName("ChargeTaxName").HasMaxLength(32);
             c.Property(x => x.TaxCountryCode).HasColumnName("ChargeTaxCountryCode").HasMaxLength(2);
             c.Property(x => x.TaxRateBps).HasColumnName("ChargeTaxRateBps");
+            c.Property(x => x.DeliveryExtrasMinor).HasColumnName("ChargeDeliveryExtrasMinor");
         });
+
+        builder.OwnsOne(o => o.Delivery, d =>
+        {
+            d.Property(x => x.Method).HasColumnName("DlvMethod").HasConversion<string>().HasMaxLength(16);
+            d.Property(x => x.Express).HasColumnName("DlvExpress");
+            d.Property(x => x.TailorLatitude).HasColumnName("DlvTailorLatitude");
+            d.Property(x => x.TailorLongitude).HasColumnName("DlvTailorLongitude");
+            d.Property(x => x.TariffId).HasColumnName("DlvTariffId").HasMaxLength(16);
+            d.Property(x => x.FixedFeeRuleId).HasColumnName("DlvFixedFeeRuleId").HasMaxLength(16);
+            d.Property(x => x.DeliveryDistanceMeters).HasColumnName("DlvDeliveryDistanceMeters");
+            d.Property(x => x.DeliveryDurationSeconds).HasColumnName("DlvDeliveryDurationSeconds");
+            d.Property(x => x.DeliveryBaseMinor).HasColumnName("DlvDeliveryBaseMinor");
+            d.Property(x => x.DeliveryDistanceFeeMinor).HasColumnName("DlvDeliveryDistanceFeeMinor");
+            d.Property(x => x.DeliveryHandlingMinor).HasColumnName("DlvDeliveryHandlingMinor");
+            d.Property(x => x.DeliveryExpressMinor).HasColumnName("DlvDeliveryExpressMinor");
+            d.Property(x => x.DeliveryLongDistanceMinor).HasColumnName("DlvDeliveryLongDistanceMinor");
+            d.Property(x => x.HasMaterialPickupTrip).HasColumnName("DlvHasMaterialPickupTrip");
+            d.Property(x => x.PickupDistanceMeters).HasColumnName("DlvPickupDistanceMeters");
+            d.Property(x => x.PickupDurationSeconds).HasColumnName("DlvPickupDurationSeconds");
+            d.Property(x => x.PickupBaseMinor).HasColumnName("DlvPickupBaseMinor");
+            d.Property(x => x.PickupDistanceFeeMinor).HasColumnName("DlvPickupDistanceFeeMinor");
+            d.Property(x => x.PickupHandlingMinor).HasColumnName("DlvPickupHandlingMinor");
+            d.Property(x => x.PickupLongDistanceMinor).HasColumnName("DlvPickupLongDistanceMinor");
+            d.Ignore(x => x.DeliveryTripMinor);
+            d.Ignore(x => x.PickupTripMinor);
+            d.Ignore(x => x.TotalMinor);
+            d.Ignore(x => x.Trips);
+        });
+        builder.Ignore(o => o.IsSelfPickup);
 
         // Two racing transitions: only one wins; the other gets 409.
         builder.Property<uint>("Version").IsRowVersion();
@@ -81,6 +111,9 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         a.Property(nameof(OrderAddress.PostalCode)).HasColumnName($"{prefix}PostalCode").HasMaxLength(OrderAddress.MaxPostalCodeLength);
         a.Property(nameof(OrderAddress.PhoneNumber)).HasColumnName($"{prefix}PhoneNumber").HasMaxLength(OrderAddress.MaxPhoneLength);
         a.Property(nameof(OrderAddress.Directions)).HasColumnName($"{prefix}Directions").HasMaxLength(OrderAddress.MaxDirectionsLength);
+        a.Property(nameof(OrderAddress.Latitude)).HasColumnName($"{prefix}Latitude");
+        a.Property(nameof(OrderAddress.Longitude)).HasColumnName($"{prefix}Longitude");
+        a.Ignore(nameof(OrderAddress.HasLocation));
     }
 }
 

@@ -35,6 +35,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
     public InMemoryObjectStorage Storage { get; } = new();
     public CapturingEmail Emails { get; } = new();
     public FakePaystack Paystack { get; } = new();
+    public FakeGoogleRoutes Routes { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -52,6 +53,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");
         builder.UseSetting("PAYSTACK_SECRET_KEY", FakePaystack.SecretKey);
         builder.UseSetting("PAYSTACK_BASE_URL", "https://api.paystack.test");
+        builder.UseSetting("GOOGLE_MAPS_API_KEY", FakeGoogleRoutes.ApiKey);
+        builder.UseSetting("GOOGLE_ROUTES_BASE_URL", "https://routes.googleapis.test");
 
         builder.ConfigureTestServices(services =>
         {
@@ -60,6 +63,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
             services.RemoveAll<ITransactionalEmail>();
             services.AddSingleton<ITransactionalEmail>(Emails);
             services.AddHttpClient("paystack").ConfigurePrimaryHttpMessageHandler(() => new FakePaystackHandler(Paystack));
+            services.AddHttpClient("google-maps").ConfigurePrimaryHttpMessageHandler(() => new FakeGoogleRoutesHandler(Routes));
         });
     }
 

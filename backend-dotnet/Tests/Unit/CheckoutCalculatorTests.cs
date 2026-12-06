@@ -14,7 +14,7 @@ public class CheckoutCalculatorTests
     [Fact]
     public void The_customer_pays_the_displayed_prices_and_the_vat_is_the_part_inside_them()
     {
-        var totals = CheckoutCalculator.Calculate(75_000_00, 2_000_00, 1, 0, Vat());
+        var totals = CheckoutCalculator.Calculate(75_000_00, 2_000_00, 0, Vat());
 
         Assert.Equal(77_000_00, totals.TotalMinor);
         var garment = totals.Lines.Single(l => l.Kind == ChargeKind.Garment);
@@ -28,11 +28,11 @@ public class CheckoutCalculatorTests
     [Fact]
     public void Exempt_charges_carry_no_tax_and_no_rule_means_no_tax()
     {
-        var deliveryExempt = CheckoutCalculator.Calculate(10_000_00, 1_000_00, 2, 0, Vat(delivery: false));
+        var deliveryExempt = CheckoutCalculator.Calculate(10_000_00, 2_000_00, 0, Vat(delivery: false));
         Assert.Equal(0, deliveryExempt.Lines.Single(l => l.Kind == ChargeKind.Delivery).TaxMinor);
         Assert.Equal(2_000_00, deliveryExempt.Lines.Single(l => l.Kind == ChargeKind.Delivery).AmountMinor);
 
-        var untaxed = CheckoutCalculator.Calculate(10_000_00, 1_000_00, 1, 0, null);
+        var untaxed = CheckoutCalculator.Calculate(10_000_00, 1_000_00, 0, null);
         Assert.Equal(0, untaxed.TaxMinor);
         Assert.Equal(11_000_00, untaxed.TotalMinor);
     }
@@ -40,7 +40,7 @@ public class CheckoutCalculatorTests
     [Fact]
     public void A_service_fee_is_a_share_of_the_garment_and_taxed_like_the_rule_says()
     {
-        var totals = CheckoutCalculator.Calculate(80_000_00, 0, 0, 250, Vat(bps: 1_000));
+        var totals = CheckoutCalculator.Calculate(80_000_00, 0, 250, Vat(bps: 1_000));
 
         var fee = totals.Lines.Single(l => l.Kind == ChargeKind.ServiceFee);
         Assert.Equal(2_000_00, fee.AmountMinor);

@@ -16,11 +16,16 @@ public sealed record OrderPlacement(
     OrderAddress? MaterialPickupAddress,
     string? Notes,
     OrderPricing Pricing,
-    OrderCharges Charges);
+    OrderCharges Charges,
+    OrderDelivery? Delivery = null);
 
-/// <summary>A place a rider goes: the customer's delivery address or where their fabric is collected.</summary>
+/// <summary>
+/// A place a rider goes: the customer's delivery address or where their fabric is collected. The coordinates come from
+/// the pin the customer drops in the app; delivery prices use the road route to them.
+/// </summary>
 public sealed partial record OrderAddress(
-    string Line, string City, string? Region, string CountryCode, string? PostalCode, string PhoneNumber, string? Directions)
+    string Line, string City, string? Region, string CountryCode, string? PostalCode, string PhoneNumber, string? Directions,
+    double? Latitude = null, double? Longitude = null)
 {
     public const int MaxLineLength = 200;
     public const int MaxCityLength = 100;
@@ -31,7 +36,8 @@ public sealed partial record OrderAddress(
 
     /// <summary>A trimmed, upper-cased copy, or the first problem with it (named with <paramref name="label"/>).</summary>
     public static (OrderAddress? Address, string? Problem) Create(
-        string label, string? line, string? city, string? region, string? countryCode, string? postalCode, string? phoneNumber, string? directions)
+        string label, string? line, string? city, string? region, string? countryCode, string? postalCode, string? phoneNumber, string? directions,
+        double? latitude = null, double? longitude = null)
     {
         static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -42,7 +48,9 @@ public sealed partial record OrderAddress(
             Clean(countryCode)?.ToUpperInvariant() ?? string.Empty,
             Clean(postalCode),
             Clean(phoneNumber)?.Replace(" ", string.Empty) ?? string.Empty,
-            Clean(directions));
+            Clean(directions),
+            latitude,
+            longitude);
 
         string? problem =
             address.Line.Length is 0 or > MaxLineLength ? $"{label}.line is required (max {MaxLineLength} characters)."
@@ -52,9 +60,14 @@ public sealed partial record OrderAddress(
             : address.PostalCode?.Length > MaxPostalCodeLength ? $"{label}.postalCode is too long (max {MaxPostalCodeLength} characters)."
             : !PhonePattern().IsMatch(address.PhoneNumber) ? $"{label}.phoneNumber must be in international format, like +2348012345678."
             : address.Directions?.Length > MaxDirectionsLength ? $"{label}.directions is too long (max {MaxDirectionsLength} characters)."
+            : (latitude is null) != (longitude is null) ? $"{label}.latitude and {label}.longitude go together."
+            : address.HasLocation && !(latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180)
+                ? $"{label}.latitude must be between -90 and 90 and {label}.longitude between -180 and 180."
             : null;
         return problem is null ? (address, null) : (null, problem);
     }
+
+    public bool HasLocation => Latitude is not null && Longitude is not null;
 
     [GeneratedRegex("^[A-Z]{2}$")]
     private static partial Regex CountryCodePattern();
@@ -95,14 +108,72 @@ public sealed record OrderCharges(
     string? TaxRuleId,
     string? TaxName,
     string TaxCountryCode,
-    int TaxRateBps)
+    int TaxRateBps,
+    long DeliveryExtrasMinor = 0)
 {
+    /// <summary>
+    /// What the customer is told about <see cref="DeliveryExtrasMinor"/>: it's held, not charged, and refunded if unused.
+    /// </summary>
+    public const string ExtrasPolicy =
+        "Held for any delivery extras, like rider waiting time or a detour. Whatever isn't used is refunded to you when your order is completed.";
+
     /// <summary>Throws when the parts don't add up: a snapshot that doesn't balance is a bug, not user input.</summary>
     public OrderCharges Checked()
     {
-        if (GarmentMinor + DeliveryFeeMinor + ServiceFeeMinor != TotalMinor) throw new InvalidOperationException("Charges don't add up to the total.");
+        if (DeliveryExtrasMinor < 0) throw new InvalidOperationException("The extras buffer can't be negative.");
+        if (GarmentMinor + DeliveryFeeMinor + ServiceFeeMinor + DeliveryExtrasMinor != TotalMinor)
+            throw new InvalidOperationException("Charges don't add up to the total.");
         if (GarmentTaxMinor + DeliveryTaxMinor + ServiceFeeTaxMinor != TaxMinor) throw new InvalidOperationException("Taxes don't add up.");
         if (TaxMinor < 0 || TaxMinor > TotalMinor) throw new InvalidOperationException("Tax must be part of the total.");
         return this;
     }
+}
+
+/// <summary>How the garment reaches the customer: a TailorFit rider, or the customer collects it from the tailor.</summary>
+public enum DeliveryMethod
+{
+    Delivery,
+    SelfPickup
+}
+
+/// <summary>
+/// The delivery part of the checkout, frozen when the order is placed: the method, the road routes and every part of
+/// each trip's fee, the tariff used and the tailor's location at the time. Trip fees are VAT-inclusive and add up to
+/// <see cref="OrderCharges.DeliveryFeeMinor"/>. A self-pickup order has no trips. The rider's pay is not here: dispatch
+/// fixes it when a rider accepts (T20).
+/// </summary>
+public sealed record OrderDelivery(
+    DeliveryMethod Method,
+    bool Express,
+    double TailorLatitude,
+    double TailorLongitude,
+    string? TariffId,
+    string? FixedFeeRuleId,
+    long DeliveryDistanceMeters,
+    int DeliveryDurationSeconds,
+    long DeliveryBaseMinor,
+    long DeliveryDistanceFeeMinor,
+    long DeliveryHandlingMinor,
+    long DeliveryExpressMinor,
+    long DeliveryLongDistanceMinor,
+    bool HasMaterialPickupTrip,
+    long PickupDistanceMeters,
+    int PickupDurationSeconds,
+    long PickupBaseMinor,
+    long PickupDistanceFeeMinor,
+    long PickupHandlingMinor,
+    long PickupLongDistanceMinor)
+{
+    public long DeliveryTripMinor =>
+        DeliveryBaseMinor + DeliveryDistanceFeeMinor + DeliveryHandlingMinor + DeliveryExpressMinor + DeliveryLongDistanceMinor;
+
+    public long PickupTripMinor => PickupBaseMinor + PickupDistanceFeeMinor + PickupHandlingMinor + PickupLongDistanceMinor;
+
+    public long TotalMinor => DeliveryTripMinor + PickupTripMinor;
+
+    public int Trips => Method == DeliveryMethod.SelfPickup ? 0 : HasMaterialPickupTrip ? 2 : 1;
+
+    /// <summary>The customer collects from the tailor: no trips, no fee.</summary>
+    public static OrderDelivery SelfPickup(double tailorLatitude, double tailorLongitude) =>
+        new(DeliveryMethod.SelfPickup, false, tailorLatitude, tailorLongitude, null, null, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0);
 }

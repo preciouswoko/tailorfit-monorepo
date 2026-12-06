@@ -11,7 +11,7 @@ public static class PricingModule
     /// <summary>TailorFit's default share: 20% (decision 2: 80% tailor, 20% TailorFit).</summary>
     public const int DefaultCommissionBps = 2000;
 
-    /// <summary>TailorFit's share of each delivery fee: 10%, like the tailor commission pattern.</summary>
+    /// <summary>TailorFit's share of each trip fee: 10%; the rider gets 90% when the trip is completed.</summary>
     public const int DefaultRiderCommissionBps = 1000;
 
     /// <summary>Placeholder delivery fee per leg until set in configuration or by an admin rule.</summary>
@@ -22,6 +22,12 @@ public static class PricingModule
     /// small company under the Nigeria Tax Act 2025 turnover threshold) and an admin adds a tax rule when it must.
     /// </summary>
     public const int DefaultVatBps = 0;
+
+    /// <summary>
+    /// Placeholder global delivery rates (Precious's illustrative Lagos figures), seeded once until an admin sets real
+    /// rates per country and city: ₦500 + ₦150/km per trip, express +₦300, and a ₦2,000 refundable extras buffer.
+    /// </summary>
+    public static readonly DeliveryTariffDefaults DefaultDeliveryTariff = new("NGN", 500_00, 150_00, 0, 300_00, 2_000_00);
 
     public static IServiceCollection AddPricingModule(this IServiceCollection services, IConfiguration config)
     {
@@ -45,6 +51,16 @@ public static class PricingModule
         services.AddScoped<CreateTaxRule>();
         services.AddScoped<RetireTaxRule>();
         services.AddScoped<TaxSeeder>();
+
+        services.AddSingleton(DefaultDeliveryTariff);
+        services.AddScoped<IDeliveryTariffRepository, DeliveryTariffRepository>();
+        services.AddScoped<ListDeliveryTariffs>();
+        services.AddScoped<CreateDeliveryTariff>();
+        services.AddScoped<RetireDeliveryTariff>();
+        services.AddScoped<DeliveryTariffSeeder>();
+        services.AddScoped<IDeliverySettingsRepository, DeliverySettingsRepository>();
+        services.AddScoped<GetDeliverySettings>();
+        services.AddScoped<UpdateDeliverySettings>();
         return services;
     }
 
@@ -52,5 +68,6 @@ public static class PricingModule
     {
         await scopedServices.GetRequiredService<PricingSeeder>().SeedAsync(ct);
         await scopedServices.GetRequiredService<TaxSeeder>().SeedAsync(ct);
+        await scopedServices.GetRequiredService<DeliveryTariffSeeder>().SeedAsync(ct);
     }
 }

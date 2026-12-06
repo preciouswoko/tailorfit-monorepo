@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Maps;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
 using TailorFit.Modules.Admin;
@@ -40,6 +41,8 @@ public class CompositionTests
             .AddSingleton<IHostApplicationLifetime, TestApplicationLifetime>();
         services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+        services.AddHttpClient();
+        services.AddSingleton<IRoutePlanner, GoogleRoutePlanner>();
         services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddOrdersModule().AddPaymentsModule().AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
