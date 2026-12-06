@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.14.0
+  version: 1.15.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -821,7 +821,7 @@ components:
         designId: { type: string, description: 'A Published, available design of a Verified tailor' }
         measurementVersionId: { type: string, description: 'A version of one of the customer''s own measurement sets. The tailor sees exactly these numbers.' }
         deliveryAddress: { $ref: '#/components/schemas/OrderAddress' }
-        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Set when the customer supplies the fabric; a rider collects it after payment' }
+        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Where a rider collects the fabric and takes it to the tailor. Required, with a map pin, when deliveryMethod is Delivery: every delivery order is two trips, the fabric run and the garment run. Must be empty for SelfPickup.' }
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }

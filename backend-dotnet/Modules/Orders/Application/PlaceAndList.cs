@@ -175,6 +175,8 @@ public sealed class PlaceOrder(
             return Error.Validation("deliveryMethod must be Delivery or SelfPickup.");
         if (method == DeliveryMethod.SelfPickup && request.MaterialPickupAddress is not null)
             return Error.Validation("With self-pickup, take your fabric to the tailor yourself: leave materialPickupAddress empty.");
+        if (method == DeliveryMethod.Delivery && request.MaterialPickupAddress is null)
+            return Error.Validation("Delivery includes the fabric run: add materialPickupAddress so a rider can collect your fabric and take it to the tailor. If you'd rather drop it off yourself, choose self-pickup.");
         if (method == DeliveryMethod.SelfPickup && request.Express)
             return Error.Validation("Express applies to rider delivery only.");
 
