@@ -1,0 +1,312 @@
+namespace TailorFit.Modules.Dispatch.Domain;
+
+/// <summary>
+/// One rider trip for an order: the fabric run from the customer to the tailor, or the garment run back. It is offered
+/// to one rider at a time for <see cref="OfferWindow"/>; the first rider to accept is assigned and their share of the
+/// trip fee is locked then, so later pricing changes never alter what they were promised.
+/// </summary>
+public sealed class DeliveryLeg
+{
+    public static readonly TimeSpan OfferWindow = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>A rider who declined or let an offer lapse isn't asked again for this trip until this long has passed.</summary>
+    public static readonly TimeSpan AskAgainAfter = TimeSpan.FromMinutes(5);
+
+    public const int MaxReasonLength = 500;
+
+    private readonly List<LegOffer> _offers = [];
+
+    private DeliveryLeg() { }
+
+    public string Id { get; private set; } = $"LEG-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
+    public string OrderId { get; private set; } = string.Empty;
+    public LegKind Kind { get; private set; }
+    public LegStatus Status { get; private set; }
+
+    public double FromLatitude { get; private set; }
+    public double FromLongitude { get; private set; }
+    public string FromArea { get; private set; } = string.Empty;
+    public double ToLatitude { get; private set; }
+    public double ToLongitude { get; private set; }
+    public string ToArea { get; private set; } = string.Empty;
+    public long DistanceMeters { get; private set; }
+
+    /// <summary>What the customer paid for this trip at checkout (kobo).</summary>
+    public long FeeMinor { get; private set; }
+
+    /// <summary>The rider's share of <see cref="FeeMinor"/> in basis points, from the order's pricing snapshot.</summary>
+    public int RiderShareBps { get; private set; }
+
+    public string Currency { get; private set; } = "NGN";
+
+    public string? RiderId { get; private set; }
+    public string? RiderUserId { get; private set; }
+
+    /// <summary>The rider's pay for this trip, fixed when they accept. Paid out when the trip is completed (T24).</summary>
+    public long? RiderPayMinor { get; private set; }
+
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public DateTimeOffset? AssignedAtUtc { get; private set; }
+    public DateTimeOffset? CompletedAtUtc { get; private set; }
+    public DateTimeOffset? CancelledAtUtc { get; private set; }
+
+    /// <summary>When a trip with no rider is searched again.</summary>
+    public DateTimeOffset? NextSearchAtUtc { get; private set; }
+
+    /// <summary>Searches that found nobody since the last offer; the first one tells the operations team.</summary>
+    public int EmptySearches { get; private set; }
+
+    public IReadOnlyList<LegOffer> Offers => _offers;
+
+    public LegOffer? PendingOffer => _offers.FirstOrDefault(o => o.Status == OfferStatus.Pending);
+
+    public bool IsOpen => Status is LegStatus.Searching or LegStatus.Offered or LegStatus.Assigned;
+
+    /// <summary>What the rider earns if they take the trip now: <see cref="FeeMinor"/> × share, rounded half away from zero.</summary>
+    public long ExpectedRiderPayMinor =>
+        (long)Math.Round(FeeMinor * (decimal)RiderShareBps / 10_000m, MidpointRounding.AwayFromZero);
+
+    public static DeliveryLeg Plan(LegPlan plan, DateTimeOffset now)
+    {
+        if (plan.FeeMinor < 0) throw new ArgumentOutOfRangeException(nameof(plan), "A trip fee can't be negative.");
+        if (plan.RiderShareBps is < 0 or > 10_000) throw new ArgumentOutOfRangeException(nameof(plan), "The rider share must be 0 to 10,000 bps.");
+
+        return new DeliveryLeg
+        {
+            OrderId = plan.OrderId,
+            Kind = plan.Kind,
+            Status = LegStatus.Searching,
+            FromLatitude = plan.FromLatitude,
+            FromLongitude = plan.FromLongitude,
+            FromArea = Trim(plan.FromArea),
+            ToLatitude = plan.ToLatitude,
+            ToLongitude = plan.ToLongitude,
+            ToArea = Trim(plan.ToArea),
+            DistanceMeters = plan.DistanceMeters,
+            FeeMinor = plan.FeeMinor,
+            RiderShareBps = plan.RiderShareBps,
+            Currency = plan.Currency,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+            NextSearchAtUtc = now
+        };
+    }
+
+    /// <summary>
+    /// Riders not to ask now: anyone with a live offer, anyone taken off this trip by an admin, and anyone who declined
+    /// or let an offer lapse recently.
+    /// </summary>
+    public IReadOnlySet<string> RidersNotToAsk(DateTimeOffset now) => _offers
+        .Where(o => o.Status is OfferStatus.Pending or OfferStatus.Accepted
+            || (o.RespondedAtUtc ?? o.ExpiresAtUtc) > now - AskAgainAfter)
+        .Select(o => o.RiderId)
+        .ToHashSet();
+
+    public bool IsDueForSearch(DateTimeOffset now) => Status == LegStatus.Searching && (NextSearchAtUtc is null || NextSearchAtUtc <= now);
+
+    public LegOffer Offer(string riderId, string riderUserId, DateTimeOffset now)
+    {
+        if (Status != LegStatus.Searching) throw new InvalidOperationException($"Only a trip still looking for a rider can be offered, not {Status}.");
+
+        var offer = LegOffer.Create(Id, riderId, riderUserId, now, now + OfferWindow);
+        _offers.Add(offer);
+        Status = LegStatus.Offered;
+        NextSearchAtUtc = null;
+        EmptySearches = 0;
+        UpdatedAtUtc = now;
+        return offer;
+    }
+
+    /// <summary>Nobody suitable is nearby: look again after <see cref="RetryAfter"/>. True the first time, to raise it once.</summary>
+    public bool NoRiderFound(DateTimeOffset now)
+    {
+        if (Status != LegStatus.Searching) throw new InvalidOperationException($"This trip isn't searching; it is {Status}.");
+
+        EmptySearches++;
+        NextSearchAtUtc = now + RetryAfter;
+        UpdatedAtUtc = now;
+        return EmptySearches == 1;
+    }
+
+    public LegRefusal? Accept(string offerId, string riderUserId, DateTimeOffset now)
+    {
+        var offer = _offers.FirstOrDefault(o => o.Id == offerId && o.RiderUserId == riderUserId);
+        if (offer is null) return LegRefusal.NotFound;
+        if (offer.Status != OfferStatus.Pending || Status != LegStatus.Offered) return LegRefusal.NoLongerOpen;
+        if (now > offer.ExpiresAtUtc)
+        {
+            ExpirePendingOffer(now);
+            return LegRefusal.NoLongerOpen;
+        }
+
+        offer.Respond(OfferStatus.Accepted, now);
+        AssignTo(offer.RiderId, offer.RiderUserId, now);
+        return null;
+    }
+
+    public LegRefusal? Decline(string offerId, string riderUserId, DateTimeOffset now)
+    {
+        var offer = _offers.FirstOrDefault(o => o.Id == offerId && o.RiderUserId == riderUserId);
+        if (offer is null) return LegRefusal.NotFound;
+        if (offer.Status != OfferStatus.Pending) return LegRefusal.NoLongerOpen;
+
+        offer.Respond(OfferStatus.Declined, now);
+        BackToSearching(now);
+        return null;
+    }
+
+    /// <summary>Ends an offer that ran out of time; true when there was one.</summary>
+    public bool ExpirePendingOffer(DateTimeOffset now)
+    {
+        if (PendingOffer is not { } offer || now <= offer.ExpiresAtUtc) return false;
+
+        offer.Respond(OfferStatus.Expired, now);
+        BackToSearching(now);
+        return true;
+    }
+
+    /// <summary>
+    /// An admin takes the trip off its rider (or withdraws a live offer) and either names the next rider or lets dispatch
+    /// search again. Returns the rider user id who lost the trip, if any.
+    /// </summary>
+    public string? Reassign(string? riderId, string? riderUserId, DateTimeOffset now)
+    {
+        if (!IsOpen) throw new InvalidOperationException($"A {Status} trip can't be reassigned.");
+        if ((riderId is null) != (riderUserId is null)) throw new ArgumentException("Give both the rider id and user id, or neither.");
+
+        var previous = RiderUserId;
+        PendingOffer?.Respond(OfferStatus.Withdrawn, now);
+        RiderId = null;
+        RiderUserId = null;
+        RiderPayMinor = null;
+        AssignedAtUtc = null;
+
+        if (riderId is null) BackToSearching(now);
+        else AssignTo(riderId, riderUserId!, now);
+        return previous;
+    }
+
+    public void Complete(DateTimeOffset now)
+    {
+        if (Status == LegStatus.Completed) return;
+        if (Status != LegStatus.Assigned) throw new InvalidOperationException($"Only an assigned trip can be completed, not {Status}.");
+
+        Status = LegStatus.Completed;
+        CompletedAtUtc = now;
+        NextSearchAtUtc = null;
+        UpdatedAtUtc = now;
+    }
+
+    public void Cancel(DateTimeOffset now)
+    {
+        if (!IsOpen) return;
+
+        PendingOffer?.Respond(OfferStatus.Withdrawn, now);
+        Status = LegStatus.Cancelled;
+        CancelledAtUtc = now;
+        NextSearchAtUtc = null;
+        UpdatedAtUtc = now;
+    }
+
+    private void AssignTo(string riderId, string riderUserId, DateTimeOffset now)
+    {
+        RiderId = riderId;
+        RiderUserId = riderUserId;
+        RiderPayMinor = ExpectedRiderPayMinor;
+        Status = LegStatus.Assigned;
+        AssignedAtUtc = now;
+        NextSearchAtUtc = null;
+        EmptySearches = 0;
+        UpdatedAtUtc = now;
+    }
+
+    private void BackToSearching(DateTimeOffset now)
+    {
+        Status = LegStatus.Searching;
+        NextSearchAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
+    private static string Trim(string? area)
+    {
+        var value = (area ?? string.Empty).Trim();
+        return value.Length > 100 ? value[..100] : value;
+    }
+}
+
+/// <summary>Everything needed to plan a trip, taken from the order's checkout snapshot.</summary>
+public sealed record LegPlan(
+    string OrderId, LegKind Kind,
+    double FromLatitude, double FromLongitude, string FromArea,
+    double ToLatitude, double ToLongitude, string ToArea,
+    long DistanceMeters, long FeeMinor, int RiderShareBps, string Currency);
+
+/// <summary>One rider asked to take a trip. A trip has at most one pending offer at a time.</summary>
+public sealed class LegOffer
+{
+    private LegOffer() { }
+
+    public string Id { get; private set; } = $"OFR-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
+    public string LegId { get; private set; } = string.Empty;
+    public string RiderId { get; private set; } = string.Empty;
+    public string RiderUserId { get; private set; } = string.Empty;
+    public OfferStatus Status { get; private set; }
+    public DateTimeOffset OfferedAtUtc { get; private set; }
+    public DateTimeOffset ExpiresAtUtc { get; private set; }
+    public DateTimeOffset? RespondedAtUtc { get; private set; }
+
+    internal static LegOffer Create(string legId, string riderId, string riderUserId, DateTimeOffset now, DateTimeOffset expiresAt) =>
+        new()
+        {
+            LegId = legId,
+            RiderId = riderId,
+            RiderUserId = riderUserId,
+            Status = OfferStatus.Pending,
+            OfferedAtUtc = now,
+            ExpiresAtUtc = expiresAt
+        };
+
+    internal void Respond(OfferStatus status, DateTimeOffset now)
+    {
+        Status = status;
+        RespondedAtUtc = now;
+    }
+}
+
+public enum LegKind
+{
+    /// <summary>Customer's fabric to the tailor.</summary>
+    MaterialPickup,
+
+    /// <summary>Finished garment from the tailor to the customer.</summary>
+    Delivery
+}
+
+public enum LegStatus
+{
+    Searching,
+    Offered,
+    Assigned,
+    Completed,
+    Cancelled
+}
+
+public enum OfferStatus
+{
+    Pending,
+    Accepted,
+    Declined,
+    Expired,
+    Withdrawn
+}
+
+public enum LegRefusal
+{
+    /// <summary>No such offer for this rider.</summary>
+    NotFound,
+
+    /// <summary>The offer was already answered, ran out of time, or was withdrawn.</summary>
+    NoLongerOpen
+}

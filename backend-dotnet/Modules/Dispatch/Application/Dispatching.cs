@@ -1,0 +1,257 @@
+using Microsoft.Extensions.Logging;
+using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Dispatch.Domain;
+using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Riders.Contracts;
+
+namespace TailorFit.Modules.Dispatch.Application;
+
+/// <summary>
+/// Finds the nearest rider who may take a trip right now: online in the location index and in the rider directory,
+/// verified, past due diligence (a verified guarantor), not blacklisted, and not already busy with another offer or trip.
+/// Checks run every time, so a rider blacklisted while online is never offered work.
+/// </summary>
+public sealed class RiderMatcher(
+    IRiderLocations locations,
+    IRiderDirectory riders,
+    IDueDiligence dueDiligence,
+    IUserDirectory users,
+    IBlacklist blacklist,
+    IDeliveryLegRepository legs)
+{
+    public const double SearchRadiusKm = 15;
+    private const int Candidates = 20;
+
+    /// <summary>The rider to offer this trip to, or null when nobody suitable is nearby (or locations are down).</summary>
+    public async Task<RiderReference?> FindAsync(DeliveryLeg leg, IReadOnlySet<string> skip, CancellationToken ct = default)
+    {
+        if (!locations.IsAvailable) return null;
+
+        IReadOnlyList<NearbyRider> nearby;
+        try
+        {
+            nearby = await locations.NearestOnlineAsync(leg.FromLatitude, leg.FromLongitude, SearchRadiusKm, Candidates, ct);
+        }
+        catch (RiderLocationUnavailableException)
+        {
+            return null;
+        }
+
+        var candidates = nearby.Where(r => !skip.Contains(r.RiderId)).ToList();
+        if (candidates.Count == 0) return null;
+
+        var busy = await legs.BusyRiderIdsAsync(candidates.Select(c => c.RiderId).ToList(), ct);
+        foreach (var candidate in candidates.Where(c => !busy.Contains(c.RiderId)))
+        {
+            var rider = await MayTakeWorkAsync(candidate.RiderId, ct);
+            if (rider is not null) return rider;
+        }
+
+        return null;
+    }
+
+    /// <summary>The rider when they are verified, online, past due diligence and not blacklisted; otherwise null.</summary>
+    public async Task<RiderReference?> MayTakeWorkAsync(string riderId, CancellationToken ct = default)
+    {
+        var rider = await riders.FindAsync(riderId, ct);
+        if (rider is not { IsVerified: true, IsOnline: true }) return null;
+        if (!await dueDiligence.CanRiderGoOnlineAsync(rider.UserId, ct)) return null;
+
+        var contact = await users.GetContactAsync(rider.UserId, ct);
+        if (contact is null || await blacklist.IsBlacklistedAsync(new BlacklistCheck(contact.Email, contact.PhoneNumber), ct)) return null;
+        return rider;
+    }
+}
+
+/// <summary>Offers a trip to the next suitable rider, or schedules another search and tells operations once.</summary>
+public sealed class LegDispatcher(
+    IDeliveryLegRepository legs,
+    RiderMatcher matcher,
+    INotificationPublisher notifications)
+{
+    /// <summary>True when an offer went out. The trip must be Searching and tracked.</summary>
+    public async Task<bool> TryOfferAsync(DeliveryLeg leg, DateTimeOffset now, IReadOnlySet<string>? alsoSkip = null, CancellationToken ct = default)
+    {
+        if (!leg.IsDueForSearch(now)) return false;
+
+        var skip = leg.RidersNotToAsk(now);
+        if (alsoSkip is not null) skip = skip.Union(alsoSkip).ToHashSet();
+
+        var rider = await matcher.FindAsync(leg, skip, ct);
+        if (rider is null)
+        {
+            var firstMiss = leg.NoRiderFound(now);
+            if (!await legs.TrySaveChangesAsync(ct)) return false;
+            if (firstMiss)
+            {
+                await notifications.NotifyRoleAsync("Admin", "No rider nearby",
+                    $"We couldn't find a free rider for the {Describe(leg.Kind)} on order {leg.OrderId} ({leg.FromArea}). " +
+                    "We'll keep looking every 30 seconds, and you can assign a rider from the dispatch screen.", ct: ct);
+            }
+            return false;
+        }
+
+        leg.Offer(rider.RiderId, rider.UserId, now);
+        if (!await legs.TrySaveChangesAsync(ct)) return false;
+
+        await notifications.NotifyUserAsync(rider.UserId, "Rider", "New delivery job",
+            $"{Capitalise(Describe(leg.Kind))} from {leg.FromArea} to {leg.ToArea}, about {Money.Km(leg.DistanceMeters)}. " +
+            $"You'll earn {Money.Naira(leg.ExpectedRiderPayMinor)}. Tap to accept within {(int)DeliveryLeg.OfferWindow.TotalSeconds} seconds.",
+            ct: ct);
+        return true;
+    }
+
+    internal static string Describe(LegKind kind) => kind == LegKind.MaterialPickup ? "fabric pickup" : "garment delivery";
+
+    private static string Capitalise(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+}
+
+/// <summary>Creates an order's trips from its checkout snapshot. Planning the same trip twice does nothing.</summary>
+public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispatcher, TimeProvider clock, ILogger<LegPlanner> logger)
+{
+    /// <summary>Plans the trip if it doesn't exist yet and offers it straight away.</summary>
+    public async Task EnsureAsync(OrderDispatchInfo order, LegKind kind, CancellationToken ct = default)
+    {
+        var existing = await legs.ListForOrderAsync(order.OrderId, ct);
+        if (existing.Any(l => l.Kind == kind && l.Status != LegStatus.Cancelled)) return;
+
+        var plan = Plan(order, kind);
+        if (plan is null)
+        {
+            logger.LogWarning("Order {OrderId} has no map pins for its {Kind} trip; it can't be dispatched.", order.OrderId, kind);
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var leg = DeliveryLeg.Plan(plan, now);
+        legs.Add(leg);
+        // Another request may have planned it at the same moment; the unique index keeps one.
+        if (!await legs.TrySaveChangesAsync(ct)) return;
+        await dispatcher.TryOfferAsync(leg, now, ct: ct);
+    }
+
+    private static LegPlan? Plan(OrderDispatchInfo o, LegKind kind)
+    {
+        var (from, to, meters, fee) = kind == LegKind.MaterialPickup
+            ? (o.FabricPickup, o.Tailor, o.PickupDistanceMeters, o.PickupRiderBasisMinor)
+            : (o.Tailor, o.Customer, o.DeliveryDistanceMeters, o.DeliveryRiderBasisMinor);
+        if (from is null || to is null) return null;
+
+        return new LegPlan(o.OrderId, kind, from.Latitude, from.Longitude, from.Area, to.Latitude, to.Longitude, to.Area,
+            meters, fee, o.RiderShareBps, o.Currency);
+    }
+}
+
+/// <summary>
+/// Reacts to order changes: payment for an order with fabric to collect plans the fabric run and moves the order to
+/// MaterialPickup; ReadyForPickup plans the garment run; the tailor receiving the fabric or the garment being delivered
+/// completes the trip; cancelling the order cancels its open trips. <see cref="DispatchSweep"/> repairs anything missed.
+/// </summary>
+public sealed class OrderDispatchListener(
+    IOrderWorkflow orders,
+    IDeliveryLegRepository legs,
+    LegPlanner planner,
+    TimeProvider clock) : IOrderStatusChangedHandler
+{
+    public async Task HandleAsync(OrderStatusChanged change, CancellationToken ct = default)
+    {
+        switch (change.ToStatus)
+        {
+            case "Paid":
+            case "MaterialPickup":
+            case "ReadyForPickup":
+            case "OutForDelivery":
+                await PlanAsync(change.OrderId, ct);
+                break;
+            case "MaterialReceived":
+                await FinishAsync(change.OrderId, LegKind.MaterialPickup, ct);
+                break;
+            case "Delivered":
+                await FinishAsync(change.OrderId, LegKind.Delivery, ct);
+                break;
+            case "Cancelled":
+                await CancelAllAsync(change.OrderId, ct);
+                break;
+        }
+    }
+
+    /// <summary>Makes sure the trip the order is waiting for exists. Safe to call again and again.</summary>
+    public async Task PlanAsync(string orderId, CancellationToken ct = default)
+    {
+        var order = await orders.FindForDispatchAsync(orderId, ct);
+        if (order is not { IsRiderDelivery: true }) return;
+
+        switch (order.Status)
+        {
+            case "Paid" when order.RequiresMaterialPickup:
+                await planner.EnsureAsync(order, LegKind.MaterialPickup, ct);
+                await orders.ApplySystemTransitionAsync(orderId, "MaterialPickup", ct: ct);
+                break;
+            case "MaterialPickup":
+                await planner.EnsureAsync(order, LegKind.MaterialPickup, ct);
+                break;
+            case "ReadyForPickup":
+            case "OutForDelivery":
+                await planner.EnsureAsync(order, LegKind.Delivery, ct);
+                break;
+        }
+    }
+
+    /// <summary>Completes the assigned trip. A trip nobody took (the fabric came another way) is cancelled instead.</summary>
+    private async Task FinishAsync(string orderId, LegKind kind, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var leg in (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.Kind == kind && l.IsOpen))
+        {
+            if (leg.Status == LegStatus.Assigned) leg.Complete(now);
+            else leg.Cancel(now);
+        }
+        await legs.TrySaveChangesAsync(ct);
+    }
+
+    private async Task CancelAllAsync(string orderId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var leg in await legs.ListForOrderAsync(orderId, ct)) leg.Cancel(now);
+        await legs.TrySaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// Runs every few seconds: ends offers whose 30 seconds are up and asks the next rider, searches again for trips that
+/// found nobody, and plans any trip an order is waiting for but doesn't have (for example after a crash).
+/// </summary>
+public sealed class DispatchSweep(
+    IDeliveryLegRepository legs,
+    LegDispatcher dispatcher,
+    OrderDispatchListener listener,
+    IOrderWorkflow orders,
+    ILogger<DispatchSweep> logger)
+{
+    private const int BatchSize = 100;
+
+    public async Task RunAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        foreach (var legId in await legs.ListDueAsync(now, BatchSize, ct))
+        {
+            var leg = await legs.FindAsync(legId, ct);
+            if (leg is null) continue;
+            if (leg.ExpirePendingOffer(now) && !await legs.TrySaveChangesAsync(ct)) continue;
+            await dispatcher.TryOfferAsync(leg, now, ct: ct);
+        }
+
+        foreach (var orderId in await orders.ListAwaitingRidersAsync(BatchSize, ct))
+        {
+            try
+            {
+                await listener.PlanAsync(orderId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Could not plan the trips for order {OrderId}; will retry next run.", orderId);
+            }
+        }
+    }
+}

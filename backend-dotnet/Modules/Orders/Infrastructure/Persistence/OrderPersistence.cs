@@ -91,6 +91,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             d.Property(x => x.PickupDistanceFeeMinor).HasColumnName("DlvPickupDistanceFeeMinor");
             d.Property(x => x.PickupHandlingMinor).HasColumnName("DlvPickupHandlingMinor");
             d.Property(x => x.PickupLongDistanceMinor).HasColumnName("DlvPickupLongDistanceMinor");
+            d.Property(x => x.PickupRiderBasisMinor).HasColumnName("DlvPickupRiderBasisMinor");
+            d.Property(x => x.DeliveryRiderBasisMinor).HasColumnName("DlvDeliveryRiderBasisMinor");
+            d.Property(x => x.PickupFreeTrip).HasColumnName("DlvPickupFreeTrip").HasMaxLength(16);
+            d.Property(x => x.DeliveryFreeTrip).HasColumnName("DlvDeliveryFreeTrip").HasMaxLength(16);
             d.Ignore(x => x.DeliveryTripMinor);
             d.Ignore(x => x.PickupTripMinor);
             d.Ignore(x => x.TotalMinor);
@@ -196,4 +200,16 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
 
     public Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default) =>
         db.Set<Order>().CountAsync(o => o.CustomerUserId == customerUserId && Awaiting.Contains(o.Status), ct);
+
+    private static readonly OrderStatus[] RiderStages =
+        [OrderStatus.MaterialPickup, OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery];
+
+    public async Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.Delivery != null && o.Delivery.Method == DeliveryMethod.Delivery)
+            .Where(o => RiderStages.Contains(o.Status) || (o.Status == OrderStatus.Paid && o.RequiresMaterialPickup))
+            .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
 }

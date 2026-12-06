@@ -147,11 +147,12 @@ public class CheckoutTests(TailorFitApiFactory api)
     private Task<(TestUserClient Tailor, DesignResponse Design)> PublishedDesignAsync(long priceMinor) => PublishedDesignAsync(api, priceMinor);
 
     /// <summary>A Verified tailor at (6.45, 3.39) in Lagos with one published design.</summary>
-    internal static async Task<(TestUserClient Tailor, DesignResponse Design)> PublishedDesignAsync(TailorFitApiFactory api, long priceMinor)
+    internal static async Task<(TestUserClient Tailor, DesignResponse Design)> PublishedDesignAsync(
+        TailorFitApiFactory api, long priceMinor, double latitude = 6.45, double longitude = 3.39)
     {
         var tailor = await api.CreateClientAsync(TestRoles.Tailor);
         var saved = await tailor.Http.PutAsJsonAsync("/api/tailors/me", new SaveTailorProfileRequest(
-            "Checkout Atelier", "Bespoke wear.", new TailorAddressDto("3 Marina", $"City{Guid.NewGuid():N}"[..20], "Lagos", "NG", "101001"), 6.45, 3.39, "Standard", 7));
+            "Checkout Atelier", "Bespoke wear.", new TailorAddressDto("3 Marina", $"City{Guid.NewGuid():N}"[..20], "Lagos", "NG", "101001"), latitude, longitude, "Standard", 7));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var profile = await tailor.Http.GetFromJsonAsync<TailorProfileResponse>("/api/tailors/me");
         foreach (var type in new[] { "GovernmentId", "Portfolio" })

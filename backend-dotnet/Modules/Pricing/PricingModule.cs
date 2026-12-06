@@ -61,6 +61,13 @@ public static class PricingModule
         services.AddScoped<IDeliverySettingsRepository, DeliverySettingsRepository>();
         services.AddScoped<GetDeliverySettings>();
         services.AddScoped<UpdateDeliverySettings>();
+        services.AddScoped<IFreeTripRepository, FreeTripRepository>();
+        services.AddScoped<FreeTripAllowance>();
+        services.AddScoped<IFreeTrips, FreeTrips>();
+        services.AddScoped<GetMyFreeTrips>();
+        services.AddScoped<GrantFreeTrips>();
+        services.AddScoped<ListFreeTripGrants>();
+        services.AddScoped<RevokeFreeTripGrant>();
         return services;
     }
 

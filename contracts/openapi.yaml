@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.17.0
+  version: 1.19.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -908,11 +908,18 @@ components:
         expressMinor: { type: integer, format: int64 }
         longDistanceMinor: { type: integer, format: int64 }
         totalMinor: { type: integer, format: int64 }
+        freeTrip:
+          type: string
+          nullable: true
+          enum: [Monthly, Grant, null]
+          description: 'Set when this trip is one of the customer''s free trips: all parts are 0 and the rider is still paid their share of the normal fee'
     OrderDelivery:
       type: object
       description: >-
         How the garment reaches the customer, priced and frozen at checkout. The rider earns their commission share of
-        each trip (90% by default), paid when that trip is completed. extrasBufferMinor is held for delivery extras and
+        each trip's normal tariff fee (90% by default), paid when that trip is completed, even when the trip is free or
+        discounted for the customer (TailorFit covers the difference). Free trips are applied automatically, fabric run
+        first, and given back if the order is cancelled. extrasBufferMinor is held for delivery extras and
         refunded when unused, as extrasPolicy tells the customer.
       required: [method, express, trips, totalMinor, extrasBufferMinor]
       properties:
@@ -1156,6 +1163,106 @@ components:
       properties:
         latitude: { type: number, minimum: -90, maximum: 90 }
         longitude: { type: number, minimum: -180, maximum: 180 }
+    TripKind:
+      type: string
+      enum: [MaterialPickup, Delivery]
+      description: MaterialPickup carries the customer's fabric to the tailor; Delivery carries the finished garment to the customer
+    TripStatus:
+      type: string
+      enum: [Searching, Offered, Assigned, Completed, Cancelled]
+    RiderTripOffer:
+      type: object
+      required: [offerId, tripId, orderId, kind, fromArea, toArea, distanceMeters, riderPayMinor, currency, offeredAtUtc, expiresAtUtc]
+      properties:
+        offerId: { type: string }
+        tripId: { type: string }
+        orderId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        fromArea: { type: string }
+        toArea: { type: string }
+        distanceMeters: { type: integer, format: int64 }
+        riderPayMinor: { type: integer, format: int64, description: 'What the rider earns for this trip in kobo: the order''s rider share (90% by default) of the trip fee the customer paid' }
+        currency: { type: string }
+        offeredAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time, description: 30 seconds after offeredAtUtc }
+    RiderTrip:
+      type: object
+      required: [tripId, orderId, kind, status, fromArea, toArea, distanceMeters, riderPayMinor, currency, assignedAtUtc]
+      properties:
+        tripId: { type: string }
+        orderId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        status: { $ref: '#/components/schemas/TripStatus' }
+        fromArea: { type: string }
+        toArea: { type: string }
+        distanceMeters: { type: integer, format: int64 }
+        riderPayMinor: { type: integer, format: int64, description: Fixed when the rider accepted; paid out once the trip is completed }
+        currency: { type: string }
+        assignedAtUtc: { type: string, format: date-time }
+        completedAtUtc: { type: string, format: date-time, nullable: true }
+        cancelledAtUtc: { type: string, format: date-time, nullable: true }
+    RiderTripPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RiderTrip' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    TripOfferAnswer:
+      type: object
+      required: [offerId, status]
+      properties:
+        offerId: { type: string }
+        status: { type: string, enum: [Accepted, Declined] }
+        trip: { allOf: [{ $ref: '#/components/schemas/RiderTrip' }], nullable: true, description: Set when accepted }
+    TripOfferSummary:
+      type: object
+      required: [offerId, riderId, status, offeredAtUtc, expiresAtUtc]
+      properties:
+        offerId: { type: string }
+        riderId: { type: string }
+        status: { type: string, enum: [Pending, Accepted, Declined, Expired, Withdrawn] }
+        offeredAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time }
+        respondedAtUtc: { type: string, format: date-time, nullable: true }
+    AdminTrip:
+      type: object
+      required: [tripId, orderId, kind, status, fromArea, toArea, distanceMeters, feeMinor, riderShareBps, currency, createdAtUtc, offers]
+      properties:
+        tripId: { type: string }
+        orderId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        status: { $ref: '#/components/schemas/TripStatus' }
+        fromArea: { type: string }
+        toArea: { type: string }
+        distanceMeters: { type: integer, format: int64 }
+        feeMinor: { type: integer, format: int64, description: What the customer paid for this trip at checkout }
+        riderShareBps: { type: integer, description: The rider's share of feeMinor from the order's pricing snapshot }
+        riderPayMinor: { type: integer, format: int64, nullable: true, description: Fixed when a rider is assigned }
+        currency: { type: string }
+        riderId: { type: string, nullable: true }
+        riderUserId: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        assignedAtUtc: { type: string, format: date-time, nullable: true }
+        completedAtUtc: { type: string, format: date-time, nullable: true }
+        cancelledAtUtc: { type: string, format: date-time, nullable: true }
+        nextSearchAtUtc: { type: string, format: date-time, nullable: true, description: When dispatch looks for a rider again }
+        offers: { type: array, items: { $ref: '#/components/schemas/TripOfferSummary' } }
+    AdminTripPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminTrip' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    ReassignTripRequest:
+      type: object
+      required: [reason]
+      properties:
+        riderId: { type: string, nullable: true, description: 'The rider to give the trip to; they must be verified, online, cleared by due diligence and not blacklisted. Leave empty to let dispatch find the next nearest rider.' }
+        reason: { type: string, maxLength: 500 }
     RiderLocationPingResponse:
       type: object
       required: [riderId, acceptedAtUtc, nextPingAfterUtc]
@@ -1401,19 +1508,79 @@ components:
         retiredReason: { type: string, nullable: true }
     DeliverySettings:
       type: object
-      description: Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep theirs.
-      required: [extrasBufferEnabled]
+      description: >-
+        Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep
+        theirs. freeTripsPerMonth is how many free delivery trips every customer gets each calendar month (UTC).
+      required: [extrasBufferEnabled, freeTripsPerMonth]
       properties:
         extrasBufferEnabled: { type: boolean }
+        freeTripsPerMonth: { type: integer, minimum: 0, maximum: 10 }
         updatedAtUtc: { type: string, format: date-time, nullable: true }
         updatedByUserId: { type: string, nullable: true }
         reason: { type: string, nullable: true }
     UpdateDeliverySettingsRequest:
       type: object
-      required: [extrasBufferEnabled, reason]
+      description: Send either value or both; a value left out is unchanged.
+      required: [reason]
       properties:
         extrasBufferEnabled: { type: boolean }
+        freeTripsPerMonth: { type: integer, minimum: 0, maximum: 10 }
         reason: { type: string, maxLength: 500 }
+    FreeTripsBalance:
+      type: object
+      description: The customer's free delivery trips now. Each free trip covers one rider trip (the fabric run or the delivery).
+      required: [monthlyAllowance, monthlyUsed, monthlyLeft, grantedLeft, totalLeft, grants]
+      properties:
+        monthlyAllowance: { type: integer }
+        monthlyUsed: { type: integer }
+        monthlyLeft: { type: integer }
+        grantedLeft: { type: integer }
+        totalLeft: { type: integer }
+        grants:
+          type: array
+          items:
+            type: object
+            required: [grantId, tripsLeft]
+            properties:
+              grantId: { type: string }
+              tripsLeft: { type: integer }
+              expiresAtUtc: { type: string, format: date-time, nullable: true }
+    GrantFreeTripsRequest:
+      type: object
+      required: [customerUserId, trips, reason]
+      properties:
+        customerUserId: { type: string }
+        trips: { type: integer, minimum: 1, maximum: 20 }
+        reason: { type: string, maxLength: 500 }
+        expiresAtUtc: { type: string, format: date-time, nullable: true, description: Optional; must be in the future }
+    RevokeFreeTripGrantRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    FreeTripGrant:
+      type: object
+      required: [grantId, customerUserId, trips, remaining, reason, grantedByUserId, grantedAtUtc]
+      properties:
+        grantId: { type: string }
+        customerUserId: { type: string }
+        trips: { type: integer }
+        remaining: { type: integer }
+        reason: { type: string }
+        grantedByUserId: { type: string }
+        grantedAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        revokedAtUtc: { type: string, format: date-time, nullable: true }
+        revokedByUserId: { type: string, nullable: true }
+        revokeReason: { type: string, nullable: true }
+    FreeTripGrantPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FreeTripGrant' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     DeliveryTariffPage:
       type: object
       required: [items, page, pageSize, total]
@@ -2964,6 +3131,121 @@ paths:
         '409': { description: The rider is offline; go online first }
         '429': { description: Another ping arrived less than 10 seconds ago; retry after nextPingAfterUtc }
         '503': { description: Rider location storage is unavailable }
+  /api/riders/me/offers:
+    get:
+      summary: Job offers waiting for this rider's answer (Rider only). Each lasts 30 seconds and shows areas, distance and pay, never street addresses.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Live offers, oldest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/RiderTripOffer' } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+  /api/riders/me/offers/{offerId}/accept:
+    post:
+      summary: Take the job (Rider only). The rider's pay for the trip is fixed now, and they join the order so they can see its addresses and move its delivery states.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: offerId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Accepted; the trip is the rider's
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripOfferAnswer' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such offer for this rider }
+        '409': { description: 'The offer timed out, was withdrawn or already answered, or the rider is offline, unverified, blacklisted or not cleared by due diligence' }
+  /api/riders/me/offers/{offerId}/decline:
+    post:
+      summary: Pass on the job (Rider only). The next nearest rider is asked straight away.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: offerId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripOfferAnswer' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such offer for this rider }
+        '409': { description: The offer was already answered or has closed }
+  /api/riders/me/trips:
+    get:
+      summary: Trips this rider holds or held (Rider only), newest first
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: group, in: query, schema: { type: string, enum: [Active, Completed, Cancelled] }, description: Leave out for all }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderTripPage' }
+        '400': { description: Unknown group }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+  /api/admin/dispatch/trips:
+    get:
+      summary: Every rider trip, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TripStatus' }, description: Leave out for all }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTripPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/dispatch/trips/{tripId}:
+    get:
+      summary: One trip with every offer made for it (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The trip
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTrip' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such trip }
+  /api/admin/dispatch/trips/{tripId}/reassign:
+    post:
+      summary: Move a trip to a named rider, or send it back to dispatch for the next nearest rider (Admin only; audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReassignTripRequest' }
+      responses:
+        '200':
+          description: The trip after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTrip' }
+        '400': { description: Reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such trip }
+        '409': { description: 'The trip is completed or cancelled, the named rider already has it, or the named rider can''t work right now' }
   /api/admin/riders:
     get:
       summary: Rider KYC review queue (Admin only), oldest submission first
@@ -3184,7 +3466,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
     put:
-      summary: Turn the refundable extras buffer on or off for new checkouts (Admin only; audit-logged)
+      summary: Turn the refundable extras buffer on or off, or set every customer's monthly free trips (Admin only; audit-logged)
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -3201,6 +3483,73 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: Another admin changed the settings at the same time }
+  /api/admin/pricing/free-trips:
+    get:
+      summary: Free trip grants, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: customerUserId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page of grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrantPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Give a customer free delivery trips (Admin only; audit-logged; the customer is notified)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantFreeTripsRequest' }
+      responses:
+        '201':
+          description: The grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrant' }
+        '400': { description: 'Not a customer, trips out of range, reason missing, or expiry in the past' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/free-trips/{grantId}/revoke:
+    post:
+      summary: Take back the unused trips of a grant (Admin only; audit-logged). Trips already used by orders stay used.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: grantId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeFreeTripGrantRequest' }
+      responses:
+        '200':
+          description: The revoked grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrant' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such grant }
+        '409': { description: Already revoked }
+  /api/pricing/me/free-trips:
+    get:
+      summary: The signed-in customer's free delivery trips (Customer only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Free trips left
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripsBalance' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
   /api/admin/pricing/delivery-tariffs:
     get:
       summary: Delivery tariffs, global first, then by country and city, newest first (Admin only)

@@ -20,6 +20,9 @@ public interface IOrderQueries
 
     /// <summary>The customer's orders still waiting for the tailor or for payment.</summary>
     Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default);
+
+    /// <summary>Ids of rider-delivery orders where a trip is due or under way, least recently changed first.</summary>
+    Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default);
 }
 
 public static class OrderGroups
@@ -86,10 +89,10 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
         var trips = new List<OrderDeliveryTripResponse>();
         if (d.HasMaterialPickupTrip)
             trips.Add(new("MaterialPickup", d.PickupDistanceMeters, d.PickupDurationSeconds, d.PickupBaseMinor, d.PickupDistanceFeeMinor,
-                d.PickupHandlingMinor, 0, d.PickupLongDistanceMinor, d.PickupTripMinor));
+                d.PickupHandlingMinor, 0, d.PickupLongDistanceMinor, d.PickupTripMinor, d.PickupFreeTrip));
         if (d.Method == DeliveryMethod.Delivery)
             trips.Add(new("Delivery", d.DeliveryDistanceMeters, d.DeliveryDurationSeconds, d.DeliveryBaseMinor, d.DeliveryDistanceFeeMinor,
-                d.DeliveryHandlingMinor, d.DeliveryExpressMinor, d.DeliveryLongDistanceMinor, d.DeliveryTripMinor));
+                d.DeliveryHandlingMinor, d.DeliveryExpressMinor, d.DeliveryLongDistanceMinor, d.DeliveryTripMinor, d.DeliveryFreeTrip));
         return new OrderDeliveryResponse(
             d.Method.ToString(), d.Express, trips, d.TotalMinor, extrasMinor, extrasMinor > 0 ? OrderCharges.ExtrasPolicy : null);
     }
@@ -113,6 +116,7 @@ public sealed class PlaceOrder(
     IMeasurementSets measurementSets,
     IPricingRules pricing,
     IRoutePlanner routes,
+    IFreeTrips freeTrips,
     INotificationPublisher notifications,
     OrderDetailMapper mapper,
     TimeProvider clock)
@@ -148,6 +152,12 @@ public sealed class PlaceOrder(
             clock.GetUtcNow());
 
         orders.Add(order);
+        // Free trips are taken in the same save as the order: both happen or neither does.
+        if (quote.Delivery is not null)
+        {
+            var staged = await freeTrips.StageAsync(customerUserId, order.Id, quote.Delivery.Trips, ct);
+            if (!staged.IsSuccess) return staged.Error!;
+        }
         if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
         await notifications.NotifyUserAsync(
@@ -234,7 +244,8 @@ public sealed class PlaceOrder(
             trip.LongDistanceMinor,
             fabric is not null,
             fabric?.DistanceMeters ?? 0, pickupRoute?.DurationSeconds ?? 0, fabric?.BaseMinor ?? 0, fabric?.DistanceFeeMinor ?? 0,
-            fabric?.HandlingMinor ?? 0, fabric?.LongDistanceMinor ?? 0);
+            fabric?.HandlingMinor ?? 0, fabric?.LongDistanceMinor ?? 0,
+            fabric?.RiderBasisMinor ?? 0, trip.RiderBasisMinor, fabric?.FreeTrip, trip.FreeTrip);
     }
 
     private static GeoCoordinate Point(OrderAddress address) => new(address.Latitude!.Value, address.Longitude!.Value);

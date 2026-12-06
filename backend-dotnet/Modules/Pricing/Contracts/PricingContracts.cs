@@ -86,10 +86,15 @@ public record CheckoutQuoteRequest(
 /// <param name="Express">Adds the express fee to the garment delivery.</param>
 public record DeliveryQuoteRequest(string City, long DeliveryMeters, long? MaterialPickupMeters, bool Express);
 
-/// <summary>One trip the customer pays for. Kind is Delivery (tailor to customer) or MaterialPickup (fabric to tailor).</summary>
+/// <summary>
+/// One trip. Kind is Delivery (tailor to customer) or MaterialPickup (fabric to tailor). The parts add up to
+/// <see cref="TotalMinor"/>, what the customer pays. <see cref="RiderBasisMinor"/> is the trip's tariff fee, which the
+/// rider's share is taken from even when the customer pays less or nothing (TailorFit covers the difference).
+/// <see cref="FreeTrip"/> is Monthly or Grant when the trip is one of the customer's free trips.
+/// </summary>
 public record DeliveryTripQuote(
     string Kind, long DistanceMeters, long BaseMinor, long DistanceFeeMinor, long HandlingMinor, long ExpressMinor, long LongDistanceMinor,
-    long TotalMinor);
+    long TotalMinor, long RiderBasisMinor, string? FreeTrip = null);
 
 /// <summary>
 /// The delivery part of a checkout. <see cref="TariffId"/> is the tariff used; <see cref="FixedFeeRuleId"/> is set
@@ -132,9 +137,38 @@ public record CreateDeliveryTariffRequest(
 public record RetireDeliveryTariffRequest(string Reason);
 
 /// <summary>Platform delivery switches. ExtrasBufferEnabled off means new checkouts hold no extras buffer.</summary>
-public record DeliverySettingsResponse(bool ExtrasBufferEnabled, DateTimeOffset? UpdatedAtUtc, string? UpdatedByUserId, string? Reason);
+public record DeliverySettingsResponse(
+    bool ExtrasBufferEnabled, DateTimeOffset? UpdatedAtUtc, string? UpdatedByUserId, string? Reason, int FreeTripsPerMonth);
 
-public record UpdateDeliverySettingsRequest(bool? ExtrasBufferEnabled, string? Reason);
+/// <summary>Change one or both switches; leave a value out to keep it.</summary>
+public record UpdateDeliverySettingsRequest(bool? ExtrasBufferEnabled, string? Reason, int? FreeTripsPerMonth = null);
+
+/// <summary>
+/// Free trips at checkout. Staging marks the trips a quote made free as used, in the caller's unit of work, so they are
+/// saved with the order or not at all; a clash with another checkout makes that save fail. Cancelling an order gives
+/// its free trips back.
+/// </summary>
+public interface IFreeTrips
+{
+    Task<Result<bool>> StageAsync(string customerUserId, string orderId, IReadOnlyList<DeliveryTripQuote> trips, CancellationToken ct = default);
+
+    Task ReleaseAsync(string orderId, CancellationToken ct = default);
+}
+
+/// <summary>The signed-in customer's free trips: this month's allowance and trips an admin gave them.</summary>
+public record FreeTripsBalanceResponse(
+    int MonthlyAllowance, int MonthlyUsed, int MonthlyLeft, int GrantedLeft, int TotalLeft, IReadOnlyList<FreeTripGrantSummary> Grants);
+
+public record FreeTripGrantSummary(string GrantId, int TripsLeft, DateTimeOffset? ExpiresAtUtc);
+
+/// <summary>Give a customer free trips. <paramref name="ExpiresAtUtc"/> is optional and must be in the future.</summary>
+public record GrantFreeTripsRequest(string? CustomerUserId, int? Trips, string? Reason, DateTimeOffset? ExpiresAtUtc);
+
+public record RevokeFreeTripGrantRequest(string? Reason);
+
+public record FreeTripGrantResponse(
+    string GrantId, string CustomerUserId, int Trips, int Remaining, string Reason, string GrantedByUserId, DateTimeOffset GrantedAtUtc,
+    DateTimeOffset? ExpiresAtUtc, DateTimeOffset? RevokedAtUtc, string? RevokedByUserId, string? RevokeReason);
 
 public record DeliveryTariffResponse(
     string TariffId,

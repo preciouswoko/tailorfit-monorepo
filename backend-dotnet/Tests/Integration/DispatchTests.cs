@@ -1,0 +1,347 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using TailorFit.Api.Tests.Integration.Infrastructure;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
+using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Dispatch.Application;
+using TailorFit.Modules.Dispatch.Contracts;
+using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Pricing.Contracts;
+using TailorFit.Modules.Tailors.Contracts;
+using Xunit;
+using static TailorFit.Api.Tests.Integration.CheckoutTests;
+
+namespace TailorFit.Api.Tests.Integration;
+
+/// <summary>
+/// T20: each delivery order's two trips are planned at the right moment, offered to the nearest free rider for 30
+/// seconds at a time, and locked to the rider who accepts with their 90% share. Each test works far from the others on
+/// the map so riders from other tests are never nearer.
+/// </summary>
+[Collection(IntegrationCollection.Name)]
+public class DispatchTests(TailorFitApiFactory api)
+{
+    // Seeded global tariff over the fake 12 km route: ₦500 + 12 × ₦150 = ₦2,300 a trip; the rider keeps 90%.
+    private const long TripFee = 2_300_00;
+    private const long RiderPay = 2_070_00;
+
+    [Fact]
+    public async Task Paying_offers_the_fabric_run_to_the_nearest_rider_who_accepts_and_is_paid_90_percent()
+    {
+        var place = NewPlace();
+        var (near, nearId) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+        var (far, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.02, place.Lng);
+        var (customer, tailor, orderId) = await AcceptedOrderAsync(place);
+
+        var timer = Stopwatch.StartNew();
+        await PayAsync(orderId);
+        var offer = Assert.Single(await OffersAsync(near));
+        timer.Stop();
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Offer took {timer.Elapsed}.");
+        Assert.Empty(await OffersAsync(far));
+
+        Assert.Equal(("MaterialPickup", orderId, RiderPay, 12_000L), (offer.Kind, offer.OrderId, offer.RiderPayMinor, offer.DistanceMeters));
+        Assert.InRange((offer.ExpiresAtUtc - offer.OfferedAtUtc).TotalSeconds, 29.9, 30.1);
+        Assert.Equal("MaterialPickup", (await TimelineAsync(customer, orderId)).Status);
+        Assert.Contains(await InboxAsync(near), n => n.Title == "New delivery job" && n.Body.Contains("₦2,070"));
+
+        // Before accepting, the rider can't see the order or its addresses.
+        Assert.Equal(HttpStatusCode.NotFound, (await near.Http.GetAsync($"/api/orders/{orderId}")).StatusCode);
+
+        var accepted = await AnswerAsync(near, offer.OfferId, "accept");
+        Assert.Equal(("Accepted", "Assigned", RiderPay), (accepted.Status, accepted.Trip!.Status, accepted.Trip.RiderPayMinor));
+        var detail = await near.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
+        Assert.Equal("Fabric market", detail!.MaterialPickupAddress!.Line);
+        Assert.Contains(await InboxAsync(customer), n => n.Title == "Your rider is confirmed");
+
+        // A later rider-share change never alters a trip already accepted.
+        var trip = await AdminTripAsync(accepted.Trip.TripId);
+        Assert.Equal((TripFee, 9_000, (long?)RiderPay, nearId), (trip.FeeMinor, trip.RiderShareBps, trip.RiderPayMinor, trip.RiderId));
+
+        // The tailor receiving the fabric completes the trip.
+        await MoveAsync(tailor, orderId, "MaterialReceived");
+        var mine = await TripsAsync(near, "completed");
+        Assert.Equal(accepted.Trip.TripId, Assert.Single(mine.Items).TripId);
+        Assert.NotNull(mine.Items[0].CompletedAtUtc);
+    }
+
+    [Fact]
+    public async Task An_offer_left_for_30_seconds_or_declined_goes_to_the_next_nearest_rider()
+    {
+        var place = NewPlace();
+        var (first, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+        var (second, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.005, place.Lng);
+        var (third, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.01, place.Lng);
+        var (_, _, orderId) = await AcceptedOrderAsync(place);
+        await PayAsync(orderId);
+
+        var lapsed = Assert.Single(await OffersAsync(first));
+        await SweepAsync(DateTimeOffset.UtcNow.AddSeconds(15));
+        Assert.Single(await OffersAsync(first));   // still within its 30 seconds
+
+        await SweepAsync(DateTimeOffset.UtcNow.AddSeconds(31));
+        Assert.Empty(await OffersAsync(first));
+        Assert.Equal(HttpStatusCode.Conflict, (await first.Http.PostAsync($"/api/riders/me/offers/{lapsed.OfferId}/accept", null)).StatusCode);
+        var next = Assert.Single(await OffersAsync(second));
+
+        var declined = await AnswerAsync(second, next.OfferId, "decline");
+        Assert.Equal("Declined", declined.Status);
+        Assert.Single(await OffersAsync(third));
+
+        var trip = (await AdminTripsForOrderAsync(orderId)).Single();
+        // The sweep ran on a clock 31 seconds ahead, so compare the outcomes without their order.
+        Assert.Equal(["Declined", "Expired", "Pending"], trip.Offers.Select(o => o.Status).Order());
+    }
+
+    [Fact]
+    public async Task With_no_rider_nearby_admins_are_told_once_and_dispatch_keeps_looking()
+    {
+        var place = NewPlace();
+        var (_, _, orderId) = await AcceptedOrderAsync(place);
+        await PayAsync(orderId);
+
+        var trip = (await AdminTripsForOrderAsync(orderId)).Single();
+        Assert.Equal("Searching", trip.Status);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Contains(await InboxAsync(admin), n => n.Title == "No rider nearby" && n.Body.Contains(orderId));
+
+        var (rider, _) = await TestRiders.OnlineAtAsync(api, place.Lat, place.Lng + 0.002);
+        await SweepAsync(DateTimeOffset.UtcNow.AddSeconds(31));
+        Assert.Equal(orderId, Assert.Single(await OffersAsync(rider)).OrderId);
+        Assert.Single(await InboxAsync(admin), n => n.Title == "No rider nearby" && n.Body.Contains(orderId));
+    }
+
+    [Fact]
+    public async Task A_ready_garment_is_offered_from_the_tailor_and_delivering_it_completes_the_trip()
+    {
+        var place = NewPlace();
+        var (fabricRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat, place.Lng);
+        var (tailor, design) = await PublishedDesignAtAsync(place.Lat + 0.03, place.Lng + 0.03);
+        var (customer, orderId) = await PlacedOrderAsync(tailor, design, place);
+        await MoveAsync(tailor, orderId, "Accepted");
+        await PayAsync(orderId);
+        await AnswerAsync(fabricRider, Assert.Single(await OffersAsync(fabricRider)).OfferId, "accept");
+        await MoveAsync(tailor, orderId, "MaterialReceived");
+
+        var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.031, place.Lng + 0.03);
+        await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+
+        var offer = Assert.Single(await OffersAsync(garmentRider));
+        Assert.Equal(("Delivery", RiderPay), (offer.Kind, offer.RiderPayMinor));
+        await AnswerAsync(garmentRider, offer.OfferId, "accept");
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Rider on the way");
+
+        await MoveAsync(garmentRider, orderId, "OutForDelivery");
+        await MoveAsync(garmentRider, orderId, "Delivered");
+        Assert.Equal("Completed", Assert.Single((await TripsAsync(garmentRider, "completed")).Items).Status);
+        Assert.Equal(2, (await AdminTripsForOrderAsync(orderId)).Count(t => t.Status == "Completed"));
+        _ = customer;
+    }
+
+    [Fact]
+    public async Task Admins_can_hand_a_trip_to_a_named_rider_or_back_to_dispatch_and_it_is_audited()
+    {
+        var place = NewPlace();
+        var (first, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+        var (_, _, orderId) = await AcceptedOrderAsync(place);
+        await PayAsync(orderId);
+        var accepted = await AnswerAsync(first, Assert.Single(await OffersAsync(first)).OfferId, "accept");
+        var tripId = accepted.Trip!.TripId;
+
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PostAsJsonAsync(
+            $"/api/admin/dispatch/trips/{tripId}/reassign", new ReassignTripRequest(null, " "))).StatusCode);
+
+        var (named, namedId) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.05, place.Lng);
+        var moved = await ReassignAsync(admin, tripId, new ReassignTripRequest(namedId, "Rider's bike broke down"));
+        Assert.Equal(("Assigned", namedId, (long?)RiderPay), (moved.Status, moved.RiderId, moved.RiderPayMinor));
+        Assert.Equal(HttpStatusCode.NotFound, (await first.Http.GetAsync($"/api/orders/{orderId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await named.Http.GetAsync($"/api/orders/{orderId}")).StatusCode);
+        Assert.Contains(await InboxAsync(first), n => n.Title == "Trip reassigned");
+        Assert.Contains(await InboxAsync(named), n => n.Title == "New trip assigned");
+
+        var (other, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.002, place.Lng);
+        var searching = await ReassignAsync(admin, tripId, new ReassignTripRequest(null, "Customer asked for another rider"));
+        Assert.Equal("Offered", searching.Status);
+        Assert.Single(await OffersAsync(other));
+        Assert.Empty(await OffersAsync(named));
+
+        var audit = await admin.Http.GetFromJsonAsync<PagedResponse<AuditEntryResponse>>(
+            $"/api/admin/audit?action={AuditActions.DeliveryTripReassigned}&subjectId={tripId}");
+        Assert.Equal(2, audit!.Total);
+        Assert.All(audit.Items, e => Assert.Equal(AuditSubjectTypes.DeliveryTrip, e.SubjectType));
+    }
+
+    [Fact]
+    public async Task Offline_unverified_and_blacklisted_riders_are_never_offered_and_cancelling_withdraws_the_offer()
+    {
+        var place = NewPlace();
+        var (blacklisted, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.0005, place.Lng);
+        var (offline, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+        var (ok, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.002, place.Lng);
+        (await offline.Http.PostAsync("/api/riders/me/offline", null)).EnsureSuccessStatusCode();
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var me = await blacklisted.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me");
+        (await admin.Http.PostAsJsonAsync("/api/admin/compliance/blacklist",
+            new CreateBlacklistEntryRequest("Email", me!.Email, "Fraud", null))).EnsureSuccessStatusCode();
+
+        var (customer, _, orderId) = await AcceptedOrderAsync(place);
+        await PayAsync(orderId);
+        Assert.Empty(await OffersAsync(offline));
+        Assert.Single(await OffersAsync(ok));
+
+        var cancel = await admin.Http.PostAsJsonAsync($"/api/orders/{orderId}/transitions", new OrderTransitionRequest("Cancelled", "Customer changed their mind", null));
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        Assert.Empty(await OffersAsync(ok));
+        Assert.Equal("Cancelled", (await AdminTripsForOrderAsync(orderId)).Single().Status);
+        _ = customer;
+    }
+
+    [Fact]
+    public async Task Self_pickup_orders_get_no_trips_and_other_riders_cant_answer_someone_elses_offer()
+    {
+        var place = NewPlace();
+        var (rider, _) = await TestRiders.OnlineAtAsync(api, place.Lat, place.Lng);
+        var (stranger, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.5, place.Lng);
+        var (_, design) = await PublishedDesignAsync(api, 30_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var placed = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), null, null, "SelfPickup"));
+        Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
+        var selfPickup = (await placed.Content.ReadFromJsonAsync<OrderDetailResponse>())!.OrderId;
+        Assert.Empty(await AdminTripsForOrderAsync(selfPickup));
+
+        var (_, _, orderId) = await AcceptedOrderAsync(place);
+        await PayAsync(orderId);
+        var offer = Assert.Single(await OffersAsync(rider));
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Http.PostAsync($"/api/riders/me/offers/{offer.OfferId}/accept", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Http.PostAsync($"/api/riders/me/offers/{offer.OfferId}/decline", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await rider.Http.GetAsync("/api/riders/me/trips?group=someday")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_free_trip_still_pays_the_rider_their_share_of_the_normal_fee()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        foreach (var freeBy in new[] { "Grant", "FixedFeeRule" })
+        {
+            var place = NewPlace();
+            var (rider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+            var (tailor, design) = await PublishedDesignAsync(api, 40_000_00);
+            var customer = await api.CreateClientAsync(TestRoles.Customer);
+            if (freeBy == "Grant")
+                await FreeTripsTests.GrantAsync(admin, new GrantFreeTripsRequest(customer.UserId, 2, "Welcome offer", null));
+            else
+                Assert.Equal(HttpStatusCode.Created, (await admin.Http.PostAsJsonAsync("/api/admin/pricing/rules",
+                    new CreatePricingRuleRequest("Customer", customer.UserId, null, 0, null, null, "Free delivery promo"))).StatusCode);
+
+            var response = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+                design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null));
+            Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+            var order = (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
+            Assert.Equal(0, order.Charges!.Delivery!.TotalMinor);
+            await MoveAsync(tailor, order.OrderId, "Accepted");
+            await PayAsync(order.OrderId);
+
+            var offer = Assert.Single(await OffersAsync(rider));
+            Assert.Equal((freeBy, RiderPay), (freeBy, offer.RiderPayMinor));
+            var accepted = await AnswerAsync(rider, offer.OfferId, "accept");
+            var trip = await AdminTripAsync(accepted.Trip!.TripId);
+            Assert.Equal((freeBy, TripFee, (long?)RiderPay), (freeBy, trip.FeeMinor, trip.RiderPayMinor));
+        }
+    }
+
+    private static (double Lat, double Lng) NewPlace()
+    {
+        var n = Random.Shared.Next(1, 400);
+        return (-30 + n * 0.1, 140 + n * 0.1);
+    }
+
+    private static OrderAddressDto At((double Lat, double Lng) place, string line) =>
+        new(line, "Dispatchville", "Lagos", "NG", null, "+2348012345678", null, place.Lat, place.Lng);
+
+    private Task<(TestUserClient Tailor, DesignResponse Design)> PublishedDesignAtAsync(double lat, double lng) =>
+        PublishedDesignAsync(api, 40_000_00, lat, lng);
+
+    private async Task<(TestUserClient Customer, TestUserClient Tailor, string OrderId)> AcceptedOrderAsync((double Lat, double Lng) place)
+    {
+        var (tailor, design) = await PublishedDesignAsync(api, 40_000_00);
+        var (customer, orderId) = await PlacedOrderAsync(tailor, design, place);
+        await MoveAsync(tailor, orderId, "Accepted");
+        return (customer, tailor, orderId);
+    }
+
+    private async Task<(TestUserClient Customer, string OrderId)> PlacedOrderAsync(TestUserClient tailor, DesignResponse design, (double Lat, double Lng) place)
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var response = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        _ = tailor;
+        return (customer, (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!.OrderId);
+    }
+
+    private async Task PayAsync(string orderId)
+    {
+        using var scope = api.Services.CreateScope();
+        var paid = await scope.ServiceProvider.GetRequiredService<IOrderWorkflow>().ApplySystemTransitionAsync(orderId, "Paid");
+        Assert.True(paid.IsSuccess, paid.Error?.Message);
+    }
+
+    private async Task SweepAsync(DateTimeOffset now)
+    {
+        using var scope = api.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<DispatchSweep>().RunAsync(now);
+    }
+
+    private static async Task MoveAsync(TestUserClient who, string orderId, string to, string? reason = null, DateOnly? completionDate = null)
+    {
+        var response = await who.Http.PostAsJsonAsync($"/api/orders/{orderId}/transitions", new OrderTransitionRequest(to, reason, completionDate));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{to}: {await response.Content.ReadAsStringAsync()}");
+    }
+
+    private static async Task<OrderTimelineResponse> TimelineAsync(TestUserClient who, string orderId) =>
+        (await who.Http.GetFromJsonAsync<OrderTimelineResponse>($"/api/orders/{orderId}/timeline"))!;
+
+    private static async Task<List<RiderTripOfferResponse>> OffersAsync(TestUserClient rider) =>
+        (await rider.Http.GetFromJsonAsync<List<RiderTripOfferResponse>>("/api/riders/me/offers"))!;
+
+    private static async Task<TripOfferAnswerResponse> AnswerAsync(TestUserClient rider, string offerId, string answer)
+    {
+        var response = await rider.Http.PostAsync($"/api/riders/me/offers/{offerId}/{answer}", null);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<TripOfferAnswerResponse>())!;
+    }
+
+    private static async Task<PagedResponse<RiderTripResponse>> TripsAsync(TestUserClient rider, string group) =>
+        (await rider.Http.GetFromJsonAsync<PagedResponse<RiderTripResponse>>($"/api/riders/me/trips?group={group}"))!;
+
+    private static async Task<List<NotificationResponse>> InboxAsync(TestUserClient who) =>
+        (await who.Http.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me"))!;
+
+    private async Task<AdminTripResponse> AdminTripAsync(string tripId)
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        return (await admin.Http.GetFromJsonAsync<AdminTripResponse>($"/api/admin/dispatch/trips/{tripId}"))!;
+    }
+
+    private async Task<List<AdminTripResponse>> AdminTripsForOrderAsync(string orderId)
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var all = await admin.Http.GetFromJsonAsync<PagedResponse<AdminTripResponse>>("/api/admin/dispatch/trips?pageSize=50");
+        return all!.Items.Where(t => t.OrderId == orderId).ToList();
+    }
+
+    private static async Task<AdminTripResponse> ReassignAsync(TestUserClient admin, string tripId, ReassignTripRequest request)
+    {
+        var response = await admin.Http.PostAsJsonAsync($"/api/admin/dispatch/trips/{tripId}/reassign", request);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<AdminTripResponse>())!;
+    }
+}

@@ -1,0 +1,143 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Npgsql;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.Modules.Dispatch.Application;
+using TailorFit.Modules.Dispatch.Domain;
+
+namespace TailorFit.Modules.Dispatch.Infrastructure.Persistence;
+
+internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<DeliveryLeg>
+{
+    public void Configure(EntityTypeBuilder<DeliveryLeg> builder)
+    {
+        builder.ToTable("DeliveryLegs");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).HasMaxLength(16);
+        builder.Property(l => l.OrderId).HasMaxLength(16);
+        builder.Property(l => l.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(l => l.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(l => l.FromArea).HasMaxLength(100);
+        builder.Property(l => l.ToArea).HasMaxLength(100);
+        builder.Property(l => l.Currency).HasMaxLength(3);
+        builder.Property(l => l.RiderId).HasMaxLength(64);
+        builder.Property(l => l.RiderUserId).HasMaxLength(64);
+
+        // One live or finished trip of each kind per order; a cancelled one can be planned again.
+        builder.HasIndex(l => new { l.OrderId, l.Kind }).IsUnique().HasFilter("\"Status\" <> 'Cancelled'");
+        builder.HasIndex(l => new { l.Status, l.NextSearchAtUtc });
+        builder.HasIndex(l => new { l.RiderUserId, l.Status });
+
+        // Accepting, declining, expiring and reassigning all race on the same trip: xmin lets one win.
+        builder.Property<uint>("Version").IsRowVersion();
+
+        builder.HasMany(l => l.Offers).WithOne().HasForeignKey(o => o.LegId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(l => l.Offers).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.Ignore(l => l.PendingOffer);
+        builder.Ignore(l => l.IsOpen);
+        builder.Ignore(l => l.ExpectedRiderPayMinor);
+    }
+}
+
+internal sealed class LegOfferConfiguration : IEntityTypeConfiguration<LegOffer>
+{
+    public void Configure(EntityTypeBuilder<LegOffer> builder)
+    {
+        builder.ToTable("DeliveryLegOffers");
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).HasMaxLength(16);
+        builder.Property(o => o.LegId).HasMaxLength(16);
+        builder.Property(o => o.RiderId).HasMaxLength(64);
+        builder.Property(o => o.RiderUserId).HasMaxLength(64);
+        builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(16);
+        builder.HasIndex(o => new { o.RiderUserId, o.Status });
+        builder.HasIndex(o => new { o.RiderId, o.Status });
+        builder.HasIndex(o => new { o.Status, o.ExpiresAtUtc });
+    }
+}
+
+internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLegRepository
+{
+    private const string UniqueViolation = "23505";
+
+    private DbSet<DeliveryLeg> Legs => db.Set<DeliveryLeg>();
+    private DbSet<LegOffer> Offers => db.Set<LegOffer>();
+    private IQueryable<DeliveryLeg> WithOffers => Legs.Include(l => l.Offers);
+
+    public Task<DeliveryLeg?> FindAsync(string legId, CancellationToken ct = default) =>
+        WithOffers.FirstOrDefaultAsync(l => l.Id == legId, ct);
+
+    public Task<DeliveryLeg?> FindByOfferAsync(string offerId, CancellationToken ct = default) =>
+        WithOffers.FirstOrDefaultAsync(l => l.Offers.Any(o => o.Id == offerId), ct);
+
+    public async Task<IReadOnlyList<DeliveryLeg>> ListForOrderAsync(string orderId, CancellationToken ct = default) =>
+        await WithOffers.Where(l => l.OrderId == orderId).OrderBy(l => l.CreatedAtUtc).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListDueAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
+        await Legs.AsNoTracking()
+            .Where(l => (l.Status == LegStatus.Searching && (l.NextSearchAtUtc == null || l.NextSearchAtUtc <= now))
+                || (l.Status == LegStatus.Offered && l.Offers.Any(o => o.Status == OfferStatus.Pending && o.ExpiresAtUtc < now)))
+            .OrderBy(l => l.UpdatedAtUtc).ThenBy(l => l.Id)
+            .Take(limit)
+            .Select(l => l.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlySet<string>> BusyRiderIdsAsync(IReadOnlyCollection<string> riderIds, CancellationToken ct = default)
+    {
+        var offered = await Offers.AsNoTracking()
+            .Where(o => riderIds.Contains(o.RiderId) && o.Status == OfferStatus.Pending)
+            .Select(o => o.RiderId).ToListAsync(ct);
+        var assigned = await Legs.AsNoTracking()
+            .Where(l => l.RiderId != null && riderIds.Contains(l.RiderId) && l.Status == LegStatus.Assigned)
+            .Select(l => l.RiderId!).ToListAsync(ct);
+        return offered.Concat(assigned).ToHashSet();
+    }
+
+    public async Task<IReadOnlyList<DeliveryLeg>> ListOfferedToAsync(string riderUserId, CancellationToken ct = default) =>
+        await WithOffers.AsNoTracking()
+            .Where(l => l.Status == LegStatus.Offered && l.Offers.Any(o => o.RiderUserId == riderUserId && o.Status == OfferStatus.Pending))
+            .OrderBy(l => l.UpdatedAtUtc)
+            .ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> ListForRiderAsync(
+        string riderUserId, IReadOnlyCollection<LegStatus> statuses, PageRequest page, CancellationToken ct = default)
+    {
+        var query = Legs.AsNoTracking().Where(l => l.RiderUserId == riderUserId && statuses.Contains(l.Status));
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(l => l.AssignedAtUtc).ThenBy(l => l.Id)
+            .Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> SearchAsync(
+        LegStatus? status, PageRequest page, CancellationToken ct = default)
+    {
+        var query = Legs.AsNoTracking();
+        if (status is not null) query = query.Where(l => l.Status == status);
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(l => l.CreatedAtUtc).ThenBy(l => l.Id)
+            .Skip(page.Skip).Take(page.PageSize)
+            .Include(l => l.Offers).AsSplitQuery()
+            .ToListAsync(ct);
+        return (items, total);
+    }
+
+    public void Add(DeliveryLeg leg) => Legs.Add(leg);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex is DbUpdateException { InnerException: PostgresException { SqlState: UniqueViolation } })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}

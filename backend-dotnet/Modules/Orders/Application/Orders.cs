@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
@@ -67,7 +69,12 @@ public sealed class GetOrderTimeline(IOrderRepository orders)
 /// Applies one transition from the table, saves it with its event, then tells everyone else on the order (in-app and
 /// push). Admins hear about disputes.
 /// </summary>
-public sealed class OrderStateMachine(IOrderRepository orders, INotificationPublisher notifications, TimeProvider clock)
+public sealed class OrderStateMachine(
+    IOrderRepository orders,
+    INotificationPublisher notifications,
+    IServiceProvider services,
+    ILogger<OrderStateMachine> logger,
+    TimeProvider clock)
 {
     public async Task<Result<OrderTimelineResponse>> MoveAsync(
         string orderId, string? toStatus, OrderActor actor, string? actorUserId, string? reason, DateOnly? completionDate,
@@ -95,7 +102,26 @@ public sealed class OrderStateMachine(IOrderRepository orders, INotificationPubl
         if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
         await NotifyAsync(order, actor, actorUserId, ct);
+        var latest = order.Events[^1];
+        await PublishAsync(new OrderStatusChanged(order.Id, latest.FromStatus!.Value.ToString(), latest.ToStatus.ToString(), actor.ToString()), ct);
         return OrderTimelineMapper.ToResponse(order, actor);
+    }
+
+    // Handlers are resolved when needed, not injected: dispatch's handler itself moves orders through this class.
+    private async Task PublishAsync(OrderStatusChanged change, CancellationToken ct)
+    {
+        foreach (var handler in services.GetServices<IOrderStatusChangedHandler>())
+        {
+            try
+            {
+                await handler.HandleAsync(change, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "{Handler} failed for order {OrderId} moving to {Status}; it will be repaired later.",
+                    handler.GetType().Name, change.OrderId, change.ToStatus);
+            }
+        }
     }
 
     private async Task NotifyAsync(Order order, OrderActor actor, string? actorUserId, CancellationToken ct)
@@ -185,4 +211,35 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
         order.AddRider(riderUserId, clock.GetUtcNow());
         return await orders.TrySaveChangesAsync(ct) ? true : Error.Conflict(OrderMessages.ChangedConcurrently);
     }
+
+    public async Task<Result<bool>> RemoveRiderAsync(string orderId, string riderUserId, CancellationToken ct = default)
+    {
+        var order = await orders.FindAsync(orderId, ct);
+        if (order is null) return Error.NotFound();
+        if (!order.RemoveRider(riderUserId)) return true;
+        return await orders.TrySaveChangesAsync(ct) ? true : Error.Conflict(OrderMessages.ChangedConcurrently);
+    }
+
+    public async Task<OrderDispatchInfo?> FindForDispatchAsync(string orderId, CancellationToken ct = default) =>
+        (await queries.FindManyAsync([orderId], ct)).Select(ToDispatchInfo).FirstOrDefault();
+
+    public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
+        queries.ListAwaitingRidersAsync(limit, ct);
+
+    private static OrderDispatchInfo ToDispatchInfo(Order o)
+    {
+        var d = o.Delivery;
+        var riderDelivery = d is { Method: DeliveryMethod.Delivery };
+        return new OrderDispatchInfo(
+            o.Id, o.Title, o.Status.ToString(), o.CustomerUserId, o.TailorUserId, o.Currency,
+            riderDelivery, o.RequiresMaterialPickup, o.Pricing?.RiderShareBps ?? 0,
+            d is null ? null : new DispatchPoint(d.TailorLatitude, d.TailorLongitude, "Tailor"),
+            Point(o.DeliveryAddress), Point(o.MaterialPickupAddress),
+            riderDelivery ? d!.PickupTripMinor : 0, riderDelivery ? d!.PickupDistanceMeters : 0,
+            riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0,
+            riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0);
+    }
+
+    private static DispatchPoint? Point(OrderAddress? a) =>
+        a is { Latitude: { } lat, Longitude: { } lng } ? new DispatchPoint(lat, lng, a.City) : null;
 }

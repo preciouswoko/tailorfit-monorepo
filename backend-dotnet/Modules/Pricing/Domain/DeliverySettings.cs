@@ -15,6 +15,11 @@ public sealed class DeliverySettings
     /// <summary>When off, checkouts hold no extras buffer, whatever the tariff says.</summary>
     public bool ExtrasBufferEnabled { get; private set; } = true;
 
+    public const int MaxFreeTripsPerMonth = 10;
+
+    /// <summary>Free rider trips every customer gets each calendar month (0 = none). TailorFit pays the rider for them.</summary>
+    public int FreeTripsPerMonth { get; private set; }
+
     public DateTimeOffset? UpdatedAtUtc { get; private set; }
     public string? UpdatedByUserId { get; private set; }
     public string? Reason { get; private set; }
@@ -22,10 +27,15 @@ public sealed class DeliverySettings
     /// <summary>The settings before any admin has changed them: the buffer is on.</summary>
     public static DeliverySettings Default() => new();
 
-    public void SetExtrasBuffer(bool enabled, string byUserId, string reason, DateTimeOffset now)
+    /// <summary>Changes the given switches; a null leaves that switch as it is.</summary>
+    public void Change(bool? extrasBufferEnabled, int? freeTripsPerMonth, string byUserId, string reason, DateTimeOffset now)
     {
         if (!PricingRuleDraft.IsValidReason(reason)) throw new ArgumentException("A reason is required.", nameof(reason));
-        ExtrasBufferEnabled = enabled;
+        if (freeTripsPerMonth is < 0 or > MaxFreeTripsPerMonth)
+            throw new ArgumentOutOfRangeException(nameof(freeTripsPerMonth), $"Free trips per month must be 0 to {MaxFreeTripsPerMonth}.");
+
+        if (extrasBufferEnabled is { } enabled) ExtrasBufferEnabled = enabled;
+        if (freeTripsPerMonth is { } trips) FreeTripsPerMonth = trips;
         UpdatedAtUtc = now;
         UpdatedByUserId = byUserId;
         Reason = reason.Trim();
