@@ -17,47 +17,37 @@ namespace TailorFit.Api.Tests.Integration;
 public class CheckoutTests(TailorFitApiFactory api)
 {
     // Seeded global tariff over the fake 12 km route: ₦500 + 12 × ₦150 per trip, plus the ₦2,000 extras buffer.
-    private const long DefaultDeliveryFee = 2_300_00;
+    // Every delivery order is two trips: the fabric run to the tailor and the garment run back.
+    private const long TripFee = 2_300_00;
+    private const long DefaultDeliveryFee = 2 * TripFee;
     private const long Extras = 2_000_00;
 
     private static OrderAddressDto Address(string country = "NG", string line = "12 Admiralty Way") =>
         new(line, "Lekki", null, country, null, "+2348012345678", null, 6.4474, 3.4720);
 
+    private static OrderAddressDto Fabric(string country = "NG") => Address(country, "Fabric market");
+
     [Fact]
-    public async Task Checkout_shows_garment_delivery_and_the_nigerian_vat_inside_them()
+    public async Task Checkout_shows_garment_both_delivery_trips_and_the_nigerian_vat_inside_them()
     {
         var (_, design) = await PublishedDesignAsync(75_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Address(), null, null);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Address(), Fabric(), null);
 
         var quote = await QuoteAsync(customer, request);
         Assert.Equal(75_000_00 + DefaultDeliveryFee + Extras, quote.TotalMinor);
         Assert.Equal(["Garment", "Delivery", "DeliveryExtras"], quote.Lines.Select(l => l.Kind));
         Assert.Equal(523_256, quote.Lines[0].TaxMinor);
-        Assert.Equal(16_047, quote.Lines[1].TaxMinor);   // 230,000 × 750 ÷ 10,750 = 16,046.51
+        Assert.Equal(32_093, quote.Lines[1].TaxMinor);   // 460,000 × 750 ÷ 10,750 = 32,093.02
         Assert.Equal(0, quote.Lines[2].TaxMinor);        // the refundable buffer is a deposit, never taxed
-        Assert.Equal(539_303, quote.TaxMinor);
+        Assert.Equal(555_349, quote.TaxMinor);
         Assert.Equal(new OrderTaxResponse("VAT", "NG", 750), quote.Tax);
-        Assert.Equal(1, quote.DeliveryLegs);
+        Assert.Equal(2, quote.DeliveryLegs);
+        Assert.Equal(["MaterialPickup", "Delivery"], quote.Delivery!.Trips.Select(t => t.Kind));
 
         var placed = await PlaceAsync(customer, request);
         Assert.Equivalent(quote, placed.Charges, strict: true);
         Assert.Equal(75_000_00, placed.PriceMinor);
-    }
-
-    [Fact]
-    public async Task Fabric_pickup_adds_a_second_delivery_leg()
-    {
-        var (_, design) = await PublishedDesignAsync(40_000_00);
-        var customer = await api.CreateClientAsync(TestRoles.Customer);
-
-        var placed = await PlaceAsync(customer,
-            new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Address(), Address(line: "Fabric market"), null));
-
-        Assert.Equal(2, placed.Charges!.DeliveryLegs);
-        Assert.Equal(2 * DefaultDeliveryFee, placed.Charges.Lines.Single(l => l.Kind == "Delivery").AmountMinor);
-        Assert.Equal(40_000_00 + 2 * DefaultDeliveryFee + Extras, placed.Charges.TotalMinor);
-        Assert.Equal(["MaterialPickup", "Delivery"], placed.Charges.Delivery!.Trips.Select(t => t.Kind));
     }
 
     [Fact]
@@ -69,19 +59,19 @@ public class CheckoutTests(TailorFitApiFactory api)
         var versionId = await MeasurementVersionAsync(customer);
 
         // No rule for Kenya yet: no tax.
-        var untaxed = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), null, null));
+        var untaxed = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), Fabric("KE"), null));
         Assert.Equal(0, untaxed.TaxMinor);
         Assert.Null(untaxed.Tax);
 
         var kenya = await CreateTaxRuleAsync(admin, new CreateTaxRuleRequest("ke", "VAT", 1_600, true, false, true, null, "Kenya VAT 16%"));
         Assert.Equal("KE", kenya.CountryCode);
-        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), null, null));
+        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), Fabric("KE"), null));
         Assert.Equal(689_655, placed.Charges!.Lines.Single(l => l.Kind == "Garment").TaxMinor);   // 5,000,000 × 1,600 ÷ 11,600
         Assert.Equal(0, placed.Charges.Lines.Single(l => l.Kind == "Delivery").TaxMinor);         // delivery exempt in this rule
         Assert.Equal(new OrderTaxResponse("VAT", "KE", 1_600), placed.Charges.Tax);
 
         await CreateTaxRuleAsync(admin, new CreateTaxRuleRequest("KE", "VAT", 0, true, true, true, null, "Rate change"));
-        Assert.Equal(0, (await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), null, null))).TaxMinor);
+        Assert.Equal(0, (await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, Address("KE"), Fabric("KE"), null))).TaxMinor);
         var later = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placed.OrderId}");
         Assert.Equivalent(placed.Charges, later!.Charges, strict: true);
 
@@ -103,13 +93,13 @@ public class CheckoutTests(TailorFitApiFactory api)
             new CreatePricingRuleRequest("Customer", customer.UserId, null, null, null, null, "Service fee pilot", 250));
         Assert.Equal(HttpStatusCode.Created, rule.StatusCode);
 
-        var mine = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, null, Address(), null, null));
+        var mine = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, null, Address(), Fabric(), null));
         var fee = mine.Lines.Single(l => l.Kind == "ServiceFee");
         Assert.Equal(1_500_00, fee.AmountMinor);
         Assert.Equal(10_465, fee.TaxMinor);   // 150,000 × 750 ÷ 10,750 = 10,465.12
         Assert.Equal(60_000_00 + DefaultDeliveryFee + 1_500_00 + Extras, mine.TotalMinor);
 
-        var theirs = await QuoteAsync(other, new PlaceOrderRequest(design.DesignId, null, Address(), null, null));
+        var theirs = await QuoteAsync(other, new PlaceOrderRequest(design.DesignId, null, Address(), Fabric(), null));
         Assert.DoesNotContain(theirs.Lines, l => l.Kind == "ServiceFee");
     }
 
@@ -125,7 +115,7 @@ public class CheckoutTests(TailorFitApiFactory api)
 
         var (tailor, design) = await PublishedDesignAsync(30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Address(), null, null));
+        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Address(), Fabric(), null));
 
         var asTailor = await tailor.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placed.OrderId}");
         Assert.Null(asTailor!.Charges);

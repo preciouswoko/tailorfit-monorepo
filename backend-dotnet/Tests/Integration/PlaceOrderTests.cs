@@ -16,6 +16,7 @@ namespace TailorFit.Api.Tests.Integration;
 public class PlaceOrderTests(TailorFitApiFactory api)
 {
     private static readonly OrderAddressDto Home = new("12 Admiralty Way", "Lekki", "Lagos", "ng", null, "+234 801 234 5678", "Blue gate", 6.4474, 3.4720);
+    private static readonly OrderAddressDto Fabric = Home with { Line = "Fabric market, Balogun" };
 
     [Fact]
     public async Task A_customer_orders_a_design_and_the_tailor_is_told()
@@ -24,13 +25,13 @@ public class PlaceOrderTests(TailorFitApiFactory api)
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var versionId = await MeasurementVersionAsync(customer);
 
-        var placed = await PlaceAsync(customer, new(design.DesignId, versionId, Home, null, "Slightly loose sleeves"));
+        var placed = await PlaceAsync(customer, new(design.DesignId, versionId, Home, Fabric, "Slightly loose sleeves"));
 
         Assert.Equal("Placed", placed.Status);
         Assert.Equal("InProgress", placed.Group);
         Assert.Equal(design.Title, placed.Title);
         Assert.Equal(85_000_00, placed.PriceMinor);
-        Assert.False(placed.RequiresMaterialPickup);
+        Assert.True(placed.RequiresMaterialPickup);   // every delivery order includes the fabric run
         Assert.Equal("NG", placed.DeliveryAddress!.CountryCode);
         Assert.Equal("+2348012345678", placed.DeliveryAddress.PhoneNumber);
         Assert.Equal(versionId, placed.Measurements!.VersionId);
@@ -45,7 +46,7 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     {
         var (tailor, design) = await PublishedDesignAsync(50_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var placed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, null, null));
+        var placed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null));
 
         var edit = await tailor.Http.PutAsJsonAsync($"/api/tailors/me/designs/{design.DesignId}",
             new SaveDesignRequest("Renamed", "New text", "Kaftan", 99_000_00, 5, true));
@@ -65,15 +66,15 @@ public class PlaceOrderTests(TailorFitApiFactory api)
         var mine = await MeasurementVersionAsync(customer);
         var theirs = await MeasurementVersionAsync(other);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new("DSN-NOPE", mine, Home, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, theirs, Home, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new("DSN-NOPE", mine, Home, Fabric, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, theirs, Home, Fabric, null))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, null, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home with { PhoneNumber = "0801234" }, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home with { CountryCode = "Nigeria" }, null, null))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home, null, new string('x', 1001)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home with { PhoneNumber = "0801234" }, Fabric, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home with { CountryCode = "Nigeria" }, Fabric, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home, Fabric, new string('x', 1001)))).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await tailor.Http.PostAsync($"/api/tailors/me/designs/{design.DesignId}/unpublish", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new(design.DesignId, mine, Home, Fabric, null))).StatusCode);
 
         var list = await customer.Http.GetFromJsonAsync<PagedResponse<OrderSummaryResponse>>("/api/orders/me");
         Assert.Equal(0, list!.Total);
@@ -113,7 +114,7 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     {
         var (tailor, design) = await PublishedDesignAsync(30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var placed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, null, null));
+        var placed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null));
 
         var noReason = await tailor.Http.PostAsJsonAsync($"/api/orders/{placed.OrderId}/transitions", new OrderTransitionRequest("Cancelled", null, null));
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
@@ -130,8 +131,8 @@ public class PlaceOrderTests(TailorFitApiFactory api)
         var (tailor, design) = await PublishedDesignAsync(20_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var versionId = await MeasurementVersionAsync(customer);
-        var first = await PlaceAsync(customer, new(design.DesignId, versionId, Home, null, null));
-        var second = await PlaceAsync(customer, new(design.DesignId, versionId, Home, null, null));
+        var first = await PlaceAsync(customer, new(design.DesignId, versionId, Home, Fabric, null));
+        var second = await PlaceAsync(customer, new(design.DesignId, versionId, Home, Fabric, null));
         await tailor.Http.PostAsJsonAsync($"/api/orders/{first.OrderId}/transitions", new OrderTransitionRequest("Cancelled", "No fabric", null));
 
         var all = await ListAsync(customer, "");
@@ -155,8 +156,8 @@ public class PlaceOrderTests(TailorFitApiFactory api)
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var versionId = await MeasurementVersionAsync(customer);
 
-        for (var i = 0; i < 20; i++) await PlaceAsync(customer, new(design.DesignId, versionId, Home, null, null));
-        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(customer, new(design.DesignId, versionId, Home, null, null))).StatusCode);
+        for (var i = 0; i < 20; i++) await PlaceAsync(customer, new(design.DesignId, versionId, Home, Fabric, null));
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(customer, new(design.DesignId, versionId, Home, Fabric, null))).StatusCode);
     }
 
     private async Task<(TestUserClient Tailor, DesignResponse Design)> PublishedDesignAsync(long priceMinor)
