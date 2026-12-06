@@ -109,6 +109,43 @@ public interface IOrderWorkflow
 
     /// <summary>Lets a rider read the order and move its delivery states.</summary>
     Task<Result<bool>> AddRiderAsync(string orderId, string riderUserId, CancellationToken ct = default);
+
+    /// <summary>Takes a rider off the order (for example after an admin reassigns their trip), so they can no longer read it.</summary>
+    Task<Result<bool>> RemoveRiderAsync(string orderId, string riderUserId, CancellationToken ct = default);
+
+    /// <summary>What dispatch needs to plan an order's rider trips, or null when there is no such order.</summary>
+    Task<OrderDispatchInfo?> FindForDispatchAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Rider-delivery orders at a point where a trip is due or under way (Paid with fabric to collect, MaterialPickup,
+    /// ReadyForPickup, OutForDelivery), oldest first, so dispatch can repair a trip it missed.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default);
+}
+
+/// <summary>
+/// An order as dispatch sees it. Fees are the customer's trip fees frozen at checkout; the rider's share of each is
+/// <paramref name="RiderShareBps"/> of it. Coordinates are null when the order has no delivery snapshot (before T20a).
+/// </summary>
+public record OrderDispatchInfo(
+    string OrderId, string Title, string Status, string CustomerUserId, string TailorUserId, string Currency,
+    bool IsRiderDelivery, bool RequiresMaterialPickup, int RiderShareBps,
+    DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
+    long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters);
+
+/// <summary>A place on the map with the area name riders see before they accept.</summary>
+public record DispatchPoint(double Latitude, double Longitude, string Area);
+
+/// <summary>Published after an order's state change is saved. Handlers run in the same request, after the change.</summary>
+public record OrderStatusChanged(string OrderId, string FromStatus, string ToStatus, string Actor);
+
+/// <summary>
+/// Another module's reaction to an order changing state (dispatch creates trips). Handlers must be idempotent: a
+/// failure is logged and the owning module repairs it on its own schedule, so the order change itself always stands.
+/// </summary>
+public interface IOrderStatusChangedHandler
+{
+    Task HandleAsync(OrderStatusChanged change, CancellationToken ct = default);
 }
 
 /// <summary>An order as payments see it. <see cref="IsFunded"/> is true from Paid until completion or cancellation.</summary>

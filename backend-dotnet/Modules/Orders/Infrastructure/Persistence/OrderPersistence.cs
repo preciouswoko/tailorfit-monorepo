@@ -196,4 +196,16 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
 
     public Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default) =>
         db.Set<Order>().CountAsync(o => o.CustomerUserId == customerUserId && Awaiting.Contains(o.Status), ct);
+
+    private static readonly OrderStatus[] RiderStages =
+        [OrderStatus.MaterialPickup, OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery];
+
+    public async Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.Delivery != null && o.Delivery.Method == DeliveryMethod.Delivery)
+            .Where(o => RiderStages.Contains(o.Status) || (o.Status == OrderStatus.Paid && o.RequiresMaterialPickup))
+            .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
 }

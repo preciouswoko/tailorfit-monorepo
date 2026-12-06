@@ -1,0 +1,35 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using TailorFit.Modules.Dispatch.Application;
+using TailorFit.Modules.Dispatch.Infrastructure;
+using TailorFit.Modules.Dispatch.Infrastructure.Persistence;
+using TailorFit.Modules.Orders.Contracts;
+
+namespace TailorFit.Modules.Dispatch;
+
+/// <summary>Rider trips for each order (fabric run and garment run), offered to the nearest free rider one at a time.</summary>
+public static class DispatchModule
+{
+    public static IServiceCollection AddDispatchModule(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IDeliveryLegRepository, DeliveryLegRepository>();
+        services.AddScoped<RiderMatcher>();
+        services.AddScoped<LegDispatcher>();
+        services.AddScoped<LegPlanner>();
+        services.AddScoped<OrderDispatchListener>();
+        services.AddScoped<IOrderStatusChangedHandler>(sp => sp.GetRequiredService<OrderDispatchListener>());
+        services.AddScoped<DispatchSweep>();
+
+        services.AddScoped<ListMyTripOffers>();
+        services.AddScoped<AcceptTripOffer>();
+        services.AddScoped<DeclineTripOffer>();
+        services.AddScoped<ListMyTrips>();
+        services.AddScoped<ListTrips>();
+        services.AddScoped<GetTrip>();
+        services.AddScoped<ReassignTrip>();
+
+        services.AddHostedService<DispatchWorker>();
+        return services;
+    }
+}

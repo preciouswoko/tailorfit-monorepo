@@ -1,0 +1,125 @@
+using Microsoft.Extensions.Logging;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Dispatch.Contracts;
+using TailorFit.Modules.Dispatch.Domain;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Riders.Contracts;
+
+namespace TailorFit.Modules.Dispatch.Application;
+
+/// <summary>The jobs waiting for the signed-in rider's answer.</summary>
+public sealed class ListMyTripOffers(IDeliveryLegRepository legs, TimeProvider clock)
+{
+    public async Task<IReadOnlyList<RiderTripOfferResponse>> HandleAsync(string riderUserId, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        return (await legs.ListOfferedToAsync(riderUserId, ct))
+            .Select(l => (Leg: l, Offer: l.PendingOffer))
+            .Where(x => x.Offer is not null && x.Offer.RiderUserId == riderUserId && x.Offer.ExpiresAtUtc >= now)
+            .Select(x => DispatchMapper.ToOffer(x.Leg, x.Offer!))
+            .ToList();
+    }
+}
+
+/// <summary>
+/// The rider takes the job: they must still be online and allowed to work, and answer within the offer window. Their pay
+/// for the trip is fixed now, and they join the order so they can see the addresses and move its delivery states.
+/// </summary>
+public sealed class AcceptTripOffer(
+    IDeliveryLegRepository legs,
+    IRiderDirectory riders,
+    RiderMatcher matcher,
+    LegDispatcher dispatcher,
+    IOrderWorkflow orders,
+    INotificationPublisher notifications,
+    ILogger<AcceptTripOffer> logger,
+    TimeProvider clock)
+{
+    public async Task<Result<TripOfferAnswerResponse>> HandleAsync(string riderUserId, string offerId, CancellationToken ct = default)
+    {
+        var leg = await legs.FindByOfferAsync(offerId, ct);
+        if (leg is null || leg.Offers.All(o => o.Id != offerId || o.RiderUserId != riderUserId)) return Error.NotFound();
+
+        var me = await riders.FindByUserAsync(riderUserId, ct);
+        if (me is null || await matcher.MayTakeWorkAsync(me.RiderId, ct) is null) return Error.Conflict(DispatchMessages.NotAvailable);
+
+        var now = clock.GetUtcNow();
+        var refusal = leg.Accept(offerId, riderUserId, now);
+        if (refusal == LegRefusal.NotFound) return Error.NotFound();
+        if (refusal == LegRefusal.NoLongerOpen)
+        {
+            // An offer found expired here is closed now, and the next rider asked straight away.
+            if (await legs.TrySaveChangesAsync(ct)) await dispatcher.TryOfferAsync(leg, now, ct: ct);
+            return Error.Conflict(DispatchMessages.OfferClosed);
+        }
+        if (!await legs.TrySaveChangesAsync(ct)) return Error.Conflict(DispatchMessages.OfferClosed);
+
+        await JoinOrderAsync(leg, riderUserId, ct);
+        await TellCustomerAsync(leg, ct);
+        return new TripOfferAnswerResponse(offerId, "Accepted", DispatchMapper.ToRiderTrip(leg));
+    }
+
+    private async Task JoinOrderAsync(DeliveryLeg leg, string riderUserId, CancellationToken ct)
+    {
+        var joined = await orders.AddRiderAsync(leg.OrderId, riderUserId, ct);
+        if (!joined.IsSuccess) joined = await orders.AddRiderAsync(leg.OrderId, riderUserId, ct);
+        if (!joined.IsSuccess) logger.LogError("Rider could not be added to order {OrderId} after accepting trip {LegId}.", leg.OrderId, leg.Id);
+    }
+
+    private async Task TellCustomerAsync(DeliveryLeg leg, CancellationToken ct)
+    {
+        var order = await orders.FindForDispatchAsync(leg.OrderId, ct);
+        if (order is null) return;
+
+        var (title, body) = leg.Kind == LegKind.MaterialPickup
+            ? ("Your rider is confirmed", $"Great news! A rider has accepted your fabric pickup for \"{order.Title}\" and will be with you soon.")
+            : ("Your rider is confirmed", $"Great news! A rider will collect \"{order.Title}\" from your tailor and bring it to you.");
+        await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", title, body, ct: ct);
+        if (leg.Kind == LegKind.Delivery)
+            await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Rider on the way",
+                $"A rider is coming to collect \"{order.Title}\". Please have it packed and ready.", ct: ct);
+    }
+}
+
+/// <summary>The rider passes on a job; the next nearest rider is asked straight away.</summary>
+public sealed class DeclineTripOffer(IDeliveryLegRepository legs, LegDispatcher dispatcher, TimeProvider clock)
+{
+    public async Task<Result<TripOfferAnswerResponse>> HandleAsync(string riderUserId, string offerId, CancellationToken ct = default)
+    {
+        var leg = await legs.FindByOfferAsync(offerId, ct);
+        if (leg is null) return Error.NotFound();
+
+        var now = clock.GetUtcNow();
+        var refusal = leg.Decline(offerId, riderUserId, now);
+        if (refusal == LegRefusal.NotFound) return Error.NotFound();
+        if (refusal == LegRefusal.NoLongerOpen) return Error.Conflict(DispatchMessages.OfferClosed);
+        if (!await legs.TrySaveChangesAsync(ct)) return Error.Conflict(DispatchMessages.ChangedConcurrently);
+
+        await dispatcher.TryOfferAsync(leg, now, ct: ct);
+        return new TripOfferAnswerResponse(offerId, "Declined", null);
+    }
+}
+
+/// <summary>The rider's trips: active (assigned) or completed and cancelled ones they held.</summary>
+public sealed class ListMyTrips(IDeliveryLegRepository legs)
+{
+    public static readonly string[] Groups = ["Active", "Completed", "Cancelled"];
+
+    public async Task<Result<PagedResponse<RiderTripResponse>>> HandleAsync(
+        string riderUserId, string? group, PageRequest page, CancellationToken ct = default)
+    {
+        LegStatus[]? statuses = group?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => [LegStatus.Assigned, LegStatus.Completed, LegStatus.Cancelled],
+            "active" => [LegStatus.Assigned],
+            "completed" => [LegStatus.Completed],
+            "cancelled" => [LegStatus.Cancelled],
+            _ => null
+        };
+        if (statuses is null) return Error.Validation($"group must be one of {string.Join(", ", Groups)}.");
+
+        var (items, total) = await legs.ListForRiderAsync(riderUserId, statuses, page, ct);
+        return new PagedResponse<RiderTripResponse>(items.Select(DispatchMapper.ToRiderTrip).ToList(), page.Page, page.PageSize, total);
+    }
+}

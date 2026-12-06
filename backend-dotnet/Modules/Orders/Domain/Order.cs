@@ -166,6 +166,9 @@ public sealed class Order
         if (_riders.All(r => r.RiderUserId != riderUserId)) _riders.Add(OrderRider.Create(Id, riderUserId, now));
     }
 
+    /// <summary>Takes a rider off the order; false when they weren't on it.</summary>
+    public bool RemoveRider(string riderUserId) => _riders.RemoveAll(r => r.RiderUserId == riderUserId) > 0;
+
     private void Append(OrderStatus? from, OrderStatus to, OrderActor actor, string? actorUserId, string? reason, DateTimeOffset now)
     {
         LastSequence++;

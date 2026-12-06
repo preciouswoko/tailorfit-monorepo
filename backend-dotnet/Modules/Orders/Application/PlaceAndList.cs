@@ -20,6 +20,9 @@ public interface IOrderQueries
 
     /// <summary>The customer's orders still waiting for the tailor or for payment.</summary>
     Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default);
+
+    /// <summary>Ids of rider-delivery orders where a trip is due or under way, least recently changed first.</summary>
+    Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default);
 }
 
 public static class OrderGroups

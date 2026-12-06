@@ -159,7 +159,7 @@ export interface RiderProfile {
   updatedAtUtc: string;
 }
 
-export type AuditSubjectType = 'Tailor' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'User';
+export type AuditSubjectType = 'Tailor' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'DeliveryTrip' | 'User';
 
 export interface AuditEntry {
   id: string;
