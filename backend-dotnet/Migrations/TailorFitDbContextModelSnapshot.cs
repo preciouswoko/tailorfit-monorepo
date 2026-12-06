@@ -1420,6 +1420,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<bool>("ExtrasBufferEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("FreeTripsPerMonth")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1524,6 +1527,120 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("CountryCode", "CityKey");
 
                     b.ToTable("DeliveryTariffs", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.FreeTripGrant", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("GrantedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GrantedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Remaining")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RevokeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Trips")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId", "GrantedAtUtc");
+
+                    b.ToTable("FreeTripGrants", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.FreeTripUse", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("GrantId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("MonthKey")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int?>("MonthlySlot")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ReleasedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TripKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "TripKind")
+                        .IsUnique()
+                        .HasFilter("\"ReleasedAtUtc\" IS NULL");
+
+                    b.HasIndex("CustomerUserId", "MonthKey", "MonthlySlot")
+                        .IsUnique()
+                        .HasFilter("\"ReleasedAtUtc\" IS NULL AND \"MonthlySlot\" IS NOT NULL");
+
+                    b.ToTable("FreeTripUses", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.PricingRule", b =>
@@ -2419,6 +2536,11 @@ namespace TailorFit.Api.Migrations
                                 .HasColumnType("bigint")
                                 .HasColumnName("DlvDeliveryExpressMinor");
 
+                            b1.Property<string>("DeliveryFreeTrip")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("DlvDeliveryFreeTrip");
+
                             b1.Property<long>("DeliveryHandlingMinor")
                                 .HasColumnType("bigint")
                                 .HasColumnName("DlvDeliveryHandlingMinor");
@@ -2426,6 +2548,10 @@ namespace TailorFit.Api.Migrations
                             b1.Property<long>("DeliveryLongDistanceMinor")
                                 .HasColumnType("bigint")
                                 .HasColumnName("DlvDeliveryLongDistanceMinor");
+
+                            b1.Property<long>("DeliveryRiderBasisMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryRiderBasisMinor");
 
                             b1.Property<bool>("Express")
                                 .HasColumnType("boolean")
@@ -2462,6 +2588,11 @@ namespace TailorFit.Api.Migrations
                                 .HasColumnType("integer")
                                 .HasColumnName("DlvPickupDurationSeconds");
 
+                            b1.Property<string>("PickupFreeTrip")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("DlvPickupFreeTrip");
+
                             b1.Property<long>("PickupHandlingMinor")
                                 .HasColumnType("bigint")
                                 .HasColumnName("DlvPickupHandlingMinor");
@@ -2469,6 +2600,10 @@ namespace TailorFit.Api.Migrations
                             b1.Property<long>("PickupLongDistanceMinor")
                                 .HasColumnType("bigint")
                                 .HasColumnName("DlvPickupLongDistanceMinor");
+
+                            b1.Property<long>("PickupRiderBasisMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupRiderBasisMinor");
 
                             b1.Property<double>("TailorLatitude")
                                 .HasColumnType("double precision")

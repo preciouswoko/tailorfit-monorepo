@@ -236,7 +236,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
             d is null ? null : new DispatchPoint(d.TailorLatitude, d.TailorLongitude, "Tailor"),
             Point(o.DeliveryAddress), Point(o.MaterialPickupAddress),
             riderDelivery ? d!.PickupTripMinor : 0, riderDelivery ? d!.PickupDistanceMeters : 0,
-            riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0);
+            riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0,
+            riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0);
     }
 
     private static DispatchPoint? Point(OrderAddress? a) =>

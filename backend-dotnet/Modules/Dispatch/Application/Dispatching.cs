@@ -135,8 +135,8 @@ public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispat
     private static LegPlan? Plan(OrderDispatchInfo o, LegKind kind)
     {
         var (from, to, meters, fee) = kind == LegKind.MaterialPickup
-            ? (o.FabricPickup, o.Tailor, o.PickupDistanceMeters, o.PickupTripMinor)
-            : (o.Tailor, o.Customer, o.DeliveryDistanceMeters, o.DeliveryTripMinor);
+            ? (o.FabricPickup, o.Tailor, o.PickupDistanceMeters, o.PickupRiderBasisMinor)
+            : (o.Tailor, o.Customer, o.DeliveryDistanceMeters, o.DeliveryRiderBasisMinor);
         if (from is null || to is null) return null;
 
         return new LegPlan(o.OrderId, kind, from.Latitude, from.Longitude, from.Area, to.Latitude, to.Longitude, to.Area,

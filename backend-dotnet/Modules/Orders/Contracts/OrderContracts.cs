@@ -59,7 +59,7 @@ public record OrderChargesResponse(
 /// <summary>One rider trip the customer pays for. Kind is Delivery (tailor to customer) or MaterialPickup (fabric to tailor).</summary>
 public record OrderDeliveryTripResponse(
     string Kind, long DistanceMeters, int DurationSeconds, long BaseMinor, long DistanceFeeMinor, long HandlingMinor, long ExpressMinor,
-    long LongDistanceMinor, long TotalMinor);
+    long LongDistanceMinor, long TotalMinor, string? FreeTrip = null);
 
 /// <summary>
 /// The delivery breakdown. Method is Delivery or SelfPickup (no trips, no fee). TotalMinor is the trip fees;
@@ -124,14 +124,15 @@ public interface IOrderWorkflow
 }
 
 /// <summary>
-/// An order as dispatch sees it. Fees are the customer's trip fees frozen at checkout; the rider's share of each is
-/// <paramref name="RiderShareBps"/> of it. Coordinates are null when the order has no delivery snapshot (before T20a).
+/// An order as dispatch sees it. Trip fees are what the customer pays, frozen at checkout. The rider's pay for each
+/// trip is <paramref name="RiderShareBps"/> of its rider basis (the tariff fee), so a free trip still pays the rider. Coordinates are null when the order has no delivery snapshot (before T20a).
 /// </summary>
 public record OrderDispatchInfo(
     string OrderId, string Title, string Status, string CustomerUserId, string TailorUserId, string Currency,
     bool IsRiderDelivery, bool RequiresMaterialPickup, int RiderShareBps,
     DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
-    long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters);
+    long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters,
+    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor);
 
 /// <summary>A place on the map with the area name riders see before they accept.</summary>
 public record DispatchPoint(double Latitude, double Longitude, string Area);

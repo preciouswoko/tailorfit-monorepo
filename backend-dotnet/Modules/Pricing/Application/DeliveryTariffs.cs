@@ -126,7 +126,7 @@ public sealed class DeliveryTariffSeeder(IDeliveryTariffRepository tariffs, Deli
 internal static class DeliverySettingsMapper
 {
     public static DeliverySettingsResponse ToResponse(this DeliverySettings s) =>
-        new(s.ExtrasBufferEnabled, s.UpdatedAtUtc, s.UpdatedByUserId, s.Reason);
+        new(s.ExtrasBufferEnabled, s.UpdatedAtUtc, s.UpdatedByUserId, s.Reason, s.FreeTripsPerMonth);
 }
 
 public sealed class GetDeliverySettings(IDeliverySettingsRepository settings)
@@ -135,13 +135,19 @@ public sealed class GetDeliverySettings(IDeliverySettingsRepository settings)
         ((await settings.FindAsync(ct)) ?? DeliverySettings.Default()).ToResponse();
 }
 
-/// <summary>Turns the refundable extras buffer on or off for new checkouts (audit-logged). Placed orders keep theirs.</summary>
+/// <summary>
+/// Turns the refundable extras buffer on or off and sets every customer's monthly free trips, for new checkouts
+/// (audit-logged). Placed orders keep what they were charged.
+/// </summary>
 public sealed class UpdateDeliverySettings(IDeliverySettingsRepository settings, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<DeliverySettingsResponse>> HandleAsync(
         string adminUserId, UpdateDeliverySettingsRequest request, CancellationToken ct = default)
     {
-        if (request.ExtrasBufferEnabled is not { } enabled) return Error.Validation("extrasBufferEnabled is required.");
+        if (request.ExtrasBufferEnabled is null && request.FreeTripsPerMonth is null)
+            return Error.Validation("Give extrasBufferEnabled, freeTripsPerMonth or both.");
+        if (request.FreeTripsPerMonth is < 0 or > DeliverySettings.MaxFreeTripsPerMonth)
+            return Error.Validation($"freeTripsPerMonth must be 0 to {DeliverySettings.MaxFreeTripsPerMonth}.");
         if (!PricingRuleDraft.IsValidReason(request.Reason))
             return Error.Validation($"reason is required and at most {PricingRule.MaxReasonLength} characters.");
 
@@ -152,12 +158,12 @@ public sealed class UpdateDeliverySettings(IDeliverySettingsRepository settings,
             settings.Add(current);
         }
 
-        current.SetExtrasBuffer(enabled, adminUserId, request.Reason!, clock.GetUtcNow());
+        current.Change(request.ExtrasBufferEnabled, request.FreeTripsPerMonth, adminUserId, request.Reason!, clock.GetUtcNow());
         if (!await settings.TrySaveChangesAsync(ct)) return Error.Conflict("Another admin changed the delivery settings. Reload and try again.");
 
         await audit.RecordAsync(
             adminUserId, AuditActions.DeliverySettingsChanged, AuditSubjectTypes.DeliveryTariff, DeliverySettings.SingletonId,
-            $"extrasBufferEnabled={enabled}; reason={current.Reason}", ct);
+            $"extrasBufferEnabled={current.ExtrasBufferEnabled}; freeTripsPerMonth={current.FreeTripsPerMonth}; reason={current.Reason}", ct);
         return current.ToResponse();
     }
 }

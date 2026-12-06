@@ -23,8 +23,30 @@ public sealed class AdminPricingController(
     CreateDeliveryTariff createTariff,
     RetireDeliveryTariff retireTariff,
     GetDeliverySettings getDeliverySettings,
-    UpdateDeliverySettings updateDeliverySettings) : ControllerBase
+    UpdateDeliverySettings updateDeliverySettings,
+    GrantFreeTrips grantFreeTrips,
+    ListFreeTripGrants listFreeTripGrants,
+    RevokeFreeTripGrant revokeFreeTripGrant) : ControllerBase
 {
+    [HttpGet("free-trips")]
+    public async Task<IActionResult> ListFreeTrips(
+        [FromQuery] string? customerUserId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
+        Ok(await listFreeTripGrants.HandleAsync(customerUserId, new PageRequest(page, pageSize), ct));
+
+    [HttpPost("free-trips")]
+    public async Task<IActionResult> GrantFreeTrips([FromBody] GrantFreeTripsRequest request, CancellationToken ct)
+    {
+        var result = await grantFreeTrips.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Created("/api/admin/pricing/free-trips", result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("free-trips/{grantId}/revoke")]
+    public async Task<IActionResult> RevokeFreeTrips(string grantId, [FromBody] RevokeFreeTripGrantRequest request, CancellationToken ct)
+    {
+        var result = await revokeFreeTripGrant.HandleAsync(User.UserId()!, grantId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("delivery-settings")]
     public async Task<IActionResult> GetDeliverySettings(CancellationToken ct) => Ok(await getDeliverySettings.HandleAsync(ct));
 

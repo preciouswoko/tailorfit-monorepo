@@ -125,7 +125,7 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog au
 /// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
 public sealed class PricingResolution(
     IPricingRuleRepository rules, ITaxRuleRepository taxes, IDeliveryTariffRepository tariffs, IDeliverySettingsRepository settings,
-    TimeProvider clock) : IPricingRules
+    FreeTripAllowance freeTrips, TimeProvider clock) : IPricingRules
 {
     public async Task<Result<CheckoutQuote>> QuoteAsync(CheckoutQuoteRequest request, CancellationToken ct = default)
     {
@@ -136,7 +136,7 @@ public sealed class PricingResolution(
         DeliveryQuote? delivery = null;
         if (request.Delivery is { } wanted)
         {
-            var priced = await QuoteDeliveryAsync(wanted, country, request.Currency, resolved.RiderFee, moment, ct);
+            var priced = await QuoteDeliveryAsync(wanted, country, request.Currency, resolved.RiderFee, request.CustomerUserId, moment, ct);
             if (!priced.IsSuccess) return priced.Error!;
             delivery = priced.Value;
         }
@@ -161,10 +161,13 @@ public sealed class PricingResolution(
 
     /// <summary>
     /// Prices each trip from the tariff for the place, or at the fixed per-trip fee of a customer override. Express
-    /// applies to the garment delivery only; the fabric pickup is never express.
+    /// applies to the garment delivery only; the fabric pickup is never express. Then the customer's free trips (this
+    /// month's first, then admin grants) make trips free, fabric run first. The rider's pay is always taken from the
+    /// tariff fee, so TailorFit covers whatever the customer doesn't pay.
     /// </summary>
     private async Task<Result<DeliveryQuote>> QuoteDeliveryAsync(
-        DeliveryQuoteRequest wanted, string country, string currency, PricingRule riderFeeRule, DateTimeOffset moment, CancellationToken ct)
+        DeliveryQuoteRequest wanted, string country, string currency, PricingRule riderFeeRule, string customerUserId,
+        DateTimeOffset moment, CancellationToken ct)
     {
         if (wanted.DeliveryMeters < 0 || wanted.MaterialPickupMeters < 0) return Error.Validation("Distances can't be negative.");
 
@@ -174,17 +177,33 @@ public sealed class PricingResolution(
         var fixedFee = riderFeeRule.Scope == PricingScope.Customer ? riderFeeRule : null;
         DeliveryTripQuote Trip(string kind, long meters, bool express)
         {
-            var fee = DeliveryPricing.CustomerFee(tariff, meters, express);
-            if (fixedFee is not null) fee = new DeliveryTripFee(meters, fixedFee.RiderFeePerLegMinor!.Value, 0, 0, fee.ExpressMinor, 0);
+            var tariffFee = DeliveryPricing.CustomerFee(tariff, meters, express);
+            var fee = fixedFee is null ? tariffFee : new DeliveryTripFee(meters, fixedFee.RiderFeePerLegMinor!.Value, 0, 0, tariffFee.ExpressMinor, 0);
             return new DeliveryTripQuote(
-                kind, meters, fee.BaseMinor, fee.DistanceFeeMinor, fee.HandlingMinor, fee.ExpressMinor, fee.LongDistanceMinor, fee.TotalMinor);
+                kind, meters, fee.BaseMinor, fee.DistanceFeeMinor, fee.HandlingMinor, fee.ExpressMinor, fee.LongDistanceMinor, fee.TotalMinor,
+                RiderBasisMinor: tariffFee.TotalMinor);
         }
 
         var trips = new List<DeliveryTripQuote>();
         if (wanted.MaterialPickupMeters is { } pickupMeters) trips.Add(Trip("MaterialPickup", pickupMeters, express: false));
         trips.Add(Trip("Delivery", wanted.DeliveryMeters, wanted.Express));
+        trips = await ApplyFreeTripsAsync(customerUserId, trips, moment, ct);
         var bufferOn = ((await settings.FindAsync(ct)) ?? DeliverySettings.Default()).ExtrasBufferEnabled;
         return new DeliveryQuote(tariff.Id, fixedFee?.Id, trips, trips.Sum(t => t.TotalMinor), bufferOn ? tariff.ExtrasBufferMinor : 0);
+    }
+
+    private async Task<List<DeliveryTripQuote>> ApplyFreeTripsAsync(
+        string customerUserId, List<DeliveryTripQuote> trips, DateTimeOffset moment, CancellationToken ct)
+    {
+        var payable = trips.Where(t => t.TotalMinor > 0).ToList();
+        if (payable.Count == 0) return trips;
+
+        var sources = new Queue<FreeTripSource>((await freeTrips.AvailableAsync(customerUserId, moment, ct)).Next(payable.Count));
+        return trips
+            .Select(t => t.TotalMinor > 0 && sources.TryDequeue(out var source)
+                ? t with { BaseMinor = 0, DistanceFeeMinor = 0, HandlingMinor = 0, ExpressMinor = 0, LongDistanceMinor = 0, TotalMinor = 0, FreeTrip = source.ToString() }
+                : t)
+            .ToList();
     }
 
     private static string NoTariff(string city) =>

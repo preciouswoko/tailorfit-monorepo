@@ -140,7 +140,9 @@ public enum DeliveryMethod
 /// The delivery part of the checkout, frozen when the order is placed: the method, the road routes and every part of
 /// each trip's fee, the tariff used and the tailor's location at the time. Trip fees are VAT-inclusive and add up to
 /// <see cref="OrderCharges.DeliveryFeeMinor"/>. A self-pickup order has no trips. The rider's pay is not here: dispatch
-/// fixes it when a rider accepts (T20).
+/// fixes it when a rider accepts (T20), as the rider share of each trip's rider basis (the tariff fee), which stays the
+/// same when the trip is free or discounted for the customer. PickupFreeTrip and DeliveryFreeTrip are Monthly or Grant
+/// when that trip was one of the customer's free trips.
 /// </summary>
 public sealed record OrderDelivery(
     DeliveryMethod Method,
@@ -162,7 +164,11 @@ public sealed record OrderDelivery(
     long PickupBaseMinor,
     long PickupDistanceFeeMinor,
     long PickupHandlingMinor,
-    long PickupLongDistanceMinor)
+    long PickupLongDistanceMinor,
+    long PickupRiderBasisMinor = 0,
+    long DeliveryRiderBasisMinor = 0,
+    string? PickupFreeTrip = null,
+    string? DeliveryFreeTrip = null)
 {
     public long DeliveryTripMinor =>
         DeliveryBaseMinor + DeliveryDistanceFeeMinor + DeliveryHandlingMinor + DeliveryExpressMinor + DeliveryLongDistanceMinor;

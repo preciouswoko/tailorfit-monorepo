@@ -11,6 +11,7 @@ using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Pricing.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using Xunit;
 using static TailorFit.Api.Tests.Integration.CheckoutTests;
@@ -222,6 +223,38 @@ public class DispatchTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.Http.PostAsync($"/api/riders/me/offers/{offer.OfferId}/accept", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.Http.PostAsync($"/api/riders/me/offers/{offer.OfferId}/decline", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await rider.Http.GetAsync("/api/riders/me/trips?group=someday")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_free_trip_still_pays_the_rider_their_share_of_the_normal_fee()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        foreach (var freeBy in new[] { "Grant", "FixedFeeRule" })
+        {
+            var place = NewPlace();
+            var (rider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.001, place.Lng);
+            var (tailor, design) = await PublishedDesignAsync(api, 40_000_00);
+            var customer = await api.CreateClientAsync(TestRoles.Customer);
+            if (freeBy == "Grant")
+                await FreeTripsTests.GrantAsync(admin, new GrantFreeTripsRequest(customer.UserId, 2, "Welcome offer", null));
+            else
+                Assert.Equal(HttpStatusCode.Created, (await admin.Http.PostAsJsonAsync("/api/admin/pricing/rules",
+                    new CreatePricingRuleRequest("Customer", customer.UserId, null, 0, null, null, "Free delivery promo"))).StatusCode);
+
+            var response = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+                design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null));
+            Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+            var order = (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
+            Assert.Equal(0, order.Charges!.Delivery!.TotalMinor);
+            await MoveAsync(tailor, order.OrderId, "Accepted");
+            await PayAsync(order.OrderId);
+
+            var offer = Assert.Single(await OffersAsync(rider));
+            Assert.Equal((freeBy, RiderPay), (freeBy, offer.RiderPayMinor));
+            var accepted = await AnswerAsync(rider, offer.OfferId, "accept");
+            var trip = await AdminTripAsync(accepted.Trip!.TripId);
+            Assert.Equal((freeBy, TripFee, (long?)RiderPay), (freeBy, trip.FeeMinor, trip.RiderPayMinor));
+        }
     }
 
     private static (double Lat, double Lng) NewPlace()

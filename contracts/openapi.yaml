@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.18.0
+  version: 1.19.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -908,11 +908,18 @@ components:
         expressMinor: { type: integer, format: int64 }
         longDistanceMinor: { type: integer, format: int64 }
         totalMinor: { type: integer, format: int64 }
+        freeTrip:
+          type: string
+          nullable: true
+          enum: [Monthly, Grant, null]
+          description: 'Set when this trip is one of the customer''s free trips: all parts are 0 and the rider is still paid their share of the normal fee'
     OrderDelivery:
       type: object
       description: >-
         How the garment reaches the customer, priced and frozen at checkout. The rider earns their commission share of
-        each trip (90% by default), paid when that trip is completed. extrasBufferMinor is held for delivery extras and
+        each trip's normal tariff fee (90% by default), paid when that trip is completed, even when the trip is free or
+        discounted for the customer (TailorFit covers the difference). Free trips are applied automatically, fabric run
+        first, and given back if the order is cancelled. extrasBufferMinor is held for delivery extras and
         refunded when unused, as extrasPolicy tells the customer.
       required: [method, express, trips, totalMinor, extrasBufferMinor]
       properties:
@@ -1501,19 +1508,79 @@ components:
         retiredReason: { type: string, nullable: true }
     DeliverySettings:
       type: object
-      description: Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep theirs.
-      required: [extrasBufferEnabled]
+      description: >-
+        Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep
+        theirs. freeTripsPerMonth is how many free delivery trips every customer gets each calendar month (UTC).
+      required: [extrasBufferEnabled, freeTripsPerMonth]
       properties:
         extrasBufferEnabled: { type: boolean }
+        freeTripsPerMonth: { type: integer, minimum: 0, maximum: 10 }
         updatedAtUtc: { type: string, format: date-time, nullable: true }
         updatedByUserId: { type: string, nullable: true }
         reason: { type: string, nullable: true }
     UpdateDeliverySettingsRequest:
       type: object
-      required: [extrasBufferEnabled, reason]
+      description: Send either value or both; a value left out is unchanged.
+      required: [reason]
       properties:
         extrasBufferEnabled: { type: boolean }
+        freeTripsPerMonth: { type: integer, minimum: 0, maximum: 10 }
         reason: { type: string, maxLength: 500 }
+    FreeTripsBalance:
+      type: object
+      description: The customer's free delivery trips now. Each free trip covers one rider trip (the fabric run or the delivery).
+      required: [monthlyAllowance, monthlyUsed, monthlyLeft, grantedLeft, totalLeft, grants]
+      properties:
+        monthlyAllowance: { type: integer }
+        monthlyUsed: { type: integer }
+        monthlyLeft: { type: integer }
+        grantedLeft: { type: integer }
+        totalLeft: { type: integer }
+        grants:
+          type: array
+          items:
+            type: object
+            required: [grantId, tripsLeft]
+            properties:
+              grantId: { type: string }
+              tripsLeft: { type: integer }
+              expiresAtUtc: { type: string, format: date-time, nullable: true }
+    GrantFreeTripsRequest:
+      type: object
+      required: [customerUserId, trips, reason]
+      properties:
+        customerUserId: { type: string }
+        trips: { type: integer, minimum: 1, maximum: 20 }
+        reason: { type: string, maxLength: 500 }
+        expiresAtUtc: { type: string, format: date-time, nullable: true, description: Optional; must be in the future }
+    RevokeFreeTripGrantRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    FreeTripGrant:
+      type: object
+      required: [grantId, customerUserId, trips, remaining, reason, grantedByUserId, grantedAtUtc]
+      properties:
+        grantId: { type: string }
+        customerUserId: { type: string }
+        trips: { type: integer }
+        remaining: { type: integer }
+        reason: { type: string }
+        grantedByUserId: { type: string }
+        grantedAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        revokedAtUtc: { type: string, format: date-time, nullable: true }
+        revokedByUserId: { type: string, nullable: true }
+        revokeReason: { type: string, nullable: true }
+    FreeTripGrantPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FreeTripGrant' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     DeliveryTariffPage:
       type: object
       required: [items, page, pageSize, total]
@@ -3399,7 +3466,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
     put:
-      summary: Turn the refundable extras buffer on or off for new checkouts (Admin only; audit-logged)
+      summary: Turn the refundable extras buffer on or off, or set every customer's monthly free trips (Admin only; audit-logged)
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -3416,6 +3483,73 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: Another admin changed the settings at the same time }
+  /api/admin/pricing/free-trips:
+    get:
+      summary: Free trip grants, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: customerUserId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page of grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrantPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Give a customer free delivery trips (Admin only; audit-logged; the customer is notified)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantFreeTripsRequest' }
+      responses:
+        '201':
+          description: The grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrant' }
+        '400': { description: 'Not a customer, trips out of range, reason missing, or expiry in the past' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/free-trips/{grantId}/revoke:
+    post:
+      summary: Take back the unused trips of a grant (Admin only; audit-logged). Trips already used by orders stay used.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: grantId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeFreeTripGrantRequest' }
+      responses:
+        '200':
+          description: The revoked grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripGrant' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such grant }
+        '409': { description: Already revoked }
+  /api/pricing/me/free-trips:
+    get:
+      summary: The signed-in customer's free delivery trips (Customer only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Free trips left
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FreeTripsBalance' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
   /api/admin/pricing/delivery-tariffs:
     get:
       summary: Delivery tariffs, global first, then by country and city, newest first (Admin only)

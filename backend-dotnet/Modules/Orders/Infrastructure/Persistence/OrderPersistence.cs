@@ -91,6 +91,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             d.Property(x => x.PickupDistanceFeeMinor).HasColumnName("DlvPickupDistanceFeeMinor");
             d.Property(x => x.PickupHandlingMinor).HasColumnName("DlvPickupHandlingMinor");
             d.Property(x => x.PickupLongDistanceMinor).HasColumnName("DlvPickupLongDistanceMinor");
+            d.Property(x => x.PickupRiderBasisMinor).HasColumnName("DlvPickupRiderBasisMinor");
+            d.Property(x => x.DeliveryRiderBasisMinor).HasColumnName("DlvDeliveryRiderBasisMinor");
+            d.Property(x => x.PickupFreeTrip).HasColumnName("DlvPickupFreeTrip").HasMaxLength(16);
+            d.Property(x => x.DeliveryFreeTrip).HasColumnName("DlvDeliveryFreeTrip").HasMaxLength(16);
             d.Ignore(x => x.DeliveryTripMinor);
             d.Ignore(x => x.PickupTripMinor);
             d.Ignore(x => x.TotalMinor);
