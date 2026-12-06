@@ -15,7 +15,7 @@ namespace TailorFit.Api.Tests.Integration;
 [Collection(IntegrationCollection.Name)]
 public class PlaceOrderTests(TailorFitApiFactory api)
 {
-    private static readonly OrderAddressDto Home = new("12 Admiralty Way", "Lekki", "Lagos", "ng", null, "+234 801 234 5678", "Blue gate");
+    private static readonly OrderAddressDto Home = new("12 Admiralty Way", "Lekki", "Lagos", "ng", null, "+234 801 234 5678", "Blue gate", 6.4474, 3.4720);
 
     [Fact]
     public async Task A_customer_orders_a_design_and_the_tailor_is_told()

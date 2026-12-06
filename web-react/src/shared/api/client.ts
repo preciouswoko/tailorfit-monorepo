@@ -116,7 +116,7 @@ export interface TailorProfile {
   reviewedAtUtc: string | null;
 }
 
-export type AuditSubjectType = 'Tailor' | 'PricingRule' | 'TaxRule' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'User';
+export type AuditSubjectType = 'Tailor' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'User';
 
 export interface AuditEntry {
   id: string;

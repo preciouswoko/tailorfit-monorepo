@@ -13,6 +13,7 @@ public interface IDesignCatalogue
     Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default);
 }
 
+/// <summary>A design a customer can order now, with where its tailor works (delivery is priced from there).</summary>
 public record OrderableDesign(
     string DesignId,
     string TailorId,
@@ -21,4 +22,8 @@ public record OrderableDesign(
     string Category,
     long PriceMinor,
     string Currency,
-    int TurnaroundDays);
+    int TurnaroundDays,
+    double TailorLatitude,
+    double TailorLongitude,
+    string TailorCity,
+    string TailorCountryCode);

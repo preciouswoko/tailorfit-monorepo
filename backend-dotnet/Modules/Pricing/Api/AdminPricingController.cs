@@ -7,7 +7,7 @@ using TailorFit.Modules.Pricing.Contracts;
 
 namespace TailorFit.Modules.Pricing.Api;
 
-/// <summary>Commission, rider-fee, service-fee and tax rules. Admin only; every change is a new or retired rule with who and why.</summary>
+/// <summary>Commission, rider-fee, service-fee, delivery tariffs and tax rules. Admin only; every change is a new or retired rule with who and why.</summary>
 [ApiController]
 [Authorize(Roles = "Admin")]
 [Route("api/admin/pricing")]
@@ -18,8 +18,32 @@ public sealed class AdminPricingController(
     IPricingRules pricing,
     ListTaxRules listTaxes,
     CreateTaxRule createTax,
-    RetireTaxRule retireTax) : ControllerBase
+    RetireTaxRule retireTax,
+    ListDeliveryTariffs listTariffs,
+    CreateDeliveryTariff createTariff,
+    RetireDeliveryTariff retireTariff) : ControllerBase
 {
+    [HttpGet("delivery-tariffs")]
+    public async Task<IActionResult> ListDeliveryTariffs(
+        [FromQuery] string? countryCode, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
+        Ok(await listTariffs.HandleAsync(countryCode, new PageRequest(page, pageSize), ct));
+
+    [HttpPost("delivery-tariffs")]
+    public async Task<IActionResult> CreateDeliveryTariff([FromBody] CreateDeliveryTariffRequest request, CancellationToken ct)
+    {
+        var result = await createTariff.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess
+            ? Created($"/api/admin/pricing/delivery-tariffs?countryCode={result.Value!.CountryCode}", result.Value)
+            : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("delivery-tariffs/{tariffId}/retire")]
+    public async Task<IActionResult> RetireDeliveryTariff(string tariffId, [FromBody] RetireDeliveryTariffRequest request, CancellationToken ct)
+    {
+        var result = await retireTariff.HandleAsync(User.UserId()!, tariffId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("tax-rules")]
     public async Task<IActionResult> ListTaxRules([FromQuery] string? countryCode, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
         Ok(await listTaxes.HandleAsync(countryCode, new PageRequest(page, pageSize), ct));

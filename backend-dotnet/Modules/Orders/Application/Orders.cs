@@ -118,26 +118,30 @@ public static class OrderNotices
 {
     public static (string Title, string Body) For(Order order, OrderEvent change)
     {
-        var name = $"Your order \"{order.Title}\"";
+        var name = $"\"{order.Title}\"";
         var (title, body) = change.ToStatus switch
         {
-            OrderStatus.Accepted => ("Order accepted", $"{name} was accepted by the tailor."),
-            OrderStatus.Paid => ("Payment received", $"Payment for {name} is held safely until you receive it."),
-            OrderStatus.MaterialPickup => ("Material pickup", $"A rider is collecting the material for {name}."),
-            OrderStatus.MaterialReceived => ("Material received", $"The tailor received the material for {name}."),
-            OrderStatus.TimelineIssued => ("Completion date set", $"{name} will be ready by {order.CompletionDate:d MMM yyyy}."),
-            OrderStatus.Cutting => ("Cutting started", $"The tailor started cutting {name}."),
-            OrderStatus.Sewing => ("Sewing", $"{name} is being sewn."),
-            OrderStatus.FittingQC => ("Fitting and quality check", $"{name} is in fitting and quality check."),
-            OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready for delivery."),
-            OrderStatus.OutForDelivery => ("Out for delivery", $"{name} is on its way."),
-            OrderStatus.Delivered => ("Delivered", $"{name} was delivered. Confirm you received it, or ask for changes."),
-            OrderStatus.Completed => ("Order completed", $"{name} is complete."),
+            OrderStatus.Accepted => ("Order accepted", $"Good news! Your tailor accepted {name}. You can pay now to get it started."),
+            OrderStatus.Paid => ("Payment received", $"Thank you! We've received your payment for {name} and are holding it safely until you have your garment."),
+            OrderStatus.MaterialPickup => ("Material pickup", $"A rider is on the way to collect your fabric for {name}."),
+            OrderStatus.MaterialReceived => ("Material received", $"Your fabric for {name} has arrived safely with the tailor."),
+            OrderStatus.TimelineIssued => ("Completion date set", $"Your tailor plans to have {name} ready by {order.CompletionDate:d MMM yyyy}."),
+            OrderStatus.Cutting => ("Cutting started", $"Work has begun! Your tailor has started cutting {name}."),
+            OrderStatus.Sewing => ("Sewing", $"{name} is being sewn now."),
+            OrderStatus.FittingQC => ("Fitting and quality check", $"Almost there! {name} is having its fitting and quality check."),
+            OrderStatus.ReadyForPickup when order.IsSelfPickup =>
+                ("Ready to collect", $"{name} is ready! You can collect it from your tailor."),
+            OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready, and a rider will bring it to you soon."),
+            OrderStatus.OutForDelivery => ("Out for delivery", $"{name} is on its way to you."),
+            OrderStatus.Delivered when order.IsSelfPickup =>
+                ("Collected", $"You've collected {name}. We hope you love it! Please confirm you're happy, or ask for changes."),
+            OrderStatus.Delivered => ("Delivered", $"{name} has been delivered. We hope you love it! Please confirm you're happy, or ask for changes."),
+            OrderStatus.Completed => ("Order completed", $"{name} is complete. Thank you for choosing TailorFit!"),
             OrderStatus.Cancelled when change is { FromStatus: OrderStatus.Placed, Actor: OrderActor.Tailor } =>
-                ("Order declined", $"The tailor declined {name}."),
-            OrderStatus.Cancelled => ("Order cancelled", $"{name} was cancelled."),
-            OrderStatus.Disputed => ("Order disputed", $"{name} is on hold while TailorFit looks into it."),
-            OrderStatus.Rework => ("Changes requested", $"{name} is going back to the tailor for changes."),
+                ("Order declined", $"Sorry, the tailor can't take on {name} right now. You haven't been charged."),
+            OrderStatus.Cancelled => ("Order cancelled", $"{name} has been cancelled."),
+            OrderStatus.Disputed => ("Order disputed", $"{name} is on hold while our team looks into it. We'll keep you posted."),
+            OrderStatus.Rework => ("Changes requested", $"{name} is going back to the tailor for the changes requested."),
             _ => ("Order updated", $"{name} is now {change.ToStatus}.")
         };
         return change.Reason is null ? (title, body) : (title, $"{body} Reason: {change.Reason}");

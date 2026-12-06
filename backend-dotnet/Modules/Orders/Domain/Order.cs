@@ -65,8 +65,15 @@ public sealed class Order
     /// <summary>The customer's checkout: garment, delivery, service fee and the tax inside them. Null only for orders from before T16.</summary>
     public OrderCharges? Charges { get; private set; }
 
+    /// <summary>Delivery method, routes and trip fees at checkout. Null only for orders from before T20a (rider delivery).</summary>
+    public OrderDelivery? Delivery { get; private set; }
+
+    /// <summary>True when the customer collects the garment from the tailor instead of a rider delivering it.</summary>
+    public bool IsSelfPickup => Delivery?.Method == DeliveryMethod.SelfPickup;
+
     public static Order Place(OrderPlacement placement, DateTimeOffset now)
     {
+        CheckDelivery(placement);
         var order = new Order
         {
             CustomerUserId = placement.CustomerUserId,
@@ -84,12 +91,26 @@ public sealed class Order
             RequiresMaterialPickup = placement.MaterialPickupAddress is not null,
             Pricing = placement.Pricing,
             Charges = placement.Charges.Checked(),
+            Delivery = placement.Delivery,
             Status = OrderStatus.Placed,
             PlacedAtUtc = now,
             UpdatedAtUtc = now
         };
         order.Append(null, OrderStatus.Placed, OrderActor.Customer, placement.CustomerUserId, null, now);
         return order;
+    }
+
+    /// <summary>The delivery snapshot must match the charges: a mismatch is a bug, not user input.</summary>
+    private static void CheckDelivery(OrderPlacement placement)
+    {
+        if (placement.Delivery is not { } delivery) return;
+        if (delivery.TotalMinor != placement.Charges.DeliveryFeeMinor || delivery.Trips != placement.Charges.DeliveryLegs)
+            throw new InvalidOperationException("Delivery trips don't add up to the delivery charge.");
+        if (delivery.HasMaterialPickupTrip != (placement.MaterialPickupAddress is not null))
+            throw new InvalidOperationException("A fabric pickup trip needs a pickup address, and the reverse.");
+        if (delivery.Method == DeliveryMethod.SelfPickup
+            && (placement.MaterialPickupAddress is not null || delivery.Express || placement.Charges.DeliveryExtrasMinor != 0))
+            throw new InvalidOperationException("Self-pickup orders have no rider trips.");
     }
 
     /// <summary>True when this actor is on the order. Admins and System are on every order.</summary>

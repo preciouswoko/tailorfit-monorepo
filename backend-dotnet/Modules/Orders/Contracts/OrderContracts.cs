@@ -17,11 +17,16 @@ public record OrderTimelineResponse(
     IReadOnlyList<string> NextActions,
     IReadOnlyList<OrderEventResponse> Events);
 
+/// <summary>An address. Latitude and longitude come from the pin the customer drops; rider trips need them.</summary>
 public record OrderAddressDto(
-    string? Line, string? City, string? Region, string? CountryCode, string? PostalCode, string? PhoneNumber, string? Directions);
+    string? Line, string? City, string? Region, string? CountryCode, string? PostalCode, string? PhoneNumber, string? Directions,
+    double? Latitude = null, double? Longitude = null);
 
+/// <param name="DeliveryMethod">Delivery (a TailorFit rider, the default) or SelfPickup (the customer collects from the tailor).</param>
+/// <param name="Express">Express delivery, for an extra fee.</param>
 public record PlaceOrderRequest(
-    string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes);
+    string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
+    string? DeliveryMethod = null, bool Express = false);
 
 public record OrderMeasurementsResponse(
     string VersionId, string SetId, int Number, bool IsEstimate, MeasurementValuesDto Values, string? Notes);
@@ -38,14 +43,30 @@ public record OrderSummaryResponse(
     DateTimeOffset PlacedAtUtc,
     DateTimeOffset UpdatedAtUtc);
 
-/// <summary>Kind is Garment, Delivery or ServiceFee. AmountMinor already includes TaxMinor.</summary>
+/// <summary>
+/// Kind is Garment, Delivery, ServiceFee or DeliveryExtras (the refundable buffer, never taxed). AmountMinor already
+/// includes TaxMinor.
+/// </summary>
 public record OrderChargeLine(string Kind, long AmountMinor, long TaxMinor);
 
 public record OrderTaxResponse(string Name, string CountryCode, int RateBps);
 
 /// <summary>What the customer pays, line by line. Prices include tax; TaxMinor is the tax inside TotalMinor.</summary>
 public record OrderChargesResponse(
-    IReadOnlyList<OrderChargeLine> Lines, long TotalMinor, long TaxMinor, string Currency, int DeliveryLegs, OrderTaxResponse? Tax);
+    IReadOnlyList<OrderChargeLine> Lines, long TotalMinor, long TaxMinor, string Currency, int DeliveryLegs, OrderTaxResponse? Tax,
+    OrderDeliveryResponse? Delivery = null);
+
+/// <summary>One rider trip the customer pays for. Kind is Delivery (tailor to customer) or MaterialPickup (fabric to tailor).</summary>
+public record OrderDeliveryTripResponse(
+    string Kind, long DistanceMeters, int DurationSeconds, long BaseMinor, long DistanceFeeMinor, long HandlingMinor, long ExpressMinor,
+    long LongDistanceMinor, long TotalMinor);
+
+/// <summary>
+/// The delivery breakdown. Method is Delivery or SelfPickup (no trips, no fee). TotalMinor is the trip fees;
+/// ExtrasBufferMinor is held on top for delivery extras and refunded when unused, as ExtrasPolicy tells the customer.
+/// </summary>
+public record OrderDeliveryResponse(
+    string Method, bool Express, IReadOnlyList<OrderDeliveryTripResponse> Trips, long TotalMinor, long ExtrasBufferMinor, string? ExtrasPolicy);
 
 /// <summary>The timeline plus what the caller's role may see: tailors get measurements, riders get addresses.</summary>
 public record OrderDetailResponse(
@@ -66,7 +87,8 @@ public record OrderDetailResponse(
     OrderMeasurementsResponse? Measurements,
     OrderAddressDto? DeliveryAddress,
     OrderAddressDto? MaterialPickupAddress,
-    OrderChargesResponse? Charges);
+    OrderChargesResponse? Charges,
+    string DeliveryMethod = "Delivery");
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 

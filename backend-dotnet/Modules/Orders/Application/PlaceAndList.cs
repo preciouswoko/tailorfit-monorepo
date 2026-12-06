@@ -63,18 +63,35 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             measurements,
             seesAddresses ? ToDto(order.DeliveryAddress) : null,
             seesAddresses ? ToDto(order.MaterialPickupAddress) : null,
-            viewer is OrderActor.Customer or OrderActor.Admin ? ToResponse(order.Charges, order.Currency) : null);
+            viewer is OrderActor.Customer or OrderActor.Admin ? ToResponse(order.Charges, order.Currency, order.Delivery) : null,
+            (order.Delivery?.Method ?? DeliveryMethod.Delivery).ToString());
     }
 
-    public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency)
+    public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
     {
         if (c is null) return null;
         var lines = new List<OrderChargeLine> { new("Garment", c.GarmentMinor, c.GarmentTaxMinor) };
         if (c.DeliveryFeeMinor > 0) lines.Add(new("Delivery", c.DeliveryFeeMinor, c.DeliveryTaxMinor));
         if (c.ServiceFeeMinor > 0) lines.Add(new("ServiceFee", c.ServiceFeeMinor, c.ServiceFeeTaxMinor));
+        if (c.DeliveryExtrasMinor > 0) lines.Add(new("DeliveryExtras", c.DeliveryExtrasMinor, 0));
         return new OrderChargesResponse(
             lines, c.TotalMinor, c.TaxMinor, currency, c.DeliveryLegs,
-            c.TaxName is null ? null : new OrderTaxResponse(c.TaxName, c.TaxCountryCode, c.TaxRateBps));
+            c.TaxName is null ? null : new OrderTaxResponse(c.TaxName, c.TaxCountryCode, c.TaxRateBps),
+            ToResponse(delivery, c.DeliveryExtrasMinor));
+    }
+
+    private static OrderDeliveryResponse? ToResponse(OrderDelivery? d, long extrasMinor)
+    {
+        if (d is null) return null;
+        var trips = new List<OrderDeliveryTripResponse>();
+        if (d.HasMaterialPickupTrip)
+            trips.Add(new("MaterialPickup", d.PickupDistanceMeters, d.PickupDurationSeconds, d.PickupBaseMinor, d.PickupDistanceFeeMinor,
+                d.PickupHandlingMinor, 0, d.PickupLongDistanceMinor, d.PickupTripMinor));
+        if (d.Method == DeliveryMethod.Delivery)
+            trips.Add(new("Delivery", d.DeliveryDistanceMeters, d.DeliveryDurationSeconds, d.DeliveryBaseMinor, d.DeliveryDistanceFeeMinor,
+                d.DeliveryHandlingMinor, d.DeliveryExpressMinor, d.DeliveryLongDistanceMinor, d.DeliveryTripMinor));
+        return new OrderDeliveryResponse(
+            d.Method.ToString(), d.Express, trips, d.TotalMinor, extrasMinor, extrasMinor > 0 ? OrderCharges.ExtrasPolicy : null);
     }
 
     public static OrderSummaryResponse ToSummary(Order order) => new(
@@ -82,7 +99,7 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
         order.Currency, order.CompletionDate, order.PlacedAtUtc, order.UpdatedAtUtc);
 
     private static OrderAddressDto? ToDto(OrderAddress? a) =>
-        a is null ? null : new(a.Line, a.City, a.Region, a.CountryCode, a.PostalCode, a.PhoneNumber, a.Directions);
+        a is null ? null : new(a.Line, a.City, a.Region, a.CountryCode, a.PostalCode, a.PhoneNumber, a.Directions, a.Latitude, a.Longitude);
 }
 
 /// <summary>
@@ -95,18 +112,22 @@ public sealed class PlaceOrder(
     IDesignCatalogue catalogue,
     IMeasurementSets measurementSets,
     IPricingRules pricing,
+    IRoutePlanner routes,
     INotificationPublisher notifications,
     OrderDetailMapper mapper,
     TimeProvider clock)
 {
     public const int MaxAwaitingOrders = 20;
 
+    private sealed record Prepared(
+        OrderableDesign Design, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot);
+
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.MeasurementVersionId)) return Error.Validation("measurementVersionId is required.");
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
-        var (design, delivery, pickup, quote) = prepared.Value!;
+        var (design, delivery, pickup, quote, deliverySnapshot) = prepared.Value!;
 
         var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
         if (version is null) return Error.Validation("Choose one of your own measurement versions.");
@@ -122,7 +143,8 @@ public sealed class PlaceOrder(
                 rules.CommissionBps, rules.TailorShareBps, rules.RiderFeePerLegMinor, rules.RiderCommissionBps, rules.RiderShareBps,
                 rules.CommissionRuleId, rules.RiderFeeRuleId, rules.RiderCommissionRuleId, rules.ResolvedAtUtc,
                 rules.ServiceFeeBps, rules.ServiceFeeRuleId),
-            ToCharges(quote, delivery.CountryCode, pickup is null ? 1 : 2)),
+            ToCharges(quote, delivery.CountryCode, deliverySnapshot.Trips),
+            deliverySnapshot),
             clock.GetUtcNow());
 
         orders.Add(order);
@@ -130,7 +152,7 @@ public sealed class PlaceOrder(
 
         await notifications.NotifyUserAsync(
             order.TailorUserId, "Tailor", "New order",
-            $"You have a new order for \"{order.Title}\". Accept or decline it.", ct: ct);
+            $"Great news! You have a new order for \"{order.Title}\". Please accept or decline it soon.", ct: ct);
         return await mapper.ToDetailAsync(order, OrderActor.Customer, ct);
     }
 
@@ -139,17 +161,22 @@ public sealed class PlaceOrder(
     {
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
-        var (design, delivery, pickup, quote) = prepared.Value!;
-        return OrderDetailMapper.ToResponse(ToCharges(quote, delivery.CountryCode, pickup is null ? 1 : 2), design.Currency)!;
+        var p = prepared.Value!;
+        return OrderDetailMapper.ToResponse(ToCharges(p.Quote, p.Delivery.CountryCode, p.DeliverySnapshot.Trips), p.Design.Currency, p.DeliverySnapshot)!;
     }
 
-    private async Task<Result<(OrderableDesign Design, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote)>> PrepareAsync(
-        string customerUserId, PlaceOrderRequest request, CancellationToken ct)
+    private async Task<Result<Prepared>> PrepareAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.DesignId)) return Error.Validation("designId is required.");
         if (request.DeliveryAddress is null) return Error.Validation("deliveryAddress is required.");
         if (request.Notes?.Trim().Length > Order.MaxNotesLength)
             return Error.Validation($"notes is too long (max {Order.MaxNotesLength} characters).");
+        if (!TryParseMethod(request.DeliveryMethod, out var method))
+            return Error.Validation("deliveryMethod must be Delivery or SelfPickup.");
+        if (method == DeliveryMethod.SelfPickup && request.MaterialPickupAddress is not null)
+            return Error.Validation("With self-pickup, take your fabric to the tailor yourself: leave materialPickupAddress empty.");
+        if (method == DeliveryMethod.SelfPickup && request.Express)
+            return Error.Validation("Express applies to rider delivery only.");
 
         var (delivery, deliveryProblem) = ToAddress("deliveryAddress", request.DeliveryAddress);
         if (deliveryProblem is not null) return Error.Validation(deliveryProblem);
@@ -160,15 +187,62 @@ public sealed class PlaceOrder(
             if (pickupProblem is not null) return Error.Validation(pickupProblem);
         }
 
+        if (method == DeliveryMethod.Delivery)
+        {
+            if (!delivery!.HasLocation) return Error.Validation("deliveryAddress.latitude and longitude are required for delivery: drop a pin on the map.");
+            if (pickup is { HasLocation: false }) return Error.Validation("materialPickupAddress.latitude and longitude are required: drop a pin on the map.");
+        }
+
         var design = await catalogue.FindOrderableAsync(request.DesignId.Trim(), ct);
         if (design is null) return Error.Validation("This design can't be ordered right now.");
         if (design.Currency != "NGN") return Error.Validation("This design's currency isn't supported yet.");
 
-        // The customer pays for the delivery leg, plus the fabric pickup leg when they supply the fabric.
-        var legs = pickup is null ? 1 : 2;
-        var quote = await pricing.QuoteAsync(
-            new CheckoutQuoteRequest(customerUserId, design.TailorUserId, design.PriceMinor, design.Currency, legs, delivery!.CountryCode), ct);
-        return (design, delivery, pickup, quote);
+        var tailor = new GeoCoordinate(design.TailorLatitude, design.TailorLongitude);
+        RouteEstimate? deliveryRoute = null, pickupRoute = null;
+        if (method == DeliveryMethod.Delivery)
+        {
+            if (!routes.IsConfigured) return Error.Unavailable("Delivery prices aren't available right now. Try again later, or collect from the tailor.");
+            deliveryRoute = await routes.DriveAsync(tailor, Point(delivery!), ct);
+            if (pickup is not null) pickupRoute = await routes.DriveAsync(Point(pickup), tailor, ct);
+            if (deliveryRoute is null || (pickup is not null && pickupRoute is null))
+                return Error.Unavailable("We couldn't find a road route for this delivery. Check the pin, try again later, or collect from the tailor.");
+        }
+
+        var quoted = await pricing.QuoteAsync(
+            new CheckoutQuoteRequest(
+                customerUserId, design.TailorUserId, design.PriceMinor, design.Currency, delivery!.CountryCode,
+                deliveryRoute is null ? null : new DeliveryQuoteRequest(delivery.City, deliveryRoute.DistanceMeters, pickupRoute?.DistanceMeters, request.Express)),
+            ct);
+        if (!quoted.IsSuccess) return quoted.Error!;
+        var quote = quoted.Value!;
+
+        var snapshot = quote.Delivery is null
+            ? OrderDelivery.SelfPickup(design.TailorLatitude, design.TailorLongitude)
+            : ToSnapshot(quote.Delivery, request.Express, tailor, deliveryRoute!, pickupRoute);
+        return new Prepared(design, delivery, pickup, quote, snapshot);
+    }
+
+    private static OrderDelivery ToSnapshot(DeliveryQuote quote, bool express, GeoCoordinate tailor, RouteEstimate deliveryRoute, RouteEstimate? pickupRoute)
+    {
+        var trip = quote.Trips.Single(t => t.Kind == "Delivery");
+        var fabric = quote.Trips.SingleOrDefault(t => t.Kind == "MaterialPickup");
+        return new OrderDelivery(
+            DeliveryMethod.Delivery, express, tailor.Latitude, tailor.Longitude, quote.TariffId, quote.FixedFeeRuleId,
+            trip.DistanceMeters, deliveryRoute.DurationSeconds, trip.BaseMinor, trip.DistanceFeeMinor, trip.HandlingMinor, trip.ExpressMinor,
+            trip.LongDistanceMinor,
+            fabric is not null,
+            fabric?.DistanceMeters ?? 0, pickupRoute?.DurationSeconds ?? 0, fabric?.BaseMinor ?? 0, fabric?.DistanceFeeMinor ?? 0,
+            fabric?.HandlingMinor ?? 0, fabric?.LongDistanceMinor ?? 0);
+    }
+
+    private static GeoCoordinate Point(OrderAddress address) => new(address.Latitude!.Value, address.Longitude!.Value);
+
+    private static bool TryParseMethod(string? value, out DeliveryMethod method)
+    {
+        method = DeliveryMethod.Delivery;
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        var name = Enum.GetNames<DeliveryMethod>().FirstOrDefault(n => string.Equals(n, value.Trim(), StringComparison.OrdinalIgnoreCase));
+        return name is not null && Enum.TryParse(name, out method);
     }
 
     private static OrderCharges ToCharges(CheckoutQuote quote, string countryCode, int deliveryLegs)
@@ -177,16 +251,18 @@ public sealed class PlaceOrder(
         var garment = Line("Garment")!;
         var delivery = Line("Delivery");
         var service = Line("ServiceFee");
+        var extras = Line("DeliveryExtras");
         return new OrderCharges(
             garment.AmountMinor, garment.TaxMinor,
             deliveryLegs, delivery?.AmountMinor ?? 0, delivery?.TaxMinor ?? 0,
             service?.AmountMinor ?? 0, service?.TaxMinor ?? 0,
             quote.TotalMinor, quote.TaxMinor,
-            quote.Tax?.TaxRuleId, quote.Tax?.Name, quote.Tax?.CountryCode ?? countryCode, quote.Tax?.RateBps ?? 0).Checked();
+            quote.Tax?.TaxRuleId, quote.Tax?.Name, quote.Tax?.CountryCode ?? countryCode, quote.Tax?.RateBps ?? 0,
+            extras?.AmountMinor ?? 0).Checked();
     }
 
     private static (OrderAddress? Address, string? Problem) ToAddress(string label, OrderAddressDto dto) =>
-        OrderAddress.Create(label, dto.Line, dto.City, dto.Region, dto.CountryCode, dto.PostalCode, dto.PhoneNumber, dto.Directions);
+        OrderAddress.Create(label, dto.Line, dto.City, dto.Region, dto.CountryCode, dto.PostalCode, dto.PhoneNumber, dto.Directions, dto.Latitude, dto.Longitude);
 }
 
 /// <summary>An order with what the caller's role may see. Anyone not on it gets 404.</summary>

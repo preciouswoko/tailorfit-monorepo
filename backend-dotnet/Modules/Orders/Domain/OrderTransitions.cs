@@ -71,7 +71,11 @@ public static class OrderTransitions
         Add(OrderStatus.FittingQC, OrderStatus.ReadyForPickup, [OrderActor.Tailor]);
 
         // Delivery: dispatch or the assigned rider.
-        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Rider, OrderActor.System]);
+        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Rider, OrderActor.System],
+            guard: o => !o.IsSelfPickup, why: "The customer is collecting this order from the tailor.");
+        // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual.
+        Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Tailor],
+            guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider, OrderActor.System]);
         Add(OrderStatus.Delivered, OrderStatus.Completed, [OrderActor.Customer, OrderActor.System]);
 

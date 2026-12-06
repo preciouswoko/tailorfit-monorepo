@@ -1255,6 +1255,90 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.DeliveryTariff", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("BaseFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CityKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset>("EffectiveFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ExpressFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ExtrasBufferMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("HandlingFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("LongDistanceFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("LongDistanceFromKm")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("PerKmMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RetiredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RetiredByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RetiredReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CountryCode", "CityKey");
+
+                    b.ToTable("DeliveryTariffs", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.PricingRule", b =>
                 {
                     b.Property<string>("Id")
@@ -1826,11 +1910,19 @@ namespace TailorFit.Api.Migrations
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("DeliveryDirections");
 
+                            b1.Property<double?>("Latitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("DeliveryLatitude");
+
                             b1.Property<string>("Line")
                                 .IsRequired()
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("DeliveryLine");
+
+                            b1.Property<double?>("Longitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("DeliveryLongitude");
 
                             b1.Property<string>("PhoneNumber")
                                 .IsRequired()
@@ -1878,11 +1970,19 @@ namespace TailorFit.Api.Migrations
                                 .HasColumnType("character varying(300)")
                                 .HasColumnName("PickupDirections");
 
+                            b1.Property<double?>("Latitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("PickupLatitude");
+
                             b1.Property<string>("Line")
                                 .IsRequired()
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)")
                                 .HasColumnName("PickupLine");
+
+                            b1.Property<double?>("Longitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("PickupLongitude");
 
                             b1.Property<string>("PhoneNumber")
                                 .IsRequired()
@@ -1912,6 +2012,10 @@ namespace TailorFit.Api.Migrations
                         {
                             b1.Property<string>("OrderId")
                                 .HasColumnType("character varying(16)");
+
+                            b1.Property<long>("DeliveryExtrasMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ChargeDeliveryExtrasMinor");
 
                             b1.Property<long>("DeliveryFeeMinor")
                                 .HasColumnType("bigint")
@@ -1968,6 +2072,103 @@ namespace TailorFit.Api.Migrations
                             b1.Property<long>("TotalMinor")
                                 .HasColumnType("bigint")
                                 .HasColumnName("ChargeTotalMinor");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderDelivery", "Delivery", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<long>("DeliveryBaseMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryBaseMinor");
+
+                            b1.Property<long>("DeliveryDistanceFeeMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryDistanceFeeMinor");
+
+                            b1.Property<long>("DeliveryDistanceMeters")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryDistanceMeters");
+
+                            b1.Property<int>("DeliveryDurationSeconds")
+                                .HasColumnType("integer")
+                                .HasColumnName("DlvDeliveryDurationSeconds");
+
+                            b1.Property<long>("DeliveryExpressMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryExpressMinor");
+
+                            b1.Property<long>("DeliveryHandlingMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryHandlingMinor");
+
+                            b1.Property<long>("DeliveryLongDistanceMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvDeliveryLongDistanceMinor");
+
+                            b1.Property<bool>("Express")
+                                .HasColumnType("boolean")
+                                .HasColumnName("DlvExpress");
+
+                            b1.Property<string>("FixedFeeRuleId")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("DlvFixedFeeRuleId");
+
+                            b1.Property<bool>("HasMaterialPickupTrip")
+                                .HasColumnType("boolean")
+                                .HasColumnName("DlvHasMaterialPickupTrip");
+
+                            b1.Property<string>("Method")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("DlvMethod");
+
+                            b1.Property<long>("PickupBaseMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupBaseMinor");
+
+                            b1.Property<long>("PickupDistanceFeeMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupDistanceFeeMinor");
+
+                            b1.Property<long>("PickupDistanceMeters")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupDistanceMeters");
+
+                            b1.Property<int>("PickupDurationSeconds")
+                                .HasColumnType("integer")
+                                .HasColumnName("DlvPickupDurationSeconds");
+
+                            b1.Property<long>("PickupHandlingMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupHandlingMinor");
+
+                            b1.Property<long>("PickupLongDistanceMinor")
+                                .HasColumnType("bigint")
+                                .HasColumnName("DlvPickupLongDistanceMinor");
+
+                            b1.Property<double>("TailorLatitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("DlvTailorLatitude");
+
+                            b1.Property<double>("TailorLongitude")
+                                .HasColumnType("double precision")
+                                .HasColumnName("DlvTailorLongitude");
+
+                            b1.Property<string>("TariffId")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("DlvTariffId");
 
                             b1.HasKey("OrderId");
 
@@ -2042,6 +2243,8 @@ namespace TailorFit.Api.Migrations
                         });
 
                     b.Navigation("Charges");
+
+                    b.Navigation("Delivery");
 
                     b.Navigation("DeliveryAddress");
 

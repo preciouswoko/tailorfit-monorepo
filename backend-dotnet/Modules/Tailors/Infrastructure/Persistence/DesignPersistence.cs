@@ -162,7 +162,8 @@ internal sealed class DesignCatalogue(TailorFitDbContext db) : IDesignCatalogue
         (from d in db.Set<Design>().AsNoTracking()
          join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
          where d.Id == designId && d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
-         select new OrderableDesign(d.Id, p.Id, p.UserId, d.Title, d.Category.ToString(), d.PriceMinor, Design.Currency, d.TurnaroundDays))
+         select new OrderableDesign(d.Id, p.Id, p.UserId, d.Title, d.Category.ToString(), d.PriceMinor, Design.Currency, d.TurnaroundDays,
+             p.Latitude, p.Longitude, p.City, p.CountryCode))
         .FirstOrDefaultAsync(ct);
 
     public Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default) =>

@@ -5,7 +5,10 @@ public enum ChargeKind
 {
     Garment,
     Delivery,
-    ServiceFee
+    ServiceFee,
+
+    /// <summary>The refundable delivery extras buffer: a deposit, not a sale, so never taxed.</summary>
+    DeliveryExtras
 }
 
 /// <summary>One line of a checkout. <see cref="AmountMinor"/> is what the customer pays and already includes <see cref="TaxMinor"/>.</summary>
@@ -20,16 +23,17 @@ public sealed record CheckoutTotals(IReadOnlyList<ChargeLineValue> Lines, long T
 public static class CheckoutCalculator
 {
     public static CheckoutTotals Calculate(
-        long garmentMinor, long deliveryFeePerLegMinor, int deliveryLegs, int serviceFeeBps, TaxRule? tax)
+        long garmentMinor, long deliveryMinor, int serviceFeeBps, TaxRule? tax, long deliveryExtrasMinor = 0)
     {
         if (garmentMinor <= 0) throw new ArgumentOutOfRangeException(nameof(garmentMinor));
-        if (deliveryFeePerLegMinor < 0 || deliveryLegs < 0 || serviceFeeBps < 0) throw new ArgumentOutOfRangeException(nameof(deliveryLegs));
+        if (deliveryMinor < 0 || serviceFeeBps < 0 || deliveryExtrasMinor < 0) throw new ArgumentOutOfRangeException(nameof(deliveryMinor));
 
         var amounts = new List<(ChargeKind Kind, long Amount)>
         {
             (ChargeKind.Garment, garmentMinor),
-            (ChargeKind.Delivery, checked(deliveryFeePerLegMinor * deliveryLegs)),
-            (ChargeKind.ServiceFee, Percent(garmentMinor, serviceFeeBps))
+            (ChargeKind.Delivery, deliveryMinor),
+            (ChargeKind.ServiceFee, Percent(garmentMinor, serviceFeeBps)),
+            (ChargeKind.DeliveryExtras, deliveryExtrasMinor)
         };
 
         var lines = amounts

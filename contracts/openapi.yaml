@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.13.0
+  version: 1.14.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, LegalDocument, Guarantor, Blacklist, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -812,6 +812,8 @@ components:
         postalCode: { type: string, maxLength: 20, nullable: true }
         phoneNumber: { type: string, maxLength: 20, description: 'Who the rider calls at this address, international format (+234...)' }
         directions: { type: string, maxLength: 300, nullable: true, description: Landmarks or gate instructions for the rider }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true, description: 'From the pin the customer drops. Required (with longitude) for rider trips; only coordinates are sent to the maps provider' }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
     PlaceOrderRequest:
       type: object
       required: [designId, measurementVersionId, deliveryAddress]
@@ -821,6 +823,12 @@ components:
         deliveryAddress: { $ref: '#/components/schemas/OrderAddress' }
         materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Set when the customer supplies the fabric; a rider collects it after payment' }
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
+        deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
+        express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
+    DeliveryMethod:
+      type: string
+      description: 'Delivery: a TailorFit rider brings the garment (priced by road distance). SelfPickup: the customer collects it from the tailor; no trips, no delivery fee, no buffer, and no material pickup.'
+      enum: [Delivery, SelfPickup]
     OrderMeasurements:
       type: object
       required: [versionId, setId, number, isEstimate, values]
@@ -861,7 +869,7 @@ components:
       type: object
       required: [kind, amountMinor, taxMinor]
       properties:
-        kind: { type: string, enum: [Garment, Delivery, ServiceFee] }
+        kind: { type: string, enum: [Garment, Delivery, ServiceFee, DeliveryExtras], description: 'DeliveryExtras is the refundable buffer: a deposit, never taxed' }
         amountMinor: { type: integer, format: int64, description: What the customer pays for this line, tax included }
         taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
     OrderCharges:
@@ -875,7 +883,8 @@ components:
         totalMinor: { type: integer, format: int64, description: The amount the customer pays }
         taxMinor: { type: integer, format: int64 }
         currency: { type: string, enum: [NGN] }
-        deliveryLegs: { type: integer, description: 'Rider trips the customer pays for: delivery, plus fabric pickup' }
+        deliveryLegs: { type: integer, description: 'Rider trips the customer pays for: delivery, plus fabric pickup; 0 for self-pickup' }
+        delivery: { allOf: [{ $ref: '#/components/schemas/OrderDelivery' }], nullable: true, description: Null only for orders placed before distance-based delivery }
         tax:
           type: object
           nullable: true
@@ -885,6 +894,34 @@ components:
             name: { type: string }
             countryCode: { type: string }
             rateBps: { type: integer }
+    OrderDeliveryTrip:
+      type: object
+      description: 'One rider trip: baseMinor + distanceFeeMinor (road km × rate) + handlingMinor + expressMinor + longDistanceMinor = totalMinor, VAT-inclusive'
+      required: [kind, distanceMeters, durationSeconds, baseMinor, distanceFeeMinor, handlingMinor, expressMinor, longDistanceMinor, totalMinor]
+      properties:
+        kind: { type: string, enum: [Delivery, MaterialPickup], description: 'Delivery is tailor to customer; MaterialPickup is the customer''s fabric to the tailor (never express)' }
+        distanceMeters: { type: integer, format: int64, description: Road distance from the maps provider }
+        durationSeconds: { type: integer, description: Expected driving time at checkout }
+        baseMinor: { type: integer, format: int64 }
+        distanceFeeMinor: { type: integer, format: int64 }
+        handlingMinor: { type: integer, format: int64 }
+        expressMinor: { type: integer, format: int64 }
+        longDistanceMinor: { type: integer, format: int64 }
+        totalMinor: { type: integer, format: int64 }
+    OrderDelivery:
+      type: object
+      description: >-
+        How the garment reaches the customer, priced and frozen at checkout. The rider earns their commission share of
+        each trip (90% by default), paid when that trip is completed. extrasBufferMinor is held for delivery extras and
+        refunded when unused, as extrasPolicy tells the customer.
+      required: [method, express, trips, totalMinor, extrasBufferMinor]
+      properties:
+        method: { $ref: '#/components/schemas/DeliveryMethod' }
+        express: { type: boolean }
+        trips: { type: array, items: { $ref: '#/components/schemas/OrderDeliveryTrip' } }
+        totalMinor: { type: integer, format: int64, description: The trip fees }
+        extrasBufferMinor: { type: integer, format: int64 }
+        extrasPolicy: { type: string, nullable: true, description: 'Text for the checkout: the buffer is held, not charged, and refunded if unused' }
     OrderDetail:
       description: >-
         What each party needs and no more. Customer and Admin see everything. The tailor sees the measurements and
@@ -903,6 +940,7 @@ components:
             deliveryAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
+            deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
     PaymentCheckout:
       type: object
       description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
@@ -1116,8 +1154,8 @@ components:
         scope: { $ref: '#/components/schemas/PricingScope' }
         subjectUserId: { type: string, nullable: true, description: Required for Customer, Tailor and Rider (must be a user with that role); empty for Global }
         commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
-        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Delivery fee per leg in minor units (kobo) }
-        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
+        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: 'On a Customer rule, fixes that customer''s delivery fee per trip in kobo (0 = free delivery); everyone else pays the distance-based delivery tariff' }
+        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each trip fee in basis points (1000 = 10%); the rider gets the rest when the trip is completed' }
         effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
         reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
         customerServiceFeeBps: { type: integer, minimum: 0, maximum: 2000, nullable: true, description: 'Customer-facing service fee as basis points of the garment price (250 = 2.5%), tax-inclusive. Unset everywhere means no service fee.' }
@@ -1210,6 +1248,62 @@ components:
         retiredAtUtc: { type: string, format: date-time, nullable: true }
         retiredByUserId: { type: string, nullable: true }
         retiredReason: { type: string, nullable: true }
+    CreateDeliveryTariffRequest:
+      type: object
+      description: >-
+        Delivery rates for the world (no countryCode), a country, or a city in a country; the most specific in force
+        wins. Customer fee per trip = baseFee + road km × perKm + handlingFee (+ expressFee when express) (+ longDistanceFee
+        past longDistanceFromKm), VAT-inclusive. extrasBufferMinor is held once per delivered order and refunded when unused.
+      required: [currency, baseFeeMinor, perKmMinor, handlingFeeMinor, expressFeeMinor, longDistanceFeeMinor, extrasBufferMinor, reason]
+      properties:
+        countryCode: { type: string, minLength: 2, maxLength: 2, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true, description: Needs countryCode; matched case-insensitively against the delivery address city }
+        currency: { type: string, minLength: 3, maxLength: 3, example: NGN }
+        baseFeeMinor: { type: integer, format: int64, minimum: 0 }
+        perKmMinor: { type: integer, format: int64, minimum: 0 }
+        handlingFeeMinor: { type: integer, format: int64, minimum: 0 }
+        expressFeeMinor: { type: integer, format: int64, minimum: 0 }
+        longDistanceFromKm: { type: integer, minimum: 1, maximum: 2000, nullable: true }
+        longDistanceFeeMinor: { type: integer, format: int64, minimum: 0 }
+        extrasBufferMinor: { type: integer, format: int64, minimum: 0 }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: 'Defaults to now; never in the past' }
+        reason: { type: string, maxLength: 500 }
+    RetireDeliveryTariffRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    DeliveryTariff:
+      type: object
+      required: [tariffId, scope, currency, baseFeeMinor, perKmMinor, handlingFeeMinor, expressFeeMinor, longDistanceFeeMinor, extrasBufferMinor, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        tariffId: { type: string }
+        scope: { type: string, enum: [Global, Country, City] }
+        countryCode: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        currency: { type: string }
+        baseFeeMinor: { type: integer, format: int64 }
+        perKmMinor: { type: integer, format: int64 }
+        handlingFeeMinor: { type: integer, format: int64 }
+        expressFeeMinor: { type: integer, format: int64 }
+        longDistanceFromKm: { type: integer, nullable: true }
+        longDistanceFeeMinor: { type: integer, format: int64 }
+        extrasBufferMinor: { type: integer, format: int64 }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    DeliveryTariffPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DeliveryTariff' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     TaxRulePage:
       type: object
       required: [items, page, pageSize, total]
@@ -2324,10 +2418,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderDetail' }
-        '400': { description: 'Invalid address or notes, the design can''t be ordered now, or the measurement version isn''t the customer''s' }
+        '400': { description: 'Invalid address, map pin, delivery method or notes, the design can''t be ordered now, the measurement version isn''t the customer''s, or TailorFit doesn''t deliver there yet' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
         '409': { description: Too many orders waiting for acceptance or payment }
+        '503': { description: 'Delivery can''t be priced now (maps provider unavailable or no road route); self-pickup still works' }
   /api/orders/quote:
     post:
       summary: The checkout breakdown for an order, without placing it (Customer only)
@@ -2344,7 +2439,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderCharges' }
-        '400': { description: 'Invalid address, or the design can''t be ordered now' }
+        '400': { description: 'Invalid address, map pin or delivery method, the design can''t be ordered now, or TailorFit doesn''t deliver there yet' }
+        '503': { description: 'Delivery can''t be priced now (maps provider unavailable or no road route); self-pickup still works' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
   /api/orders/me:
@@ -2757,6 +2853,61 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such rule }
         '409': { description: 'Already retired, or a Global rule' }
+  /api/admin/pricing/delivery-tariffs:
+    get:
+      summary: Delivery tariffs, global first, then by country and city, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: countryCode, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariffPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add delivery rates for the world, a country or a city (Admin only; audit-logged). Placed orders keep theirs.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDeliveryTariffRequest' }
+      responses:
+        '201':
+          description: Tariff added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariff' }
+        '400': { description: 'Invalid country, city, currency, amount or reason, or a backdated start' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/delivery-tariffs/{tariffId}/retire:
+    post:
+      summary: Stop a country or city tariff applying from now (Admin only; audit-logged). The next most specific tariff applies.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tariffId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetireDeliveryTariffRequest' }
+      responses:
+        '200':
+          description: Retired tariff
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariff' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such tariff }
+        '409': { description: 'Already retired, or the global tariff (replace it with a newer one)' }
   /api/admin/pricing/tax-rules:
     get:
       summary: Tax rules by country, newest first within a country (Admin only)
