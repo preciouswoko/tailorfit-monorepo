@@ -6,6 +6,7 @@ using TailorFit.Modules.Riders.Application;
 using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Riders.Infrastructure.Locations;
 using TailorFit.Modules.Riders.Infrastructure.Persistence;
+using TailorFit.Modules.Riders.Infrastructure.Presence;
 
 namespace TailorFit.Modules.Riders;
 
@@ -31,6 +32,8 @@ public static class RidersModule
         services.AddScoped<GetRiderForReview>();
         services.AddScoped<VerifyRider>();
         services.AddScoped<RejectRider>();
+        services.AddScoped<RiderPresenceSweep>();
+        services.AddHostedService<RiderPresenceWorker>();
 
         AddRiderLocations(services, configuration);
         return services;

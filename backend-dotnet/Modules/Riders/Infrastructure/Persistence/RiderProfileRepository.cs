@@ -40,6 +40,15 @@ internal sealed class RiderProfileRepository(TailorFitDbContext db) : IRiderProf
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<RiderProfile>> FindQuietOnlineAsync(
+        DateTimeOffset seenBefore, int limit, CancellationToken ct = default) =>
+        await Profiles
+            .Where(p => p.IsOnline && (p.LastLocationPingAtUtc ?? p.OnlineSinceUtc) < seenBefore)
+            .OrderBy(p => p.LastLocationPingAtUtc ?? p.OnlineSinceUtc)
+            .ThenBy(p => p.Id)
+            .Take(limit)
+            .ToListAsync(ct);
+
     public void Add(RiderProfile profile) => Profiles.Add(profile);
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)

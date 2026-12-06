@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Riders.Application;
 using TailorFit.Modules.Riders.Contracts;
 using Xunit;
 
@@ -207,6 +210,62 @@ public class RiderTests(TailorFitApiFactory api)
         Assert.DoesNotContain(nearest, r => r.RiderId == onlineWithoutPingProfile.RiderId);
         Assert.DoesNotContain(nearest, r => r.RiderId == offlineProfile.RiderId);
     }
+
+    [Fact]
+    public async Task Riders_whose_app_goes_quiet_are_taken_offline_off_the_map_and_told()
+    {
+        const double latitude = 9.4321;
+        const double longitude = 7.6543;
+        var (quietRider, quietProfile) = await ReadyToGoOnlineAsync("QQQ-555-QQ");
+        var (activeRider, activeProfile) = await ReadyToGoOnlineAsync("AAA-666-AA");
+        await GoOnlineAsync(quietRider);
+        await PingAsync(quietRider, latitude, longitude);
+        await GoOnlineAsync(activeRider);
+        await PingAsync(activeRider, latitude, longitude);
+
+        // Nothing is quiet yet: a sweep now leaves both riders online.
+        await SweepAsync(DateTimeOffset.UtcNow);
+        Assert.True((await MyProfileAsync(quietRider)).IsOnline);
+
+        // Two and a half minutes later only the active rider has pinged again.
+        var later = DateTimeOffset.UtcNow + RiderProfileTimeout + TimeSpan.FromSeconds(30);
+        using (var scope = api.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IRiderProfileRepository>();
+            var active = (await repository.FindAsync(activeProfile.RiderId))!;
+            active.RecordLocation(later);
+            Assert.True(await repository.TrySaveChangesAsync());
+        }
+
+        Assert.True(await SweepAsync(later) >= 1);
+
+        Assert.False((await MyProfileAsync(quietRider)).IsOnline);
+        Assert.True((await MyProfileAsync(activeRider)).IsOnline);
+        var nearby = await api.RiderLocations.NearestOnlineAsync(latitude, longitude, 1, 50);
+        Assert.DoesNotContain(nearby, r => r.RiderId == quietProfile.RiderId);
+        Assert.Contains(nearby, r => r.RiderId == activeProfile.RiderId);
+        var inbox = await quietRider.Http.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me");
+        Assert.Contains(inbox!, n => n.Title == "You're offline for now");
+        Assert.Equal(HttpStatusCode.Conflict, (await quietRider.Http.PostAsJsonAsync(
+            "/api/riders/me/location", new RiderLocationPingRequest(latitude, longitude))).StatusCode);
+
+        // Going online again works as usual.
+        await GoOnlineAsync(quietRider);
+        Assert.True((await MyProfileAsync(quietRider)).IsOnline);
+        (await activeRider.Http.PostAsync("/api/riders/me/offline", null)).EnsureSuccessStatusCode();
+        (await quietRider.Http.PostAsync("/api/riders/me/offline", null)).EnsureSuccessStatusCode();
+    }
+
+    private static readonly TimeSpan RiderProfileTimeout = TailorFit.Modules.Riders.Domain.RiderProfile.PresenceTimeout;
+
+    private async Task<int> SweepAsync(DateTimeOffset now)
+    {
+        using var scope = api.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<RiderPresenceSweep>().RunAsync(now);
+    }
+
+    private static async Task<RiderProfileResponse> MyProfileAsync(TestUserClient rider) =>
+        (await rider.Http.GetFromJsonAsync<RiderProfileResponse>("/api/riders/me"))!;
 
     private static SaveRiderProfileRequest Details(string plate = "LSD-123-AA", string city = "Lagos") =>
         new("Motorcycle", plate, "LIC-12345", LicenceExpiry, city, "NG");

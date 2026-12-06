@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Maps;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.BuildingBlocks.Infrastructure.Storage;
 using TailorFit.Modules.Admin;
@@ -11,6 +12,8 @@ using TailorFit.Modules.Compliance;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Notification;
+using TailorFit.Modules.Orders;
+using TailorFit.Modules.Payments;
 using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Riders;
 using TailorFit.Modules.Support;
@@ -24,6 +27,8 @@ var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
 // Building blocks shared by every module
 builder.Services.AddDbContext<TailorFitDbContext>(opt => opt.UseNpgsql(connStr));
 builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+builder.Services.AddHttpClient(GoogleRoutePlanner.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<IRoutePlanner, GoogleRoutePlanner>();
 
 // Modules (see docs/standards/01-aspnet-core.md)
 builder.Services
@@ -36,6 +41,8 @@ builder.Services
     .AddPricingModule(builder.Configuration)
     .AddComplianceModule()
     .AddRidersModule(builder.Configuration)
+    .AddOrdersModule()
+    .AddPaymentsModule()
     .AddAdminModule();
 
 builder.Services.AddControllers();

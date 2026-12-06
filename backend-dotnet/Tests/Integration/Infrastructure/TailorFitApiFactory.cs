@@ -17,7 +17,7 @@ namespace TailorFit.Api.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// Hosts the real API (all modules, real JWT auth, real EF Core migrations) against a real PostgreSQL 17 container.
-/// External services stay unconfigured except object storage, which is replaced by <see cref="InMemoryObjectStorage"/>.
+/// External services stay unconfigured except object storage (<see cref="InMemoryObjectStorage"/>) and Paystack (<see cref="FakePaystack"/>).
 /// </summary>
 public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
@@ -35,6 +35,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
 
     public InMemoryObjectStorage Storage { get; } = new();
     public CapturingEmail Emails { get; } = new();
+    public FakePaystack Paystack { get; } = new();
+    public FakeGoogleRoutes Routes { get; } = new();
     public InMemoryRiderLocations RiderLocations { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -49,6 +51,12 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("SEED_DEV_DATA", "false");
         builder.UseSetting("PASSWORD_RESET_URL", ResetLinkBase);
         builder.UseSetting("GEOIP_COUNTRY_HEADER", CountryHeader);
+        // Production launches with no tax; the tests run with 7.5% Nigeria VAT so the tax paths are exercised.
+        builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");
+        builder.UseSetting("PAYSTACK_SECRET_KEY", FakePaystack.SecretKey);
+        builder.UseSetting("PAYSTACK_BASE_URL", "https://api.paystack.test");
+        builder.UseSetting("GOOGLE_MAPS_API_KEY", FakeGoogleRoutes.ApiKey);
+        builder.UseSetting("GOOGLE_ROUTES_BASE_URL", "https://routes.googleapis.test");
 
         builder.ConfigureTestServices(services =>
         {
@@ -56,6 +64,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
             services.AddSingleton<IObjectStorage>(Storage);
             services.RemoveAll<ITransactionalEmail>();
             services.AddSingleton<ITransactionalEmail>(Emails);
+            services.AddHttpClient("paystack").ConfigurePrimaryHttpMessageHandler(() => new FakePaystackHandler(Paystack));
+            services.AddHttpClient("google-maps").ConfigurePrimaryHttpMessageHandler(() => new FakeGoogleRoutesHandler(Routes));
             services.RemoveAll<IRiderLocations>();
             services.AddSingleton<IRiderLocations>(RiderLocations);
         });

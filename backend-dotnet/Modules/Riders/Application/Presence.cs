@@ -1,5 +1,7 @@
 using TailorFit.BuildingBlocks.Application;
+using Microsoft.Extensions.Logging;
 using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Riders.Domain;
 
@@ -92,6 +94,11 @@ public sealed class PingRiderLocation(
             return Error.TooManyRequests(
                 $"Location updates are limited to once every 10 seconds. Try again after {profile.NextPingAfterUtc!.Value:O}.");
 
+        // Save first: if another request changed the profile (for example the rider went offline), the position must
+        // not reach the map.
+        profile.RecordLocation(now);
+        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+
         try
         {
             await locations.UpdateAsync(profile.Id, request.Latitude, request.Longitude, ct);
@@ -101,9 +108,63 @@ public sealed class PingRiderLocation(
             return Error.Unavailable(Messages.LocationUnavailable);
         }
 
-        profile.RecordLocation(now);
-        if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
-
         return new RiderLocationPingResponse(profile.Id, now, profile.NextPingAfterUtc!.Value);
+    }
+}
+
+/// <summary>
+/// Takes riders offline when their app has gone quiet for <see cref="RiderProfile.PresenceTimeout"/> (closed, out of
+/// battery or no signal), removes them from the map, and tells them, so dispatch never offers a trip to someone who left.
+/// </summary>
+public sealed class RiderPresenceSweep(
+    IRiderProfileRepository profiles,
+    IRiderLocations locations,
+    INotificationPublisher notifications,
+    ILogger<RiderPresenceSweep> logger)
+{
+    private const int BatchSize = 100;
+    private const int MaxBatches = 20;
+
+    public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        var cutoff = now - RiderProfile.PresenceTimeout;
+        var takenOffline = 0;
+        for (var batch = 0; batch < MaxBatches; batch++)
+        {
+            var quiet = await profiles.FindQuietOnlineAsync(cutoff, BatchSize, ct);
+            if (quiet.Count == 0) return takenOffline;
+
+            foreach (var profile in quiet) profile.GoOffline(now);
+            // A rider who pinged or went offline meanwhile wins: skip this batch's save and look again.
+            if (!await profiles.TrySaveChangesAsync(ct)) continue;
+
+            foreach (var profile in quiet)
+            {
+                takenOffline++;
+                await RemoveFromMapAsync(profile.Id, ct);
+                await notifications.NotifyUserAsync(
+                    profile.UserId, "Rider", "You're offline for now",
+                    "We haven't heard from your phone for a couple of minutes, so we've set you offline. Go online again whenever you're ready for trips.",
+                    sendEmail: false, ct);
+            }
+
+            if (quiet.Count < BatchSize) return takenOffline;
+        }
+
+        return takenOffline;   // anything left waits for the next run
+    }
+
+    private async Task RemoveFromMapAsync(string riderId, CancellationToken ct)
+    {
+        if (!locations.IsAvailable) return;
+        try
+        {
+            await locations.RemoveAsync(riderId, ct);
+        }
+        catch (RiderLocationUnavailableException ex)
+        {
+            // The rider is already offline in PostgreSQL, which dispatch checks before offering a trip.
+            logger.LogWarning(ex, "Could not remove quiet rider {RiderId} from the location map.", riderId);
+        }
     }
 }

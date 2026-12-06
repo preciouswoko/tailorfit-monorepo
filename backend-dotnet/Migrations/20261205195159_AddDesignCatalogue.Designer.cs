@@ -13,8 +13,8 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261205231605_AddRiderProfiles")]
-    partial class AddRiderProfiles
+    [Migration("20261205195159_AddDesignCatalogue")]
+    partial class AddDesignCatalogue
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1007,123 +1007,6 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("PricingRules", (string)null);
                 });
 
-            modelBuilder.Entity("TailorFit.Modules.Riders.Domain.RiderDocument", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ContentType")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ObjectKey")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("RiderProfileId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RiderProfileId");
-
-                    b.ToTable("RiderDocuments", (string)null);
-                });
-
-            modelBuilder.Entity("TailorFit.Modules.Riders.Domain.RiderProfile", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("text");
-
-                    b.Property<string>("City")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("CountryCode")
-                        .IsRequired()
-                        .HasMaxLength(2)
-                        .HasColumnType("character varying(2)");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsOnline")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset?>("LastLocationPingAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateOnly>("LicenceExpiry")
-                        .HasColumnType("date");
-
-                    b.Property<string>("LicenceNumber")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<DateTimeOffset?>("OnlineSinceUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("PlateNumber")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<string>("RejectionReason")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<DateTimeOffset?>("SubmittedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("VehicleType")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId")
-                        .IsUnique();
-
-                    b.HasIndex("Status", "CountryCode", "City");
-
-                    b.ToTable("RiderProfiles", (string)null);
-                });
-
             modelBuilder.Entity("TailorFit.Modules.Support.Domain.SupportTicket", b =>
                 {
                     b.Property<string>("Id")
@@ -1163,6 +1046,114 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("SupportTickets", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.Design", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("AverageRating")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int>("CompletedOrders")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("PriceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RatingCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RatingTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TailorProfileId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("TurnaroundDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CompletedOrders");
+
+                    b.HasIndex("TailorProfileId", "Status");
+
+                    b.HasIndex("Status", "Category", "PublishedAtUtc");
+
+                    b.ToTable("Designs", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.DesignPhoto", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DesignId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DesignId");
+
+                    b.ToTable("DesignPhotos", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.KycDocument", b =>
@@ -1427,11 +1418,20 @@ namespace TailorFit.Api.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("TailorFit.Modules.Riders.Domain.RiderDocument", b =>
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.Design", b =>
                 {
-                    b.HasOne("TailorFit.Modules.Riders.Domain.RiderProfile", null)
-                        .WithMany("Documents")
-                        .HasForeignKey("RiderProfileId")
+                    b.HasOne("TailorFit.Modules.Tailors.Domain.TailorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("TailorProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.DesignPhoto", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Tailors.Domain.Design", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("DesignId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1459,9 +1459,9 @@ namespace TailorFit.Api.Migrations
                     b.Navigation("Versions");
                 });
 
-            modelBuilder.Entity("TailorFit.Modules.Riders.Domain.RiderProfile", b =>
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.Design", b =>
                 {
-                    b.Navigation("Documents");
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.TailorProfile", b =>

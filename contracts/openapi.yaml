@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.9.0
+  version: 1.16.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -674,6 +674,343 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    DesignCategory:
+      type: string
+      enum: [Agbada, Kaftan, Senator, Suit, Shirt, Trousers, Dress, Gown, SkirtAndBlouse, Bridal, Kids, Other]
+    DesignStatus:
+      type: string
+      description: 'Draft: only the tailor sees it. Published: customers see it while the tailor is Verified. Archived: deleted by the tailor; kept so past orders still resolve.'
+      enum: [Draft, Published, Archived]
+    SaveDesignRequest:
+      type: object
+      required: [title, category, priceMinor, turnaroundDays, isAvailable]
+      properties:
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000, nullable: true }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64, minimum: 10000, maximum: 10000000000, description: 'Price in kobo (NGN minor units), from 100 to 100,000,000 naira' }
+        turnaroundDays: { type: integer, minimum: 1, maximum: 120 }
+        isAvailable: { type: boolean, description: 'False keeps a published design visible on the tailor profile but it can''t be ordered' }
+    DesignPhoto:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: { type: string }
+        url: { type: string, format: uri, nullable: true, description: Pre-signed link that expires after 60 minutes }
+    Design:
+      type: object
+      description: The tailor's own view of a design.
+      required: [designId, tailorId, title, category, priceMinor, currency, turnaroundDays, isAvailable, status, photos, completedOrders, ratingCount, createdAtUtc, updatedAtUtc]
+      properties:
+        designId: { type: string }
+        tailorId: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        turnaroundDays: { type: integer }
+        isAvailable: { type: boolean }
+        status: { $ref: '#/components/schemas/DesignStatus' }
+        photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
+        completedOrders: { type: integer }
+        averageRating: { type: number, nullable: true }
+        ratingCount: { type: integer }
+        publishedAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    DesignPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Design' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    DesignSummary:
+      type: object
+      description: A design card for customers. Only Published designs of Verified tailors.
+      required: [designId, tailorId, tailorBusinessName, tailorCity, tailorCountryCode, title, category, priceMinor, currency, turnaroundDays, isAvailable, completedOrders, ratingCount]
+      properties:
+        designId: { type: string }
+        tailorId: { type: string }
+        tailorBusinessName: { type: string }
+        tailorCity: { type: string }
+        tailorCountryCode: { type: string }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        priceMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        turnaroundDays: { type: integer }
+        isAvailable: { type: boolean }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+        completedOrders: { type: integer }
+        averageRating: { type: number, nullable: true }
+        ratingCount: { type: integer }
+    DesignSummaryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DesignSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    DesignDetail:
+      allOf:
+        - { $ref: '#/components/schemas/DesignSummary' }
+        - type: object
+          required: [photos]
+          properties:
+            description: { type: string, nullable: true }
+            photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
+    OrderStatus:
+      type: string
+      description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework.'
+      enum: [Placed, Accepted, Paid, MaterialPickup, MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed, Cancelled, Disputed, Rework]
+    OrderActor:
+      type: string
+      description: System is the platform itself (verified payment, dispatch, timers).
+      enum: [Customer, Tailor, Rider, Admin, System]
+    OrderEvent:
+      type: object
+      required: [sequence, toStatus, actor, occurredAtUtc]
+      properties:
+        sequence: { type: integer, description: '1 for Placed, then one more per change' }
+        fromStatus: { allOf: [{ $ref: '#/components/schemas/OrderStatus' }], nullable: true }
+        toStatus: { $ref: '#/components/schemas/OrderStatus' }
+        actor: { $ref: '#/components/schemas/OrderActor' }
+        reason: { type: string, nullable: true }
+        occurredAtUtc: { type: string, format: date-time }
+    OrderTimeline:
+      type: object
+      required: [orderId, title, status, priceMinor, currency, requiresMaterialPickup, nextActions, events]
+      properties:
+        orderId: { type: string }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        priceMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+        requiresMaterialPickup: { type: boolean }
+        completionDate: { type: string, format: date, nullable: true }
+        nextActions: { type: array, items: { $ref: '#/components/schemas/OrderStatus' }, description: 'States the caller may move the order to now' }
+        events: { type: array, items: { $ref: '#/components/schemas/OrderEvent' }, description: Oldest first }
+    OrderTransitionRequest:
+      type: object
+      required: [to]
+      properties:
+        to: { $ref: '#/components/schemas/OrderStatus' }
+        reason: { type: string, maxLength: 500, nullable: true, description: 'Required to cancel, dispute, send to rework, send back to sewing from fitting, and for every admin dispute resolution' }
+        completionDate: { type: string, format: date, nullable: true, description: 'Required for TimelineIssued: after today, within 365 days' }
+    OrderAddress:
+      type: object
+      required: [line, city, countryCode, phoneNumber]
+      properties:
+        line: { type: string, maxLength: 200 }
+        city: { type: string, maxLength: 100 }
+        region: { type: string, maxLength: 100, nullable: true }
+        countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alpha-2 }
+        postalCode: { type: string, maxLength: 20, nullable: true }
+        phoneNumber: { type: string, maxLength: 20, description: 'Who the rider calls at this address, international format (+234...)' }
+        directions: { type: string, maxLength: 300, nullable: true, description: Landmarks or gate instructions for the rider }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90, nullable: true, description: 'From the pin the customer drops. Required (with longitude) for rider trips; only coordinates are sent to the maps provider' }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
+    PlaceOrderRequest:
+      type: object
+      required: [designId, measurementVersionId, deliveryAddress]
+      properties:
+        designId: { type: string, description: 'A Published, available design of a Verified tailor' }
+        measurementVersionId: { type: string, description: 'A version of one of the customer''s own measurement sets. The tailor sees exactly these numbers.' }
+        deliveryAddress: { $ref: '#/components/schemas/OrderAddress' }
+        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Set when the customer supplies the fabric; a rider collects it after payment' }
+        notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
+        deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
+        express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
+    DeliveryMethod:
+      type: string
+      description: 'Delivery: a TailorFit rider brings the garment (priced by road distance). SelfPickup: the customer collects it from the tailor; no trips, no delivery fee, no buffer, and no material pickup.'
+      enum: [Delivery, SelfPickup]
+    OrderMeasurements:
+      type: object
+      required: [versionId, setId, number, isEstimate, values]
+      properties:
+        versionId: { type: string }
+        setId: { type: string }
+        number: { type: integer }
+        isEstimate: { type: boolean }
+        values: { $ref: '#/components/schemas/MeasurementValues' }
+        notes: { type: string, nullable: true }
+    OrderGroup:
+      type: string
+      description: 'InProgress is every state except Completed and Cancelled (Disputed and Rework included)'
+      enum: [InProgress, Completed, Cancelled]
+    OrderSummary:
+      type: object
+      required: [orderId, title, status, group, priceMinor, currency, placedAtUtc, updatedAtUtc]
+      properties:
+        orderId: { type: string }
+        designId: { type: string, nullable: true }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        group: { $ref: '#/components/schemas/OrderGroup' }
+        priceMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+        completionDate: { type: string, format: date, nullable: true }
+        placedAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    OrderChargeLine:
+      type: object
+      required: [kind, amountMinor, taxMinor]
+      properties:
+        kind: { type: string, enum: [Garment, Delivery, ServiceFee, DeliveryExtras], description: 'DeliveryExtras is the refundable buffer: a deposit, never taxed' }
+        amountMinor: { type: integer, format: int64, description: What the customer pays for this line, tax included }
+        taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
+    OrderCharges:
+      type: object
+      description: >-
+        The customer's checkout, frozen when the order is placed. Every price is tax-inclusive; taxMinor is the tax
+        inside totalMinor (shown as "includes VAT"), never added on top. Later pricing or tax rule changes never alter it.
+      required: [lines, totalMinor, taxMinor, currency, deliveryLegs]
+      properties:
+        lines: { type: array, items: { $ref: '#/components/schemas/OrderChargeLine' } }
+        totalMinor: { type: integer, format: int64, description: The amount the customer pays }
+        taxMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+        deliveryLegs: { type: integer, description: 'Rider trips the customer pays for: delivery, plus fabric pickup; 0 for self-pickup' }
+        delivery: { allOf: [{ $ref: '#/components/schemas/OrderDelivery' }], nullable: true, description: Null only for orders placed before distance-based delivery }
+        tax:
+          type: object
+          nullable: true
+          description: Null when the delivery country has no tax rule
+          required: [name, countryCode, rateBps]
+          properties:
+            name: { type: string }
+            countryCode: { type: string }
+            rateBps: { type: integer }
+    OrderDeliveryTrip:
+      type: object
+      description: 'One rider trip: baseMinor + distanceFeeMinor (road km × rate) + handlingMinor + expressMinor + longDistanceMinor = totalMinor, VAT-inclusive'
+      required: [kind, distanceMeters, durationSeconds, baseMinor, distanceFeeMinor, handlingMinor, expressMinor, longDistanceMinor, totalMinor]
+      properties:
+        kind: { type: string, enum: [Delivery, MaterialPickup], description: 'Delivery is tailor to customer; MaterialPickup is the customer''s fabric to the tailor (never express)' }
+        distanceMeters: { type: integer, format: int64, description: Road distance from the maps provider }
+        durationSeconds: { type: integer, description: Expected driving time at checkout }
+        baseMinor: { type: integer, format: int64 }
+        distanceFeeMinor: { type: integer, format: int64 }
+        handlingMinor: { type: integer, format: int64 }
+        expressMinor: { type: integer, format: int64 }
+        longDistanceMinor: { type: integer, format: int64 }
+        totalMinor: { type: integer, format: int64 }
+    OrderDelivery:
+      type: object
+      description: >-
+        How the garment reaches the customer, priced and frozen at checkout. The rider earns their commission share of
+        each trip (90% by default), paid when that trip is completed. extrasBufferMinor is held for delivery extras and
+        refunded when unused, as extrasPolicy tells the customer.
+      required: [method, express, trips, totalMinor, extrasBufferMinor]
+      properties:
+        method: { $ref: '#/components/schemas/DeliveryMethod' }
+        express: { type: boolean }
+        trips: { type: array, items: { $ref: '#/components/schemas/OrderDeliveryTrip' } }
+        totalMinor: { type: integer, format: int64, description: The trip fees }
+        extrasBufferMinor: { type: integer, format: int64 }
+        extrasPolicy: { type: string, nullable: true, description: 'Text for the checkout: the buffer is held, not charged, and refunded if unused' }
+    OrderDetail:
+      description: >-
+        What each party needs and no more. Customer and Admin see everything. The tailor sees the measurements and
+        notes but no addresses. An assigned rider sees the addresses but not the measurements.
+      allOf:
+        - { $ref: '#/components/schemas/OrderTimeline' }
+        - type: object
+          required: [group, tailorId, placedAtUtc]
+          properties:
+            group: { $ref: '#/components/schemas/OrderGroup' }
+            designId: { type: string, nullable: true }
+            tailorId: { type: string }
+            placedAtUtc: { type: string, format: date-time }
+            notes: { type: string, nullable: true, description: Customer and tailor and Admin only }
+            measurements: { allOf: [{ $ref: '#/components/schemas/OrderMeasurements' }], nullable: true, description: Customer and tailor and Admin only }
+            deliveryAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
+            materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
+            charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
+            deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
+    PaymentCheckout:
+      type: object
+      description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
+      required: [paymentId, reference, provider, authorizationUrl, amountMinor, currency]
+      properties:
+        paymentId: { type: string }
+        reference: { type: string }
+        provider: { type: string, enum: [paystack] }
+        authorizationUrl: { type: string, format: uri }
+        accessCode: { type: string, nullable: true }
+        amountMinor: { type: integer, format: int64, description: 'The order''s checkout total in kobo, tax included' }
+        currency: { type: string, enum: [NGN] }
+        taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
+    PaymentStatus:
+      type: string
+      enum: [Pending, Succeeded, Failed]
+    Payment:
+      type: object
+      required: [paymentId, orderId, reference, provider, status, amountMinor, currency, createdAtUtc]
+      properties:
+        paymentId: { type: string }
+        orderId: { type: string }
+        reference: { type: string }
+        provider: { type: string }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        amountMinor: { type: integer, format: int64, description: Gross, tax included }
+        currency: { type: string, enum: [NGN] }
+        taxMinor: { type: integer, format: int64 }
+        failureReason: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        paidAtUtc: { type: string, format: date-time, nullable: true }
+    LedgerEntry:
+      type: object
+      required: [transactionId, kind, account, amountMinor, description, createdAtUtc]
+      properties:
+        transactionId: { type: string }
+        kind: { type: string, enum: [PaymentCaptured] }
+        account: { type: string, description: 'clearing:{provider} (money at the provider), escrow:{orderId} (held for an order) or tax:{name}:{country} (tax owed, for example tax:vat:ng)' }
+        amountMinor: { type: integer, format: int64, description: 'Debit positive, credit negative; each transaction sums to zero' }
+        description: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+    OrderMoney:
+      type: object
+      required: [orderId, orderStatus, priceMinor, totalMinor, taxMinor, escrowBalanceMinor, payments, ledger]
+      properties:
+        orderId: { type: string }
+        orderStatus: { $ref: '#/components/schemas/OrderStatus' }
+        priceMinor: { type: integer, format: int64, description: Garment price }
+        totalMinor: { type: integer, format: int64, description: Checkout total the customer pays }
+        taxMinor: { type: integer, format: int64, description: 'Tax inside the total; held in the tax account, not escrow' }
+        escrowBalanceMinor: { type: integer, format: int64, description: Money held for this order now }
+        payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        ledger: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+    ReconciliationMismatch:
+      type: object
+      required: [kind, detail]
+      properties:
+        kind: { type: string, enum: [UnbalancedTransaction, MissingCapture, CaptureAmount, TaxAmount, CaptureWithoutPayment, EscrowAmount, UnpaidOrderHoldsMoney, RefundDue] }
+        orderId: { type: string, nullable: true }
+        paymentId: { type: string, nullable: true }
+        detail: { type: string }
+    ReconciliationReport:
+      type: object
+      required: [generatedAtUtc, paymentsChecked, ledgerTransactionsChecked, escrowHeldMinor, mismatches]
+      properties:
+        generatedAtUtc: { type: string, format: date-time }
+        paymentsChecked: { type: integer }
+        ledgerTransactionsChecked: { type: integer }
+        escrowHeldMinor: { type: integer, format: int64, description: Total held for all orders }
+        mismatches: { type: array, items: { $ref: '#/components/schemas/ReconciliationMismatch' }, description: Empty when the ledger, payments and orders agree }
     TailorReviewSummary:
       type: object
       required: [tailorId, userId, businessName, city, countryCode, status, kycDocumentCount]
@@ -911,7 +1248,7 @@ components:
         updatedAtUtc: { type: string, format: date-time }
     PricingScope:
       type: string
-      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission and the delivery fee; Tailor overrides set the tailor commission only; Rider overrides set the delivery fee and the rider commission.
+      description: Global applies to everyone and can set any value. Customer overrides may set the tailor commission, the delivery fee and the service fee; Tailor overrides set the tailor commission and the service fee; Rider overrides set the delivery fee and the rider commission.
       enum: [Global, Customer, Tailor, Rider]
     CreatePricingRuleRequest:
       type: object
@@ -920,10 +1257,11 @@ components:
         scope: { $ref: '#/components/schemas/PricingScope' }
         subjectUserId: { type: string, nullable: true, description: 'Required for Customer, Tailor and Rider (must be a user with that role); empty for Global'}
         commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
-        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: Delivery fee per leg in minor units (kobo) }
-        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each delivery fee in basis points (1000 = 10%); the rider gets the rest' }
-        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: 'Defaults to now; may be in the future, not the past'}
+        riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: 'On a Customer rule, fixes that customer''s delivery fee per trip in kobo (0 = free delivery); everyone else pays the distance-based delivery tariff' }
+        riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each trip fee in basis points (1000 = 10%); the rider gets the rest when the trip is completed' }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
         reason: { type: string, maxLength: 500, description: Why the change was made (kept for audit) }
+        customerServiceFeeBps: { type: integer, minimum: 0, maximum: 2000, nullable: true, description: 'Customer-facing service fee as basis points of the garment price (250 = 2.5%), tax-inclusive. Unset everywhere means no service fee.' }
     RetirePricingRuleRequest:
       type: object
       required: [reason]
@@ -940,6 +1278,7 @@ components:
         commissionBps: { type: integer, nullable: true }
         riderFeePerLegMinor: { type: integer, format: int64, nullable: true }
         riderCommissionBps: { type: integer, nullable: true }
+        customerServiceFeeBps: { type: integer, nullable: true }
         currency: { type: string, example: NGN }
         effectiveFromUtc: { type: string, format: date-time }
         reason: { type: string }
@@ -958,7 +1297,7 @@ components:
         total: { type: integer }
     PricingSnapshot:
       type: object
-      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
+      description: 'The values for one order at one moment. Tailor commission from the Customer, then Tailor, then Global rule; delivery fee from the Customer, then Rider, then Global rule; rider commission from the Rider, then Global rule; service fee from the Customer, then Tailor, then Global rule (none means 0); within a scope the latest rule in effect wins. Orders store this at checkout and never re-resolve.'
       required: [commissionBps, tailorShareBps, riderFeePerLegMinor, riderCommissionBps, riderShareBps, currency, commissionRuleId, riderFeeRuleId, riderCommissionRuleId, resolvedAtUtc]
       properties:
         commissionBps: { type: integer }
@@ -971,6 +1310,126 @@ components:
         riderFeeRuleId: { type: string }
         riderCommissionRuleId: { type: string }
         resolvedAtUtc: { type: string, format: date-time }
+        serviceFeeBps: { type: integer, description: 0 when no rule sets a service fee }
+        serviceFeeRuleId: { type: string, nullable: true }
+    CreateTaxRuleRequest:
+      type: object
+      description: >-
+        A sales tax (VAT, GST) for one country. Customer prices are tax-inclusive: the tax is the part already inside
+        each price, never added on top. The latest rule in effect for the delivery country applies to new orders;
+        placed orders keep the tax they were priced with.
+      required: [countryCode, name, rateBps, appliesToGarment, appliesToDelivery, appliesToServiceFee, reason]
+      properties:
+        countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alpha-2 country of the delivery address }
+        name: { type: string, maxLength: 32, example: VAT }
+        rateBps: { type: integer, minimum: 0, maximum: 5000, description: 'Basis points (750 = 7.5%)' }
+        appliesToGarment: { type: boolean }
+        appliesToDelivery: { type: boolean }
+        appliesToServiceFee: { type: boolean }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: Defaults to now; may be in the future, not the past }
+        reason: { type: string, maxLength: 500 }
+    RetireTaxRuleRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    TaxRule:
+      type: object
+      required: [taxRuleId, countryCode, name, rateBps, appliesToGarment, appliesToDelivery, appliesToServiceFee, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        taxRuleId: { type: string }
+        countryCode: { type: string }
+        name: { type: string }
+        rateBps: { type: integer }
+        appliesToGarment: { type: boolean }
+        appliesToDelivery: { type: boolean }
+        appliesToServiceFee: { type: boolean }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    CreateDeliveryTariffRequest:
+      type: object
+      description: >-
+        Delivery rates for the world (no countryCode), a country, or a city in a country; the most specific in force
+        wins. Customer fee per trip = baseFee + road km × perKm + handlingFee (+ expressFee when express) (+ longDistanceFee
+        past longDistanceFromKm), VAT-inclusive. extrasBufferMinor is held once per delivered order and refunded when unused.
+      required: [currency, baseFeeMinor, perKmMinor, handlingFeeMinor, expressFeeMinor, longDistanceFeeMinor, extrasBufferMinor, reason]
+      properties:
+        countryCode: { type: string, minLength: 2, maxLength: 2, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true, description: Needs countryCode; matched case-insensitively against the delivery address city }
+        currency: { type: string, minLength: 3, maxLength: 3, example: NGN }
+        baseFeeMinor: { type: integer, format: int64, minimum: 0 }
+        perKmMinor: { type: integer, format: int64, minimum: 0 }
+        handlingFeeMinor: { type: integer, format: int64, minimum: 0 }
+        expressFeeMinor: { type: integer, format: int64, minimum: 0 }
+        longDistanceFromKm: { type: integer, minimum: 1, maximum: 2000, nullable: true }
+        longDistanceFeeMinor: { type: integer, format: int64, minimum: 0 }
+        extrasBufferMinor: { type: integer, format: int64, minimum: 0, description: 'Held only while the platform switch (delivery-settings) is on' }
+        effectiveFromUtc: { type: string, format: date-time, nullable: true, description: 'Defaults to now; never in the past' }
+        reason: { type: string, maxLength: 500 }
+    RetireDeliveryTariffRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    DeliveryTariff:
+      type: object
+      required: [tariffId, scope, currency, baseFeeMinor, perKmMinor, handlingFeeMinor, expressFeeMinor, longDistanceFeeMinor, extrasBufferMinor, effectiveFromUtc, reason, createdByUserId, createdAtUtc]
+      properties:
+        tariffId: { type: string }
+        scope: { type: string, enum: [Global, Country, City] }
+        countryCode: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        currency: { type: string }
+        baseFeeMinor: { type: integer, format: int64 }
+        perKmMinor: { type: integer, format: int64 }
+        handlingFeeMinor: { type: integer, format: int64 }
+        expressFeeMinor: { type: integer, format: int64 }
+        longDistanceFromKm: { type: integer, nullable: true }
+        longDistanceFeeMinor: { type: integer, format: int64 }
+        extrasBufferMinor: { type: integer, format: int64 }
+        effectiveFromUtc: { type: string, format: date-time }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        retiredAtUtc: { type: string, format: date-time, nullable: true }
+        retiredByUserId: { type: string, nullable: true }
+        retiredReason: { type: string, nullable: true }
+    DeliverySettings:
+      type: object
+      description: Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep theirs.
+      required: [extrasBufferEnabled]
+      properties:
+        extrasBufferEnabled: { type: boolean }
+        updatedAtUtc: { type: string, format: date-time, nullable: true }
+        updatedByUserId: { type: string, nullable: true }
+        reason: { type: string, nullable: true }
+    UpdateDeliverySettingsRequest:
+      type: object
+      required: [extrasBufferEnabled, reason]
+      properties:
+        extrasBufferEnabled: { type: boolean }
+        reason: { type: string, maxLength: 500 }
+    DeliveryTariffPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DeliveryTariff' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    TaxRulePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TaxRule' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
 paths:
   /health:
     get:
@@ -991,8 +1450,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { description: 'Invalid email, password, name, role or phone number, or the current terms for the role were not accepted'}
-        '403': { description: 'The email, phone or device is blacklisted'}
+        '400': { description: 'Invalid email, password, name, role or phone number, or the current terms for the role were not accepted' }
+        '403': { description: 'The email, phone or device is blacklisted' }
         '409': { description: Email or phone number already registered }
   /api/auth/login:
     post:
@@ -1016,7 +1475,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginChallenge' }
         '401': { description: Invalid credentials }
-        '403': { description: 'The account''s email, phone or device is blacklisted'}
+        '403': { description: 'The account''s email, phone or device is blacklisted' }
         '429': { description: Too many sign-in attempts from this address }
   /api/auth/login/verify:
     post:
@@ -1032,7 +1491,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '401': { description: 'Wrong, expired or used code; 5 wrong codes end the challenge'}
+        '401': { description: 'Wrong, expired or used code; 5 wrong codes end the challenge' }
         '429': { description: Too many attempts from this address }
   /api/auth/refresh:
     post:
@@ -1049,8 +1508,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
-        '401': { description: 'Refresh token unknown, expired, revoked or reused; sign in again'}
-        '403': { description: 'The account''s email, phone or device is blacklisted'}
+        '401': { description: 'Refresh token unknown, expired, revoked or reused; sign in again' }
+        '403': { description: 'The account''s email, phone or device is blacklisted' }
   /api/auth/logout:
     post:
       summary: End this device's session by revoking its refresh token
@@ -1073,7 +1532,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordResetRequest' }
       responses:
-        '202': { description: 'If the account exists, a link has been emailed'}
+        '202': { description: 'If the account exists, a link has been emailed' }
   /api/auth/password-reset/confirm:
     post:
       summary: Set a new password from a reset link
@@ -1085,7 +1544,7 @@ paths:
             schema: { $ref: '#/components/schemas/PasswordResetConfirmRequest' }
       responses:
         '204': { description: Password changed }
-        '400': { description: 'Link invalid, used or expired, or new password too short'}
+        '400': { description: 'Link invalid, used or expired, or new password too short' }
   /api/security/me/devices:
     get:
       summary: Devices that have signed in to the caller's account
@@ -1335,7 +1794,7 @@ paths:
       parameters:
         - { name: notificationId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: 'Marked read, or already read'}
+        '204': { description: 'Marked read, or already read' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: Notification not visible to this user }
   /api/notifications/broadcast:
@@ -1435,7 +1894,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Guarantor' }
-        '400': { description: 'Missing or invalid field, the caller''s own phone, or 2 guarantors already'}
+        '400': { description: 'Missing or invalid field, the caller''s own phone, or 2 guarantors already' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: The guarantor's phone or ID number is blacklisted }
   /api/compliance/me/guarantors/{guarantorId}:
@@ -1521,7 +1980,7 @@ paths:
               schema: { $ref: '#/components/schemas/AdminGuarantor' }
         '400': { description: A check is not done }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: 'Admin role required, or the guarantor''s phone or ID number is blacklisted'}
+        '403': { description: 'Admin role required, or the guarantor''s phone or ID number is blacklisted' }
         '404': { description: No such guarantor }
         '409': { description: Not Pending }
   /api/admin/compliance/guarantors/{guarantorId}/reject:
@@ -1579,7 +2038,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BlacklistEntry' }
-        '400': { description: 'Invalid kind, value or reason'}
+        '400': { description: 'Invalid kind, value or reason' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: Already blacklisted }
@@ -1611,7 +2070,7 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' }, description: Omit or "All" for every role }
-        - { name: search, in: query, schema: { type: string }, description: 'Case-insensitive contains match on email, full name or phone'}
+        - { name: search, in: query, schema: { type: string }, description: 'Case-insensitive contains match on email, full name or phone' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
       responses:
@@ -1722,7 +2181,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LegalDocument' }
-        '400': { description: 'Missing or too long field, or unknown kind'}
+        '400': { description: 'Missing or too long field, or unknown kind' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '409': { description: That version already exists for the kind }
@@ -1839,6 +2298,422 @@ paths:
         '403': { description: Tailor role required }
         '404': { description: No such photo on the caller's profile }
         '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs:
+    get:
+      summary: The caller's own designs, newest first, Archived excluded (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DesignStatus' }, description: Draft or Published; omit for both }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No tailor profile yet }
+    post:
+      summary: Add a design as a Draft (Tailor only, at most 200 designs that are not Archived)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveDesignRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No tailor profile yet }
+        '409': { description: Design limit reached }
+  /api/tailors/me/designs/{designId}:
+    parameters:
+      - { name: designId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One of the caller's designs (Tailor only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The design
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+    put:
+      summary: Change a design's details (Tailor only). A Published design stays Published.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveDesignRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: Missing or invalid field }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+        '409': { description: Changed by another request }
+    delete:
+      summary: Archive a design (Tailor only). Customers stop seeing it; past orders keep their copy.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: Archived }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+  /api/tailors/me/designs/{designId}/publish:
+    post:
+      summary: Show a design to customers (Tailor only). Needs at least one photo that finished uploading.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '400': { description: No finished photo yet }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs/{designId}/unpublish:
+    post:
+      summary: Hide a design from customers again (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Back to Draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Design' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+  /api/tailors/me/designs/{designId}/photos:
+    post:
+      summary: Add a photo to a design and get a pre-signed upload URL (Tailor only, at most 6 per design)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload the photo to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+        '409': { description: Photo limit reached }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs/{designId}/photos/{photoId}:
+    delete:
+      summary: Remove a design photo and its stored file (Tailor only). Removing the last photo moves a Published design back to Draft.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: No such photo on the caller's design }
+        '503': { description: Photo storage is not configured }
+  /api/tailors/{tailorId}/designs:
+    get:
+      summary: A verified tailor's published designs, newest first, including unavailable ones
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No verified tailor with that id }
+  /api/designs:
+    get:
+      summary: Browse and search published designs of verified tailors
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: 'Matches title, description or tailor business name' }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: countryCode, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: minPrice, in: query, schema: { type: integer, format: int64 }, description: Kobo }
+        - { name: maxPrice, in: query, schema: { type: integer, format: int64 }, description: Kobo }
+        - { name: maxTurnaroundDays, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: includeUnavailable, in: query, schema: { type: boolean, default: false } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, priceLow, priceHigh, bestSelling], default: newest } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '400': { description: 'Unknown category or sort, or minPrice above maxPrice' }
+        '401': { description: Missing or invalid bearer token }
+  /api/designs/best-sellers:
+    get:
+      summary: Available designs ranked by completed orders, then average rating, then newest
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: countryCode, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignSummaryPage' }
+        '400': { description: Unknown category }
+        '401': { description: Missing or invalid bearer token }
+  /api/designs/{designId}:
+    get:
+      summary: One published design of a verified tailor, with all photos
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The design
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'Not found, not published, or the tailor is not verified' }
+  /api/orders:
+    post:
+      summary: Place an order from a design (Customer only)
+      description: >-
+        The price, title and tailor are copied from the design, and the commission, delivery-fee, service-fee and tax
+        rules in force are stored with the order as its checkout (charges), so later edits never change it. The tailor is notified. Payment follows acceptance (T16).
+        A customer can have at most 20 orders waiting for acceptance or payment.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+      responses:
+        '201':
+          description: Placed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '400': { description: 'Invalid address, map pin, delivery method or notes, the design can''t be ordered now, the measurement version isn''t the customer''s, or TailorFit doesn''t deliver there yet' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Too many orders waiting for acceptance or payment }
+        '503': { description: 'Delivery can''t be priced now (maps provider unavailable or no road route); self-pickup still works' }
+  /api/orders/quote:
+    post:
+      summary: The checkout breakdown for an order, without placing it (Customer only)
+      description: Same body as placing an order; measurementVersionId isn't needed. Prices are tax-inclusive.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+      responses:
+        '200':
+          description: What the customer would pay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderCharges' }
+        '400': { description: 'Invalid address, map pin or delivery method, the design can''t be ordered now, or TailorFit doesn''t deliver there yet' }
+        '503': { description: 'Delivery can''t be priced now (maps provider unavailable or no road route); self-pickup still works' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/orders/me:
+    get:
+      summary: My orders, newest first (Customer, Tailor, or Rider for orders they carry)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: group, in: query, required: false, schema: { $ref: '#/components/schemas/OrderGroup' }, description: Omit for all }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderPage' }
+        '400': { description: Unknown group }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: 'Customer, Tailor or Rider role required' }
+  /api/orders/{orderId}:
+    get:
+      summary: One order with what the caller's role may see (the customer, tailor and riders on the order, and Admins)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such order, or the caller is not part of it' }
+  /api/orders/{orderId}/payments:
+    post:
+      summary: Start paying for an accepted order (the order's customer only)
+      description: >-
+        Starts a hosted checkout with the payment provider (Paystack) for the order's checkout total (garment,
+        delivery and any service fee, tax included). Each call starts a new attempt with a new reference. The order
+        moves to Paid only when the provider confirms the full amount. The ledger records the gross amount; the tax
+        inside it goes to the tax account and the rest to the order's escrow.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: Checkout started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentCheckout' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: 'The tailor hasn''t accepted the order yet, or it is already paid' }
+        '502': { description: 'The payment provider didn''t respond' }
+        '503': { description: Payments are not configured }
+  /api/payments/{reference}:
+    get:
+      summary: A payment's status (its customer, or Admin). A pending payment is first confirmed with the provider.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: reference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such payment, or it isn''t the caller''s' }
+  /api/payments/paystack/webhook:
+    post:
+      summary: Paystack events (no JWT; signed)
+      description: >-
+        x-paystack-signature must be the hex HMAC-SHA512 of the raw body with the Paystack secret key, or nothing is
+        read. Only charge.success is acted on, and only after the API confirms the reference, amount and currency with
+        Paystack's verify API. Delivering the same event again changes nothing. Unknown references and other events
+        are acknowledged and ignored.
+      parameters:
+        - { name: x-paystack-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Handled or ignored }
+        '400': { description: Unreadable event }
+        '401': { description: Missing or wrong signature }
+        '503': { description: 'Payments are not configured, or Paystack couldn''t confirm the payment yet (Paystack retries)' }
+  /api/admin/payments/orders/{orderId}:
+    get:
+      summary: An order's payments, ledger entries and escrow balance (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order's money
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderMoney' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+  /api/admin/payments/reconciliation:
+    get:
+      summary: Checks that the ledger, payments and orders agree (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The report; mismatches is empty when everything agrees
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationReport' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/orders/{orderId}/timeline:
+    get:
+      summary: An order's state, the caller's next actions and every change so far (the customer, tailor and riders on the order, and Admins)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTimeline' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such order, or the caller is not part of it' }
+  /api/orders/{orderId}/transitions:
+    post:
+      summary: Move an order to another state. Only moves in the transition table, by the caller's role, are allowed.
+      description: >-
+        Paid comes only from a verified payment and is never accepted here. Each change is recorded as an event and
+        notifies the other people on the order in the app and by push. Admins are told about disputes.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderTransitionRequest' }
+      responses:
+        '200':
+          description: Moved; the updated timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTimeline' }
+        '400': { description: 'Unknown state, or a required reason or completion date is missing or invalid' }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: 'No such order, or the caller is not part of it' }
+        '409': { description: 'The move is not allowed from the current state, for the caller''s role, or the order changed meanwhile' }
   /api/tailors/me/kyc-documents:
     post:
       summary: Add a KYC document and get a pre-signed upload URL (Tailor only, while Draft or Rejected)
@@ -1883,7 +2758,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
-        '400': { description: 'Required documents missing (see missingKycDocuments), or a document upload never finished'}
+        '400': { description: 'Required documents missing (see missingKycDocuments), or a document upload never finished' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor role required }
         '404': { description: No profile yet }
@@ -1934,7 +2809,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TailorProfile' }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: 'Admin role required, or the tailor''s email or phone is blacklisted'}
+        '403': { description: 'Admin role required, or the tailor''s email or phone is blacklisted' }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
   /api/admin/tailors/{tailorId}/reject:
@@ -2186,7 +3061,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MeasurementSet' }
-        '400': { description: 'No measurements, a value out of range, or name or notes too long'}
+        '400': { description: 'No measurements, a value out of range, or name or notes too long' }
         '401': { description: Missing or invalid bearer token }
         '409': { description: Already 10 sets }
   /api/measurements/sets/{setId}:
@@ -2220,7 +3095,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MeasurementVersion' }
-        '400': { description: 'No measurements, a value out of range, or notes too long'}
+        '400': { description: 'No measurements, a value out of range, or notes too long' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set for this user }
         '409': { description: Another edit was saved at the same time; reload and retry }
@@ -2271,7 +3146,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PricingRule' }
-        '400': { description: 'Invalid values, a backdated start, a value the scope can''t set, or a subject that isn''t a user with that role'}
+        '400': { description: 'Invalid values, a backdated start, a value the scope can''t set, or a subject that isn''t a user with that role' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
   /api/admin/pricing/rules/{ruleId}/retire:
@@ -2295,7 +3170,147 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such rule }
-        '409': { description: 'Already retired, or a Global rule'}
+        '409': { description: 'Already retired, or a Global rule' }
+  /api/admin/pricing/delivery-settings:
+    get:
+      summary: Platform delivery switches (Admin only). The extras buffer is on until an admin turns it off.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Current settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliverySettings' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Turn the refundable extras buffer on or off for new checkouts (Admin only; audit-logged)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDeliverySettingsRequest' }
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliverySettings' }
+        '400': { description: Value or reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Another admin changed the settings at the same time }
+  /api/admin/pricing/delivery-tariffs:
+    get:
+      summary: Delivery tariffs, global first, then by country and city, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: countryCode, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariffPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add delivery rates for the world, a country or a city (Admin only; audit-logged). Placed orders keep theirs.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDeliveryTariffRequest' }
+      responses:
+        '201':
+          description: Tariff added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariff' }
+        '400': { description: 'Invalid country, city, currency, amount or reason, or a backdated start' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/delivery-tariffs/{tariffId}/retire:
+    post:
+      summary: Stop a country or city tariff applying from now (Admin only; audit-logged). The next most specific tariff applies.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tariffId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetireDeliveryTariffRequest' }
+      responses:
+        '200':
+          description: Retired tariff
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryTariff' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such tariff }
+        '409': { description: 'Already retired, or the global tariff (replace it with a newer one)' }
+  /api/admin/pricing/tax-rules:
+    get:
+      summary: Tax rules by country, newest first within a country (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: countryCode, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRulePage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add a tax rate for a country (Admin only; audit-logged)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaxRuleRequest' }
+      responses:
+        '201':
+          description: Rule added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRule' }
+        '400': { description: 'Invalid country, name, rate or reason, or a backdated start' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/pricing/tax-rules/{taxRuleId}/retire:
+    post:
+      summary: Stop a tax rule applying from now (Admin only; audit-logged). The previous rule for the country applies again, if any.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: taxRuleId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetireTaxRuleRequest' }
+      responses:
+        '200':
+          description: Retired rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaxRule' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such rule }
+        '409': { description: Already retired }
   /api/admin/pricing/resolve:
     get:
       summary: Preview the values an order between these users would use (Admin only)

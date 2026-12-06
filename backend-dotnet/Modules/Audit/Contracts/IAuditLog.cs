@@ -5,6 +5,8 @@ public static class AuditSubjectTypes
 {
     public const string Tailor = "Tailor";
     public const string PricingRule = "PricingRule";
+    public const string TaxRule = "TaxRule";
+    public const string DeliveryTariff = "DeliveryTariff";
     public const string LegalDocument = "LegalDocument";
     public const string Guarantor = "Guarantor";
     public const string Blacklist = "Blacklist";
@@ -13,7 +15,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, Rider, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -27,6 +29,11 @@ public static class AuditActions
     public const string TailorRejected = "tailor.rejected";
     public const string PricingRuleCreated = "pricing.rule_created";
     public const string PricingRuleRetired = "pricing.rule_retired";
+    public const string TaxRuleCreated = "pricing.tax_rule_created";
+    public const string TaxRuleRetired = "pricing.tax_rule_retired";
+    public const string DeliveryTariffCreated = "pricing.delivery_tariff_created";
+    public const string DeliveryTariffRetired = "pricing.delivery_tariff_retired";
+    public const string DeliverySettingsChanged = "pricing.delivery_settings_changed";
     public const string LegalDocumentPublished = "legal.document_published";
     public const string NotificationBroadcast = "notification.broadcast";
     public const string GuarantorVerified = "guarantor.verified";
@@ -38,9 +45,23 @@ public static class AuditActions
 
     public static readonly IReadOnlyList<string> All =
     [
-        TailorVerified, TailorRejected, PricingRuleCreated, PricingRuleRetired, LegalDocumentPublished,
-        NotificationBroadcast, GuarantorVerified, GuarantorRejected, BlacklistAdded, BlacklistRemoved,
-        RiderVerified, RiderRejected,
+        TailorVerified,
+        TailorRejected,
+        PricingRuleCreated,
+        PricingRuleRetired,
+        TaxRuleCreated,
+        TaxRuleRetired,
+        DeliveryTariffCreated,
+        DeliveryTariffRetired,
+        DeliverySettingsChanged,
+        LegalDocumentPublished,
+        NotificationBroadcast,
+        GuarantorVerified,
+        GuarantorRejected,
+        BlacklistAdded,
+        BlacklistRemoved,
+        RiderVerified,
+        RiderRejected,
     ];
 }
 

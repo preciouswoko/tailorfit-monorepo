@@ -10,6 +10,9 @@ public sealed class RiderProfile
     public const int MaxRejectionReasonLength = 500;
     public static readonly TimeSpan LocationPingInterval = TimeSpan.FromSeconds(10);
 
+    /// <summary>An online rider whose app sends nothing for this long is taken offline, so dispatch never offers them a trip.</summary>
+    public static readonly TimeSpan PresenceTimeout = TimeSpan.FromMinutes(2);
+
     private readonly List<RiderDocument> _documents = [];
 
     private RiderProfile() { }
@@ -39,6 +42,11 @@ public sealed class RiderProfile
     public bool IsLicenceExpired(DateOnly today) => LicenceExpiry < today;
     public bool CanGoOnline(DateOnly today) => Status == RiderVerificationStatus.Verified && !IsLicenceExpired(today);
     public DateTimeOffset? NextPingAfterUtc => LastLocationPingAtUtc?.Add(LocationPingInterval);
+
+    /// <summary>The last sign of life from the rider's app: the latest ping, or going online if they haven't pinged yet.</summary>
+    public DateTimeOffset? LastSeenAtUtc => LastLocationPingAtUtc ?? OnlineSinceUtc;
+
+    public bool HasGoneQuiet(DateTimeOffset now) => IsOnline && LastSeenAtUtc is { } seen && now - seen > PresenceTimeout;
 
     public static RiderProfile Create(string userId, RiderDetails details, DateTimeOffset now)
     {

@@ -13,6 +13,9 @@ public interface IRiderProfileRepository
 
     Task<(IReadOnlyList<RiderProfile> Items, int Total)> SearchAsync(RiderSearch search, CancellationToken ct = default);
 
+    /// <summary>Online riders last seen before <paramref name="seenBefore"/>, oldest first, tracked for changes.</summary>
+    Task<IReadOnlyList<RiderProfile>> FindQuietOnlineAsync(DateTimeOffset seenBefore, int limit, CancellationToken ct = default);
+
     void Add(RiderProfile profile);
 
     /// <summary>Saves, or returns false when another request changed or created the same profile first.</summary>

@@ -42,13 +42,13 @@ internal sealed class RedisRiderLocations(IConnectionMultiplexer redis) : IRider
     {
         try
         {
-            var results = await redis.GetDatabase().GeoRadiusAsync(
+            var results = await redis.GetDatabase().GeoSearchAsync(
                 key: LocationKey,
                 longitude: longitude,
                 latitude: latitude,
-                radius: radiusKm,
-                unit: GeoUnit.Kilometers,
+                shape: new GeoSearchCircle(radiusKm, GeoUnit.Kilometers),
                 count: Math.Max(limit, 1),
+                demandClosest: true,
                 order: Order.Ascending,
                 options: GeoRadiusOptions.WithDistance | GeoRadiusOptions.WithCoordinates);
 

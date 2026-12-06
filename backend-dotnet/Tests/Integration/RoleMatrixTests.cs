@@ -17,6 +17,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private static readonly string[] AnyRole = TestRoles.All;
     private static readonly string[] AdminOnly = [TestRoles.Admin];
     private static readonly string[] TailorOnly = [TestRoles.Tailor];
+    private static readonly string[] CustomerOnly = [TestRoles.Customer];
+    private static readonly string[] PartiesOnly = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Rider];
     private static readonly string[] RiderOnly = [TestRoles.Rider];
     private const string TailorDetails =
         """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
@@ -92,6 +94,37 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/security/me/sign-out-everywhere", "", AnyRole },
         { "GET", $"/api/admin/security/users/{AnyId}", "", AdminOnly },
         { "GET", "/api/admin/security/events", "", AdminOnly },
+        { "POST", "/api/orders", """{"designId":"none"}""", CustomerOnly },
+        { "GET", "/api/orders/me", "", PartiesOnly },
+        { "POST", "/api/orders/quote", """{"designId":"none"}""", CustomerOnly },
+        { "GET", "/api/admin/pricing/tax-rules", "", AdminOnly },
+        { "GET", "/api/admin/pricing/delivery-tariffs", "", AdminOnly },
+        { "GET", "/api/admin/pricing/delivery-settings", "", AdminOnly },
+        { "PUT", "/api/admin/pricing/delivery-settings", """{"reason":" "}""", AdminOnly },
+        { "POST", "/api/admin/pricing/delivery-tariffs", """{"currency":"x"}""", AdminOnly },
+        { "POST", $"/api/admin/pricing/delivery-tariffs/{AnyId}/retire", """{"reason":"r"}""", AdminOnly },
+        { "POST", "/api/admin/pricing/tax-rules", """{"countryCode":"x"}""", AdminOnly },
+        { "POST", $"/api/admin/pricing/tax-rules/{AnyId}/retire", """{"reason":"r"}""", AdminOnly },
+        { "GET", $"/api/orders/{AnyId}", "", AnyRole },
+        { "GET", $"/api/orders/{AnyId}/timeline", "", AnyRole },
+        { "POST", $"/api/orders/{AnyId}/transitions", """{"to":"Accepted"}""", AnyRole },
+        { "POST", $"/api/orders/{AnyId}/payments", "", CustomerOnly },
+        { "GET", $"/api/payments/{AnyId}", "", AnyRole },
+        { "GET", $"/api/admin/payments/orders/{AnyId}", "", AdminOnly },
+        { "GET", "/api/admin/payments/reconciliation", "", AdminOnly },
+        { "GET", "/api/designs", "", AnyRole },
+        { "GET", "/api/designs/best-sellers", "", AnyRole },
+        { "GET", $"/api/designs/{AnyId}", "", AnyRole },
+        { "GET", $"/api/tailors/{AnyId}/designs", "", AnyRole },
+        { "GET", "/api/tailors/me/designs", "", TailorOnly },
+        { "POST", "/api/tailors/me/designs", "{}", TailorOnly },
+        { "GET", $"/api/tailors/me/designs/{AnyId}", "", TailorOnly },
+        { "PUT", $"/api/tailors/me/designs/{AnyId}", "{}", TailorOnly },
+        { "DELETE", $"/api/tailors/me/designs/{AnyId}", "", TailorOnly },
+        { "POST", $"/api/tailors/me/designs/{AnyId}/publish", "", TailorOnly },
+        { "POST", $"/api/tailors/me/designs/{AnyId}/unpublish", "", TailorOnly },
+        { "POST", $"/api/tailors/me/designs/{AnyId}/photos", """{"contentType":"image/jpeg"}""", TailorOnly },
+        { "DELETE", $"/api/tailors/me/designs/{AnyId}/photos/{AnyId}", "", TailorOnly },
         { "GET", "/api/compliance/me", "", AnyRole },
         { "PUT", "/api/compliance/me/next-of-kin", "{}", AnyRole },
         { "POST", "/api/compliance/me/guarantors", "{}", AnyRole },

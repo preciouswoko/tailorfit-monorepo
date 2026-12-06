@@ -27,6 +27,24 @@ public static class TailorsModule
         services.AddScoped<GetTailorForReview>();
         services.AddScoped<VerifyTailor>();
         services.AddScoped<RejectTailor>();
+
+        services.AddScoped<IDesignRepository, DesignRepository>();
+        services.AddScoped<IDesignCatalogue, DesignCatalogue>();
+        services.AddScoped<DesignMapper>();
+        services.AddScoped<MyDesigns>();
+        services.AddScoped<ListMyDesigns>();
+        services.AddScoped<GetMyDesign>();
+        services.AddScoped<CreateDesign>();
+        services.AddScoped<UpdateDesign>();
+        services.AddScoped<ArchiveDesign>();
+        services.AddScoped<PublishDesign>();
+        services.AddScoped<UnpublishDesign>();
+        services.AddScoped<RequestDesignPhotoUpload>();
+        services.AddScoped<RemoveDesignPhoto>();
+        services.AddScoped<BrowseDesigns>();
+        services.AddScoped<ListBestSellers>();
+        services.AddScoped<ListTailorDesigns>();
+        services.AddScoped<GetDesign>();
         return services;
     }
 }

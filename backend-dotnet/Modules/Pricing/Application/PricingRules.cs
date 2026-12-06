@@ -29,7 +29,7 @@ internal static class PricingMapper
 {
     public static PricingRuleResponse ToResponse(this PricingRule r) => new(
         r.Id, r.Scope.ToString(), r.SubjectUserId, r.CommissionBps, r.RiderFeePerLegMinor, r.RiderCommissionBps, r.Currency, r.EffectiveFromUtc,
-        r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason);
+        r.Reason, r.CreatedByUserId, r.CreatedAtUtc, r.RetiredAtUtc, r.RetiredByUserId, r.RetiredReason, r.CustomerServiceFeeBps);
 
     public static bool TryParseScope(string? value, out PricingScope scope)
     {
@@ -76,7 +76,8 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
 
         var subject = string.IsNullOrWhiteSpace(request.SubjectUserId) ? null : request.SubjectUserId.Trim();
         var draft = new PricingRuleDraft(
-            scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, request.RiderCommissionBps, effectiveFrom, request.Reason ?? string.Empty);
+            scope, subject, request.CommissionBps, request.RiderFeePerLegMinor, request.RiderCommissionBps, effectiveFrom, request.Reason ?? string.Empty,
+            request.CustomerServiceFeeBps);
         var problem = draft.Validate();
         if (problem is not null) return Error.Validation(problem);
 
@@ -93,7 +94,8 @@ public sealed class CreatePricingRule(IPricingRuleRepository rules, IUserDirecto
             AuditSubjectTypes.PricingRule,
             rule.Id,
             $"scope={rule.Scope}; subject={rule.SubjectUserId ?? "global"}; commissionBps={rule.CommissionBps}; " +
-            $"riderFeePerLegMinor={rule.RiderFeePerLegMinor}; riderCommissionBps={rule.RiderCommissionBps}; reason={rule.Reason}",
+            $"riderFeePerLegMinor={rule.RiderFeePerLegMinor}; riderCommissionBps={rule.RiderCommissionBps}; " +
+            $"customerServiceFeeBps={rule.CustomerServiceFeeBps}; reason={rule.Reason}",
             ct);
         return rule.ToResponse();
     }
@@ -121,18 +123,82 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog au
 }
 
 /// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
-public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider clock) : IPricingRules
+public sealed class PricingResolution(
+    IPricingRuleRepository rules, ITaxRuleRepository taxes, IDeliveryTariffRepository tariffs, IDeliverySettingsRepository settings,
+    TimeProvider clock) : IPricingRules
 {
+    public async Task<Result<CheckoutQuote>> QuoteAsync(CheckoutQuoteRequest request, CancellationToken ct = default)
+    {
+        var moment = request.At ?? clock.GetUtcNow();
+        var (pricing, resolved) = await ResolveRulesAsync(request.CustomerUserId, request.TailorUserId, null, moment, ct);
+        var country = request.CountryCode.Trim().ToUpperInvariant();
+
+        DeliveryQuote? delivery = null;
+        if (request.Delivery is { } wanted)
+        {
+            var priced = await QuoteDeliveryAsync(wanted, country, request.Currency, resolved.RiderFee, moment, ct);
+            if (!priced.IsSuccess) return priced.Error!;
+            delivery = priced.Value;
+        }
+
+        var tax = TaxRule.Resolve(await taxes.ListForCountryAsync(country, ct), country, moment);
+        var totals = CheckoutCalculator.Calculate(
+            request.GarmentMinor, delivery?.TotalMinor ?? 0, pricing.ServiceFeeBps, tax, delivery?.ExtrasBufferMinor ?? 0);
+
+        return new CheckoutQuote(
+            pricing,
+            totals.Lines.Select(l => new ChargeLine(l.Kind.ToString(), l.AmountMinor, l.TaxMinor)).ToList(),
+            totals.TotalMinor,
+            totals.TaxMinor,
+            request.Currency,
+            tax is null ? null : new AppliedTax(tax.Id, tax.Name, tax.CountryCode, tax.RateBps),
+            delivery);
+    }
+
     public async Task<PricingSnapshot> ResolveAsync(
-        string customerUserId, string tailorUserId, string? riderUserId = null, DateTimeOffset? at = null, CancellationToken ct = default)
+        string customerUserId, string tailorUserId, string? riderUserId = null, DateTimeOffset? at = null, CancellationToken ct = default) =>
+        (await ResolveRulesAsync(customerUserId, tailorUserId, riderUserId, at ?? clock.GetUtcNow(), ct)).Snapshot;
+
+    /// <summary>
+    /// Prices each trip from the tariff for the place, or at the fixed per-trip fee of a customer override. Express
+    /// applies to the garment delivery only; the fabric pickup is never express.
+    /// </summary>
+    private async Task<Result<DeliveryQuote>> QuoteDeliveryAsync(
+        DeliveryQuoteRequest wanted, string country, string currency, PricingRule riderFeeRule, DateTimeOffset moment, CancellationToken ct)
+    {
+        if (wanted.DeliveryMeters < 0 || wanted.MaterialPickupMeters < 0) return Error.Validation("Distances can't be negative.");
+
+        var tariff = DeliveryTariff.Resolve(await tariffs.ListForCountryAsync(country, ct), country, wanted.City, currency, moment);
+        if (tariff is null) return Error.Validation(NoTariff(wanted.City));
+
+        var fixedFee = riderFeeRule.Scope == PricingScope.Customer ? riderFeeRule : null;
+        DeliveryTripQuote Trip(string kind, long meters, bool express)
+        {
+            var fee = DeliveryPricing.CustomerFee(tariff, meters, express);
+            if (fixedFee is not null) fee = new DeliveryTripFee(meters, fixedFee.RiderFeePerLegMinor!.Value, 0, 0, fee.ExpressMinor, 0);
+            return new DeliveryTripQuote(
+                kind, meters, fee.BaseMinor, fee.DistanceFeeMinor, fee.HandlingMinor, fee.ExpressMinor, fee.LongDistanceMinor, fee.TotalMinor);
+        }
+
+        var trips = new List<DeliveryTripQuote>();
+        if (wanted.MaterialPickupMeters is { } pickupMeters) trips.Add(Trip("MaterialPickup", pickupMeters, express: false));
+        trips.Add(Trip("Delivery", wanted.DeliveryMeters, wanted.Express));
+        var bufferOn = ((await settings.FindAsync(ct)) ?? DeliverySettings.Default()).ExtrasBufferEnabled;
+        return new DeliveryQuote(tariff.Id, fixedFee?.Id, trips, trips.Sum(t => t.TotalMinor), bufferOn ? tariff.ExtrasBufferMinor : 0);
+    }
+
+    private static string NoTariff(string city) =>
+        $"TailorFit doesn't deliver to {city.Trim()} yet. Choose to collect from the tailor instead.";
+
+    private async Task<(PricingSnapshot Snapshot, ResolvedPricing Resolved)> ResolveRulesAsync(
+        string customerUserId, string tailorUserId, string? riderUserId, DateTimeOffset moment, CancellationToken ct)
     {
         var parties = new PricingParties(customerUserId, tailorUserId, riderUserId);
-        var moment = at ?? clock.GetUtcNow();
         var resolved = PricingResolver.Resolve(await rules.ListRelevantAsync(parties, ct), parties, moment);
 
         var commission = resolved.Commission.CommissionBps!.Value;
         var riderCommission = resolved.RiderCommission.RiderCommissionBps!.Value;
-        return new PricingSnapshot(
+        var snapshot = new PricingSnapshot(
             commission,
             PricingRule.MaxBasisPoints - commission,
             resolved.RiderFee.RiderFeePerLegMinor!.Value,
@@ -142,7 +208,10 @@ public sealed class PricingResolution(IPricingRuleRepository rules, TimeProvider
             resolved.Commission.Id,
             resolved.RiderFee.Id,
             resolved.RiderCommission.Id,
-            moment);
+            moment,
+            resolved.ServiceFee?.CustomerServiceFeeBps ?? 0,
+            resolved.ServiceFee?.Id);
+        return (snapshot, resolved);
     }
 }
 
