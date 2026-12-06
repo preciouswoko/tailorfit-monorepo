@@ -1,0 +1,110 @@
+namespace TailorFit.Modules.Riders.Contracts;
+
+/// <summary>
+/// Creates or replaces the caller's rider details. <see cref="VehicleType"/> is Motorcycle, Bicycle or Car.
+/// Operating zone is <see cref="City"/> plus <see cref="CountryCode"/>.
+/// </summary>
+public record SaveRiderProfileRequest(
+    string VehicleType,
+    string PlateNumber,
+    string LicenceNumber,
+    DateOnly LicenceExpiry,
+    string City,
+    string CountryCode);
+
+/// <summary>
+/// The full rider profile. Private: it is returned only to the rider who owns it and to admins. Customers never see
+/// the licence, plate or document links.
+/// </summary>
+public record RiderProfileResponse(
+    string RiderId,
+    string UserId,
+    string VehicleType,
+    string PlateNumber,
+    string LicenceNumber,
+    DateOnly LicenceExpiry,
+    string City,
+    string CountryCode,
+    string Status,
+    string? RejectionReason,
+    bool IsOnline,
+    DateTimeOffset? OnlineSinceUtc,
+    DateTimeOffset? LastLocationPingAtUtc,
+    IReadOnlyList<RiderDocumentResponse> Documents,
+    IReadOnlyList<string> MissingDocuments,
+    DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? ReviewedAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary><see cref="DownloadUrl"/> is a short-lived pre-signed link for the rider and admins only.</summary>
+public record RiderDocumentResponse(
+    string DocumentId,
+    string Type,
+    string ContentType,
+    DateTimeOffset UploadedAtUtc,
+    string? DownloadUrl);
+
+/// <summary><see cref="Type"/> is LicencePhoto or VehiclePhoto.</summary>
+public record RiderDocumentUploadRequest(string Type, string ContentType);
+
+public record RiderDocumentUploadResponse(string DocumentId, string Type, string UploadUrl);
+
+/// <summary>A rider in the admin KYC queue.</summary>
+public record RiderReviewSummary(
+    string RiderId,
+    string UserId,
+    string VehicleType,
+    string PlateNumber,
+    string City,
+    string CountryCode,
+    string Status,
+    int DocumentCount,
+    DateTimeOffset? SubmittedAtUtc);
+
+public record RejectRiderRequest(string Reason);
+
+public record RiderLocationPingRequest(double Latitude, double Longitude);
+
+/// <summary>Accepted location ping; <see cref="NextPingAfterUtc"/> is when the next ping is allowed.</summary>
+public record RiderLocationPingResponse(
+    string RiderId,
+    DateTimeOffset AcceptedAtUtc,
+    DateTimeOffset NextPingAfterUtc);
+
+/// <summary>A rider near a point, used by dispatch (T20). Never returned by an API endpoint.</summary>
+public sealed record NearbyRider(string RiderId, double Latitude, double Longitude, double DistanceKm);
+
+/// <summary>
+/// Short-lived rider positions kept in Redis GEO. Only riders that are online and have sent at least one location ping
+/// appear in <see cref="NearestOnlineAsync"/>.
+/// </summary>
+public interface IRiderLocations
+{
+    /// <summary>False when Redis is not configured; dispatch and pings then fail with 503.</summary>
+    bool IsAvailable { get; }
+
+    /// <summary>Adds or moves a rider's position. The rider must already be online.</summary>
+    Task UpdateAsync(string riderId, double latitude, double longitude, CancellationToken ct = default);
+
+    /// <summary>Removes the rider's position when they go offline or are taken offline.</summary>
+    Task RemoveAsync(string riderId, CancellationToken ct = default);
+
+    /// <summary>Online riders within <paramref name="radiusKm"/>, nearest first, at most <paramref name="limit"/>.</summary>
+    Task<IReadOnlyList<NearbyRider>> NearestOnlineAsync(
+        double latitude, double longitude, double radiusKm, int limit, CancellationToken ct = default);
+}
+
+/// <summary>Thrown by a location store that is configured but cannot be reached, so the API can answer 503.</summary>
+public sealed class RiderLocationUnavailableException(string message, Exception? innerException = null)
+    : Exception(message, innerException);
+
+/// <summary>What other modules (dispatch) may ask about a rider.</summary>
+public interface IRiderDirectory
+{
+    Task<RiderReference?> FindByUserAsync(string userId, CancellationToken ct = default);
+
+    Task<RiderReference?> FindAsync(string riderId, CancellationToken ct = default);
+}
+
+public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType);

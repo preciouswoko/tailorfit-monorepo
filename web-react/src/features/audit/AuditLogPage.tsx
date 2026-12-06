@@ -10,6 +10,7 @@ import {
 const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'All',
   'Tailor',
+  'Rider',
   'PricingRule',
   'TaxRule',
   'DeliveryTariff',
@@ -21,6 +22,8 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
 const ACTIONS = [
   'tailor.verified',
   'tailor.rejected',
+  'rider.verified',
+  'rider.rejected',
   'pricing.rule_created',
   'pricing.rule_retired',
   'pricing.tax_rule_created',
