@@ -116,7 +116,50 @@ export interface TailorProfile {
   reviewedAtUtc: string | null;
 }
 
-export type AuditSubjectType = 'Tailor' | 'PricingRule' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'User';
+export interface RiderReviewSummary {
+  riderId: string;
+  userId: string;
+  vehicleType: string;
+  plateNumber: string;
+  city: string;
+  countryCode: string;
+  status: string;
+  documentCount: number;
+  submittedAtUtc: string | null;
+}
+
+export interface RiderDocument {
+  documentId: string;
+  type: string;
+  contentType: string;
+  uploadedAtUtc: string;
+  downloadUrl: string | null;
+}
+
+/** The full rider profile an admin sees, including licence and vehicle photo links. */
+export interface RiderProfile {
+  riderId: string;
+  userId: string;
+  vehicleType: string;
+  plateNumber: string;
+  licenceNumber: string;
+  licenceExpiry: string;
+  city: string;
+  countryCode: string;
+  status: string;
+  rejectionReason: string | null;
+  isOnline: boolean;
+  onlineSinceUtc: string | null;
+  lastLocationPingAtUtc: string | null;
+  documents: RiderDocument[];
+  missingDocuments: string[];
+  submittedAtUtc: string | null;
+  reviewedAtUtc: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export type AuditSubjectType = 'Tailor' | 'Rider' | 'PricingRule' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'User';
 
 export interface AuditEntry {
   id: string;
@@ -315,6 +358,39 @@ export function verifyTailor(tailorId: string): Promise<TailorProfile> {
 export function rejectTailor(tailorId: string, reason: string): Promise<TailorProfile> {
   return send<TailorProfile>(
     `/api/admin/tailors/${encodeURIComponent(tailorId)}/reject`,
+    { method: 'POST', body: JSON.stringify({ reason }) },
+    true
+  );
+}
+
+export function fetchRiderKycQueue(query: KycQueueQuery): Promise<PagedResponse<RiderReviewSummary>> {
+  return send<PagedResponse<RiderReviewSummary>>(
+    `/api/admin/riders${queryString({ status: query.status, page: query.page, pageSize: query.pageSize })}`,
+    {},
+    true
+  );
+}
+
+/** Always fetched when a review panel opens: licence and vehicle links are short-lived and never cached. */
+export function fetchRiderForReview(riderId: string): Promise<RiderProfile> {
+  return send<RiderProfile>(
+    `/api/admin/riders/${encodeURIComponent(riderId)}`,
+    { cache: 'no-store' },
+    true
+  );
+}
+
+export function verifyRider(riderId: string): Promise<RiderProfile> {
+  return send<RiderProfile>(
+    `/api/admin/riders/${encodeURIComponent(riderId)}/verify`,
+    { method: 'POST' },
+    true
+  );
+}
+
+export function rejectRider(riderId: string, reason: string): Promise<RiderProfile> {
+  return send<RiderProfile>(
+    `/api/admin/riders/${encodeURIComponent(riderId)}/reject`,
     { method: 'POST', body: JSON.stringify({ reason }) },
     true
   );

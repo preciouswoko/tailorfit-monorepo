@@ -8,11 +8,12 @@ public static class AuditSubjectTypes
     public const string LegalDocument = "LegalDocument";
     public const string Guarantor = "Guarantor";
     public const string Blacklist = "Blacklist";
+    public const string Rider = "Rider";
 
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, LegalDocument, Guarantor, Blacklist, Rider, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -32,11 +33,14 @@ public static class AuditActions
     public const string GuarantorRejected = "guarantor.rejected";
     public const string BlacklistAdded = "blacklist.added";
     public const string BlacklistRemoved = "blacklist.removed";
+    public const string RiderVerified = "rider.verified";
+    public const string RiderRejected = "rider.rejected";
 
     public static readonly IReadOnlyList<string> All =
     [
         TailorVerified, TailorRejected, PricingRuleCreated, PricingRuleRetired, LegalDocumentPublished,
         NotificationBroadcast, GuarantorVerified, GuarantorRejected, BlacklistAdded, BlacklistRemoved,
+        RiderVerified, RiderRejected,
     ];
 }
 

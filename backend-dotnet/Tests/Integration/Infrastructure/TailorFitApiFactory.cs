@@ -10,6 +10,7 @@ using Testcontainers.PostgreSql;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Riders.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration.Infrastructure;
@@ -34,6 +35,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
 
     public InMemoryObjectStorage Storage { get; } = new();
     public CapturingEmail Emails { get; } = new();
+    public InMemoryRiderLocations RiderLocations { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -54,6 +56,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
             services.AddSingleton<IObjectStorage>(Storage);
             services.RemoveAll<ITransactionalEmail>();
             services.AddSingleton<ITransactionalEmail>(Emails);
+            services.RemoveAll<IRiderLocations>();
+            services.AddSingleton<IRiderLocations>(RiderLocations);
         });
     }
 

@@ -25,7 +25,7 @@ services:
       - .env
     environment:
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tailorfit};Username=${POSTGRES_USER:-tailorfit};Password=${POSTGRES_PASSWORD:-change_me_strong_password}
-      ConnectionStrings__Redis: redis:6379
+      REDIS_URL: redis:6379
     depends_on:
       postgres:
         condition: service_healthy

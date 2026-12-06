@@ -17,6 +17,7 @@ public static class ApiResults
             ErrorKind.Conflict => StatusCodes.Status409Conflict,
             ErrorKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
             ErrorKind.UpstreamFailure => StatusCodes.Status502BadGateway,
+            ErrorKind.TooManyRequests => StatusCodes.Status429TooManyRequests,
             ErrorKind.PreconditionRequired => StatusCodes.Status428PreconditionRequired,
             _ => StatusCodes.Status500InternalServerError
         };

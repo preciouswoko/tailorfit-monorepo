@@ -13,6 +13,9 @@ public enum ErrorKind
     Unavailable,
     UpstreamFailure,
 
+    /// <summary>The caller is doing something too often, for example location pings faster than every 10 seconds (HTTP 429).</summary>
+    TooManyRequests,
+
     /// <summary>The caller must do something first, such as give consent (HTTP 428).</summary>
     PreconditionRequired
 }
@@ -27,6 +30,7 @@ public sealed record Error(ErrorKind Kind, string? Message = null)
     public static Error Conflict(string? message = null) => new(ErrorKind.Conflict, message);
     public static Error Unavailable(string? message = null) => new(ErrorKind.Unavailable, message);
     public static Error UpstreamFailure(string? message = null) => new(ErrorKind.UpstreamFailure, message);
+    public static Error TooManyRequests(string? message = null) => new(ErrorKind.TooManyRequests, message);
     public static Error PreconditionRequired(string? message = null) => new(ErrorKind.PreconditionRequired, message);
 }
 
