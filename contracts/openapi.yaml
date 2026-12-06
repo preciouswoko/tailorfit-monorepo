@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.15.0
+  version: 1.17.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -54,7 +54,7 @@ components:
       type: object
       required: [token, userId, email, role, refreshToken, accessTokenExpiresAtUtc]
       properties:
-        token: { type: string, description: Access token (JWT), valid 15 minutes. Send as Bearer. }
+        token: { type: string, description: 'Access token (JWT), valid 15 minutes. Send as Bearer.'}
         userId: { type: string }
         email: { type: string }
         role: { $ref: '#/components/schemas/Role' }
@@ -189,7 +189,7 @@ components:
       properties:
         contactChecked: { type: boolean, description: Spoke to the guarantor on the given phone and they confirmed }
         idChecked: { type: boolean, description: ID document matches the name and number }
-        addressChecked: { type: boolean, description: Address confirmed (visit, utility bill or similar) }
+        addressChecked: { type: boolean, description: 'Address confirmed (visit, utility bill or similar)'}
         notes: { type: string, maxLength: 2000, nullable: true }
     RejectGuarantorRequest:
       type: object
@@ -263,7 +263,7 @@ components:
         actorUserId: { type: string, description: The admin who made the change }
         action: { type: string, description: 'Dotted action name, for example tailor.verified' }
         subjectType: { $ref: '#/components/schemas/AuditSubjectType' }
-        subjectId: { type: string, description: The tailor, rule, document, guarantor or blacklist entry id; for a broadcast, the target role }
+        subjectId: { type: string, description: 'The tailor, rule, document, guarantor or blacklist entry id; for a broadcast, the target role'}
         details:
           type: string
           maxLength: 2000
@@ -324,7 +324,7 @@ components:
       required: [id, label, firstSeenAtUtc, lastSeenAtUtc]
       properties:
         id: { type: string }
-        label: { type: string, description: Readable name from the User-Agent, for example "Android app" }
+        label: { type: string, description: 'Readable name from the User-Agent, for example "Android app"'}
         firstSeenAtUtc: { type: string, format: date-time }
         lastSeenAtUtc: { type: string, format: date-time }
         lastIpAddress: { type: string, nullable: true }
@@ -397,7 +397,7 @@ components:
       properties:
         allAccepted: { type: boolean }
         pending: { type: array, description: Current documents for the caller's role not yet accepted, items: { $ref: '#/components/schemas/LegalDocument' } }
-        accepted: { type: array, description: Every version the caller has accepted, newest first, items: { $ref: '#/components/schemas/AcceptedTerms' } }
+        accepted: { type: array, description: 'Every version the caller has accepted, newest first', items: { $ref: '#/components/schemas/AcceptedTerms' } }
     AcceptTermsRequest:
       type: object
       required: [accepted]
@@ -580,7 +580,7 @@ components:
         line: { type: string, maxLength: 200 }
         city: { type: string, maxLength: 200 }
         region: { type: string, maxLength: 200, nullable: true }
-        countryCode: { type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2, for example NG or GB }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$', description: 'ISO 3166-1 alpha-2, for example NG or GB'}
         postalCode: { type: string, maxLength: 200, nullable: true }
     SocialHandles:
       type: object
@@ -1060,6 +1060,109 @@ components:
       required: [reason]
       properties:
         reason: { type: string, maxLength: 500, description: Shown to the tailor }
+    VehicleType:
+      type: string
+      description: The rider's delivery vehicle.
+      enum: [Motorcycle, Bicycle, Car]
+    RiderDocumentType:
+      type: string
+      description: "LicencePhoto (the rider's driving licence) and VehiclePhoto (the vehicle with its plate visible). Both are required to submit for review. They are private: only the rider and admins can see them."
+      enum: [LicencePhoto, VehiclePhoto]
+    SaveRiderProfileRequest:
+      type: object
+      required: [vehicleType, plateNumber, licenceNumber, licenceExpiry, city, countryCode]
+      properties:
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        plateNumber: { type: string, maxLength: 20, example: LSD-123-AA }
+        licenceNumber: { type: string, maxLength: 40 }
+        licenceExpiry: { type: string, format: date, description: The licence must not be expired to submit for review or go online }
+        city: { type: string, maxLength: 200, description: Operating zone city }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$', description: 'Operating zone ISO 3166-1 alpha-2 code, for example NG or GB'}
+    RiderDocument:
+      type: object
+      required: [documentId, type, contentType, uploadedAtUtc]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/RiderDocumentType' }
+        contentType: { type: string }
+        uploadedAtUtc: { type: string, format: date-time }
+        downloadUrl: { type: string, format: uri, nullable: true, description: Pre-signed GET link valid for 10 minutes; rider and admins only }
+    RiderProfile:
+      type: object
+      description: 'The rider''s full profile. Private: only the rider and admins can read it.'
+      required: [riderId, userId, vehicleType, plateNumber, licenceNumber, licenceExpiry, city, countryCode, status, isOnline, documents, missingDocuments, createdAtUtc, updatedAtUtc]
+      properties:
+        riderId: { type: string }
+        userId: { type: string }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        plateNumber: { type: string }
+        licenceNumber: { type: string }
+        licenceExpiry: { type: string, format: date }
+        city: { type: string }
+        countryCode: { type: string }
+        status: { $ref: '#/components/schemas/VerificationStatus' }
+        rejectionReason: { type: string, nullable: true }
+        isOnline: { type: boolean }
+        onlineSinceUtc: { type: string, format: date-time, nullable: true }
+        lastLocationPingAtUtc: { type: string, format: date-time, nullable: true }
+        documents: { type: array, items: { $ref: '#/components/schemas/RiderDocument' } }
+        missingDocuments: { type: array, items: { $ref: '#/components/schemas/RiderDocumentType' } }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+        reviewedAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    RiderDocumentUploadRequest:
+      type: object
+      required: [type, contentType]
+      properties:
+        type: { $ref: '#/components/schemas/RiderDocumentType' }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    RiderDocumentUploadResponse:
+      type: object
+      required: [documentId, type, uploadUrl]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/RiderDocumentType' }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+    RejectRiderRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500, description: Shown to the rider }
+    RiderReviewSummary:
+      type: object
+      required: [riderId, userId, vehicleType, plateNumber, city, countryCode, status, documentCount]
+      properties:
+        riderId: { type: string }
+        userId: { type: string }
+        vehicleType: { $ref: '#/components/schemas/VehicleType' }
+        plateNumber: { type: string }
+        city: { type: string }
+        countryCode: { type: string }
+        status: { $ref: '#/components/schemas/VerificationStatus' }
+        documentCount: { type: integer }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+    RiderReviewPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RiderReviewSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    RiderLocationPingRequest:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    RiderLocationPingResponse:
+      type: object
+      required: [riderId, acceptedAtUtc, nextPingAfterUtc]
+      properties:
+        riderId: { type: string }
+        acceptedAtUtc: { type: string, format: date-time }
+        nextPingAfterUtc: { type: string, format: date-time, description: Earliest time the next location ping will be accepted }
     MeasurementValues:
       type: object
       description: The 16 body measurements in centimetres (1 to 300, kept to one decimal). Any may be omitted, but at least one is required. Clients that show inches convert before sending.
@@ -1073,7 +1176,7 @@ components:
         bicepCm: { type: number, nullable: true, description: Round upper arm }
         wristCm: { type: number, nullable: true }
         backLengthCm: { type: number, nullable: true, description: Nape to waist }
-        topLengthCm: { type: number, nullable: true, description: Shirt, agbada or suit length }
+        topLengthCm: { type: number, nullable: true, description: 'Shirt, agbada or suit length'}
         inseamCm: { type: number, nullable: true }
         outseamCm: { type: number, nullable: true, description: Trouser length }
         thighCm: { type: number, nullable: true }
@@ -1152,7 +1255,7 @@ components:
       required: [scope, reason]
       properties:
         scope: { $ref: '#/components/schemas/PricingScope' }
-        subjectUserId: { type: string, nullable: true, description: Required for Customer, Tailor and Rider (must be a user with that role); empty for Global }
+        subjectUserId: { type: string, nullable: true, description: 'Required for Customer, Tailor and Rider (must be a user with that role); empty for Global'}
         commissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share in basis points (2000 = 20%); the tailor gets the rest' }
         riderFeePerLegMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: 'On a Customer rule, fixes that customer''s delivery fee per trip in kobo (0 = free delivery); everyone else pays the distance-based delivery tariff' }
         riderCommissionBps: { type: integer, minimum: 0, maximum: 10000, nullable: true, description: 'TailorFit share of each trip fee in basis points (1000 = 10%); the rider gets the rest when the trip is completed' }
@@ -2730,6 +2833,206 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No tailor with this id }
+        '409': { description: Not Pending }
+  /api/riders/me:
+    get:
+      summary: The signed-in rider's own profile, licence and documents (Rider only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet; create it with PUT }
+    put:
+      summary: Create or update the signed-in rider's profile (Rider only). A Verified rider whose vehicle, licence or operating zone changes goes back to Pending and is taken offline.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveRiderProfileRequest' }
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '400': { description: 'Invalid details, including an expired licence'}
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '409': { description: Changed by another request at the same time; retry }
+  /api/riders/me/documents:
+    post:
+      summary: Add a licence or vehicle photo and get a pre-signed upload URL (Rider only, while Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiderDocumentUploadRequest' }
+      responses:
+        '201':
+          description: Upload the photo to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderDocumentUploadResponse' }
+        '400': { description: Unknown type or unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet }
+        '409': { description: Documents are locked (Pending or Verified) or this document type is already uploaded }
+        '503': { description: Photo storage is not configured }
+  /api/riders/me/documents/{documentId}:
+    delete:
+      summary: Remove a licence or vehicle photo from the profile and from storage (Rider only, while Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such document on the caller's profile }
+        '409': { description: Documents are locked (Pending or Verified) }
+        '503': { description: Photo storage is not configured }
+  /api/riders/me/kyc/submit:
+    post:
+      summary: Send the profile for KYC review (Rider only). Draft or Rejected becomes Pending; admins are notified.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Pending profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '400': { description: 'Required documents missing (see missingDocuments), a document upload never finished, or the licence has expired'}
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet }
+        '409': { description: Already Pending or Verified }
+        '503': { description: Photo storage is not configured }
+  /api/riders/me/online:
+    post:
+      summary: Go online for dispatch (Rider only). Requires a Verified profile and passing due diligence.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Online profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet }
+        '409': { description: 'The profile is not Verified, or due diligence is incomplete; the body says what is missing'}
+  /api/riders/me/offline:
+    post:
+      summary: Go offline and stop appearing in dispatch (Rider only). Idempotent.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Offline profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet }
+  /api/riders/me/location:
+    post:
+      summary: Send the rider's current location while online (Rider only). At most one ping every 10 seconds.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiderLocationPingRequest' }
+      responses:
+        '200':
+          description: Ping accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderLocationPingResponse' }
+        '400': { description: Coordinates outside the valid range }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No profile yet }
+        '409': { description: The rider is offline; go online first }
+        '429': { description: Another ping arrived less than 10 seconds ago; retry after nextPingAfterUtc }
+        '503': { description: Rider location storage is unavailable }
+  /api/admin/riders:
+    get:
+      summary: Rider KYC review queue (Admin only), oldest submission first
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/VerificationStatus' }, description: Defaults to Pending }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderReviewPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/riders/{riderId}:
+    get:
+      summary: A rider's full profile with short-lived licence and vehicle photo links (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: riderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No rider with this id }
+  /api/admin/riders/{riderId}/verify:
+    post:
+      summary: Verify a Pending rider (Admin only). The rider is notified and may go online.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: riderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Verified profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: 'Admin role required, or the rider''s email or phone is blacklisted'}
+        '404': { description: No rider with this id }
+        '409': { description: Not Pending }
+  /api/admin/riders/{riderId}/reject:
+    post:
+      summary: Reject a Pending rider with a reason (Admin only). The rider is notified and can fix and resubmit.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: riderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectRiderRequest' }
+      responses:
+        '200':
+          description: Rejected profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderProfile' }
+        '400': { description: Reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No rider with this id }
         '409': { description: Not Pending }
   /api/measurements/sets:
     get:

@@ -19,8 +19,11 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private static readonly string[] TailorOnly = [TestRoles.Tailor];
     private static readonly string[] CustomerOnly = [TestRoles.Customer];
     private static readonly string[] PartiesOnly = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Rider];
+    private static readonly string[] RiderOnly = [TestRoles.Rider];
     private const string TailorDetails =
         """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
+    private const string RiderDetails =
+        """{"vehicleType":"Motorcycle","plateNumber":"LSD-123-AA","licenceNumber":"LIC-12345","licenceExpiry":"2030-01-01","city":"Lagos","countryCode":"NG"}""";
 
     public static readonly TheoryData<string, string, string, string[]> Endpoints = new()
     {
@@ -64,6 +67,18 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", $"/api/admin/tailors/{AnyId}", "", AdminOnly },
         { "POST", $"/api/admin/tailors/{AnyId}/verify", "", AdminOnly },
         { "POST", $"/api/admin/tailors/{AnyId}/reject", """{"reason":"r"}""", AdminOnly },
+        { "GET", "/api/riders/me", "", RiderOnly },
+        { "PUT", "/api/riders/me", RiderDetails, RiderOnly },
+        { "POST", "/api/riders/me/documents", """{"type":"LicencePhoto","contentType":"image/jpeg"}""", RiderOnly },
+        { "DELETE", $"/api/riders/me/documents/{AnyId}", "", RiderOnly },
+        { "POST", "/api/riders/me/kyc/submit", "", RiderOnly },
+        { "POST", "/api/riders/me/online", "", RiderOnly },
+        { "POST", "/api/riders/me/offline", "", RiderOnly },
+        { "POST", "/api/riders/me/location", """{"latitude":6.4,"longitude":3.4}""", RiderOnly },
+        { "GET", "/api/admin/riders", "", AdminOnly },
+        { "GET", $"/api/admin/riders/{AnyId}", "", AdminOnly },
+        { "POST", $"/api/admin/riders/{AnyId}/verify", "", AdminOnly },
+        { "POST", $"/api/admin/riders/{AnyId}/reject", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/stats", "", AdminOnly },
         { "GET", "/api/admin/users", "", AdminOnly },
         { "GET", $"/api/admin/users/{AnyId}", "", AdminOnly },

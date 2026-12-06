@@ -10,6 +10,7 @@ using Testcontainers.PostgreSql;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Riders.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration.Infrastructure;
@@ -36,6 +37,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
     public CapturingEmail Emails { get; } = new();
     public FakePaystack Paystack { get; } = new();
     public FakeGoogleRoutes Routes { get; } = new();
+    public InMemoryRiderLocations RiderLocations { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -64,6 +66,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
             services.AddSingleton<ITransactionalEmail>(Emails);
             services.AddHttpClient("paystack").ConfigurePrimaryHttpMessageHandler(() => new FakePaystackHandler(Paystack));
             services.AddHttpClient("google-maps").ConfigurePrimaryHttpMessageHandler(() => new FakeGoogleRoutesHandler(Routes));
+            services.RemoveAll<IRiderLocations>();
+            services.AddSingleton<IRiderLocations>(RiderLocations);
         });
     }
 
