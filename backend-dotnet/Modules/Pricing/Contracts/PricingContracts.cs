@@ -131,6 +131,11 @@ public record CreateDeliveryTariffRequest(
 
 public record RetireDeliveryTariffRequest(string Reason);
 
+/// <summary>Platform delivery switches. ExtrasBufferEnabled off means new checkouts hold no extras buffer.</summary>
+public record DeliverySettingsResponse(bool ExtrasBufferEnabled, DateTimeOffset? UpdatedAtUtc, string? UpdatedByUserId, string? Reason);
+
+public record UpdateDeliverySettingsRequest(bool? ExtrasBufferEnabled, string? Reason);
+
 public record DeliveryTariffResponse(
     string TariffId,
     string Scope,

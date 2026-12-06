@@ -142,6 +142,49 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Admins_can_turn_the_extras_buffer_off_and_on_for_new_checkouts()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var (city, lat, lng) = NewPlace();
+        var (_, design) = await PublishedDesignAsync(api, 30_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), null, null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PutAsJsonAsync(
+            "/api/admin/pricing/delivery-settings", new UpdateDeliverySettingsRequest(false, " "))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PutAsJsonAsync(
+            "/api/admin/pricing/delivery-settings", new UpdateDeliverySettingsRequest(null, "Missing value"))).StatusCode);
+
+        OrderDetailResponse placedWhileOff;
+        try
+        {
+            var off = await SetBufferAsync(admin, false, "Launch promotion");
+            Assert.Equal((false, admin.UserId, "Launch promotion"), (off.ExtrasBufferEnabled, off.UpdatedByUserId, off.Reason));
+
+            placedWhileOff = await PlaceAsync(customer, request);
+            Assert.DoesNotContain(placedWhileOff.Charges!.Lines, l => l.Kind == "DeliveryExtras");
+            Assert.Equal((0L, (string?)null), (placedWhileOff.Charges.Delivery!.ExtrasBufferMinor, placedWhileOff.Charges.Delivery.ExtrasPolicy));
+            Assert.Equal(30_000_00 + 2_300_00, placedWhileOff.Charges.TotalMinor);
+        }
+        finally
+        {
+            await SetBufferAsync(admin, true, "Promotion over");
+        }
+
+        Assert.Contains((await QuoteAsync(customer, request)).Lines, l => l.Kind == "DeliveryExtras");
+        var later = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placedWhileOff.OrderId}");
+        Assert.Equivalent(placedWhileOff.Charges, later!.Charges, strict: true);
+        Assert.True((await admin.Http.GetFromJsonAsync<DeliverySettingsResponse>("/api/admin/pricing/delivery-settings"))!.ExtrasBufferEnabled);
+    }
+
+    private static async Task<DeliverySettingsResponse> SetBufferAsync(TestUserClient admin, bool enabled, string reason)
+    {
+        var response = await admin.Http.PutAsJsonAsync("/api/admin/pricing/delivery-settings", new UpdateDeliverySettingsRequest(enabled, reason));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<DeliverySettingsResponse>())!;
+    }
+
+    [Fact]
     public async Task Admins_add_list_and_retire_tariffs_and_bad_ones_are_refused()
     {
         var admin = await api.CreateClientAsync(TestRoles.Admin);

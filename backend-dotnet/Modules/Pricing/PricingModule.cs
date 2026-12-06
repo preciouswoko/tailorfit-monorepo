@@ -58,6 +58,9 @@ public static class PricingModule
         services.AddScoped<CreateDeliveryTariff>();
         services.AddScoped<RetireDeliveryTariff>();
         services.AddScoped<DeliveryTariffSeeder>();
+        services.AddScoped<IDeliverySettingsRepository, DeliverySettingsRepository>();
+        services.AddScoped<GetDeliverySettings>();
+        services.AddScoped<UpdateDeliverySettings>();
         return services;
     }
 

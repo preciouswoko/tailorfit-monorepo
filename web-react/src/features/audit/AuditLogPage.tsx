@@ -27,6 +27,7 @@ const ACTIONS = [
   'pricing.tax_rule_retired',
   'pricing.delivery_tariff_created',
   'pricing.delivery_tariff_retired',
+  'pricing.delivery_settings_changed',
   'legal.document_published',
   'notification.broadcast',
   'guarantor.verified',

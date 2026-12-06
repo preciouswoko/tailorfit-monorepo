@@ -168,6 +168,22 @@ namespace TailorFit.Api.Migrations
                 nullable: true);
 
             migrationBuilder.CreateTable(
+                name: "DeliverySettings",
+                columns: table => new
+                {
+                    Id = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    ExtrasBufferEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    UpdatedByUserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    Reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DeliverySettings", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "DeliveryTariffs",
                 columns: table => new
                 {
@@ -206,6 +222,9 @@ namespace TailorFit.Api.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "DeliverySettings");
+
             migrationBuilder.DropTable(
                 name: "DeliveryTariffs");
 

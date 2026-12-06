@@ -1255,6 +1255,37 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.DeliverySettings", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("ExtrasBufferEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DeliverySettings", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.DeliveryTariff", b =>
                 {
                     b.Property<string>("Id")

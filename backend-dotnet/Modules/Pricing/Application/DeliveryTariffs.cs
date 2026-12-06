@@ -18,6 +18,17 @@ public interface IDeliveryTariffRepository
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 
+public interface IDeliverySettingsRepository
+{
+    /// <summary>The saved settings (tracked), or null when no admin has changed them yet.</summary>
+    Task<DeliverySettings?> FindAsync(CancellationToken ct = default);
+
+    void Add(DeliverySettings settings);
+
+    /// <summary>False when another admin saved first; nothing is written.</summary>
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
 /// <summary>The global tariff seeded on first start, before an admin sets real rates.</summary>
 public sealed record DeliveryTariffDefaults(
     string Currency, long BaseFeeMinor, long PerKmMinor, long HandlingFeeMinor, long ExpressFeeMinor, long ExtrasBufferMinor);
@@ -109,5 +120,44 @@ public sealed class DeliveryTariffSeeder(IDeliveryTariffRepository tariffs, Deli
                 DateTimeOffset.UnixEpoch, "Launch placeholder rates; set real rates per country and city in the portal"),
             PricingSeeder.SystemUserId, clock.GetUtcNow()));
         await tariffs.SaveChangesAsync(ct);
+    }
+}
+
+internal static class DeliverySettingsMapper
+{
+    public static DeliverySettingsResponse ToResponse(this DeliverySettings s) =>
+        new(s.ExtrasBufferEnabled, s.UpdatedAtUtc, s.UpdatedByUserId, s.Reason);
+}
+
+public sealed class GetDeliverySettings(IDeliverySettingsRepository settings)
+{
+    public async Task<DeliverySettingsResponse> HandleAsync(CancellationToken ct = default) =>
+        ((await settings.FindAsync(ct)) ?? DeliverySettings.Default()).ToResponse();
+}
+
+/// <summary>Turns the refundable extras buffer on or off for new checkouts (audit-logged). Placed orders keep theirs.</summary>
+public sealed class UpdateDeliverySettings(IDeliverySettingsRepository settings, IAuditLog audit, TimeProvider clock)
+{
+    public async Task<Result<DeliverySettingsResponse>> HandleAsync(
+        string adminUserId, UpdateDeliverySettingsRequest request, CancellationToken ct = default)
+    {
+        if (request.ExtrasBufferEnabled is not { } enabled) return Error.Validation("extrasBufferEnabled is required.");
+        if (!PricingRuleDraft.IsValidReason(request.Reason))
+            return Error.Validation($"reason is required and at most {PricingRule.MaxReasonLength} characters.");
+
+        var current = await settings.FindAsync(ct);
+        if (current is null)
+        {
+            current = DeliverySettings.Default();
+            settings.Add(current);
+        }
+
+        current.SetExtrasBuffer(enabled, adminUserId, request.Reason!, clock.GetUtcNow());
+        if (!await settings.TrySaveChangesAsync(ct)) return Error.Conflict("Another admin changed the delivery settings. Reload and try again.");
+
+        await audit.RecordAsync(
+            adminUserId, AuditActions.DeliverySettingsChanged, AuditSubjectTypes.DeliveryTariff, DeliverySettings.SingletonId,
+            $"extrasBufferEnabled={enabled}; reason={current.Reason}", ct);
+        return current.ToResponse();
     }
 }

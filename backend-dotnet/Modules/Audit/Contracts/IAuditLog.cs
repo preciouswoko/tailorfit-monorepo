@@ -32,6 +32,7 @@ public static class AuditActions
     public const string TaxRuleRetired = "pricing.tax_rule_retired";
     public const string DeliveryTariffCreated = "pricing.delivery_tariff_created";
     public const string DeliveryTariffRetired = "pricing.delivery_tariff_retired";
+    public const string DeliverySettingsChanged = "pricing.delivery_settings_changed";
     public const string LegalDocumentPublished = "legal.document_published";
     public const string NotificationBroadcast = "notification.broadcast";
     public const string GuarantorVerified = "guarantor.verified";
@@ -49,6 +50,7 @@ public static class AuditActions
         TaxRuleRetired,
         DeliveryTariffCreated,
         DeliveryTariffRetired,
+        DeliverySettingsChanged,
         LegalDocumentPublished,
         NotificationBroadcast,
         GuarantorVerified,

@@ -124,7 +124,8 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog au
 
 /// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
 public sealed class PricingResolution(
-    IPricingRuleRepository rules, ITaxRuleRepository taxes, IDeliveryTariffRepository tariffs, TimeProvider clock) : IPricingRules
+    IPricingRuleRepository rules, ITaxRuleRepository taxes, IDeliveryTariffRepository tariffs, IDeliverySettingsRepository settings,
+    TimeProvider clock) : IPricingRules
 {
     public async Task<Result<CheckoutQuote>> QuoteAsync(CheckoutQuoteRequest request, CancellationToken ct = default)
     {
@@ -182,7 +183,8 @@ public sealed class PricingResolution(
         var trips = new List<DeliveryTripQuote>();
         if (wanted.MaterialPickupMeters is { } pickupMeters) trips.Add(Trip("MaterialPickup", pickupMeters, express: false));
         trips.Add(Trip("Delivery", wanted.DeliveryMeters, wanted.Express));
-        return new DeliveryQuote(tariff.Id, fixedFee?.Id, trips, trips.Sum(t => t.TotalMinor), tariff.ExtrasBufferMinor);
+        var bufferOn = ((await settings.FindAsync(ct)) ?? DeliverySettings.Default()).ExtrasBufferEnabled;
+        return new DeliveryQuote(tariff.Id, fixedFee?.Id, trips, trips.Sum(t => t.TotalMinor), bufferOn ? tariff.ExtrasBufferMinor : 0);
     }
 
     private static string NoTariff(string city) =>

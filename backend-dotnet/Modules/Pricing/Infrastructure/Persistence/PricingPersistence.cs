@@ -156,3 +156,38 @@ internal sealed class DeliveryTariffRepository(TailorFitDbContext db) : IDeliver
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }
+
+internal sealed class DeliverySettingsConfiguration : IEntityTypeConfiguration<DeliverySettings>
+{
+    public void Configure(EntityTypeBuilder<DeliverySettings> builder)
+    {
+        builder.ToTable("DeliverySettings");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasMaxLength(16);
+        builder.Property(s => s.UpdatedByUserId).HasMaxLength(64);
+        builder.Property(s => s.Reason).HasMaxLength(PricingRule.MaxReasonLength);
+        builder.Property<uint>("Version").IsRowVersion();
+    }
+}
+
+internal sealed class DeliverySettingsRepository(TailorFitDbContext db) : IDeliverySettingsRepository
+{
+    public Task<DeliverySettings?> FindAsync(CancellationToken ct = default) =>
+        db.Set<DeliverySettings>().FirstOrDefaultAsync(s => s.Id == DeliverySettings.SingletonId, ct);
+
+    public void Add(DeliverySettings settings) => db.Set<DeliverySettings>().Add(settings);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}

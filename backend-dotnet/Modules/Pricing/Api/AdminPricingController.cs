@@ -21,8 +21,20 @@ public sealed class AdminPricingController(
     RetireTaxRule retireTax,
     ListDeliveryTariffs listTariffs,
     CreateDeliveryTariff createTariff,
-    RetireDeliveryTariff retireTariff) : ControllerBase
+    RetireDeliveryTariff retireTariff,
+    GetDeliverySettings getDeliverySettings,
+    UpdateDeliverySettings updateDeliverySettings) : ControllerBase
 {
+    [HttpGet("delivery-settings")]
+    public async Task<IActionResult> GetDeliverySettings(CancellationToken ct) => Ok(await getDeliverySettings.HandleAsync(ct));
+
+    [HttpPut("delivery-settings")]
+    public async Task<IActionResult> UpdateDeliverySettings([FromBody] UpdateDeliverySettingsRequest request, CancellationToken ct)
+    {
+        var result = await updateDeliverySettings.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("delivery-tariffs")]
     public async Task<IActionResult> ListDeliveryTariffs(
         [FromQuery] string? countryCode, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>

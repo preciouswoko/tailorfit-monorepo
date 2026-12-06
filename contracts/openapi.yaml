@@ -1265,7 +1265,7 @@ components:
         expressFeeMinor: { type: integer, format: int64, minimum: 0 }
         longDistanceFromKm: { type: integer, minimum: 1, maximum: 2000, nullable: true }
         longDistanceFeeMinor: { type: integer, format: int64, minimum: 0 }
-        extrasBufferMinor: { type: integer, format: int64, minimum: 0 }
+        extrasBufferMinor: { type: integer, format: int64, minimum: 0, description: 'Held only while the platform switch (delivery-settings) is on' }
         effectiveFromUtc: { type: string, format: date-time, nullable: true, description: 'Defaults to now; never in the past' }
         reason: { type: string, maxLength: 500 }
     RetireDeliveryTariffRequest:
@@ -1296,6 +1296,21 @@ components:
         retiredAtUtc: { type: string, format: date-time, nullable: true }
         retiredByUserId: { type: string, nullable: true }
         retiredReason: { type: string, nullable: true }
+    DeliverySettings:
+      type: object
+      description: Platform delivery switches. With extrasBufferEnabled off, new checkouts hold no extras buffer; placed orders keep theirs.
+      required: [extrasBufferEnabled]
+      properties:
+        extrasBufferEnabled: { type: boolean }
+        updatedAtUtc: { type: string, format: date-time, nullable: true }
+        updatedByUserId: { type: string, nullable: true }
+        reason: { type: string, nullable: true }
+    UpdateDeliverySettingsRequest:
+      type: object
+      required: [extrasBufferEnabled, reason]
+      properties:
+        extrasBufferEnabled: { type: boolean }
+        reason: { type: string, maxLength: 500 }
     DeliveryTariffPage:
       type: object
       required: [items, page, pageSize, total]
@@ -2853,6 +2868,36 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such rule }
         '409': { description: 'Already retired, or a Global rule' }
+  /api/admin/pricing/delivery-settings:
+    get:
+      summary: Platform delivery switches (Admin only). The extras buffer is on until an admin turns it off.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Current settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliverySettings' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Turn the refundable extras buffer on or off for new checkouts (Admin only; audit-logged)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDeliverySettingsRequest' }
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliverySettings' }
+        '400': { description: Value or reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Another admin changed the settings at the same time }
   /api/admin/pricing/delivery-tariffs:
     get:
       summary: Delivery tariffs, global first, then by country and city, newest first (Admin only)

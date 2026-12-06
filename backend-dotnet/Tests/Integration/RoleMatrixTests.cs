@@ -84,6 +84,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/orders/quote", """{"designId":"none"}""", CustomerOnly },
         { "GET", "/api/admin/pricing/tax-rules", "", AdminOnly },
         { "GET", "/api/admin/pricing/delivery-tariffs", "", AdminOnly },
+        { "GET", "/api/admin/pricing/delivery-settings", "", AdminOnly },
+        { "PUT", "/api/admin/pricing/delivery-settings", """{"reason":" "}""", AdminOnly },
         { "POST", "/api/admin/pricing/delivery-tariffs", """{"currency":"x"}""", AdminOnly },
         { "POST", $"/api/admin/pricing/delivery-tariffs/{AnyId}/retire", """{"reason":"r"}""", AdminOnly },
         { "POST", "/api/admin/pricing/tax-rules", """{"countryCode":"x"}""", AdminOnly },
