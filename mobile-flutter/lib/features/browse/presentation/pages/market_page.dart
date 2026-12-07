@@ -331,14 +331,10 @@ class _MarketFilterSheetState extends State<_MarketFilterSheet> {
     super.initState();
     _cityController = TextEditingController(text: widget.initial.city ?? '');
     _minNairaController = TextEditingController(
-      text: widget.initial.minPriceMinor != null
-          ? (widget.initial.minPriceMinor! ~/ 100).toString()
-          : '',
+      text: _formatMinorForInput(widget.initial.minPriceMinor),
     );
     _maxNairaController = TextEditingController(
-      text: widget.initial.maxPriceMinor != null
-          ? (widget.initial.maxPriceMinor! ~/ 100).toString()
-          : '',
+      text: _formatMinorForInput(widget.initial.maxPriceMinor),
     );
     _turnaroundController = TextEditingController(
       text: widget.initial.maxTurnaroundDays?.toString() ?? '',
@@ -357,11 +353,26 @@ class _MarketFilterSheetState extends State<_MarketFilterSheet> {
   }
 
   void _apply() {
-    final minNaira = _parsePositiveInt(_minNairaController.text);
-    final maxNaira = _parsePositiveInt(_maxNairaController.text);
+    final minMinor = _parseNairaToMinor(_minNairaController.text);
+    final maxMinor = _parseNairaToMinor(_maxNairaController.text);
     final maxDays = _parsePositiveInt(_turnaroundController.text);
 
-    if (minNaira != null && maxNaira != null && minNaira > maxNaira) {
+    if (_minNairaController.text.trim().isNotEmpty && minMinor == null) {
+      setState(() => _validationError = 'Enter a valid minimum price in ₦.');
+      return;
+    }
+    if (_maxNairaController.text.trim().isNotEmpty && maxMinor == null) {
+      setState(() => _validationError = 'Enter a valid maximum price in ₦.');
+      return;
+    }
+    if (_turnaroundController.text.trim().isNotEmpty && maxDays == null) {
+      setState(
+        () => _validationError =
+            'Max turnaround must be a positive whole number.',
+      );
+      return;
+    }
+    if (minMinor != null && maxMinor != null && minMinor > maxMinor) {
       setState(() {
         _validationError = 'Minimum price cannot exceed maximum price.';
       });
@@ -372,16 +383,30 @@ class _MarketFilterSheetState extends State<_MarketFilterSheet> {
     final updated = widget.initial.copyWith(
       city: city.isEmpty ? null : city,
       clearCity: city.isEmpty,
-      minPriceMinor: minNaira != null ? minNaira * 100 : null,
-      clearMinPrice: minNaira == null,
-      maxPriceMinor: maxNaira != null ? maxNaira * 100 : null,
-      clearMaxPrice: maxNaira == null,
+      minPriceMinor: minMinor,
+      clearMinPrice: minMinor == null,
+      maxPriceMinor: maxMinor,
+      clearMaxPrice: maxMinor == null,
       maxTurnaroundDays: maxDays,
       clearMaxTurnaroundDays: maxDays == null,
       includeUnavailable: _includeUnavailable,
       sort: _sort,
     );
     Navigator.of(context).pop(updated);
+  }
+
+  static String _formatMinorForInput(int? minor) {
+    if (minor == null) return '';
+    if (minor % 100 == 0) return (minor ~/ 100).toString();
+    return (minor / 100).toStringAsFixed(2);
+  }
+
+  static int? _parseNairaToMinor(String raw) {
+    final trimmed = raw.trim().replaceAll(',', '').replaceAll('₦', '');
+    if (trimmed.isEmpty) return null;
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || parsed <= 0 || !parsed.isFinite) return null;
+    return (parsed * 100).round();
   }
 
   static int? _parsePositiveInt(String raw) {
