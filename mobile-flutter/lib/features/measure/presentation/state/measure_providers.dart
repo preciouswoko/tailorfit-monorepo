@@ -81,6 +81,7 @@ enum QuickScanStep {
 
 class QuickScanState {
   final QuickScanStep step;
+  final bool consentVerified;
   final double? heightCm;
   final double? weightKg;
   final bool hasFrontPhoto;
@@ -92,6 +93,7 @@ class QuickScanState {
 
   const QuickScanState({
     this.step = QuickScanStep.checkingConsent,
+    this.consentVerified = false,
     this.heightCm,
     this.weightKg,
     this.hasFrontPhoto = false,
@@ -111,7 +113,9 @@ class QuickScanState {
 
   QuickScanState copyWith({
     QuickScanStep? step,
+    bool? consentVerified,
     double? heightCm,
+    bool clearHeight = false,
     double? weightKg,
     bool clearWeight = false,
     bool? hasFrontPhoto,
@@ -126,7 +130,8 @@ class QuickScanState {
   }) {
     return QuickScanState(
       step: step ?? this.step,
-      heightCm: heightCm ?? this.heightCm,
+      consentVerified: consentVerified ?? this.consentVerified,
+      heightCm: clearHeight ? null : (heightCm ?? this.heightCm),
       weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
       hasFrontPhoto: hasFrontPhoto ?? this.hasFrontPhoto,
       hasSidePhoto: hasSidePhoto ?? this.hasSidePhoto,
@@ -171,6 +176,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         step: hasConsent
             ? QuickScanStep.detailsAndCapture
             : QuickScanStep.needsConsent,
+        consentVerified: hasConsent,
         clearError: true,
       );
     } on AppFailure catch (failure) {
@@ -195,6 +201,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       if (!mounted) return false;
       state = state.copyWith(
         step: QuickScanStep.detailsAndCapture,
+        consentVerified: true,
         submittingConsent: false,
         clearError: true,
       );
@@ -219,6 +226,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   void setBodyMetrics({double? heightCm, double? weightKg}) {
     state = state.copyWith(
       heightCm: heightCm,
+      clearHeight: heightCm == null,
       weightKg: weightKg,
       clearWeight: weightKg == null,
       clearError: true,
@@ -325,6 +333,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       if (!mounted) return;
       state = state.copyWith(
         step: QuickScanStep.needsConsent,
+        consentVerified: false,
         hasFrontPhoto: false,
         hasSidePhoto: false,
         error: failure,
@@ -399,6 +408,10 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   Future<void> restartCapture() async {
     await _cleanupPhotos();
     if (!mounted) return;
+    if (!state.consentVerified) {
+      await checkConsent();
+      return;
+    }
     state = state.copyWith(
       step: QuickScanStep.detailsAndCapture,
       hasFrontPhoto: false,
