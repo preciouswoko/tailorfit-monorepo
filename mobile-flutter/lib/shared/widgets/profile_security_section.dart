@@ -12,7 +12,9 @@ import 'state_views.dart';
 /// Shared profile area shown in Customer, Tailor, and Rider shells with due
 /// diligence status, next of kin, guarantors, devices, and security alerts.
 class ProfileSecuritySection extends ConsumerWidget {
-  const ProfileSecuritySection({super.key});
+  final Widget? footer;
+
+  const ProfileSecuritySection({super.key, this.footer});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,6 +142,10 @@ class ProfileSecuritySection extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (footer != null) ...[
+                const SizedBox(height: 20),
+                footer!,
+              ],
             ],
           ),
         );

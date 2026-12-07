@@ -9,6 +9,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/scan_privacy_controls_card.dart';
 import '../widgets/unit_toggle.dart';
 
 class MeasureTabPage extends ConsumerStatefulWidget {
@@ -20,11 +21,11 @@ class MeasureTabPage extends ConsumerStatefulWidget {
 
 class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
   String? _selectedSetId;
-  bool _deletingScans = false;
 
   Future<void> _refresh() async {
     ref.invalidate(measurementSetsProvider);
     ref.invalidate(myScansProvider);
+    ref.invalidate(hasBodyScanConsentProvider);
     await Future.wait([
       ref
           .read(measurementSetsProvider.future)
@@ -46,60 +47,11 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
   Future<void> _openQuickScan() async {
     final completed = await context.push<bool>('/customer/measure/scan');
     if (completed == true && mounted) {
+      // Backend saves scan estimates to the oldest (first) measurement set.
+      setState(() => _selectedSetId = null);
       ref.invalidate(measurementSetsProvider);
       ref.invalidate(myScansProvider);
-    }
-  }
-
-  Future<void> _confirmDeleteScanData() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Delete My Scan Data?',
-          style: AppTextStyles.heading(fontSize: 20),
-        ),
-        content: Text(
-          'This permanently erases all of your Quick Scan records and any uploaded scan photos under the NDPA right to erasure. Your saved measurement sets remain intact.',
-          style: AppTextStyles.body(fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete Scan Data'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _deletingScans = true);
-    try {
-      final deleted = await ref.read(scanRepositoryProvider).deleteMyScanData();
-      if (!mounted) return;
-      ref.invalidate(myScansProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Deleted ${deleted.deletedScans} scan(s) and ${deleted.deletedPhotos} photo(s).',
-          ),
-        ),
-      );
-    } on AppFailure catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
-    } finally {
-      if (mounted) setState(() => _deletingScans = false);
+      ref.invalidate(hasBodyScanConsentProvider);
     }
   }
 
@@ -160,10 +112,10 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
               _ScanHistorySection(
                 scansAsync: scansAsync,
                 unit: unit,
-                deleting: _deletingScans,
                 onRetry: () => ref.invalidate(myScansProvider),
-                onDeleteAll: _confirmDeleteScanData,
               ),
+              const SizedBox(height: 16),
+              const ScanPrivacyControlsCard(),
             ],
           );
         },
@@ -483,16 +435,12 @@ class _CurrentMeasurementsSection extends StatelessWidget {
 class _ScanHistorySection extends StatelessWidget {
   final AsyncValue<List<ScanResult>> scansAsync;
   final MeasurementUnit unit;
-  final bool deleting;
   final VoidCallback onRetry;
-  final VoidCallback onDeleteAll;
 
   const _ScanHistorySection({
     required this.scansAsync,
     required this.unit,
-    required this.deleting,
     required this.onRetry,
-    required this.onDeleteAll,
   });
 
   @override
@@ -500,30 +448,9 @@ class _ScanHistorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Quick Scan History',
-                style: AppTextStyles.heading(fontSize: 19),
-              ),
-            ),
-            scansAsync.maybeWhen(
-              data: (scans) => scans.isNotEmpty
-                  ? TextButton(
-                      onPressed: deleting ? null : onDeleteAll,
-                      child: Text(
-                        deleting ? 'Deleting…' : 'Delete Scan Data',
-                        style: AppTextStyles.label(
-                          color: AppColors.error,
-                          fontSize: 12,
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-              orElse: () => const SizedBox.shrink(),
-            ),
-          ],
+        Text(
+          'Quick Scan History',
+          style: AppTextStyles.heading(fontSize: 19),
         ),
         const SizedBox(height: 8),
         scansAsync.when(

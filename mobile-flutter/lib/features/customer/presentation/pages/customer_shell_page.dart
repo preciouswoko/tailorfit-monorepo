@@ -7,6 +7,7 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../browse/presentation/pages/customer_home_page.dart';
 import '../../../browse/presentation/pages/market_page.dart';
 import '../../../measure/presentation/pages/measure_tab_page.dart';
+import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
   const CustomerShellPage({super.key});
@@ -69,7 +70,9 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
           ),
           ExcludeFocus(
             excluding: _tabIndex != 4,
-            child: const ProfileSecuritySection(),
+            child: const ProfileSecuritySection(
+              footer: ScanPrivacyControlsCard(),
+            ),
           ),
         ],
       ),
