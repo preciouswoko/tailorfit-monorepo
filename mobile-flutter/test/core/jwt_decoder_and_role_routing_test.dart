@@ -61,6 +61,15 @@ void main() {
       expect(UserRole.fromClaim(JwtDecoder.extractRole(token)), UserRole.rider);
     });
 
+    test(
+        'returns null for unknown role claim and has no mobile shell for Admin',
+        () {
+      expect(UserRole.fromClaim('SuperAdmin'), isNull);
+      expect(UserRole.fromClaim(''), isNull);
+      expect(UserRole.admin.isMobileRole, isFalse);
+      expect(UserRole.admin.shellRoute, isNull);
+    });
+
     test('throws FormatException for malformed JWT', () {
       expect(
           () => JwtDecoder.decodePayload('not-a-jwt'), throwsFormatException);

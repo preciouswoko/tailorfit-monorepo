@@ -141,13 +141,14 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthSession? _sessionFromStoredTokens(StoredTokens stored) {
     try {
       final userId = JwtDecoder.extractUserId(stored.accessToken);
-      final roleRaw = JwtDecoder.extractRole(stored.accessToken);
+      final role =
+          UserRole.fromClaim(JwtDecoder.extractRole(stored.accessToken));
       final email = JwtDecoder.extractEmail(stored.accessToken) ?? '';
-      if (userId == null || roleRaw == null) return null;
+      if (userId == null || role == null || !role.isMobileRole) return null;
       return AuthSession(
         userId: userId,
         email: email,
-        role: UserRole.fromClaim(roleRaw),
+        role: role,
         accessToken: stored.accessToken,
         refreshToken: stored.refreshToken,
         accessTokenExpiresAtUtc: stored.accessTokenExpiresAtUtc,

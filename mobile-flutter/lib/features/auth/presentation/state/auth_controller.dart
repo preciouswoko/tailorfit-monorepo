@@ -3,6 +3,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../legal/domain/entities/legal_document.dart';
+import '../../../legal/presentation/state/legal_provider.dart';
 import '../../../onboarding/presentation/state/onboarding_provider.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
@@ -80,7 +81,7 @@ class AuthController extends Notifier<AuthState> {
     await ref.read(onboardingCompletedProvider.notifier).load();
     final restored = await ref.read(authRepositoryProvider).restoreSession();
     if (restored != null) {
-      state = AuthState(status: AuthStatus.authenticated, session: restored);
+      await _activateSession(restored);
     } else {
       state = const AuthState(status: AuthStatus.unauthenticated);
     }
@@ -98,8 +99,7 @@ class AuthController extends Notifier<AuthState> {
           );
       switch (outcome) {
         case LoginAuthenticated(:final session):
-          state = AuthState(status: AuthStatus.authenticated, session: session);
-          return true;
+          return await _activateSession(session);
         case LoginVerificationRequired(:final challenge):
           state = AuthState(
             status: AuthStatus.challengeRequired,
@@ -122,8 +122,7 @@ class AuthController extends Notifier<AuthState> {
             challengeId: challenge.challengeId,
             code: code,
           );
-      state = AuthState(status: AuthStatus.authenticated, session: session);
-      return true;
+      return await _activateSession(session);
     } on AppFailure catch (f) {
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
@@ -148,12 +147,41 @@ class AuthController extends Notifier<AuthState> {
             acceptedTerms: acceptedTerms,
             phoneNumber: phoneNumber,
           );
-      state = AuthState(status: AuthStatus.authenticated, session: session);
-      return true;
+      return await _activateSession(session);
     } on AppFailure catch (f) {
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }
+  }
+
+  Future<bool> _activateSession(AuthSession session) async {
+    if (!session.role.isMobileRole) {
+      await ref.read(authRepositoryProvider).logout();
+      state = AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage: session.role == UserRole.admin
+            ? 'Use the TailorFit admin portal.'
+            : 'This account role is not supported on the mobile app.',
+      );
+      return false;
+    }
+
+    try {
+      final terms = await ref.read(legalRepositoryProvider).getMyTermsStatus();
+      if (!terms.allAccepted) {
+        state = AuthState(
+          status: AuthStatus.termsRequired,
+          session: session,
+        );
+        return true;
+      }
+    } on AppFailure {
+      // Allow offline or transient failures to proceed; the 428 interceptor
+      // still enforces updated terms on the next gated API call.
+    }
+
+    state = AuthState(status: AuthStatus.authenticated, session: session);
+    return true;
   }
 
   Future<bool> requestPasswordReset(String email) async {

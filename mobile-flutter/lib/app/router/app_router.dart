@@ -47,7 +47,8 @@ String? resolveAppRedirect({
       return location == '/legal/reaccept' ? null : '/legal/reaccept';
 
     case AuthStatus.authenticated:
-      final targetShell = authState.session!.role.shellRoute;
+      final targetShell = authState.session?.role.shellRoute;
+      if (targetShell == null) return '/login';
       if (location == targetShell) return null;
       return targetShell;
   }

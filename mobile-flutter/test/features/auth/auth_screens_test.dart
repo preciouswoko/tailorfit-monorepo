@@ -17,6 +17,8 @@ import 'package:tailorfit_mobile/features/legal/presentation/state/legal_provide
 
 class _FakeAuthRepository implements AuthRepository {
   bool returnChallenge = false;
+  UserRole loginRole = UserRole.customer;
+  bool loggedOut = false;
   List<TermsReference>? lastRegisteredTerms;
   String? lastVerifiedCode;
 
@@ -47,7 +49,7 @@ class _FakeAuthRepository implements AuthRepository {
         ),
       );
     }
-    return LoginAuthenticated(_fakeSession(UserRole.customer));
+    return LoginAuthenticated(_fakeSession(loginRole));
   }
 
   @override
@@ -56,7 +58,7 @@ class _FakeAuthRepository implements AuthRepository {
     required String code,
   }) async {
     lastVerifiedCode = code;
-    return _fakeSession(UserRole.customer);
+    return _fakeSession(loginRole);
   }
 
   @override
@@ -74,10 +76,12 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AuthSession> refreshSession(String refreshToken) async =>
-      _fakeSession(UserRole.customer);
+      _fakeSession(loginRole);
 
   @override
-  Future<void> logout() async {}
+  Future<void> logout() async {
+    loggedOut = true;
+  }
 
   @override
   Future<void> requestPasswordReset(String email) async {}
@@ -91,6 +95,9 @@ class _FakeAuthRepository implements AuthRepository {
 
 class _FakeLegalRepository implements LegalRepository {
   List<TermsReference>? lastAccepted;
+  bool allAccepted;
+
+  _FakeLegalRepository({this.allAccepted = false});
 
   static final _docs = [
     LegalDocument(
@@ -119,8 +126,8 @@ class _FakeLegalRepository implements LegalRepository {
 
   @override
   Future<MyTermsStatus> getMyTermsStatus() async => MyTermsStatus(
-        allAccepted: false,
-        pending: _docs,
+        allAccepted: allAccepted,
+        pending: allAccepted ? const [] : _docs,
         accepted: const [],
       );
 
@@ -177,10 +184,14 @@ void main() {
   testWidgets('VerifyLoginPage validates and submits 6-digit code',
       (tester) async {
     final authRepo = _FakeAuthRepository()..returnChallenge = true;
+    final legalRepo = _FakeLegalRepository(allAccepted: true);
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          legalRepositoryProvider.overrideWithValue(legalRepo),
+        ],
         child: const MaterialApp(home: VerifyLoginPage()),
       ),
     );
@@ -201,6 +212,63 @@ void main() {
     expect(authRepo.lastVerifiedCode, '482910');
     expect(container.read(authControllerProvider).status,
         AuthStatus.authenticated);
+  });
+
+  testWidgets('LoginPage signs out Admin and tells them to use admin portal',
+      (tester) async {
+    final authRepo = _FakeAuthRepository()..loginRole = UserRole.admin;
+    final legalRepo = _FakeLegalRepository(allAccepted: true);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          legalRepositoryProvider.overrideWithValue(legalRepo),
+        ],
+        child: const MaterialApp(home: LoginPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+        find.byType(TextFormField).at(0), 'admin@tailorfit.ng');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Password123!');
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(authRepo.loggedOut, isTrue);
+    expect(find.text('Use the TailorFit admin portal.'), findsOneWidget);
+  });
+
+  testWidgets('LoginPage transitions to termsRequired when pending terms exist',
+      (tester) async {
+    final authRepo = _FakeAuthRepository();
+    final legalRepo = _FakeLegalRepository(allAccepted: false);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          legalRepositoryProvider.overrideWithValue(legalRepo),
+        ],
+        child: const MaterialApp(home: LoginPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LoginPage)),
+    );
+    await tester.enterText(
+        find.byType(TextFormField).at(0), 'amaka@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Password123!');
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(authControllerProvider).status,
+      AuthStatus.termsRequired,
+    );
   });
 
   testWidgets(
