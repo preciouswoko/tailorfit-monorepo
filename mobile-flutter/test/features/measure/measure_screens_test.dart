@@ -205,11 +205,14 @@ class _FakeScanRepo implements ScanRepository {
 }
 
 class _FakeCaptureService implements ScanPhotoCaptureService {
+  int calls = 0;
+
   @override
   Future<CapturedScanPhoto> capturePhoto({
     required ScanPhotoPose pose,
     CameraController? controller,
   }) async {
+    calls++;
     return CapturedScanPhoto(
       pose: pose,
       bytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]),
@@ -473,5 +476,60 @@ void main() {
     expect(find.text('Estimate Only'), findsOneWidget);
     expect(find.text('97.1 cm'), findsOneWidget);
     expect(find.textContaining('3D'), findsNothing);
+  });
+
+  testWidgets(
+      'QuickScanPage self-timer delays capture so a full-body photo can be taken alone',
+      (tester) async {
+    final capture = _FakeCaptureService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scanRepositoryProvider.overrideWithValue(
+            _FakeScanRepo(consentGranted: true),
+          ),
+          scanPhotoCaptureServiceProvider.overrideWithValue(capture),
+          scanPollIntervalProvider.overrideWithValue(
+            const Duration(milliseconds: 10),
+          ),
+          scanMaxPollAttemptsProvider.overrideWithValue(5),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const QuickScanPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('self_timer_0s')), findsOneWidget);
+    expect(find.byKey(const Key('self_timer_3s')), findsOneWidget);
+    expect(find.byKey(const Key('self_timer_10s')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('scan_height_field')), '175');
+    await tester.ensureVisible(find.byKey(const Key('self_timer_3s')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('self_timer_3s')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('capture_front_photo_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture_front_photo_button')));
+    await tester.pump();
+
+    // Still counting down, so no picture has been taken yet.
+    expect(capture.calls, 0);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(capture.calls, 0);
+    await tester.pump(const Duration(seconds: 1));
+    expect(capture.calls, 0);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(capture.calls, 1);
   });
 }

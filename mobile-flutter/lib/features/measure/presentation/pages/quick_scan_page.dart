@@ -26,10 +26,14 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   final _weightController = TextEditingController();
 
   CameraController? _cameraController;
+  List<CameraDescription> _availableCameras = const [];
+  CameraDescription? _activeCamera;
   bool _cameraInitializing = false;
   bool _cameraAttempted = false;
   bool _capturing = false;
   String? _cameraNotice;
+  int _selfTimerSeconds = 0;
+  int _countdown = 0;
 
   Future<void> _ensureCameraForCapture() async {
     if (_cameraAttempted || _cameraInitializing || _cameraController != null) {
@@ -40,6 +44,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     try {
       final cameras = await availableCameras();
       if (!mounted) return;
+      _availableCameras = cameras;
       if (cameras.isEmpty) {
         setState(() {
           _cameraInitializing = false;
@@ -47,11 +52,36 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         });
         return;
       }
-      final chosen = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
-        orElse: () => cameras.first,
-      );
-      final controller = CameraController(
+      // Default to the front camera so a rider can frame a full-body selfie.
+      final chosen = _pickCamera(cameras, CameraLensDirection.front);
+      await _initializeController(chosen);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cameraInitializing = false;
+        _cameraNotice =
+            'Camera preview unavailable right now. Ensure camera permission is granted.';
+      });
+    }
+  }
+
+  CameraDescription _pickCamera(
+    List<CameraDescription> cameras,
+    CameraLensDirection preferred,
+  ) {
+    return cameras.firstWhere(
+      (c) => c.lensDirection == preferred,
+      orElse: () => cameras.first,
+    );
+  }
+
+  Future<void> _initializeController(CameraDescription chosen) async {
+    final previous = _cameraController;
+    _cameraController = null;
+    CameraController? controller;
+    try {
+      await previous?.dispose();
+      controller = CameraController(
         chosen,
         ResolutionPreset.medium,
         enableAudio: false,
@@ -63,10 +93,13 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         return;
       }
       setState(() {
+        _activeCamera = chosen;
         _cameraController = controller;
         _cameraInitializing = false;
+        _cameraNotice = null;
       });
     } catch (_) {
+      await controller?.dispose();
       if (!mounted) return;
       setState(() {
         _cameraInitializing = false;
@@ -76,10 +109,26 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     }
   }
 
+  bool get _canSwitchCamera => _availableCameras
+      .any((c) => c.lensDirection != _activeCamera?.lensDirection);
+
+  Future<void> _switchCamera() async {
+    if (_cameraInitializing || !_canSwitchCamera) return;
+    final current = _activeCamera?.lensDirection;
+    final next = _availableCameras.firstWhere(
+      (c) => c.lensDirection != current,
+      orElse: () => _availableCameras.first,
+    );
+    setState(() => _cameraInitializing = true);
+    await _initializeController(next);
+  }
+
   Future<void> _releaseCamera() async {
     final controller = _cameraController;
     _cameraController = null;
+    _activeCamera = null;
     _cameraAttempted = false;
+    _countdown = 0;
     await controller?.dispose();
   }
 
@@ -110,8 +159,18 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   }
 
   Future<void> _capturePose(ScanPhotoPose pose) async {
+    if (_capturing) return;
     setState(() => _capturing = true);
     try {
+      if (_selfTimerSeconds > 0) {
+        for (var remaining = _selfTimerSeconds; remaining > 0; remaining--) {
+          if (!mounted) return;
+          setState(() => _countdown = remaining);
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        if (!mounted) return;
+        setState(() => _countdown = 0);
+      }
       final captureService = ref.read(scanPhotoCaptureServiceProvider);
       final photo = await captureService.capturePhoto(
         pose: pose,
@@ -130,7 +189,12 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         SnackBar(content: Text(e.toString())),
       );
     } finally {
-      if (mounted) setState(() => _capturing = false);
+      if (mounted) {
+        setState(() {
+          _capturing = false;
+          _countdown = 0;
+        });
+      }
     }
   }
 
@@ -200,6 +264,12 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             cameraController: _cameraController,
             cameraInitializing: _cameraInitializing,
             cameraNotice: _cameraNotice,
+            canSwitchCamera: _canSwitchCamera,
+            onSwitchCamera: _switchCamera,
+            selfTimerSeconds: _selfTimerSeconds,
+            onSelfTimerChanged: (seconds) =>
+                setState(() => _selfTimerSeconds = seconds),
+            countdown: _countdown,
             capturing: _capturing,
             onMetricsChanged: () => _syncBodyMetrics(unit),
             onCaptureFront: () => _capturePose(ScanPhotoPose.front),
@@ -257,6 +327,11 @@ class _CaptureBody extends StatelessWidget {
   final CameraController? cameraController;
   final bool cameraInitializing;
   final String? cameraNotice;
+  final bool canSwitchCamera;
+  final VoidCallback onSwitchCamera;
+  final int selfTimerSeconds;
+  final ValueChanged<int> onSelfTimerChanged;
+  final int countdown;
   final bool capturing;
   final VoidCallback onMetricsChanged;
   final VoidCallback onCaptureFront;
@@ -271,6 +346,11 @@ class _CaptureBody extends StatelessWidget {
     required this.cameraController,
     required this.cameraInitializing,
     required this.cameraNotice,
+    required this.canSwitchCamera,
+    required this.onSwitchCamera,
+    required this.selfTimerSeconds,
+    required this.onSelfTimerChanged,
+    required this.countdown,
     required this.capturing,
     required this.onMetricsChanged,
     required this.onCaptureFront,
@@ -386,6 +466,39 @@ class _CaptureBody extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: Material(
+                                  color: Colors.black54,
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    key: const Key('switch_camera_button'),
+                                    tooltip: 'Switch camera',
+                                    onPressed:
+                                        canSwitchCamera ? onSwitchCamera : null,
+                                    icon: const Icon(
+                                      Icons.cameraswitch_rounded,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (countdown > 0)
+                                Positioned.fill(
+                                  child: ColoredBox(
+                                    color: Colors.black.withOpacity(0.35),
+                                    child: Center(
+                                      child: Text(
+                                        '$countdown',
+                                        style: AppTextStyles.heading(
+                                          fontSize: 64,
+                                          color: AppColors.ivory,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           )
                         : Center(
@@ -416,6 +529,33 @@ class _CaptureBody extends StatelessWidget {
                             ),
                           ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      'Self-timer',
+                      style: AppTextStyles.label(color: AppColors.muted),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final seconds in const [0, 3, 10])
+                            ChoiceChip(
+                              key: Key('self_timer_${seconds}s'),
+                              label: Text(seconds == 0 ? 'Off' : '${seconds}s'),
+                              selected: selfTimerSeconds == seconds,
+                              onSelected: (_) => onSelfTimerChanged(seconds),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Row(
