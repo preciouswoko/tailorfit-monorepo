@@ -38,6 +38,12 @@ final class ForbiddenFailure extends AppFailure {
   ]) : super(statusCode: 403);
 }
 
+final class NotFoundFailure extends AppFailure {
+  const NotFoundFailure([
+    super.message = 'The requested item was not found.',
+  ]) : super(statusCode: 404);
+}
+
 final class ConflictFailure extends AppFailure {
   const ConflictFailure(super.message) : super(statusCode: 409);
 }

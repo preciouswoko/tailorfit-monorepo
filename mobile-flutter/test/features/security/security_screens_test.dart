@@ -36,6 +36,7 @@ class _FakeSecurityRepository implements SecurityRepository {
           firstSeenAtUtc: DateTime.utc(2026, 12, 1),
           lastSeenAtUtc: DateTime.utc(2026, 12, 6),
           lastCountry: 'NG',
+          isCurrent: true,
         ),
         KnownDevice(
           id: 'other-device-id',
@@ -43,6 +44,7 @@ class _FakeSecurityRepository implements SecurityRepository {
           firstSeenAtUtc: DateTime.utc(2026, 12, 2),
           lastSeenAtUtc: DateTime.utc(2026, 12, 5),
           lastCountry: 'GB',
+          isCurrent: false,
         ),
       ];
 
@@ -89,7 +91,6 @@ void main() {
       ProviderScope(
         overrides: [
           securityRepositoryProvider.overrideWithValue(repo),
-          currentDeviceIdProvider.overrideWith((_) async => 'this-device-id'),
         ],
         child: const MaterialApp(home: DevicesPage()),
       ),

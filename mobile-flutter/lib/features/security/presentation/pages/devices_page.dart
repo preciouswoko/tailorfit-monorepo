@@ -63,7 +63,6 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
   @override
   Widget build(BuildContext context) {
     final devicesAsync = ref.watch(knownDevicesProvider);
-    final currentDeviceId = ref.watch(currentDeviceIdProvider).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Signed-In Devices')),
@@ -115,8 +114,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
                   for (final device in devices)
                     _DeviceCard(
                       device: device,
-                      isThisDevice: currentDeviceId != null &&
-                          device.id == currentDeviceId,
+                      isThisDevice: device.isCurrent,
                       isRemoving: _removingId == device.id,
                       onSignOut: () => _confirmSignOutDevice(device),
                     ),

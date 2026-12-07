@@ -9,6 +9,7 @@ abstract final class SecurityModels {
       lastSeenAtUtc: DateTime.parse(json['lastSeenAtUtc'] as String).toUtc(),
       lastIpAddress: json['lastIpAddress'] as String?,
       lastCountry: json['lastCountry'] as String?,
+      isCurrent: json['isCurrent'] == true,
     );
   }
 

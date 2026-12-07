@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/core/network/dio_error_mapper.dart';
 import 'package:tailorfit_mobile/features/security/data/datasources/security_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/security/data/repositories/security_repository_impl.dart';
 import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';
@@ -51,6 +53,7 @@ void main() {
               'lastSeenAtUtc': '2026-12-06T08:00:00Z',
               'lastIpAddress': '102.89.1.2',
               'lastCountry': 'NG',
+              'isCurrent': true,
             },
           ]);
         }
@@ -78,6 +81,7 @@ void main() {
       final devices = await repo.getDevices();
       expect(devices, hasLength(1));
       expect(devices.first.label, 'Android app');
+      expect(devices.first.isCurrent, isTrue);
 
       await repo.removeDevice('dev-1');
       final events = await repo.getEvents();
@@ -109,6 +113,24 @@ void main() {
       }
       expect(NotificationRouteResolver.routeForTitle('Order ready'), isNull);
       expect(NotificationRouteResolver.routeForTitle(null), isNull);
+    });
+  });
+
+  group('DioErrorMapper', () {
+    test('maps HTTP 404 to NotFoundFailure rather than ValidationFailure', () {
+      final err = DioException(
+        requestOptions: RequestOptions(path: '/api/security/me/devices/x'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/security/me/devices/x'),
+          statusCode: 404,
+          data: {'error': 'Device not found.'},
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      final mapped = DioErrorMapper.map(err);
+      expect(mapped, isA<NotFoundFailure>());
+      expect(mapped.statusCode, 404);
+      expect(mapped.message, 'Device not found.');
     });
   });
 }

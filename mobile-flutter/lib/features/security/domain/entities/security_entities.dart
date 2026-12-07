@@ -5,6 +5,7 @@ class KnownDevice {
   final DateTime lastSeenAtUtc;
   final String? lastIpAddress;
   final String? lastCountry;
+  final bool isCurrent;
 
   const KnownDevice({
     required this.id,
@@ -13,6 +14,7 @@ class KnownDevice {
     required this.lastSeenAtUtc,
     this.lastIpAddress,
     this.lastCountry,
+    this.isCurrent = false,
   });
 }
 

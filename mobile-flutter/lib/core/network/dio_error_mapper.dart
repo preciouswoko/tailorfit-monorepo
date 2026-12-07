@@ -48,9 +48,8 @@ abstract final class DioErrorMapper {
           serverMessage ?? 'You do not have permission for this action.',
         );
       case 404:
-        return ValidationFailure(
+        return NotFoundFailure(
           serverMessage ?? 'The requested item was not found.',
-          statusCode: 404,
         );
       case 409:
         return ConflictFailure(

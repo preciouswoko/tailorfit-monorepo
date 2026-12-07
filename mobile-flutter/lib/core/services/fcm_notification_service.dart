@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../constants/api_paths.dart';
@@ -6,7 +5,6 @@ import '../constants/api_paths.dart';
 class FcmNotificationService {
   final FirebaseMessaging _messaging;
   final Dio _dio;
-  StreamSubscription<RemoteMessage>? _openedSub;
 
   FcmNotificationService({
     required Dio dio,
@@ -30,28 +28,5 @@ class FcmNotificationService {
       );
     }
     return token;
-  }
-
-  /// Registers handlers for push notifications tapped from background or
-  /// terminated states, passing the notification title to [onNotificationTap].
-  Future<void> listenForNotificationTaps(
-    void Function(String? title) onNotificationTap,
-  ) async {
-    final initial = await _messaging.getInitialMessage();
-    if (initial != null) {
-      onNotificationTap(
-          initial.notification?.title ?? initial.data['title']?.toString());
-    }
-
-    await _openedSub?.cancel();
-    _openedSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      onNotificationTap(
-        message.notification?.title ?? message.data['title']?.toString(),
-      );
-    });
-  }
-
-  Future<void> dispose() async {
-    await _openedSub?.cancel();
   }
 }
