@@ -368,7 +368,14 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   Future<void> _pollUntilComplete(String scanId) async {
     for (var attempt = 0; attempt < _maxPollAttempts; attempt++) {
       if (!mounted || _cancelled) return;
-      final scan = await _scanRepo.getScan(scanId);
+      ScanResult scan;
+      try {
+        scan = await _scanRepo.getScan(scanId);
+      } on NetworkFailure {
+        // Keep polling through transient network blips while the scan runs.
+        await Future<void>.delayed(_pollInterval);
+        continue;
+      }
       if (!mounted || _cancelled) return;
 
       if (scan.isCompleted) {
