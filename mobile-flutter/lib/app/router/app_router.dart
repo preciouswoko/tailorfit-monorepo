@@ -31,7 +31,10 @@ String? resolveAppRedirect({
 
   switch (authState.status) {
     case AuthStatus.initializing:
-      return location == '/splash' ? null : '/splash';
+      if (location == '/splash' || location == '/password-reset/confirm') {
+        return null;
+      }
+      return '/splash';
 
     case AuthStatus.unauthenticated:
       if (!onboardingCompleted && location == '/splash') {

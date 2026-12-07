@@ -77,7 +77,8 @@ void main() {
   });
 
   group('resolveAppRedirect (role and gate routing)', () {
-    test('routes initializing state to /splash', () {
+    test('routes initializing state to /splash except password reset deep link',
+        () {
       expect(
         resolveAppRedirect(
           authState: const AuthState.initializing(),
@@ -85,6 +86,14 @@ void main() {
           location: '/login',
         ),
         '/splash',
+      );
+      expect(
+        resolveAppRedirect(
+          authState: const AuthState.initializing(),
+          onboardingCompleted: false,
+          location: '/password-reset/confirm',
+        ),
+        isNull,
       );
     });
 
