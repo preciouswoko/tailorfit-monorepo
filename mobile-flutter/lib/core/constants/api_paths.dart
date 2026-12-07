@@ -28,5 +28,14 @@ abstract final class ApiPaths {
   static const String securitySignOutEverywhere =
       '/api/security/me/sign-out-everywhere';
 
+  static const String designs = '/api/designs';
+  static const String designsBestSellers = '/api/designs/best-sellers';
+  static String design(String designId) => '/api/designs/$designId';
+
+  static const String tailors = '/api/tailors';
+  static String tailor(String tailorId) => '/api/tailors/$tailorId';
+  static String tailorDesigns(String tailorId) =>
+      '/api/tailors/$tailorId/designs';
+
   static const String realtimeHub = '/hubs/tailorfit';
 }

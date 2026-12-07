@@ -4,6 +4,8 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../browse/presentation/pages/customer_home_page.dart';
+import '../../../browse/presentation/pages/market_page.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
   const CustomerShellPage({super.key});
@@ -39,29 +41,26 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
           ),
         ],
       ),
-      body: _tabIndex == 4
-          ? const ProfileSecuritySection()
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(current.$2, size: 52, color: AppColors.oxblood),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Customer ${current.$1}',
-                      style: AppTextStyles.heading(fontSize: 24),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Signed in as $email',
-                      style: AppTextStyles.body(color: AppColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      body: IndexedStack(
+        index: _tabIndex,
+        children: [
+          CustomerHomePage(
+            onOpenMarket: () => setState(() => _tabIndex = 2),
+          ),
+          _PlaceholderTab(
+            icon: Icons.straighten_rounded,
+            title: 'Customer Measure',
+            email: email,
+          ),
+          const MarketPage(),
+          _PlaceholderTab(
+            icon: Icons.receipt_long_outlined,
+            title: 'Customer Orders',
+            email: email,
+          ),
+          const ProfileSecuritySection(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
@@ -76,6 +75,43 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
               ),
             )
             .toList(),
+      ),
+    );
+  }
+}
+
+class _PlaceholderTab extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String email;
+
+  const _PlaceholderTab({
+    required this.icon,
+    required this.title,
+    required this.email,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 52, color: AppColors.oxblood),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: AppTextStyles.heading(fontSize: 24),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Signed in as $email',
+              style: AppTextStyles.body(color: AppColors.muted),
+            ),
+          ],
+        ),
       ),
     );
   }
