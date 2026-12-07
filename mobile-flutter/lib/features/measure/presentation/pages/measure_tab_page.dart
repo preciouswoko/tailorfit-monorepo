@@ -46,12 +46,13 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
 
   Future<void> _openQuickScan() async {
     final completed = await context.push<bool>('/customer/measure/scan');
-    if (completed == true && mounted) {
+    if (!mounted) return;
+    ref.invalidate(hasBodyScanConsentProvider);
+    if (completed == true) {
       // Backend saves scan estimates to the oldest (first) measurement set.
       setState(() => _selectedSetId = null);
       ref.invalidate(measurementSetsProvider);
       ref.invalidate(myScansProvider);
-      ref.invalidate(hasBodyScanConsentProvider);
     }
   }
 

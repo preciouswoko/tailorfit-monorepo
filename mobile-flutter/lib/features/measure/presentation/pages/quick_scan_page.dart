@@ -182,8 +182,14 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         QuickScanStep.needsConsent => BodyScanConsentView(
             submitting: state.submittingConsent,
             errorMessage: state.error?.message,
-            onAccept: () =>
-                ref.read(quickScanControllerProvider.notifier).grantConsent(),
+            onAccept: () async {
+              final granted = await ref
+                  .read(quickScanControllerProvider.notifier)
+                  .grantConsent();
+              if (granted && mounted) {
+                ref.invalidate(hasBodyScanConsentProvider);
+              }
+            },
             onDecline: () => context.pop(false),
           ),
         QuickScanStep.detailsAndCapture => _CaptureBody(
