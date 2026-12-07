@@ -31,6 +31,8 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   final _nameController = TextEditingController();
   final _notesController = TextEditingController();
   final Map<String, TextEditingController> _fieldControllers = {};
+  final Map<String, double?> _canonicalCmValues = {};
+  final Set<String> _dirtyFields = {};
   final Map<String, String> _fieldErrors = {};
 
   late MeasurementUnit _unit;
@@ -48,6 +50,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     final seedValues = widget.initialValues ?? existing?.current.values;
     for (final spec in MeasurementFieldSpec.all) {
       final cmVal = seedValues?.valueFor(spec.key);
+      _canonicalCmValues[spec.key] = cmVal;
       _fieldControllers[spec.key] = TextEditingController(
         text: _unit.formatForInput(cmVal),
       );
@@ -68,6 +71,10 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     if (nextUnit == _unit) return;
     for (final spec in MeasurementFieldSpec.all) {
       final controller = _fieldControllers[spec.key]!;
+      if (!_dirtyFields.contains(spec.key)) {
+        controller.text = nextUnit.formatForInput(_canonicalCmValues[spec.key]);
+        continue;
+      }
       final raw = controller.text.trim();
       if (raw.isEmpty) continue;
       final parsed = double.tryParse(raw);
@@ -145,6 +152,10 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     final valuesMap = <String, double?>{};
 
     for (final spec in MeasurementFieldSpec.all) {
+      if (!_dirtyFields.contains(spec.key)) {
+        valuesMap[spec.key] = _canonicalCmValues[spec.key];
+        continue;
+      }
       final raw = _fieldControllers[spec.key]!.text.trim();
       if (raw.isEmpty) {
         valuesMap[spec.key] = null;
@@ -337,6 +348,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                       child: TextField(
                         key: Key('measure_field_${spec.key}'),
                         controller: _fieldControllers[spec.key],
+                        onChanged: (_) => _dirtyFields.add(spec.key),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
