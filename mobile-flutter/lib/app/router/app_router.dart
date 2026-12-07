@@ -8,6 +8,10 @@ import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/auth/presentation/pages/verify_login_page.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
+import '../../features/browse/domain/entities/catalogue_entities.dart';
+import '../../features/browse/presentation/pages/new_order_placeholder_page.dart';
+import '../../features/browse/presentation/pages/product_detail_page.dart';
+import '../../features/browse/presentation/pages/tailor_profile_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
@@ -58,7 +62,9 @@ String? resolveAppRedirect({
     case AuthStatus.authenticated:
       final targetShell = authState.session?.role.shellRoute;
       if (targetShell == null) return '/login';
-      if (location == targetShell || location.startsWith('/profile/')) {
+      if (location == targetShell ||
+          location.startsWith('$targetShell/') ||
+          location.startsWith('/profile/')) {
         return null;
       }
       return targetShell;
@@ -114,6 +120,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const TermsReacceptPage(),
       ),
       GoRoute(path: '/customer', builder: (_, __) => const CustomerShellPage()),
+      GoRoute(
+        path: '/customer/designs/:designId',
+        builder: (_, state) => ProductDetailPage(
+          designId: state.pathParameters['designId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/tailors/:tailorId',
+        builder: (_, state) => TailorProfilePage(
+          tailorId: state.pathParameters['tailorId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/orders/new',
+        builder: (_, state) => NewOrderPlaceholderPage(
+          design:
+              state.extra is DesignDetail ? state.extra as DesignDetail : null,
+        ),
+      ),
       GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
       GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),
       GoRoute(
