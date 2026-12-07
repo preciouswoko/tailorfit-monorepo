@@ -44,21 +44,36 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          CustomerHomePage(
-            onOpenMarket: () => setState(() => _tabIndex = 2),
+          ExcludeFocus(
+            excluding: _tabIndex != 0,
+            child: CustomerHomePage(
+              onOpenMarket: () => setState(() => _tabIndex = 2),
+            ),
           ),
-          _PlaceholderTab(
-            icon: Icons.straighten_rounded,
-            title: 'Customer Measure',
-            email: email,
+          ExcludeFocus(
+            excluding: _tabIndex != 1,
+            child: _PlaceholderTab(
+              icon: Icons.straighten_rounded,
+              title: 'Customer Measure',
+              email: email,
+            ),
           ),
-          const MarketPage(),
-          _PlaceholderTab(
-            icon: Icons.receipt_long_outlined,
-            title: 'Customer Orders',
-            email: email,
+          ExcludeFocus(
+            excluding: _tabIndex != 2,
+            child: const MarketPage(),
           ),
-          const ProfileSecuritySection(),
+          ExcludeFocus(
+            excluding: _tabIndex != 3,
+            child: _PlaceholderTab(
+              icon: Icons.receipt_long_outlined,
+              title: 'Customer Orders',
+              email: email,
+            ),
+          ),
+          ExcludeFocus(
+            excluding: _tabIndex != 4,
+            child: const ProfileSecuritySection(),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
