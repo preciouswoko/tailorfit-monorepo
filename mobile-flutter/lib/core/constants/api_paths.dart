@@ -1,4 +1,4 @@
-/// API endpoint paths from `contracts/openapi.yaml`.
+/// API endpoint paths matching `contracts/openapi.yaml`.
 abstract final class ApiPaths {
   static const String authRegister = '/api/auth/register';
   static const String authLogin = '/api/auth/login';
@@ -14,6 +14,19 @@ abstract final class ApiPaths {
   static const String legalDocumentsCurrent = '/api/legal/documents/current';
   static const String legalMe = '/api/legal/me';
   static const String legalMeAccept = '/api/legal/me/accept';
+
+  static const String complianceMe = '/api/compliance/me';
+  static const String complianceNextOfKin = '/api/compliance/me/next-of-kin';
+  static const String complianceGuarantors = '/api/compliance/me/guarantors';
+  static String complianceGuarantor(String guarantorId) =>
+      '/api/compliance/me/guarantors/$guarantorId';
+
+  static const String securityDevices = '/api/security/me/devices';
+  static String securityDevice(String deviceId) =>
+      '/api/security/me/devices/$deviceId';
+  static const String securityEvents = '/api/security/me/events';
+  static const String securitySignOutEverywhere =
+      '/api/security/me/sign-out-everywhere';
 
   static const String realtimeHub = '/hubs/tailorfit';
 }

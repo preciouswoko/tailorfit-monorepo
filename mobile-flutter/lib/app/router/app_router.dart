@@ -8,11 +8,17 @@ import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/auth/presentation/pages/verify_login_page.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
+import '../../features/compliance/domain/entities/due_diligence.dart';
+import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
+import '../../features/compliance/presentation/pages/guarantors_page.dart';
+import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
 import '../../features/rider/presentation/pages/rider_shell_page.dart';
+import '../../features/security/presentation/pages/devices_page.dart';
+import '../../features/security/presentation/pages/security_alerts_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
 
 /// Pure redirect function so role and gate routing can be unit tested directly.
@@ -52,7 +58,9 @@ String? resolveAppRedirect({
     case AuthStatus.authenticated:
       final targetShell = authState.session?.role.shellRoute;
       if (targetShell == null) return '/login';
-      if (location == targetShell) return null;
+      if (location == targetShell || location.startsWith('/profile/')) {
+        return null;
+      }
       return targetShell;
   }
 }
@@ -65,9 +73,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier();
   ref
     ..listen<AuthState>(
-        authControllerProvider, (_, __) => refreshNotifier.refresh())
+      authControllerProvider,
+      (_, __) => refreshNotifier.refresh(),
+    )
     ..listen<bool>(
-        onboardingCompletedProvider, (_, __) => refreshNotifier.refresh())
+      onboardingCompletedProvider,
+      (_, __) => refreshNotifier.refresh(),
+    )
     ..onDispose(refreshNotifier.dispose);
 
   return GoRouter(
@@ -83,7 +95,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingPage()),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
-          path: '/login/verify', builder: (_, __) => const VerifyLoginPage()),
+        path: '/login/verify',
+        builder: (_, __) => const VerifyLoginPage(),
+      ),
       GoRoute(path: '/register', builder: (_, __) => const RegisterPage()),
       GoRoute(
         path: '/password-reset',
@@ -102,6 +116,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/customer', builder: (_, __) => const CustomerShellPage()),
       GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
       GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),
+      GoRoute(
+        path: '/profile/next-of-kin',
+        builder: (_, __) => const NextOfKinPage(),
+      ),
+      GoRoute(
+        path: '/profile/guarantors',
+        builder: (_, __) => const GuarantorsPage(),
+      ),
+      GoRoute(
+        path: '/profile/guarantors/form',
+        builder: (_, state) => GuarantorFormPage(
+          existing: state.extra is Guarantor ? state.extra as Guarantor : null,
+        ),
+      ),
+      GoRoute(
+        path: '/profile/devices',
+        builder: (_, __) => const DevicesPage(),
+      ),
+      GoRoute(
+        path: '/profile/security',
+        builder: (_, __) => const SecurityAlertsPage(),
+      ),
     ],
   );
 });

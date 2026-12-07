@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/state/auth_controller.dart';
+import '../../features/compliance/domain/entities/due_diligence.dart';
+import '../../features/compliance/presentation/state/compliance_provider.dart';
+import '../themes/app_colors.dart';
+import '../themes/app_text_styles.dart';
+import 'loading_overlay.dart';
+import 'state_views.dart';
+
+/// Shared profile area shown in Customer, Tailor, and Rider shells with due
+/// diligence status, next of kin, guarantors, devices, and security alerts.
+class ProfileSecuritySection extends ConsumerWidget {
+  const ProfileSecuritySection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authControllerProvider).session;
+    final statusAsync = ref.watch(dueDiligenceStatusProvider);
+
+    return statusAsync.when(
+      loading: () => const RingTLoadingView(message: 'Loading profile...'),
+      error: (err, _) => ErrorStateView(
+        error: err,
+        onRetry: () => ref.invalidate(dueDiligenceStatusProvider),
+      ),
+      data: (status) {
+        final isRider = status.role.toLowerCase() == 'rider';
+        return RefreshIndicator(
+          color: AppColors.oxblood,
+          onRefresh: () async {
+            ref.invalidate(dueDiligenceStatusProvider);
+            await ref.read(dueDiligenceStatusProvider.future);
+          },
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                session?.email ?? status.role,
+                style: AppTextStyles.display(fontSize: 24),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${status.role} account',
+                style: AppTextStyles.body(color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              _DueDiligenceCard(status: status),
+              if (isRider && !status.canRiderGoOnline) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.oxblood,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    'You cannot go online until you submit 2 guarantors and at least one is Verified.',
+                    style: AppTextStyles.body(
+                      fontSize: 13,
+                      color: AppColors.ivory,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              Text(
+                'Trust & Due Diligence',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(
+                        Icons.contact_emergency_outlined,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Next of Kin'),
+                      subtitle: Text(
+                        status.nextOfKin != null
+                            ? '${status.nextOfKin!.fullName} (${status.nextOfKin!.relationship})'
+                            : 'Not set yet',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/profile/next-of-kin'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.verified_user_outlined,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Guarantors'),
+                      subtitle: Text(
+                        '${status.guarantors.length} of ${Guarantor.maxPerUser} submitted',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/profile/guarantors'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Account Security',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(
+                        Icons.devices_outlined,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Signed-In Devices'),
+                      subtitle: const Text(
+                        'Review devices and sign out unfamiliar ones',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/profile/devices'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.shield_outlined,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Security & Sign-In Alerts'),
+                      subtitle: const Text(
+                        'Recent sign-ins and emergency sign-out',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/profile/security'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DueDiligenceCard extends StatelessWidget {
+  final DueDiligenceStatus status;
+
+  const _DueDiligenceCard({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final badgeColor = switch (status.level) {
+      DueDiligenceLevel.verified => AppColors.success,
+      DueDiligenceLevel.basic => AppColors.gold,
+      DueDiligenceLevel.none => AppColors.muted,
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Due Diligence Level',
+                    style: AppTextStyles.label(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    status.level.label,
+                    style: AppTextStyles.label(
+                      fontSize: 12,
+                      color: badgeColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (status.missing.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Still needed:',
+                style: AppTextStyles.label(fontSize: 12, color: AppColors.ink),
+              ),
+              const SizedBox(height: 4),
+              for (final item in status.missing)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    '• $item',
+                    style: AppTextStyles.body(
+                      fontSize: 13,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

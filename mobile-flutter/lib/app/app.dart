@@ -1,8 +1,14 @@
+import 'dart:async';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
+import '../features/security/domain/services/notification_route_resolver.dart';
 import '../shared/themes/app_theme.dart';
 import 'router/app_router.dart';
+
+/// Raised when the user taps an in-app notification banner/item.
+final tappedNotificationTitleProvider = StateProvider<String?>((ref) => null);
 
 class TailorFitApp extends ConsumerStatefulWidget {
   const TailorFitApp({super.key});
@@ -12,16 +18,59 @@ class TailorFitApp extends ConsumerStatefulWidget {
 }
 
 class _TailorFitAppState extends ConsumerState<TailorFitApp> {
+  StreamSubscription<RemoteMessage>? _fcmTapSub;
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(
-      () => ref.read(authControllerProvider.notifier).initialize(),
-    );
+    Future.microtask(() async {
+      await ref.read(authControllerProvider.notifier).initialize();
+      await _attachPushTapHandlers();
+    });
+  }
+
+  Future<void> _attachPushTapHandlers() async {
+    try {
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      if (initial != null) {
+        _openNotificationRoute(
+          initial.notification?.title ?? initial.data['title']?.toString(),
+        );
+      }
+      _fcmTapSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        _openNotificationRoute(
+          message.notification?.title ?? message.data['title']?.toString(),
+        );
+      });
+    } catch (_) {
+      // Firebase is optional in local/widget-test environments.
+    }
+  }
+
+  void _openNotificationRoute(String? title) {
+    final route = NotificationRouteResolver.routeForTitle(title);
+    if (route == null) return;
+    final auth = ref.read(authControllerProvider);
+    if (auth.status == AuthStatus.authenticated) {
+      ref.read(appRouterProvider).push(route);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fcmTapSub?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(tappedNotificationTitleProvider, (_, title) {
+      if (title != null) {
+        _openNotificationRoute(title);
+        ref.read(tappedNotificationTitleProvider.notifier).state = null;
+      }
+    });
+
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
       title: 'TailorFit',

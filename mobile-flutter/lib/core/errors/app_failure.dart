@@ -17,7 +17,13 @@ final class NetworkFailure extends AppFailure {
 }
 
 final class ValidationFailure extends AppFailure {
-  const ValidationFailure(super.message, {super.statusCode = 400});
+  final Map<String, String> fieldErrors;
+
+  const ValidationFailure(
+    super.message, {
+    super.statusCode = 400,
+    this.fieldErrors = const {},
+  });
 }
 
 final class UnauthorizedFailure extends AppFailure {
