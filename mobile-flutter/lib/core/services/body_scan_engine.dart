@@ -39,7 +39,8 @@ class LocalHeightEstimateBodyScanEngine implements BodyScanEngine {
       sleeveCm: double.parse((heightCm * 0.355).toStringAsFixed(1)),
       inseamCm: double.parse((heightCm * 0.452).toStringAsFixed(1)),
       isEstimate: true,
-      disclaimer: 'Height-based estimate only. Please verify or enter manual measurements before ordering.',
+      disclaimer:
+          'Height-based estimate only. Please verify or enter manual measurements before ordering.',
     );
   }
 }

@@ -1,13 +1,19 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import '../constants/api_paths.dart';
 
 class FcmNotificationService {
-  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  final FirebaseMessaging _messaging;
+  final Dio _dio;
+
+  FcmNotificationService({
+    required Dio dio,
+    FirebaseMessaging? messaging,
+  })  : _dio = dio,
+        _messaging = messaging ?? FirebaseMessaging.instance;
 
   Future<String?> initForRole({
     required String role,
-    required String apiBaseUrl,
-    required String jwtToken,
     required String platform,
   }) async {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
@@ -16,10 +22,9 @@ class FcmNotificationService {
     final token = await _messaging.getToken();
 
     if (token != null) {
-      await Dio().post(
-        '$apiBaseUrl/api/auth/device-token',
+      await _dio.post<void>(
+        ApiPaths.authDeviceToken,
         data: {'fcmToken': token, 'platform': platform},
-        options: Options(headers: {'Authorization': 'Bearer $jwtToken'}),
       );
     }
     return token;

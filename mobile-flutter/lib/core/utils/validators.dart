@@ -1,0 +1,67 @@
+/// Pure input validators matching `contracts/openapi.yaml` constraints.
+abstract final class Validators {
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static final RegExp _e164Regex = RegExp(r'^\+[1-9]\d{6,14}$');
+  static final RegExp _sixDigitRegex = RegExp(r'^[0-9]{6}$');
+
+  static String? email(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Email is required.';
+    if (!_emailRegex.hasMatch(trimmed)) return 'Enter a valid email address.';
+    return null;
+  }
+
+  static String? emailOrPhone(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Email or phone number is required.';
+    if (trimmed.contains('@')) return email(trimmed);
+    final cleaned = normalizePhone(trimmed);
+    if (!_e164Regex.hasMatch(cleaned)) {
+      return 'Enter a valid email or E.164 phone (e.g. +2348012345678).';
+    }
+    return null;
+  }
+
+  static String? optionalPhone(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final cleaned = normalizePhone(trimmed);
+    if (!_e164Regex.hasMatch(cleaned)) {
+      return 'Use international format, e.g. +2348012345678.';
+    }
+    return null;
+  }
+
+  static String? password(String? value) {
+    final raw = value ?? '';
+    if (raw.isEmpty) return 'Password is required.';
+    if (raw.length < 8) return 'Password must be at least 8 characters.';
+    return null;
+  }
+
+  static String? requiredPassword(String? value) {
+    if ((value ?? '').isEmpty) return 'Password is required.';
+    return null;
+  }
+
+  static String? fullName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Full name is required.';
+    if (trimmed.length > 120) return 'Name must be 120 characters or fewer.';
+    return null;
+  }
+
+  static String? verificationCode(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (!_sixDigitRegex.hasMatch(trimmed)) {
+      return 'Enter the 6-digit code sent to your email.';
+    }
+    return null;
+  }
+
+  static String normalizePhone(String input) {
+    return input.replaceAll(RegExp(r'[\s\-\.\(\)]'), '');
+  }
+
+  static bool looksLikeEmail(String input) => input.trim().contains('@');
+}

@@ -1,0 +1,149 @@
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/storage/token_storage.dart';
+import '../../../../core/utils/jwt_decoder.dart';
+import '../../../legal/domain/entities/legal_document.dart';
+import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/user_role.dart';
+import '../../domain/repositories/auth_repository.dart';
+import '../datasources/auth_remote_datasource.dart';
+
+class AuthRepositoryImpl implements AuthRepository {
+  final AuthRemoteDatasource _remote;
+  final TokenStorage _tokenStorage;
+
+  const AuthRepositoryImpl({
+    required AuthRemoteDatasource remote,
+    required TokenStorage tokenStorage,
+  })  : _remote = remote,
+        _tokenStorage = tokenStorage;
+
+  @override
+  Future<AuthSession?> restoreSession() async {
+    final stored = await _tokenStorage.read();
+    if (stored == null) return null;
+
+    if (!stored.isAccessTokenExpired()) {
+      final restored = _sessionFromStoredTokens(stored);
+      if (restored != null) return restored;
+    }
+
+    try {
+      return await refreshSession(stored.refreshToken);
+    } on AppFailure {
+      await _tokenStorage.clear();
+      return null;
+    }
+  }
+
+  @override
+  Future<AuthSession> register({
+    required String email,
+    required String password,
+    required String fullName,
+    required UserRole role,
+    required List<TermsReference> acceptedTerms,
+    String? phoneNumber,
+  }) async {
+    final session = await _remote.register(
+      email: email,
+      password: password,
+      fullName: fullName,
+      role: role,
+      acceptedTerms: acceptedTerms,
+      phoneNumber: phoneNumber,
+    );
+    await _persistSession(session);
+    return session;
+  }
+
+  @override
+  Future<LoginOutcome> login({
+    required String identifier,
+    required String password,
+  }) async {
+    final outcome = await _remote.login(
+      identifier: identifier,
+      password: password,
+    );
+    if (outcome is LoginAuthenticated) {
+      await _persistSession(outcome.session);
+    }
+    return outcome;
+  }
+
+  @override
+  Future<AuthSession> verifyLogin({
+    required String challengeId,
+    required String code,
+  }) async {
+    final session = await _remote.verifyLogin(
+      challengeId: challengeId,
+      code: code,
+    );
+    await _persistSession(session);
+    return session;
+  }
+
+  @override
+  Future<AuthSession> refreshSession(String refreshToken) async {
+    final session = await _remote.refreshSession(refreshToken);
+    await _persistSession(session);
+    return session;
+  }
+
+  @override
+  Future<void> logout() async {
+    final stored = await _tokenStorage.read();
+    try {
+      if (stored != null && stored.refreshToken.isNotEmpty) {
+        await _remote.logout(stored.refreshToken);
+      }
+    } on AppFailure {
+      // Clear local session even if the server token was already invalidated.
+    } finally {
+      await _tokenStorage.clear();
+    }
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) {
+    return _remote.requestPasswordReset(email);
+  }
+
+  @override
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) {
+    return _remote.confirmPasswordReset(token: token, newPassword: newPassword);
+  }
+
+  Future<void> _persistSession(AuthSession session) {
+    return _tokenStorage.save(
+      StoredTokens(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        accessTokenExpiresAtUtc: session.accessTokenExpiresAtUtc,
+      ),
+    );
+  }
+
+  AuthSession? _sessionFromStoredTokens(StoredTokens stored) {
+    try {
+      final userId = JwtDecoder.extractUserId(stored.accessToken);
+      final roleRaw = JwtDecoder.extractRole(stored.accessToken);
+      final email = JwtDecoder.extractEmail(stored.accessToken) ?? '';
+      if (userId == null || roleRaw == null) return null;
+      return AuthSession(
+        userId: userId,
+        email: email,
+        role: UserRole.fromClaim(roleRaw),
+        accessToken: stored.accessToken,
+        refreshToken: stored.refreshToken,
+        accessTokenExpiresAtUtc: stored.accessTokenExpiresAtUtc,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+}
