@@ -5,7 +5,27 @@ import '../constants/api_paths.dart';
 import '../storage/device_id_provider.dart';
 import '../storage/token_storage.dart';
 
-typedef TokenRefreshCallback = Future<StoredTokens?> Function(
+/// Outcome of a `/api/auth/refresh` attempt.
+sealed class TokenRefreshResult {
+  const TokenRefreshResult();
+}
+
+final class TokenRefreshSucceeded extends TokenRefreshResult {
+  final StoredTokens tokens;
+  const TokenRefreshSucceeded(this.tokens);
+}
+
+/// The refresh token was rejected by the backend (400 / 401 / 403).
+final class TokenRefreshRejected extends TokenRefreshResult {
+  const TokenRefreshRejected();
+}
+
+/// A transient network, timeout, or 5xx error prevented refreshing; keep tokens.
+final class TokenRefreshTransientFailure extends TokenRefreshResult {
+  const TokenRefreshTransientFailure();
+}
+
+typedef TokenRefreshCallback = Future<TokenRefreshResult> Function(
   String refreshToken,
 );
 typedef SessionExpiredCallback = Future<void> Function();
@@ -33,7 +53,7 @@ class AuthInterceptor extends Interceptor {
   final SessionExpiredCallback _onSessionExpired;
   final TermsRequiredCallback _onTermsRequired;
 
-  Completer<StoredTokens?>? _refreshInFlight;
+  Completer<TokenRefreshResult>? _refreshInFlight;
 
   AuthInterceptor({
     required Dio dio,
@@ -88,48 +108,63 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
-    final refreshed = await _refreshTokensSingleFlight();
-    if (refreshed == null) {
-      await _tokenStorage.clear();
-      await _onSessionExpired();
-      handler.next(err);
-      return;
-    }
+    final result = await _refreshTokensSingleFlight();
+    switch (result) {
+      case TokenRefreshRejected():
+        await _tokenStorage.clear();
+        await _onSessionExpired();
+        handler.next(err);
+        return;
 
-    requestOptions.extra[_retriedKey] = true;
-    requestOptions.headers['Authorization'] = 'Bearer ${refreshed.accessToken}';
+      case TokenRefreshTransientFailure():
+        handler.next(err);
+        return;
 
-    try {
-      final retriedResponse = await _dio.fetch<dynamic>(requestOptions);
-      handler.resolve(retriedResponse);
-    } on DioException catch (retryError) {
-      handler.next(retryError);
+      case TokenRefreshSucceeded(:final tokens):
+        requestOptions.extra[_retriedKey] = true;
+        requestOptions.headers['Authorization'] =
+            'Bearer ${tokens.accessToken}';
+        try {
+          final retriedResponse = await _dio.fetch<dynamic>(requestOptions);
+          handler.resolve(retriedResponse);
+        } on DioException catch (retryError) {
+          handler.next(retryError);
+        }
     }
   }
 
-  Future<StoredTokens?> _refreshTokensSingleFlight() async {
+  Future<TokenRefreshResult> _refreshTokensSingleFlight() async {
     if (_refreshInFlight != null) {
       return _refreshInFlight!.future;
     }
 
-    final completer = Completer<StoredTokens?>();
+    final completer = Completer<TokenRefreshResult>();
     _refreshInFlight = completer;
 
     try {
       final current = await _tokenStorage.read();
       if (current == null || current.refreshToken.isEmpty) {
-        completer.complete(null);
-        return null;
+        const result = TokenRefreshRejected();
+        completer.complete(result);
+        return result;
       }
-      final updated = await _onRefresh(current.refreshToken);
-      if (updated != null) {
-        await _tokenStorage.save(updated);
+      final result = await _onRefresh(current.refreshToken);
+      if (result is TokenRefreshSucceeded) {
+        await _tokenStorage.save(result.tokens);
       }
-      completer.complete(updated);
-      return updated;
+      completer.complete(result);
+      return result;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      final result = (status == 400 || status == 401 || status == 403)
+          ? const TokenRefreshRejected()
+          : const TokenRefreshTransientFailure();
+      completer.complete(result);
+      return result;
     } catch (_) {
-      completer.complete(null);
-      return null;
+      const result = TokenRefreshTransientFailure();
+      completer.complete(result);
+      return result;
     } finally {
       _refreshInFlight = null;
     }

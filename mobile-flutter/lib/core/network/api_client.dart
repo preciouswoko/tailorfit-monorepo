@@ -46,23 +46,33 @@ final apiClientProvider = Provider<Dio>((ref) {
       tokenStorage: tokenStorage,
       deviceIdStore: deviceIdStore,
       onRefresh: (refreshToken) async {
-        final deviceId = await deviceIdStore.getOrCreate();
-        final response = await refreshDio.post<Map<String, dynamic>>(
-          ApiPaths.authRefresh,
-          data: {'refreshToken': refreshToken},
-          options: Options(headers: {'X-TailorFit-Device-Id': deviceId}),
-        );
-        final data = response.data;
-        if (response.statusCode == 200 && data != null) {
-          return StoredTokens(
-            accessToken: data['token'] as String,
-            refreshToken: data['refreshToken'] as String,
-            accessTokenExpiresAtUtc:
-                DateTime.parse(data['accessTokenExpiresAtUtc'] as String)
-                    .toUtc(),
+        try {
+          final deviceId = await deviceIdStore.getOrCreate();
+          final response = await refreshDio.post<Map<String, dynamic>>(
+            ApiPaths.authRefresh,
+            data: {'refreshToken': refreshToken},
+            options: Options(headers: {'X-TailorFit-Device-Id': deviceId}),
           );
+          final data = response.data;
+          if (response.statusCode == 200 && data != null) {
+            return TokenRefreshSucceeded(
+              StoredTokens(
+                accessToken: data['token'] as String,
+                refreshToken: data['refreshToken'] as String,
+                accessTokenExpiresAtUtc:
+                    DateTime.parse(data['accessTokenExpiresAtUtc'] as String)
+                        .toUtc(),
+              ),
+            );
+          }
+          return const TokenRefreshTransientFailure();
+        } on DioException catch (e) {
+          final status = e.response?.statusCode;
+          if (status == 400 || status == 401 || status == 403) {
+            return const TokenRefreshRejected();
+          }
+          return const TokenRefreshTransientFailure();
         }
-        return null;
       },
       onSessionExpired: () async {
         ref.read(sessionExpiredSignalProvider.notifier).state++;

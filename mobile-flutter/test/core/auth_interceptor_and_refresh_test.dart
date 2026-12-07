@@ -125,11 +125,13 @@ void main() {
             refreshCalls++;
             expect(refreshToken, 'refresh-1');
             await Future<void>.delayed(const Duration(milliseconds: 20));
-            return StoredTokens(
-              accessToken: 'new-access',
-              refreshToken: 'refresh-2',
-              accessTokenExpiresAtUtc:
-                  DateTime.now().toUtc().add(const Duration(minutes: 15)),
+            return TokenRefreshSucceeded(
+              StoredTokens(
+                accessToken: 'new-access',
+                refreshToken: 'refresh-2',
+                accessTokenExpiresAtUtc:
+                    DateTime.now().toUtc().add(const Duration(minutes: 15)),
+              ),
             );
           },
           onSessionExpired: () async {},
@@ -151,7 +153,7 @@ void main() {
       expect((await tokenStorage.read())?.accessToken, 'new-access');
     });
 
-    test('clears tokens and triggers onSessionExpired when refresh fails',
+    test('clears tokens and triggers onSessionExpired when refresh is rejected',
         () async {
       var expiredCount = 0;
       final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
@@ -164,7 +166,7 @@ void main() {
           dio: dio,
           tokenStorage: tokenStorage,
           deviceIdStore: deviceIdStore,
-          onRefresh: (_) async => null,
+          onRefresh: (_) async => const TokenRefreshRejected(),
           onSessionExpired: () async => expiredCount++,
           onTermsRequired: () {},
         ),
@@ -176,6 +178,45 @@ void main() {
       );
       expect(expiredCount, 1);
       expect(await tokenStorage.read(), isNull);
+    });
+
+    test('preserves tokens and passes error through when refresh returns 503',
+        () async {
+      var expiredCount = 0;
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _FakeAdapter((_) async {
+        return _jsonResponse(401, {'error': 'Unauthorized'});
+      });
+
+      final refreshDio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      refreshDio.httpClientAdapter = _FakeAdapter((options) async {
+        expect(options.path, ApiPaths.authRefresh);
+        return _jsonResponse(503, {'error': 'Service unavailable'});
+      });
+
+      dio.interceptors.add(
+        AuthInterceptor(
+          dio: dio,
+          tokenStorage: tokenStorage,
+          deviceIdStore: deviceIdStore,
+          onRefresh: (refreshToken) async {
+            await refreshDio.post<Map<String, dynamic>>(
+              ApiPaths.authRefresh,
+              data: {'refreshToken': refreshToken},
+            );
+            return const TokenRefreshTransientFailure();
+          },
+          onSessionExpired: () async => expiredCount++,
+          onTermsRequired: () {},
+        ),
+      );
+
+      await expectLater(
+        () => dio.get<Map<String, dynamic>>('/api/orders'),
+        throwsA(isA<DioException>()),
+      );
+      expect(expiredCount, 0);
+      expect((await tokenStorage.read())?.refreshToken, 'refresh-1');
     });
 
     test('triggers onTermsRequired when server answers HTTP 428', () async {
@@ -194,7 +235,7 @@ void main() {
           dio: dio,
           tokenStorage: tokenStorage,
           deviceIdStore: deviceIdStore,
-          onRefresh: (_) async => null,
+          onRefresh: (_) async => const TokenRefreshRejected(),
           onSessionExpired: () async {},
           onTermsRequired: () => termsTriggered++,
         ),
@@ -247,6 +288,38 @@ void main() {
       expect(restored, isNotNull);
       expect(restored!.role, UserRole.tailor);
       expect((await tokenStorage.read())?.refreshToken, 'rotated-refresh');
+    });
+
+    test(
+        'preserves stored tokens and restores session from claims when offline with expired access token',
+        () async {
+      final tokenStorage = TokenStorage(_InMemorySecureStorage());
+      await tokenStorage.save(
+        StoredTokens(
+          accessToken: _jwtWithRole('Customer'),
+          refreshToken: 'offline-refresh',
+          accessTokenExpiresAtUtc:
+              DateTime.now().toUtc().subtract(const Duration(minutes: 5)),
+        ),
+      );
+
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _FakeAdapter((options) async {
+        throw DioException.connectionError(
+          requestOptions: options,
+          reason: 'No internet connection',
+        );
+      });
+
+      final repo = AuthRepositoryImpl(
+        remote: AuthRemoteDatasource(dio),
+        tokenStorage: tokenStorage,
+      );
+
+      final restored = await repo.restoreSession();
+      expect(restored, isNotNull);
+      expect(restored!.role, UserRole.customer);
+      expect((await tokenStorage.read())?.refreshToken, 'offline-refresh');
     });
   });
 }

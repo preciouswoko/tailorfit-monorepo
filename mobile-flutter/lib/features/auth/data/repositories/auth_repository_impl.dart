@@ -29,9 +29,19 @@ class AuthRepositoryImpl implements AuthRepository {
 
     try {
       return await refreshSession(stored.refreshToken);
-    } on AppFailure {
+    } on UnauthorizedFailure {
       await _tokenStorage.clear();
       return null;
+    } on ValidationFailure {
+      await _tokenStorage.clear();
+      return null;
+    } on ForbiddenFailure {
+      await _tokenStorage.clear();
+      return null;
+    } on AppFailure {
+      // Network error, timeout, or 5xx: preserve stored tokens so the next
+      // online API call refreshes automatically via AuthInterceptor.
+      return _sessionFromStoredTokens(stored);
     }
   }
 
