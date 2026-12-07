@@ -175,6 +175,9 @@ class AuthController extends Notifier<AuthState> {
         );
         return true;
       }
+    } on UnauthorizedFailure {
+      state = const AuthState(status: AuthStatus.unauthenticated);
+      return false;
     } on AppFailure {
       // Allow offline or transient failures to proceed; the 428 interceptor
       // still enforces updated terms on the next gated API call.
