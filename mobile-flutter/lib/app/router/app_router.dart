@@ -1,0 +1,107 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/password_reset_confirm_page.dart';
+import '../../features/auth/presentation/pages/password_reset_request_page.dart';
+import '../../features/auth/presentation/pages/register_page.dart';
+import '../../features/auth/presentation/pages/splash_page.dart';
+import '../../features/auth/presentation/pages/verify_login_page.dart';
+import '../../features/auth/presentation/state/auth_controller.dart';
+import '../../features/customer/presentation/pages/customer_shell_page.dart';
+import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
+import '../../features/onboarding/presentation/pages/onboarding_page.dart';
+import '../../features/onboarding/presentation/state/onboarding_provider.dart';
+import '../../features/rider/presentation/pages/rider_shell_page.dart';
+import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
+
+/// Pure redirect function so role and gate routing can be unit tested directly.
+String? resolveAppRedirect({
+  required AuthState authState,
+  required bool onboardingCompleted,
+  required String location,
+}) {
+  const publicRoutes = {
+    '/onboarding',
+    '/login',
+    '/register',
+    '/password-reset',
+    '/password-reset/confirm',
+  };
+
+  switch (authState.status) {
+    case AuthStatus.initializing:
+      if (location == '/splash' || location == '/password-reset/confirm') {
+        return null;
+      }
+      return '/splash';
+
+    case AuthStatus.unauthenticated:
+      if (!onboardingCompleted && location == '/splash') {
+        return '/onboarding';
+      }
+      if (publicRoutes.contains(location)) return null;
+      return onboardingCompleted ? '/login' : '/onboarding';
+
+    case AuthStatus.challengeRequired:
+      return location == '/login/verify' ? null : '/login/verify';
+
+    case AuthStatus.termsRequired:
+      return location == '/legal/reaccept' ? null : '/legal/reaccept';
+
+    case AuthStatus.authenticated:
+      final targetShell = authState.session?.role.shellRoute;
+      if (targetShell == null) return '/login';
+      if (location == targetShell) return null;
+      return targetShell;
+  }
+}
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterRefreshNotifier();
+  ref
+    ..listen<AuthState>(
+        authControllerProvider, (_, __) => refreshNotifier.refresh())
+    ..listen<bool>(
+        onboardingCompletedProvider, (_, __) => refreshNotifier.refresh())
+    ..onDispose(refreshNotifier.dispose);
+
+  return GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: refreshNotifier,
+    redirect: (_, state) => resolveAppRedirect(
+      authState: ref.read(authControllerProvider),
+      onboardingCompleted: ref.read(onboardingCompletedProvider),
+      location: state.matchedLocation,
+    ),
+    routes: [
+      GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
+      GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingPage()),
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(
+          path: '/login/verify', builder: (_, __) => const VerifyLoginPage()),
+      GoRoute(path: '/register', builder: (_, __) => const RegisterPage()),
+      GoRoute(
+        path: '/password-reset',
+        builder: (_, __) => const PasswordResetRequestPage(),
+      ),
+      GoRoute(
+        path: '/password-reset/confirm',
+        builder: (_, state) => PasswordResetConfirmPage(
+          initialToken: state.uri.queryParameters['token'],
+        ),
+      ),
+      GoRoute(
+        path: '/legal/reaccept',
+        builder: (_, __) => const TermsReacceptPage(),
+      ),
+      GoRoute(path: '/customer', builder: (_, __) => const CustomerShellPage()),
+      GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
+      GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),
+    ],
+  );
+});

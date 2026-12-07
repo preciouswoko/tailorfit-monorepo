@@ -1,5 +1,6 @@
 # mobile-flutter (Customer, Tailor, Rider Apps)
 - **Figma `Mobile` page is the source of truth** for Customer screens.
 - Run `flutter create .` once locally to generate `android/` and `ios/` platform folders.
-- Use `TailorFitTheme` (`lib/theme/tailorfit_theme.dart`) and `RingTLoader` (`lib/widgets/ring_t_loader.dart`).
-- Keep body scanning behind `BodyScanEngine` (`lib/services/body_scan_engine.dart`) and always display the `isEstimate` badge until SMPL-X inference is active.
+- Feature-first layout (`docs/standards/05-flutter.md`): `lib/app/`, `lib/core/`, `lib/shared/`, and `lib/features/<feature>/{data,domain,presentation}/`.
+- Use `AppTheme` (`lib/shared/themes/app_theme.dart`) and `RingTLoader` (`lib/shared/widgets/ring_t_loader.dart`) for every loading state.
+- Keep body scanning behind `BodyScanEngine` (`lib/core/services/body_scan_engine.dart`) and always display the `isEstimate` badge until SMPL-X inference is active.

@@ -5,13 +5,15 @@ class RealtimeNotificationService {
 
   Future<void> connect({
     required String hubUrl,
-    required String jwtToken,
+    required Future<String> Function() accessTokenFactory,
     required void Function(Map<String, dynamic> payload) onNotification,
   }) async {
     _connection = HubConnectionBuilder()
         .withUrl(
           hubUrl,
-          options: HttpConnectionOptions(accessTokenFactory: () async => jwtToken),
+          options: HttpConnectionOptions(
+            accessTokenFactory: accessTokenFactory,
+          ),
         )
         .withAutomaticReconnect()
         .build();

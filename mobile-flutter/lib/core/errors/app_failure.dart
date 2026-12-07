@@ -1,0 +1,62 @@
+/// Typed failures surfaced from data/network layers to domain & presentation.
+sealed class AppFailure implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const AppFailure(this.message, {this.statusCode});
+
+  @override
+  String toString() => message;
+}
+
+final class NetworkFailure extends AppFailure {
+  const NetworkFailure([
+    super.message =
+        'Unable to reach TailorFit. Check your internet connection.',
+  ]);
+}
+
+final class ValidationFailure extends AppFailure {
+  const ValidationFailure(super.message, {super.statusCode = 400});
+}
+
+final class UnauthorizedFailure extends AppFailure {
+  const UnauthorizedFailure([
+    super.message = 'Your session has expired. Please sign in again.',
+  ]) : super(statusCode: 401);
+}
+
+final class ForbiddenFailure extends AppFailure {
+  const ForbiddenFailure([
+    super.message = 'You do not have permission to perform this action.',
+  ]) : super(statusCode: 403);
+}
+
+final class ConflictFailure extends AppFailure {
+  const ConflictFailure(super.message) : super(statusCode: 409);
+}
+
+final class TermsRequiredFailure extends AppFailure {
+  const TermsRequiredFailure([
+    super.message = 'Please review and accept the updated terms to continue.',
+  ]) : super(statusCode: 428);
+}
+
+final class RateLimitedFailure extends AppFailure {
+  const RateLimitedFailure([
+    super.message = 'Too many attempts. Please wait a moment and try again.',
+  ]) : super(statusCode: 429);
+}
+
+final class ServerFailure extends AppFailure {
+  const ServerFailure([
+    super.message = 'Something went wrong on our side. Please try again.',
+    int? statusCode,
+  ]) : super(statusCode: statusCode);
+}
+
+final class UnknownFailure extends AppFailure {
+  const UnknownFailure([
+    super.message = 'An unexpected error occurred. Please try again.',
+  ]);
+}
