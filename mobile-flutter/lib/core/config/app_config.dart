@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Environment configuration injected via `--dart-define`.
@@ -13,11 +14,13 @@ class AppConfig {
   });
 
   factory AppConfig.fromEnvironment() {
-    const rawUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: 'http://localhost',
-    );
-    return AppConfig(apiBaseUrl: rawUrl.replaceAll(RegExp(r'/+$'), ''));
+    const rawUrl = String.fromEnvironment('API_BASE_URL');
+    final fallbackUrl =
+        (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            ? 'http://10.0.2.2'
+            : 'http://localhost';
+    final effective = rawUrl.isNotEmpty ? rawUrl : fallbackUrl;
+    return AppConfig(apiBaseUrl: effective.replaceAll(RegExp(r'/+$'), ''));
   }
 }
 
