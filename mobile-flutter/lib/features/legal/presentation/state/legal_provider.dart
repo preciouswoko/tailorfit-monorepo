@@ -11,7 +11,7 @@ final legalRepositoryProvider = Provider<LegalRepository>((ref) {
 });
 
 final currentLegalDocumentsProvider =
-    FutureProvider.family<List<LegalDocument>, String>((ref, role) {
+    FutureProvider.autoDispose.family<List<LegalDocument>, String>((ref, role) {
   return ref.watch(legalRepositoryProvider).getCurrentDocuments(role: role);
 });
 
