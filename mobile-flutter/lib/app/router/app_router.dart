@@ -18,6 +18,10 @@ import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
+import '../../features/measure/domain/entities/measurement_entities.dart';
+import '../../features/measure/presentation/pages/manual_measurement_page.dart';
+import '../../features/measure/presentation/pages/measurement_history_page.dart';
+import '../../features/measure/presentation/pages/quick_scan_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
 import '../../features/rider/presentation/pages/rider_shell_page.dart';
@@ -138,6 +142,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           design:
               state.extra is DesignDetail ? state.extra as DesignDetail : null,
         ),
+      ),
+      GoRoute(
+        path: '/customer/measure/manual',
+        builder: (_, state) => ManualMeasurementPage(
+          existingSet: state.extra is MeasurementSetSummary
+              ? state.extra as MeasurementSetSummary
+              : null,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/measure/sets/:setId/history',
+        builder: (_, state) => MeasurementHistoryPage(
+          setId: state.pathParameters['setId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/measure/scan',
+        builder: (_, __) => const QuickScanPage(),
       ),
       GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
       GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),

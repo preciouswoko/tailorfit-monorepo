@@ -56,8 +56,15 @@ abstract final class DioErrorMapper {
           serverMessage ?? 'This action conflicts with existing data.',
         );
       case 428:
-        return TermsRequiredFailure(
-          serverMessage ?? 'Please review and accept the updated terms.',
+        if (data is Map<String, dynamic> &&
+            data['code'] == 'terms_acceptance_required') {
+          return TermsRequiredFailure(
+            serverMessage ?? 'Please review and accept the updated terms.',
+          );
+        }
+        return PreconditionRequiredFailure(
+          serverMessage ??
+              'A required confirmation or consent is needed before continuing.',
         );
       case 429:
         return RateLimitedFailure(

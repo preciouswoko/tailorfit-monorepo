@@ -49,7 +49,7 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
           ),
           SliverToBoxAdapter(
             child: SizedBox(
-              height: 44,
+              height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -294,6 +294,8 @@ class _CategoryPill extends StatelessWidget {
         selectedColor: AppColors.oxblood,
         backgroundColor: AppColors.card,
         side: const BorderSide(color: AppColors.border),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
         labelStyle: AppTextStyles.label(
           color: selected ? AppColors.champagne : AppColors.ink,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
