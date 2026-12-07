@@ -366,13 +366,25 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   }
 
   Future<void> _pollUntilComplete(String scanId) async {
+    const maxConsecutiveNetworkErrors = 3;
+    var consecutiveNetworkErrors = 0;
+
     for (var attempt = 0; attempt < _maxPollAttempts; attempt++) {
       if (!mounted || _cancelled) return;
       ScanResult scan;
       try {
         scan = await _scanRepo.getScan(scanId);
-      } on NetworkFailure {
-        // Keep polling through transient network blips while the scan runs.
+        consecutiveNetworkErrors = 0;
+      } on NetworkFailure catch (failure) {
+        consecutiveNetworkErrors++;
+        if (consecutiveNetworkErrors >= maxConsecutiveNetworkErrors ||
+            attempt == _maxPollAttempts - 1) {
+          state = state.copyWith(
+            step: QuickScanStep.failed,
+            error: failure,
+          );
+          return;
+        }
         await Future<void>.delayed(_pollInterval);
         continue;
       }
