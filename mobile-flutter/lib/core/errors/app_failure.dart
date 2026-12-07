@@ -54,6 +54,12 @@ final class TermsRequiredFailure extends AppFailure {
   ]) : super(statusCode: 428);
 }
 
+final class PreconditionRequiredFailure extends AppFailure {
+  const PreconditionRequiredFailure([
+    super.message = 'A required confirmation or consent is needed first.',
+  ]) : super(statusCode: 428);
+}
+
 final class RateLimitedFailure extends AppFailure {
   const RateLimitedFailure([
     super.message = 'Too many attempts. Please wait a moment and try again.',

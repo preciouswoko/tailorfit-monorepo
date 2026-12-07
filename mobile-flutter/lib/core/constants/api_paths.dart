@@ -37,5 +37,22 @@ abstract final class ApiPaths {
   static String tailorDesigns(String tailorId) =>
       '/api/tailors/$tailorId/designs';
 
+  static const String userMe = '/api/users/me';
+  static const String userConsents = '/api/users/me/consents';
+  static String userConsent(String purpose) =>
+      '/api/users/me/consents/$purpose';
+
+  static const String measurementSets = '/api/measurements/sets';
+  static String measurementSet(String setId) => '/api/measurements/sets/$setId';
+  static String measurementSetVersions(String setId) =>
+      '/api/measurements/sets/$setId/versions';
+  static String measurementSetVersion(String setId, int number) =>
+      '/api/measurements/sets/$setId/versions/$number';
+
+  static const String scans = '/api/scans';
+  static const String scansMe = '/api/scans/me';
+  static String scan(String scanId) => '/api/scans/$scanId';
+  static String scanDispatch(String scanId) => '/api/scans/$scanId/dispatch';
+
   static const String realtimeHub = '/hubs/tailorfit';
 }

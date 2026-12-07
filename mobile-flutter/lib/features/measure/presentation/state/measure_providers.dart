@@ -1,0 +1,436 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/network/api_client.dart';
+import '../../data/datasources/measurement_remote_datasource.dart';
+import '../../data/repositories/measurement_repository_impl.dart';
+import '../../domain/entities/measurement_entities.dart';
+import '../../domain/repositories/measurement_repository.dart';
+import '../../domain/services/scan_photo_capture_service.dart';
+
+final _measurementRepoImplProvider = Provider<MeasurementRepositoryImpl>((ref) {
+  final dio = ref.watch(apiClientProvider);
+  return MeasurementRepositoryImpl(MeasurementRemoteDatasource(dio));
+});
+
+final measurementRepositoryProvider = Provider<MeasurementRepository>((ref) {
+  return ref.watch(_measurementRepoImplProvider);
+});
+
+final scanRepositoryProvider = Provider<ScanRepository>((ref) {
+  return ref.watch(_measurementRepoImplProvider);
+});
+
+final scanPhotoCaptureServiceProvider =
+    Provider<ScanPhotoCaptureService>((ref) {
+  return CameraScanPhotoCaptureService();
+});
+
+/// Selected display unit across all Measure screens (`cm` or `in`).
+/// API requests always convert to centimetres before sending.
+final measurementUnitProvider = StateProvider<MeasurementUnit>((ref) {
+  return MeasurementUnit.cm;
+});
+
+final measurementSetsProvider =
+    FutureProvider.autoDispose<List<MeasurementSetSummary>>((ref) {
+  return ref.watch(measurementRepositoryProvider).getSets();
+});
+
+final measurementSetDetailProvider =
+    FutureProvider.autoDispose.family<MeasurementSet, String>((ref, setId) {
+  return ref.watch(measurementRepositoryProvider).getSet(setId);
+});
+
+typedef VersionLookup = ({String setId, int number});
+
+final measurementVersionProvider = FutureProvider.autoDispose
+    .family<MeasurementVersion, VersionLookup>((ref, lookup) {
+  return ref
+      .watch(measurementRepositoryProvider)
+      .getVersion(setId: lookup.setId, number: lookup.number);
+});
+
+final myScansProvider = FutureProvider.autoDispose<List<ScanResult>>((ref) {
+  return ref.watch(scanRepositoryProvider).getMyScans();
+});
+
+final hasBodyScanConsentProvider = FutureProvider.autoDispose<bool>((ref) {
+  return ref.watch(scanRepositoryProvider).hasCurrentBodyScanConsent();
+});
+
+/// Polling interval for `GET /api/scans/{scanId}` (overridable in tests).
+final scanPollIntervalProvider = Provider<Duration>((ref) {
+  return const Duration(seconds: 2);
+});
+
+final scanMaxPollAttemptsProvider = Provider<int>((ref) {
+  return 30;
+});
+
+enum QuickScanStep {
+  checkingConsent,
+  needsConsent,
+  detailsAndCapture,
+  uploading,
+  processing,
+  completed,
+  failed,
+}
+
+class QuickScanState {
+  final QuickScanStep step;
+  final double? heightCm;
+  final double? weightKg;
+  final bool hasFrontPhoto;
+  final bool hasSidePhoto;
+  final bool submittingConsent;
+  final String? statusMessage;
+  final ScanResult? result;
+  final AppFailure? error;
+
+  const QuickScanState({
+    this.step = QuickScanStep.checkingConsent,
+    this.heightCm,
+    this.weightKg,
+    this.hasFrontPhoto = false,
+    this.hasSidePhoto = false,
+    this.submittingConsent = false,
+    this.statusMessage,
+    this.result,
+    this.error,
+  });
+
+  bool get canSubmitScan =>
+      heightCm != null &&
+      heightCm! >= 100 &&
+      heightCm! <= 250 &&
+      hasFrontPhoto &&
+      hasSidePhoto;
+
+  QuickScanState copyWith({
+    QuickScanStep? step,
+    double? heightCm,
+    double? weightKg,
+    bool clearWeight = false,
+    bool? hasFrontPhoto,
+    bool? hasSidePhoto,
+    bool? submittingConsent,
+    String? statusMessage,
+    bool clearStatusMessage = false,
+    ScanResult? result,
+    bool clearResult = false,
+    AppFailure? error,
+    bool clearError = false,
+  }) {
+    return QuickScanState(
+      step: step ?? this.step,
+      heightCm: heightCm ?? this.heightCm,
+      weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
+      hasFrontPhoto: hasFrontPhoto ?? this.hasFrontPhoto,
+      hasSidePhoto: hasSidePhoto ?? this.hasSidePhoto,
+      submittingConsent: submittingConsent ?? this.submittingConsent,
+      statusMessage:
+          clearStatusMessage ? null : (statusMessage ?? this.statusMessage),
+      result: clearResult ? null : (result ?? this.result),
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+class QuickScanController extends StateNotifier<QuickScanState> {
+  final ScanRepository _scanRepo;
+  final Duration _pollInterval;
+  final int _maxPollAttempts;
+
+  CapturedScanPhoto? _frontPhoto;
+  CapturedScanPhoto? _sidePhoto;
+  bool _cancelled = false;
+
+  QuickScanController({
+    required ScanRepository scanRepository,
+    required Duration pollInterval,
+    required int maxPollAttempts,
+  })  : _scanRepo = scanRepository,
+        _pollInterval = pollInterval,
+        _maxPollAttempts = maxPollAttempts,
+        super(const QuickScanState()) {
+    checkConsent();
+  }
+
+  Future<void> checkConsent() async {
+    state = state.copyWith(
+      step: QuickScanStep.checkingConsent,
+      clearError: true,
+    );
+    try {
+      final hasConsent = await _scanRepo.hasCurrentBodyScanConsent();
+      if (!mounted) return;
+      state = state.copyWith(
+        step: hasConsent
+            ? QuickScanStep.detailsAndCapture
+            : QuickScanStep.needsConsent,
+        clearError: true,
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      state = state.copyWith(
+        step: QuickScanStep.failed,
+        error: failure,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(
+        step: QuickScanStep.failed,
+        error: const UnknownFailure(),
+      );
+    }
+  }
+
+  Future<bool> grantConsent() async {
+    state = state.copyWith(submittingConsent: true, clearError: true);
+    try {
+      await _scanRepo.grantBodyScanConsent();
+      if (!mounted) return false;
+      state = state.copyWith(
+        step: QuickScanStep.detailsAndCapture,
+        submittingConsent: false,
+        clearError: true,
+      );
+      return true;
+    } on AppFailure catch (failure) {
+      if (!mounted) return false;
+      state = state.copyWith(
+        submittingConsent: false,
+        error: failure,
+      );
+      return false;
+    } catch (_) {
+      if (!mounted) return false;
+      state = state.copyWith(
+        submittingConsent: false,
+        error: const UnknownFailure(),
+      );
+      return false;
+    }
+  }
+
+  void setBodyMetrics({double? heightCm, double? weightKg}) {
+    state = state.copyWith(
+      heightCm: heightCm,
+      weightKg: weightKg,
+      clearWeight: weightKg == null,
+      clearError: true,
+    );
+  }
+
+  Future<void> setCapturedPhoto(CapturedScanPhoto photo) async {
+    if (photo.pose == ScanPhotoPose.front) {
+      await _frontPhoto?.deleteFromDevice();
+      _frontPhoto = photo;
+      if (mounted) {
+        state = state.copyWith(hasFrontPhoto: true, clearError: true);
+      }
+    } else {
+      await _sidePhoto?.deleteFromDevice();
+      _sidePhoto = photo;
+      if (mounted) {
+        state = state.copyWith(hasSidePhoto: true, clearError: true);
+      }
+    }
+  }
+
+  Future<void> clearPhoto(ScanPhotoPose pose) async {
+    if (pose == ScanPhotoPose.front) {
+      await _frontPhoto?.deleteFromDevice();
+      _frontPhoto = null;
+      if (mounted) state = state.copyWith(hasFrontPhoto: false);
+    } else {
+      await _sidePhoto?.deleteFromDevice();
+      _sidePhoto = null;
+      if (mounted) state = state.copyWith(hasSidePhoto: false);
+    }
+  }
+
+  Future<void> submitScan() async {
+    final heightCm = state.heightCm;
+    final front = _frontPhoto;
+    final side = _sidePhoto;
+
+    if (heightCm == null || heightCm < 100 || heightCm > 250) {
+      state = state.copyWith(
+        error: const ValidationFailure(
+          'Enter a valid height between 100 cm and 250 cm.',
+        ),
+      );
+      return;
+    }
+    if (front == null || side == null) {
+      state = state.copyWith(
+        error: const ValidationFailure(
+          'Please capture both your front and side photos to continue.',
+        ),
+      );
+      return;
+    }
+
+    _cancelled = false;
+    state = state.copyWith(
+      step: QuickScanStep.uploading,
+      statusMessage: 'Preparing encrypted upload…',
+      clearError: true,
+      clearResult: true,
+    );
+
+    try {
+      final uploadUrls = await _scanRepo.createScan(
+        heightCm: heightCm,
+        weightKg: state.weightKg,
+      );
+      if (!mounted || _cancelled) return;
+
+      state = state.copyWith(
+        statusMessage: 'Uploading front and side photos…',
+      );
+
+      // Photos are uploaded and immediately deleted from the device in `finally`.
+      _frontPhoto = null;
+      _sidePhoto = null;
+      await _scanRepo.uploadScanPhotosAndCleanUp(
+        frontUploadUrl: uploadUrls.frontUploadUrl,
+        sideUploadUrl: uploadUrls.sideUploadUrl,
+        frontPhoto: front,
+        sidePhoto: side,
+      );
+      if (!mounted || _cancelled) return;
+
+      state = state.copyWith(
+        hasFrontPhoto: false,
+        hasSidePhoto: false,
+        step: QuickScanStep.processing,
+        statusMessage: 'Estimating your measurements…',
+      );
+
+      await _scanRepo.dispatchScan(uploadUrls.scanId);
+      if (!mounted || _cancelled) return;
+
+      await _pollUntilComplete(uploadUrls.scanId);
+    } on PreconditionRequiredFailure catch (failure) {
+      // Backend enforces 428 if consent is missing or policy version bumped.
+      await front.deleteFromDevice();
+      await side.deleteFromDevice();
+      _frontPhoto = null;
+      _sidePhoto = null;
+      if (!mounted) return;
+      state = state.copyWith(
+        step: QuickScanStep.needsConsent,
+        hasFrontPhoto: false,
+        hasSidePhoto: false,
+        error: failure,
+      );
+    } on AppFailure catch (failure) {
+      await front.deleteFromDevice();
+      await side.deleteFromDevice();
+      _frontPhoto = null;
+      _sidePhoto = null;
+      if (!mounted) return;
+      state = state.copyWith(
+        step: QuickScanStep.failed,
+        hasFrontPhoto: false,
+        hasSidePhoto: false,
+        error: failure,
+      );
+    } catch (_) {
+      await front.deleteFromDevice();
+      await side.deleteFromDevice();
+      _frontPhoto = null;
+      _sidePhoto = null;
+      if (!mounted) return;
+      state = state.copyWith(
+        step: QuickScanStep.failed,
+        hasFrontPhoto: false,
+        hasSidePhoto: false,
+        error: const UnknownFailure(),
+      );
+    }
+  }
+
+  Future<void> _pollUntilComplete(String scanId) async {
+    for (var attempt = 0; attempt < _maxPollAttempts; attempt++) {
+      if (!mounted || _cancelled) return;
+      final scan = await _scanRepo.getScan(scanId);
+      if (!mounted || _cancelled) return;
+
+      if (scan.isCompleted) {
+        state = state.copyWith(
+          step: QuickScanStep.completed,
+          result: scan,
+          clearStatusMessage: true,
+          clearError: true,
+        );
+        return;
+      }
+
+      if (scan.isFailed) {
+        state = state.copyWith(
+          step: QuickScanStep.failed,
+          result: scan,
+          error: ServerFailure(
+            scan.errorMessage ??
+                'We could not estimate measurements from this scan. Please retake your photos or enter measurements manually.',
+          ),
+        );
+        return;
+      }
+
+      await Future<void>.delayed(_pollInterval);
+    }
+
+    if (!mounted || _cancelled) return;
+    state = state.copyWith(
+      step: QuickScanStep.failed,
+      error: const ServerFailure(
+        'Your scan is still processing. Check Scan History on the Measure tab in a moment.',
+      ),
+    );
+  }
+
+  Future<void> restartCapture() async {
+    await _cleanupPhotos();
+    if (!mounted) return;
+    state = state.copyWith(
+      step: QuickScanStep.detailsAndCapture,
+      hasFrontPhoto: false,
+      hasSidePhoto: false,
+      clearResult: true,
+      clearError: true,
+      clearStatusMessage: true,
+    );
+  }
+
+  Future<void> _cleanupPhotos() async {
+    await _frontPhoto?.deleteFromDevice();
+    await _sidePhoto?.deleteFromDevice();
+    _frontPhoto = null;
+    _sidePhoto = null;
+  }
+
+  @override
+  void dispose() {
+    _cancelled = true;
+    unawaited(_cleanupPhotos());
+    super.dispose();
+  }
+}
+
+final quickScanControllerProvider =
+    StateNotifierProvider.autoDispose<QuickScanController, QuickScanState>(
+  (ref) {
+    return QuickScanController(
+      scanRepository: ref.watch(scanRepositoryProvider),
+      pollInterval: ref.watch(scanPollIntervalProvider),
+      maxPollAttempts: ref.watch(scanMaxPollAttemptsProvider),
+    );
+  },
+);

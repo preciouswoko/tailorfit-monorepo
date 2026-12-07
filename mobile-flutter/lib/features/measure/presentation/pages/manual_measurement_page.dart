@@ -1,0 +1,388 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../shared/themes/app_colors.dart';
+import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/loading_overlay.dart';
+import '../../domain/entities/measurement_entities.dart';
+import '../state/measure_providers.dart';
+import '../widgets/unit_toggle.dart';
+
+class ManualMeasurementPage extends ConsumerStatefulWidget {
+  /// When non-null, saving appends a new immutable Manual version to this set.
+  /// When null, saving creates a new measurement set (`POST /api/measurements/sets`).
+  final MeasurementSetSummary? existingSet;
+
+  /// Optional prefilled measurements (e.g. refining a Quick Scan estimate).
+  final MeasurementValues? initialValues;
+
+  const ManualMeasurementPage({
+    super.key,
+    this.existingSet,
+    this.initialValues,
+  });
+
+  @override
+  ConsumerState<ManualMeasurementPage> createState() =>
+      _ManualMeasurementPageState();
+}
+
+class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
+  final _nameController = TextEditingController();
+  final _notesController = TextEditingController();
+  final Map<String, TextEditingController> _fieldControllers = {};
+  final Map<String, String> _fieldErrors = {};
+
+  late MeasurementUnit _unit;
+  bool _saving = false;
+  String? _formError;
+
+  @override
+  void initState() {
+    super.initState();
+    _unit = ref.read(measurementUnitProvider);
+    final existing = widget.existingSet;
+    _nameController.text = existing?.name ?? 'My measurements';
+    _notesController.text = existing?.current.notes ?? '';
+
+    final seedValues = widget.initialValues ?? existing?.current.values;
+    for (final spec in MeasurementFieldSpec.all) {
+      final cmVal = seedValues?.valueFor(spec.key);
+      _fieldControllers[spec.key] = TextEditingController(
+        text: _unit.formatForInput(cmVal),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _notesController.dispose();
+    for (final c in _fieldControllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _switchUnit(MeasurementUnit nextUnit) {
+    if (nextUnit == _unit) return;
+    for (final spec in MeasurementFieldSpec.all) {
+      final controller = _fieldControllers[spec.key]!;
+      final raw = controller.text.trim();
+      if (raw.isEmpty) continue;
+      final parsed = double.tryParse(raw);
+      if (parsed == null || parsed <= 0) continue;
+      final cm = _unit.toCm(parsed);
+      controller.text = nextUnit.formatForInput(cm);
+    }
+    setState(() {
+      _unit = nextUnit;
+      _fieldErrors.clear();
+      _formError = null;
+    });
+    ref.read(measurementUnitProvider.notifier).state = nextUnit;
+  }
+
+  void _showHowToMeasure(MeasurementFieldSpec spec) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.straighten_rounded,
+                  color: AppColors.oxblood,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'How to measure: ${spec.label}',
+                    style: AppTextStyles.heading(fontSize: 20),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close guide',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              spec.shortHint,
+              style: AppTextStyles.label(
+                color: AppColors.gold,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              spec.howToMeasure,
+              style: AppTextStyles.body(fontSize: 15),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Tip: Keep the measuring tape parallel to the floor and snug without pinching. You can enter in cm or inches — TailorFit converts automatically.',
+              style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final errors = <String, String>{};
+    final valuesMap = <String, double?>{};
+
+    for (final spec in MeasurementFieldSpec.all) {
+      final raw = _fieldControllers[spec.key]!.text.trim();
+      if (raw.isEmpty) {
+        valuesMap[spec.key] = null;
+        continue;
+      }
+      final parsed = double.tryParse(raw);
+      if (parsed == null || !parsed.isFinite) {
+        errors[spec.key] = 'Enter a valid number in ${_unit.symbol}.';
+        continue;
+      }
+      final cm = _unit.toCm(parsed);
+      if (cm < MeasurementValues.minCm || cm > MeasurementValues.maxCm) {
+        final minDisplay = _unit.formatFromCm(MeasurementValues.minCm);
+        final maxDisplay = _unit.formatFromCm(MeasurementValues.maxCm);
+        errors[spec.key] = 'Must be between $minDisplay and $maxDisplay.';
+        continue;
+      }
+      valuesMap[spec.key] = cm;
+    }
+
+    final values = MeasurementValues.fromMap(valuesMap);
+    if (errors.isNotEmpty) {
+      setState(() {
+        _fieldErrors
+          ..clear()
+          ..addAll(errors);
+        _formError = 'Please fix the highlighted measurements.';
+      });
+      return;
+    }
+
+    if (values.isEmpty) {
+      setState(() {
+        _fieldErrors.clear();
+        _formError = 'Enter at least one measurement before saving.';
+      });
+      return;
+    }
+
+    final name = _nameController.text.trim();
+    if (widget.existingSet == null && name.length > 60) {
+      setState(() {
+        _formError = 'Set name must be 60 characters or fewer.';
+      });
+      return;
+    }
+
+    final notes = _notesController.text.trim();
+    if (notes.length > 1000) {
+      setState(() {
+        _formError = 'Fit notes must be 1,000 characters or fewer.';
+      });
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _fieldErrors.clear();
+      _formError = null;
+    });
+
+    try {
+      final repo = ref.read(measurementRepositoryProvider);
+      if (widget.existingSet == null) {
+        await repo.createSet(
+          name: name.isEmpty ? null : name,
+          values: values,
+          notes: notes.isEmpty ? null : notes,
+        );
+      } else {
+        await repo.addVersion(
+          setId: widget.existingSet!.setId,
+          values: values,
+          notes: notes.isEmpty ? null : notes,
+        );
+      }
+
+      if (!mounted) return;
+      ref.invalidate(measurementSetsProvider);
+      if (widget.existingSet != null) {
+        ref.invalidate(
+          measurementSetDetailProvider(widget.existingSet!.setId),
+        );
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.existingSet == null
+                ? 'Measurement set saved.'
+                : 'New measurement version saved.',
+          ),
+        ),
+      );
+      await Navigator.of(context).maybePop(true);
+    } on ValidationFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _fieldErrors
+          ..clear()
+          ..addAll(e.fieldErrors);
+        _formError = e.message;
+      });
+    } on AppFailure catch (e) {
+      if (!mounted) return;
+      setState(() => _formError = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.existingSet != null;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEditing ? 'Update Measurements' : 'Manual Measurements'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: MeasurementUnitToggle(
+                unit: _unit,
+                onChanged: _switchUnit,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: _saving
+          ? const RingTLoadingView(message: 'Saving measurements…')
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                if (isEditing)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.champagne.withOpacity(0.22),
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: AppColors.gold.withOpacity(0.5)),
+                    ),
+                    child: Text(
+                      'Saving creates version ${widget.existingSet!.current.number + 1} for "${widget.existingSet!.name}". Earlier versions are preserved automatically.',
+                      style: AppTextStyles.body(fontSize: 13),
+                    ),
+                  )
+                else ...[
+                  TextField(
+                    controller: _nameController,
+                    maxLength: 60,
+                    decoration: const InputDecoration(
+                      labelText: 'Measurement Set Name',
+                      hintText: 'e.g. My measurements',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_formError != null)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.error),
+                    ),
+                    child: Text(
+                      _formError!,
+                      style: AppTextStyles.body(
+                        color: AppColors.error,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                for (final group in MeasurementGroup.values) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 10),
+                    child: Text(
+                      group.label,
+                      style: AppTextStyles.heading(fontSize: 18),
+                    ),
+                  ),
+                  for (final spec in MeasurementFieldSpec.all
+                      .where((s) => s.group == group)) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: TextField(
+                        key: Key('measure_field_${spec.key}'),
+                        controller: _fieldControllers[spec.key],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: '${spec.label} (${_unit.symbol})',
+                          hintText: spec.shortHint,
+                          errorText: _fieldErrors[spec.key],
+                          suffixIcon: IconButton(
+                            key: Key('guide_${spec.key}'),
+                            tooltip: 'How to measure ${spec.label}',
+                            icon: const Icon(
+                              Icons.help_outline,
+                              color: AppColors.oxblood,
+                            ),
+                            onPressed: () => _showHowToMeasure(spec),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  'Fit Notes (Optional)',
+                  style: AppTextStyles.heading(fontSize: 18),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _notesController,
+                  maxLines: 3,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    hintText:
+                        'e.g. Prefer relaxed agbada drape or slim trouser fit',
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  key: const Key('save_manual_measurements_button'),
+                  onPressed: _submit,
+                  child: Text(
+                    isEditing ? 'Save New Version' : 'Save Measurements',
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
