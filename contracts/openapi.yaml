@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.19.0
+  version: 1.19.1
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -329,6 +329,7 @@ components:
         lastSeenAtUtc: { type: string, format: date-time }
         lastIpAddress: { type: string, nullable: true }
         lastCountry: { type: string, nullable: true, description: ISO 3166 alpha-2 from IP geolocation }
+        isCurrent: { type: boolean, description: 'True for the device making this request (matched on X-TailorFit-Device-Id, else the User-Agent). The app labels it and does not offer to remove it. Always false in admin views.' }
     SecurityEvent:
       type: object
       description: One geo-tagged account event. Kept 12 months (docs/NDPA_DATA_POLICY.md).

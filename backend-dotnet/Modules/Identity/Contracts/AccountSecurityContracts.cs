@@ -16,7 +16,8 @@ public record KnownDeviceResponse(
     DateTimeOffset FirstSeenAtUtc,
     DateTimeOffset LastSeenAtUtc,
     string? LastIpAddress,
-    string? LastCountry);
+    string? LastCountry,
+    bool IsCurrent = false);
 
 public record SecurityEventResponse(
     string Id,

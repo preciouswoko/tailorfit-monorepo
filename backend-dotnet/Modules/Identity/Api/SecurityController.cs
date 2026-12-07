@@ -18,7 +18,7 @@ public sealed class SecurityController(
 {
     [HttpGet("devices")]
     public async Task<IActionResult> Devices(CancellationToken ct) =>
-        Ok(await listDevices.HandleAsync(User.UserId()!, ct));
+        Ok(await listDevices.HandleAsync(User.UserId()!, HttpContext.ClientOrigin(), ct));
 
     [HttpDelete("devices/{deviceId}")]
     public async Task<IActionResult> RemoveDevice(string deviceId, CancellationToken ct)
