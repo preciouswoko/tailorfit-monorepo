@@ -220,11 +220,17 @@ public sealed class VerifyLogin(
     }
 }
 
+/// <summary>The caller's devices. IsCurrent marks the one making this request, so the app never offers to remove it.</summary>
 public sealed class ListMyDevices(IKnownDeviceRepository devices)
 {
-    public async Task<IReadOnlyList<KnownDeviceResponse>> HandleAsync(string userId, CancellationToken ct = default) =>
-        (await devices.ListForUserAsync(userId, ct)).Where(d => d.IsActive)
-            .OrderByDescending(d => d.LastSeenAtUtc).Select(SecurityMapping.ToResponse).ToList();
+    public async Task<IReadOnlyList<KnownDeviceResponse>> HandleAsync(string userId, ClientOrigin origin, CancellationToken ct = default)
+    {
+        var currentKey = DeviceKeys.For(origin);
+        return (await devices.ListForUserAsync(userId, ct)).Where(d => d.IsActive)
+            .OrderByDescending(d => d.LastSeenAtUtc)
+            .Select(d => SecurityMapping.ToResponse(d) with { IsCurrent = d.DeviceKey == currentKey })
+            .ToList();
+    }
 }
 
 /// <summary>Forgets a device and ends its sessions; its next sign-in needs an emailed code.</summary>

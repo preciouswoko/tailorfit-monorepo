@@ -70,6 +70,9 @@ public partial class AccountSecurityTests(TailorFitApiFactory api)
 
         var devices = await owner.GetFromJsonAsync<List<KnownDeviceResponse>>("/api/security/me/devices");
         Assert.Equal(2, devices!.Count);
+        // Only the device asking is marked current, so the app never offers to remove it.
+        Assert.Single(devices, d => d.IsCurrent);
+        Assert.Equal(devices.OrderBy(d => d.FirstSeenAtUtc).First().Id, devices.Single(d => d.IsCurrent).Id);
         var notifications = await owner.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me");
         Assert.Contains(notifications!, n => n.Title == "New device signed in");
 
