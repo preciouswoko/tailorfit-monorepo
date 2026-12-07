@@ -27,16 +27,15 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
 
   CameraController? _cameraController;
   bool _cameraInitializing = false;
+  bool _cameraAttempted = false;
   bool _capturing = false;
   String? _cameraNotice;
 
-  @override
-  void initState() {
-    super.initState();
-    _initCameraBestEffort();
-  }
-
-  Future<void> _initCameraBestEffort() async {
+  Future<void> _ensureCameraForCapture() async {
+    if (_cameraAttempted || _cameraInitializing || _cameraController != null) {
+      return;
+    }
+    _cameraAttempted = true;
     setState(() => _cameraInitializing = true);
     try {
       final cameras = await availableCameras();
@@ -75,6 +74,13 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             'Camera preview unavailable right now. Ensure camera permission is granted.';
       });
     }
+  }
+
+  Future<void> _releaseCamera() async {
+    final controller = _cameraController;
+    _cameraController = null;
+    _cameraAttempted = false;
+    await controller?.dispose();
   }
 
   @override
@@ -132,6 +138,18 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(quickScanControllerProvider);
     final unit = ref.watch(measurementUnitProvider);
+
+    // Only request camera access once current NDPA consent is verified and capture begins.
+    if (state.step == QuickScanStep.detailsAndCapture && !_cameraAttempted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureCameraForCapture();
+      });
+    } else if (state.step != QuickScanStep.detailsAndCapture &&
+        _cameraController != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _releaseCamera();
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -197,8 +215,11 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               context.pop(true);
             },
             onRefineManually: () async {
+              ref.invalidate(measurementSetsProvider);
+              ref.invalidate(myScansProvider);
               final sets = await ref
-                  .read(measurementSetsProvider.future)
+                  .read(measurementRepositoryProvider)
+                  .getSets()
                   .catchError((_) => const <MeasurementSetSummary>[]);
               if (!context.mounted) return;
               final existing = sets.isNotEmpty ? sets.first : null;
