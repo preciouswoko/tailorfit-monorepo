@@ -17,7 +17,13 @@ final class NetworkFailure extends AppFailure {
 }
 
 final class ValidationFailure extends AppFailure {
-  const ValidationFailure(super.message, {super.statusCode = 400});
+  final Map<String, String> fieldErrors;
+
+  const ValidationFailure(
+    super.message, {
+    super.statusCode = 400,
+    this.fieldErrors = const {},
+  });
 }
 
 final class UnauthorizedFailure extends AppFailure {
@@ -30,6 +36,12 @@ final class ForbiddenFailure extends AppFailure {
   const ForbiddenFailure([
     super.message = 'You do not have permission to perform this action.',
   ]) : super(statusCode: 403);
+}
+
+final class NotFoundFailure extends AppFailure {
+  const NotFoundFailure([
+    super.message = 'The requested item was not found.',
+  ]) : super(statusCode: 404);
 }
 
 final class ConflictFailure extends AppFailure {

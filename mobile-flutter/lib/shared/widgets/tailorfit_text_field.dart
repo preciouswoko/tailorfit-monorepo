@@ -6,24 +6,32 @@ class TailorFitTextField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final String? hint;
+  final String? errorText;
+  final bool obscureText;
   final TextInputType keyboardType;
   final TextInputAction textInputAction;
-  final bool obscureText;
-  final Widget? suffixIcon;
   final String? Function(String?)? validator;
+  final Widget? suffixIcon;
   final int? maxLength;
+  final int maxLines;
+  final bool enabled;
+  final ValueChanged<String>? onChanged;
 
   const TailorFitTextField({
     super.key,
     required this.controller,
     required this.label,
     this.hint,
+    this.errorText,
+    this.obscureText = false,
     this.keyboardType = TextInputType.text,
     this.textInputAction = TextInputAction.next,
-    this.obscureText = false,
-    this.suffixIcon,
     this.validator,
+    this.suffixIcon,
     this.maxLength,
+    this.maxLines = 1,
+    this.enabled = true,
+    this.onChanged,
   });
 
   @override
@@ -35,13 +43,19 @@ class TailorFitTextField extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
+          obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
-          obscureText: obscureText,
           validator: validator,
           maxLength: maxLength,
+          maxLines: obscureText ? 1 : maxLines,
+          enabled: enabled,
+          onChanged: onChanged,
+          style: AppTextStyles.body(),
           decoration: InputDecoration(
             hintText: hint,
+            errorText: errorText,
+            hintStyle: AppTextStyles.body(color: AppColors.muted),
             suffixIcon: suffixIcon,
             counterText: '',
           ),

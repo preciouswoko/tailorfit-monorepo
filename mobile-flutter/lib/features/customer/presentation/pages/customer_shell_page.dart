@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
@@ -38,27 +39,29 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
           ),
         ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(current.$2, size: 52, color: AppColors.oxblood),
-              const SizedBox(height: 16),
-              Text(
-                'Customer ${current.$1}',
-                style: AppTextStyles.heading(fontSize: 24),
+      body: _tabIndex == 4
+          ? const ProfileSecuritySection()
+          : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(current.$2, size: 52, color: AppColors.oxblood),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Customer ${current.$1}',
+                      style: AppTextStyles.heading(fontSize: 24),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Signed in as $email',
+                      style: AppTextStyles.body(color: AppColors.muted),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Signed in as $email',
-                style: AppTextStyles.body(color: AppColors.muted),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),

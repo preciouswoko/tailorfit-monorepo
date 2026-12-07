@@ -239,6 +239,13 @@ class AuthController extends Notifier<AuthState> {
     await ref.read(authRepositoryProvider).logout();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
+
+  /// Clears locally stored tokens without calling `/api/auth/logout` (used
+  /// after `/api/security/me/sign-out-everywhere` already revoked all sessions).
+  Future<void> clearLocalSession() async {
+    await ref.read(tokenStorageProvider).clear();
+    state = const AuthState(status: AuthStatus.unauthenticated);
+  }
 }
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
