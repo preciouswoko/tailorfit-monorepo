@@ -34,10 +34,69 @@ internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<Delive
 
         builder.HasMany(l => l.Offers).WithOne().HasForeignKey(o => o.LegId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(l => l.Offers).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(l => l.Handovers).WithOne().HasForeignKey(h => h.LegId).OnDelete(DeleteBehavior.Restrict);
+        builder.Navigation(l => l.Handovers).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.Property(l => l.PickupCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
+        builder.Property(l => l.DropoffCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
+        builder.Property(l => l.OrderMoveDue).HasMaxLength(32);
+        builder.HasIndex(l => l.OrderMoveDue).HasFilter("\"OrderMoveDue\" IS NOT NULL");
 
         builder.Ignore(l => l.PendingOffer);
+        builder.Ignore(l => l.NextHandover);
+        builder.Ignore(l => l.NextStop);
         builder.Ignore(l => l.IsOpen);
         builder.Ignore(l => l.ExpectedRiderPayMinor);
+    }
+}
+
+internal sealed class LegHandoverConfiguration : IEntityTypeConfiguration<LegHandover>
+{
+    public void Configure(EntityTypeBuilder<LegHandover> builder)
+    {
+        builder.ToTable("DeliveryLegHandovers");
+        builder.HasKey(h => h.Id);
+        builder.Property(h => h.Id).HasMaxLength(16);
+        builder.Property(h => h.LegId).HasMaxLength(16);
+        builder.Property(h => h.Stage).HasConversion<string>().HasMaxLength(16);
+        builder.Property(h => h.RiderUserId).HasMaxLength(64);
+        builder.Property(h => h.PhotoObjectKey).HasMaxLength(200);
+        // One proof per handover: a second one for the same stage is refused by the database too.
+        builder.HasIndex(h => new { h.LegId, h.Stage }).IsUnique();
+    }
+}
+
+internal sealed class CustomerHandoverSettingsConfiguration : IEntityTypeConfiguration<CustomerHandoverSettings>
+{
+    public void Configure(EntityTypeBuilder<CustomerHandoverSettings> builder)
+    {
+        builder.ToTable("CustomerHandoverSettings");
+        builder.HasKey(s => s.CustomerUserId);
+        builder.Property(s => s.CustomerUserId).HasMaxLength(64);
+    }
+}
+
+internal sealed class CustomerHandoverSettingsRepository(TailorFitDbContext db) : ICustomerHandoverSettingsRepository
+{
+    private const string UniqueViolation = "23505";
+
+    public Task<CustomerHandoverSettings?> FindAsync(string customerUserId, CancellationToken ct = default) =>
+        db.Set<CustomerHandoverSettings>().FirstOrDefaultAsync(s => s.CustomerUserId == customerUserId, ct);
+
+    public void Add(CustomerHandoverSettings settings) => db.Set<CustomerHandoverSettings>().Add(settings);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
     }
 }
 
@@ -64,7 +123,7 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
 
     private DbSet<DeliveryLeg> Legs => db.Set<DeliveryLeg>();
     private DbSet<LegOffer> Offers => db.Set<LegOffer>();
-    private IQueryable<DeliveryLeg> WithOffers => Legs.Include(l => l.Offers);
+    private IQueryable<DeliveryLeg> WithOffers => Legs.Include(l => l.Offers).Include(l => l.Handovers).AsSplitQuery();
 
     public Task<DeliveryLeg?> FindAsync(string legId, CancellationToken ct = default) =>
         WithOffers.FirstOrDefaultAsync(l => l.Id == legId, ct);
@@ -119,7 +178,7 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(l => l.CreatedAtUtc).ThenBy(l => l.Id)
             .Skip(page.Skip).Take(page.PageSize)
-            .Include(l => l.Offers).AsSplitQuery()
+            .Include(l => l.Offers).Include(l => l.Handovers).AsSplitQuery()
             .ToListAsync(ct);
         return (items, total);
     }
@@ -130,6 +189,12 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
             .OrderBy(l => l.CompletedAtUtc).ThenBy(l => l.Id)
             .Take(limit)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<DeliveryLeg>> ListActiveForRiderAsync(string riderUserId, CancellationToken ct = default) =>
+        await WithOffers.Where(l => l.RiderUserId == riderUserId && l.Status == LegStatus.Assigned).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default) =>
+        await WithOffers.Where(l => l.OrderMoveDue != null).OrderBy(l => l.UpdatedAtUtc).ThenBy(l => l.Id).Take(limit).ToListAsync(ct);
 
     public void Add(DeliveryLeg leg) => Legs.Add(leg);
 

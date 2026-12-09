@@ -63,8 +63,10 @@ public class DispatchTests(TailorFitApiFactory api)
         var trip = await AdminTripAsync(accepted.Trip.TripId);
         Assert.Equal((TripFee, 9_000, (long?)RiderPay, nearId), (trip.FeeMinor, trip.RiderShareBps, trip.RiderPayMinor, trip.RiderId));
 
-        // The tailor receiving the fabric completes the trip.
-        await MoveAsync(tailor, orderId, "MaterialReceived");
+        // The verified handovers (customer's code at pickup, tailor's at drop-off) complete the trip.
+        await TestHandovers.HandOverAsync(api, near, customer, orderId, "pickup");
+        await TestHandovers.HandOverAsync(api, near, tailor, orderId, "dropoff");
+        Assert.Equal("MaterialReceived", (await TimelineAsync(customer, orderId)).Status);
         var mine = await TripsAsync(near, "completed");
         Assert.Equal(accepted.Trip.TripId, Assert.Single(mine.Items).TripId);
         Assert.NotNull(mine.Items[0].CompletedAtUtc);
@@ -126,7 +128,8 @@ public class DispatchTests(TailorFitApiFactory api)
         await MoveAsync(tailor, orderId, "Accepted");
         await PayAsync(orderId);
         await AnswerAsync(fabricRider, Assert.Single(await OffersAsync(fabricRider)).OfferId, "accept");
-        await MoveAsync(tailor, orderId, "MaterialReceived");
+        await TestHandovers.HandOverAsync(api, fabricRider, customer, orderId, "pickup");
+        await TestHandovers.HandOverAsync(api, fabricRider, tailor, orderId, "dropoff");
 
         var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.031, place.Lng + 0.03);
         await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
@@ -137,11 +140,12 @@ public class DispatchTests(TailorFitApiFactory api)
         await AnswerAsync(garmentRider, offer.OfferId, "accept");
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Rider on the way");
 
-        await MoveAsync(garmentRider, orderId, "OutForDelivery");
-        await MoveAsync(garmentRider, orderId, "Delivered");
+        await TestHandovers.HandOverAsync(api, garmentRider, tailor, orderId, "pickup");
+        Assert.Equal("OutForDelivery", (await TimelineAsync(customer, orderId)).Status);
+        await TestHandovers.HandOverAsync(api, garmentRider, customer, orderId, "dropoff");
+        Assert.Equal("Delivered", (await TimelineAsync(customer, orderId)).Status);
         Assert.Equal("Completed", Assert.Single((await TripsAsync(garmentRider, "completed")).Items).Status);
         Assert.Equal(2, (await AdminTripsForOrderAsync(orderId)).Count(t => t.Status == "Completed"));
-        _ = customer;
     }
 
     [Fact]
@@ -257,9 +261,12 @@ public class DispatchTests(TailorFitApiFactory api)
         }
     }
 
+    private static int _places;
+
+    /// <summary>A fresh spot for each call, 0.1 degrees (about 11 km) from the last, so tests never share riders.</summary>
     private static (double Lat, double Lng) NewPlace()
     {
-        var n = Random.Shared.Next(1, 400);
+        var n = Interlocked.Increment(ref _places) * 2;
         return (-30 + n * 0.1, 140 + n * 0.1);
     }
 

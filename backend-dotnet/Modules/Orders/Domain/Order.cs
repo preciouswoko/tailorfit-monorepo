@@ -77,6 +77,12 @@ public sealed class Order
     /// <summary>True when the customer collects the garment from the tailor instead of a rider delivering it.</summary>
     public bool IsSelfPickup => Delivery?.Method == DeliveryMethod.SelfPickup;
 
+    /// <summary>
+    /// True when TailorFit riders carry this order (T20). Their handovers are proven with a code and a photo (T21), so
+    /// the fabric arriving and the garment leaving or arriving are recorded by dispatch, never typed in by hand.
+    /// </summary>
+    public bool HasRiderTrips => Delivery?.Method == DeliveryMethod.Delivery;
+
     public static Order Place(OrderPlacement placement, DateTimeOffset now)
     {
         CheckDelivery(placement);

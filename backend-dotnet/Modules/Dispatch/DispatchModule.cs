@@ -5,6 +5,7 @@ using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Infrastructure;
 using TailorFit.Modules.Dispatch.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Riders.Contracts;
 
 namespace TailorFit.Modules.Dispatch;
 
@@ -23,6 +24,20 @@ public static class DispatchModule
         services.AddScoped<OrderDispatchListener>();
         services.AddScoped<IOrderStatusChangedHandler>(sp => sp.GetRequiredService<OrderDispatchListener>());
         services.AddScoped<DispatchSweep>();
+
+        // Handover proof and live tracking (T21).
+        services.AddMemoryCache();
+        services.AddScoped<TripEtaCalculator>();
+        services.AddScoped<HandoverFollowUp>();
+        services.AddScoped<ICustomerHandoverSettingsRepository, CustomerHandoverSettingsRepository>();
+        services.AddScoped<HandoverPinPolicy>();
+        services.AddScoped<GetMyHandoverPin>();
+        services.AddScoped<SetMyHandoverPin>();
+        services.AddScoped<RequestHandoverPhotoUpload>();
+        services.AddScoped<ConfirmHandover>();
+        services.AddScoped<GetMyTrip>();
+        services.AddScoped<GetOrderTracking>();
+        services.AddScoped<IRiderLocationListener, RiderLocationBroadcaster>();
 
         services.AddScoped<ListMyTripOffers>();
         services.AddScoped<AcceptTripOffer>();

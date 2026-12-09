@@ -28,8 +28,11 @@ public class OrderTransitionTests
         OrderStatus.Rework
     ];
 
-    /// <summary>Who may make this move, for an order that does or doesn't need material collected and was disputed at Sewing.</summary>
-    private static OrderActor[] Expected(OrderStatus from, OrderStatus to, bool pickup)
+    /// <summary>
+    /// Who may make this move, for an order that does or doesn't need material collected, is or isn't carried by
+    /// TailorFit riders (whose handovers move it, T21), and was disputed at Sewing.
+    /// </summary>
+    private static OrderActor[] Expected(OrderStatus from, OrderStatus to, bool pickup, bool riderTrips)
     {
         switch (from, to)
         {
@@ -39,15 +42,15 @@ public class OrderTransitionTests
             case (OrderStatus.Accepted, OrderStatus.Cancelled): return [C, T, A, S];
             case (OrderStatus.Paid, OrderStatus.MaterialPickup): return pickup ? [S, A] : [];
             case (OrderStatus.Paid, OrderStatus.TimelineIssued): return pickup ? [] : [T];
-            case (OrderStatus.MaterialPickup, OrderStatus.MaterialReceived): return [T, S];
+            case (OrderStatus.MaterialPickup, OrderStatus.MaterialReceived): return riderTrips ? [S, A] : [T, S, A];
             case (OrderStatus.MaterialReceived, OrderStatus.TimelineIssued): return [T];
             case (OrderStatus.TimelineIssued, OrderStatus.Cutting): return [T];
             case (OrderStatus.Cutting, OrderStatus.Sewing): return [T];
             case (OrderStatus.Sewing, OrderStatus.FittingQC): return [T];
             case (OrderStatus.FittingQC, OrderStatus.Sewing): return [T];
             case (OrderStatus.FittingQC, OrderStatus.ReadyForPickup): return [T];
-            case (OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery): return [R, S];
-            case (OrderStatus.OutForDelivery, OrderStatus.Delivered): return [R, S];
+            case (OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery): return riderTrips ? [S, A] : [R, S, A];
+            case (OrderStatus.OutForDelivery, OrderStatus.Delivered): return riderTrips ? [S, A] : [R, S, A];
             case (OrderStatus.Delivered, OrderStatus.Completed): return [C, S];
             case (OrderStatus.Delivered, OrderStatus.Rework): return [C, A];
             case (OrderStatus.Rework, OrderStatus.Sewing): return [T];
@@ -65,15 +68,16 @@ public class OrderTransitionTests
     {
         var mismatches = new List<string>();
         foreach (var pickup in new[] { true, false })
-            foreach (var from in Enum.GetValues<OrderStatus>())
-                foreach (var to in Enum.GetValues<OrderStatus>())
-                    foreach (var actor in Enum.GetValues<OrderActor>())
-                    {
-                        var order = OrderAt(from, pickup, beforeDispute: OrderStatus.Sewing);
-                        var allowed = OrderTransitions.Find(order, to, actor).Rule is not null;
-                        if (allowed != Expected(from, to, pickup).Contains(actor))
-                            mismatches.Add($"{from}->{to} by {actor} (pickup {pickup}): table says {(allowed ? "allowed" : "refused")}");
-                    }
+            foreach (var riderTrips in new[] { true, false })
+                foreach (var from in Enum.GetValues<OrderStatus>())
+                    foreach (var to in Enum.GetValues<OrderStatus>())
+                        foreach (var actor in Enum.GetValues<OrderActor>())
+                        {
+                            var order = OrderAt(from, pickup, beforeDispute: OrderStatus.Sewing, riderTrips: riderTrips);
+                            var allowed = OrderTransitions.Find(order, to, actor).Rule is not null;
+                            if (allowed != Expected(from, to, pickup, riderTrips).Contains(actor))
+                                mismatches.Add($"{from}->{to} by {actor} (pickup {pickup}, rider trips {riderTrips}): table says {(allowed ? "allowed" : "refused")}");
+                        }
 
         Assert.Empty(mismatches);
     }
@@ -99,6 +103,23 @@ public class OrderTransitionTests
         var needReason = OrderTransitions.Rules.Where(r =>
             r.To is OrderStatus.Cancelled or OrderStatus.Disputed or OrderStatus.Rework || r.From == OrderStatus.Disputed);
         Assert.All(needReason, r => Assert.True(r.ReasonRequired, $"{r.From}->{r.To}"));
+    }
+
+    [Fact]
+    public void With_rider_trips_only_a_verified_handover_or_an_admin_with_a_reason_moves_the_goods()
+    {
+        var waiting = OrderAt(OrderStatus.MaterialPickup, pickup: true, riderTrips: true);
+        Assert.Contains("4-digit code", waiting.Apply(OrderStatus.MaterialReceived, T, "tlr", null, Now)!.Message);
+        Assert.DoesNotContain(OrderStatus.MaterialReceived, OrderTransitions.NextFor(waiting, T));
+        Assert.Equal(OrderRefusalKind.Invalid, waiting.Apply(OrderStatus.MaterialReceived, A, "adm", " ", Now)!.Kind);
+        Assert.Null(waiting.Apply(OrderStatus.MaterialReceived, A, "adm", "Rider's phone died at the tailor's", Now));
+
+        var ready = OrderAt(OrderStatus.ReadyForPickup, riderTrips: true);
+        ready.AddRider("rdr", Now);
+        Assert.Equal(OrderRefusalKind.NotAllowed, ready.Apply(OrderStatus.OutForDelivery, R, "rdr", null, Now)!.Kind);
+        Assert.Empty(OrderTransitions.NextFor(ready, R));
+        Assert.Null(ready.Apply(OrderStatus.OutForDelivery, S, null, null, Now));
+        Assert.Null(ready.Apply(OrderStatus.Delivered, S, null, null, Now));
     }
 
     [Fact]
@@ -196,10 +217,11 @@ public class OrderTransitionTests
     }
 
     /// <summary>An order already at a state, built by setting its private fields (the table, not the path, is under test).</summary>
-    private static Order OrderAt(OrderStatus status, bool pickup = false, OrderStatus? beforeDispute = null)
+    private static Order OrderAt(OrderStatus status, bool pickup = false, OrderStatus? beforeDispute = null, bool riderTrips = false)
     {
         var order = Place("Senator", 30_000_00, pickup);
         Set(order, nameof(Order.Status), status);
+        if (riderTrips) Set(order, nameof(Order.Delivery), RiderDelivery(pickup));
         if (status == OrderStatus.Disputed) Set(order, nameof(Order.StatusBeforeDispute), beforeDispute);
         return order;
     }
@@ -229,6 +251,10 @@ public class OrderTransitionTests
         return new OrderCharges(
             priceMinor, garmentTax, legs, delivery, deliveryTax, 0, 0, priceMinor + delivery, garmentTax + deliveryTax, "TAX-TEST", "VAT", "NG", VatBps);
     }
+
+    /// <summary>A rider-delivery snapshot; only the method matters to the transition table.</summary>
+    private static OrderDelivery RiderDelivery(bool pickup) => new(
+        DeliveryMethod.Delivery, false, 6.6, 3.3, null, null, 12_000, 1_800, 0, 0, 0, 0, 0, pickup, pickup ? 12_000 : 0, 0, 0, 0, 0, 0);
 
     private static void Set(Order order, string property, object? value) =>
         typeof(Order).GetProperty(property, BindingFlags.Public | BindingFlags.Instance)!.SetValue(order, value);

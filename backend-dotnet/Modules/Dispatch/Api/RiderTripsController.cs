@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Dispatch.Application;
+using TailorFit.Modules.Dispatch.Contracts;
 
 namespace TailorFit.Modules.Dispatch.Api;
 
@@ -14,7 +15,10 @@ public sealed class RiderTripsController(
     ListMyTripOffers listOffers,
     AcceptTripOffer accept,
     DeclineTripOffer decline,
-    ListMyTrips listTrips) : ControllerBase
+    ListMyTrips listTrips,
+    GetMyTrip getTrip,
+    RequestHandoverPhotoUpload photoUpload,
+    ConfirmHandover confirmHandover) : ControllerBase
 {
     [HttpGet("offers")]
     public async Task<IActionResult> Offers(CancellationToken ct) =>
@@ -38,6 +42,29 @@ public sealed class RiderTripsController(
     public async Task<IActionResult> Trips([FromQuery] string? group, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
     {
         var result = await listTrips.HandleAsync(User.UserId()!, group, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("trips/{tripId}")]
+    public async Task<IActionResult> Trip(string tripId, CancellationToken ct)
+    {
+        var result = await getTrip.HandleAsync(User.UserId()!, tripId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>A pre-signed URL for the photo of the trip's next handover (stage is pickup or dropoff).</summary>
+    [HttpPost("trips/{tripId}/handovers/{stage}/photo")]
+    public async Task<IActionResult> HandoverPhoto(string tripId, string stage, [FromBody] HandoverPhotoUploadRequest request, CancellationToken ct)
+    {
+        var result = await photoUpload.HandleAsync(User.UserId()!, tripId, stage, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Records the handover with the other person's 4-digit code and the uploaded photo.</summary>
+    [HttpPost("trips/{tripId}/handovers/{stage}")]
+    public async Task<IActionResult> Handover(string tripId, string stage, [FromBody] ConfirmHandoverRequest request, CancellationToken ct)
+    {
+        var result = await confirmHandover.HandleAsync(User.UserId()!, tripId, stage, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

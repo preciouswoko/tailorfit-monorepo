@@ -5,7 +5,7 @@ namespace TailorFit.Modules.Dispatch.Application;
 
 public interface IDeliveryLegRepository
 {
-    /// <summary>The trip with its offers, tracked for changes.</summary>
+    /// <summary>The trip with its offers and handovers, tracked for changes.</summary>
     Task<DeliveryLeg?> FindAsync(string legId, CancellationToken ct = default);
 
     /// <summary>The trip an offer belongs to, tracked for changes.</summary>
@@ -33,9 +33,26 @@ public interface IDeliveryLegRepository
     /// <summary>Trips completed at or after <paramref name="since"/> with a rider, oldest first, untracked.</summary>
     Task<IReadOnlyList<DeliveryLeg>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default);
 
+    /// <summary>Trips this rider is carrying now, tracked.</summary>
+    Task<IReadOnlyList<DeliveryLeg>> ListActiveForRiderAsync(string riderUserId, CancellationToken ct = default);
+
+    /// <summary>Trips whose verified handover hasn't reached the order yet, oldest first, tracked.</summary>
+    Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default);
+
     void Add(DeliveryLeg leg);
 
     /// <summary>Saves, or returns false when another request changed the trip, or planned the same trip, first.</summary>
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
+public interface ICustomerHandoverSettingsRepository
+{
+    /// <summary>The customer's settings, tracked, or null when they never changed them (the PIN is then on).</summary>
+    Task<CustomerHandoverSettings?> FindAsync(string customerUserId, CancellationToken ct = default);
+
+    void Add(CustomerHandoverSettings settings);
+
+    /// <summary>Saves, or returns false when another request saved the same customer's settings first.</summary>
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 

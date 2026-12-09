@@ -15,6 +15,7 @@ public static class NotificationModule
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IDeviceTokenRepository, DeviceTokenRepository>();
         services.AddSingleton<IRealtimeChannel, SignalRRealtimeChannel>();
+        services.AddSingleton<ILiveUpdates, SignalRLiveUpdates>();
         services.AddSingleton<IPushChannel, FirebasePushChannel>();
         services.AddSingleton<IEmailChannel, ResendEmailChannel>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
