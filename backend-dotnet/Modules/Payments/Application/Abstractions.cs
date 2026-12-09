@@ -1,3 +1,4 @@
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Payments.Domain;
 
 namespace TailorFit.Modules.Payments.Application;
@@ -25,7 +26,62 @@ public interface IPaymentProvider
 
     /// <summary>The event in a webhook whose signature was already checked, or null when it can't be read.</summary>
     ProviderWebhookEvent? ReadWebhook(ReadOnlySpan<byte> rawBody);
+
+    /// <summary>Returns part or all of a captured payment to the customer.</summary>
+    Task<ProviderRefundResult> RefundAsync(ProviderRefundRequest request, CancellationToken ct = default);
+
+    /// <summary>What the provider says about a refund it accepted earlier.</summary>
+    Task<ProviderRefundResult> GetRefundAsync(string providerRefundId, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Sends money to tailors' and riders' bank accounts (Paystack Transfers today). Kept apart from checkout so another
+/// provider can take payouts without taking payments.
+/// </summary>
+public interface IPayoutProvider
+{
+    /// <summary>Used in ledger account names, for example "paystack".</summary>
+    string Name { get; }
+
+    bool IsConfigured { get; }
+
+    /// <summary>Banks money can be sent to in this currency, or null when the provider couldn't be reached.</summary>
+    Task<IReadOnlyList<ProviderBank>?> ListBanksAsync(string currency, CancellationToken ct = default);
+
+    /// <summary>Asks the bank whose account this is. Outcome Succeeded carries the holder's name; Failed means no such account.</summary>
+    Task<ProviderAccountLookup> ResolveAccountAsync(string accountNumber, string bankCode, CancellationToken ct = default);
+
+    /// <summary>Registers the account as a transfer recipient and returns its code, or null when refused or unreachable.</summary>
+    Task<string?> CreateRecipientAsync(string accountName, string accountNumber, string bankCode, string currency, CancellationToken ct = default);
+
+    /// <summary>Sends a transfer. Sending the same reference again never pays twice.</summary>
+    Task<ProviderTransferResult> TransferAsync(ProviderTransferRequest request, CancellationToken ct = default);
+
+    /// <summary>What happened to the transfer with this reference. NotFound means the provider never received it.</summary>
+    Task<ProviderTransferResult> VerifyTransferAsync(string reference, CancellationToken ct = default);
+}
+
+/// <summary>How a provider call ended. Unreachable means we don't know: retry or check later, never assume.</summary>
+public enum ProviderOutcome
+{
+    Succeeded,
+    Pending,
+    Failed,
+    NotFound,
+    Unreachable
+}
+
+public sealed record ProviderBank(string Code, string Name);
+
+public sealed record ProviderAccountLookup(ProviderOutcome Outcome, string? AccountName);
+
+public sealed record ProviderTransferRequest(string Reference, string RecipientCode, long AmountMinor, string Currency, string Reason);
+
+public sealed record ProviderTransferResult(ProviderOutcome Outcome, string? TransferCode, string? Detail);
+
+public sealed record ProviderRefundRequest(string PaymentReference, long AmountMinor, string Currency, string Note);
+
+public sealed record ProviderRefundResult(ProviderOutcome Outcome, string? RefundId, string? Detail);
 
 public sealed record ProviderCheckoutRequest(string Reference, string Email, long AmountMinor, string Currency, string OrderId);
 
@@ -36,8 +92,12 @@ public sealed record ProviderTransaction(
     string Reference, bool Succeeded, bool Failed, string Status, long AmountMinor, string Currency, string? ProviderTransactionId,
     DateTimeOffset? PaidAtUtc);
 
-/// <summary><see cref="IsChargeSucceeded"/> marks the events worth settling; the rest are acknowledged and ignored.</summary>
-public sealed record ProviderWebhookEvent(string Type, string? Reference, bool IsChargeSucceeded);
+/// <summary>
+/// <see cref="IsChargeSucceeded"/> marks payments worth settling. For transfer events <see cref="Reference"/> is the
+/// payout's reference; for refund events it is the refunded payment's reference. Each is re-checked with the provider's
+/// API before anything changes; the rest are acknowledged and ignored.
+/// </summary>
+public sealed record ProviderWebhookEvent(string Type, string? Reference, bool IsChargeSucceeded, bool IsTransfer = false, bool IsRefund = false);
 
 public interface IPaymentRepository
 {
@@ -54,6 +114,15 @@ public interface IPaymentRepository
 public interface ILedgerQueries
 {
     Task<long> EscrowBalanceAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>What postings of this kind took out of the order's escrow, net of what they put back.</summary>
+    Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default);
+
+    /// <summary>Which of these idempotency keys are already posted.</summary>
+    Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default);
+
+    /// <summary>Orders whose escrow still holds money, oldest posting first.</summary>
+    Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, CancellationToken ct = default);
     Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForOrderAsync(string orderId, CancellationToken ct = default);
 
     /// <summary>Everything reconciliation compares. Fine at launch volumes; page by date when it grows.</summary>
@@ -63,4 +132,53 @@ public interface ILedgerQueries
 public sealed record ReconciliationData(
     IReadOnlyList<Payment> Payments,
     IReadOnlyList<(string TransactionId, string Kind, string? PaymentId, long Sum, long Debits, long TaxCredits)> Transactions,
-    IReadOnlyList<(string OrderId, long Balance)> EscrowBalances);
+    IReadOnlyList<(string OrderId, long Balance)> EscrowBalances,
+    IReadOnlyList<(string OrderId, long Captured)> EscrowCaptured,
+    IReadOnlyList<(string OrderId, long EscrowMinor)> QueuedRefunds,
+    IReadOnlyList<(string UserId, long Balance)> PayableBalances,
+    IReadOnlyList<(string UserId, long Owed)> PayoutsOutstanding);
+
+/// <summary>Payouts, refunds, payout bank accounts and the freeze switch (T24).</summary>
+public interface IPayoutRepository
+{
+    /// <summary>The freeze switch, tracked; a default (not frozen) one is added when none exists yet.</summary>
+    Task<PayoutControl> GetControlAsync(CancellationToken ct = default);
+
+    Task<PayoutAccount?> FindAccountAsync(string userId, CancellationToken ct = default);
+    Task<Payout?> FindPayoutAsync(string payoutId, CancellationToken ct = default);
+    Task<Payout?> FindPayoutByReferenceAsync(string reference, CancellationToken ct = default);
+
+    Task<(IReadOnlyList<Payout> Items, int Total)> SearchPayoutsAsync(
+        string? userId, PayoutStatus? status, PageRequest page, CancellationToken ct = default);
+
+    /// <summary>Ids of payouts in these states not touched since <paramref name="before"/>, oldest first.</summary>
+    Task<IReadOnlyList<string>> ListPayoutIdsAsync(
+        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default);
+
+    Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default);
+    Task<IReadOnlyList<Refund>> ListRefundsForOrderAsync(string orderId, CancellationToken ct = default);
+    Task<IReadOnlyList<Payout>> ListPayoutsForOrderAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>Ids of refunds in these states not touched since <paramref name="before"/>, oldest first.</summary>
+    Task<IReadOnlyList<string>> ListRefundIdsAsync(
+        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default);
+
+    /// <summary>Refunds of this payment the provider hasn't finished yet.</summary>
+    Task<IReadOnlyList<string>> ListOpenRefundIdsForPaymentAsync(string paymentReference, CancellationToken ct = default);
+
+    /// <summary>Escrow reserved by refunds that are queued but not yet posted to the ledger.</summary>
+    Task<long> QueuedRefundEscrowAsync(string orderId, CancellationToken ct = default);
+
+    Task<bool> RefundExistsAsync(string idempotencyKey, CancellationToken ct = default);
+
+    /// <summary>Tax already returned (or on its way back) on this payment.</summary>
+    Task<long> RefundedTaxAsync(string paymentId, CancellationToken ct = default);
+
+    void Add(PayoutAccount account);
+    void Add(Payout payout);
+    void Add(Refund refund);
+    void Add(LedgerTransaction transaction);
+
+    /// <summary>Saves, or returns false when another request saved the same change first (row version or unique key).</summary>
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}

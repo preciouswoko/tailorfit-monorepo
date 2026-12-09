@@ -45,7 +45,7 @@ public class CompositionTests
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
         services.AddHttpClient();
         services.AddSingleton<IRoutePlanner, GoogleRoutePlanner>();
-        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddOrdersModule().AddPaymentsModule().AddRidersModule(config).AddDispatchModule().AddAdminModule();
+        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddOrdersModule().AddPaymentsModule(config).AddRidersModule(config).AddDispatchModule().AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
@@ -56,7 +56,7 @@ public class CompositionTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
 
-        Assert.Equal(31, controllerTypes.Count);
+        Assert.Equal(33, controllerTypes.Count);
         foreach (var type in controllerTypes)
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
     }

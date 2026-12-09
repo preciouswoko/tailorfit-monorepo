@@ -21,7 +21,49 @@ public record PaymentResponse(
 public record LedgerEntryResponse(string TransactionId, string Kind, string Account, long AmountMinor, string Description, DateTimeOffset CreatedAtUtc);
 
 public record OrderMoneyResponse(
-    string OrderId, string OrderStatus, long PriceMinor, long TotalMinor, long TaxMinor, long EscrowBalanceMinor, IReadOnlyList<PaymentResponse> Payments, IReadOnlyList<LedgerEntryResponse> Ledger);
+    string OrderId, string OrderStatus, long PriceMinor, long TotalMinor, long TaxMinor, long EscrowBalanceMinor, IReadOnlyList<PaymentResponse> Payments,
+    IReadOnlyList<LedgerEntryResponse> Ledger, IReadOnlyList<PayoutResponse>? Payouts = null, IReadOnlyList<RefundResponse>? Refunds = null);
+
+/// <summary>A bank the payee can choose. <paramref name="Code"/> goes back in <see cref="SetPayoutAccountRequest"/>.</summary>
+public record BankResponse(string Code, string Name);
+
+/// <summary>A Nigerian bank account: the 10-digit NUBAN and the bank's code from <c>GET /api/payouts/banks</c>.</summary>
+public record SetPayoutAccountRequest(string? BankCode, string? AccountNumber);
+
+/// <summary>
+/// The payee's verified bank account. The number is masked. Payouts start going here at <paramref name="PayableFromUtc"/>
+/// (a cooling-off period after every change).
+/// </summary>
+public record PayoutAccountResponse(
+    string BankCode, string BankName, string AccountNumberMasked, string AccountName, string Currency, DateTimeOffset VerifiedAtUtc,
+    DateTimeOffset PayableFromUtc);
+
+/// <summary>
+/// Money owed to a tailor (Kind Tailor: their share of an order) or rider (Kind Rider: their pay for one trip). Status is
+/// Queued, Held, Sending, Sent, Paid or Failed. BlockedReason says why a queued payout is waiting.
+/// </summary>
+public record PayoutResponse(
+    string PayoutId, string UserId, string Kind, string OrderId, string? TripId, long AmountMinor, string Currency, string Status,
+    string? BlockedReason, string? HoldReason, string? FailureReason, int Attempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SentAtUtc,
+    DateTimeOffset? PaidAtUtc);
+
+/// <summary>
+/// Money returned to the customer. Kind is Cancellation, Admin or ExtrasBuffer; Status is Queued, Sending, Pending,
+/// Processed or Failed. AmountMinor is what the customer gets back, TaxMinor the tax inside it.
+/// </summary>
+public record RefundResponse(
+    string RefundId, string OrderId, string PaymentReference, string Kind, long AmountMinor, long TaxMinor, string Currency, string Status,
+    string Reason, string? FailureReason, DateTimeOffset CreatedAtUtc, DateTimeOffset? ProcessedAtUtc);
+
+/// <summary>An admin refund. Leave <paramref name="AmountMinor"/> empty to return everything still held for the order.</summary>
+public record CreateRefundRequest(long? AmountMinor, string? Reason);
+
+/// <summary>Hold, resume or freeze: a reason is required and is audit-logged.</summary>
+public record PayoutActionRequest(string? Reason);
+
+public record SetPayoutFreezeRequest(bool Frozen, string? Reason);
+
+public record PayoutFreezeResponse(bool Frozen, string? Reason, string? ChangedByUserId, DateTimeOffset? ChangedAtUtc);
 
 public record ReconciliationMismatch(string Kind, string? OrderId, string? PaymentId, string Detail);
 
@@ -32,7 +74,7 @@ public record ReconciliationReport(
     long EscrowHeldMinor,
     IReadOnlyList<ReconciliationMismatch> Mismatches);
 
-/// <summary>For payouts and refunds (T17): how much is held for an order.</summary>
+/// <summary>For other modules: how much is held for an order.</summary>
 public interface IEscrow
 {
     /// <summary>The order's escrow balance in kobo (credits minus debits on its escrow account).</summary>

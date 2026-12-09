@@ -38,7 +38,7 @@ public record UserSecurityOverviewResponse(
     IReadOnlyList<KnownDeviceResponse> Devices,
     IReadOnlyList<SecurityEventResponse> RecentEvents);
 
-/// <summary>Lets other modules geo-tag sensitive actions (KYC submission, later payout and bank changes).</summary>
+/// <summary>Lets other modules geo-tag sensitive actions (KYC submission, payout bank account changes).</summary>
 public interface ISecurityEvents
 {
     Task RecordAsync(string userId, string type, ClientOrigin origin, string? detail = null, CancellationToken ct = default);
@@ -54,4 +54,7 @@ public interface IAccountStatus
 public static class SecurityEventNames
 {
     public const string KycSubmitted = "KycSubmitted";
+
+    /// <summary>A tailor or rider added or changed the bank account their payouts go to.</summary>
+    public const string PayoutAccountChanged = "PayoutAccountChanged";
 }

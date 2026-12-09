@@ -149,22 +149,6 @@ public class PaymentTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await admin.Http.GetAsync($"/api/payments/{checkout.Reference}")).StatusCode);
     }
 
-    [Fact]
-    public async Task Money_for_an_order_cancelled_meanwhile_stays_in_escrow_and_shows_as_a_refund_due()
-    {
-        var (customer, _, orderId) = await AcceptedOrderAsync();
-        var checkout = await StartAsync(customer, orderId);
-        await MoveAsync(customer, orderId, "Cancelled", "Found another tailor");
-
-        api.Paystack.Complete(checkout.Reference);
-        Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference))).StatusCode);
-
-        Assert.Equal("Cancelled", (await TimelineAsync(customer, orderId)).Status);
-        Assert.Equal(Held, (await MoneyAsync(orderId)).EscrowBalanceMinor);
-        var refund = Assert.Single((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId);
-        Assert.Equal("RefundDue", refund.Kind);
-    }
-
     private async Task<(TestUserClient Customer, TestUserClient Tailor, string OrderId)> PlacedOrderAsync()
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);

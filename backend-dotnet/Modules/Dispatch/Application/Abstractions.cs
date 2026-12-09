@@ -30,6 +30,9 @@ public interface IDeliveryLegRepository
     /// <summary>All trips, optionally in one status, newest first, untracked.</summary>
     Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> SearchAsync(LegStatus? status, PageRequest page, CancellationToken ct = default);
 
+    /// <summary>Trips completed at or after <paramref name="since"/> with a rider, oldest first, untracked.</summary>
+    Task<IReadOnlyList<DeliveryLeg>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default);
+
     void Add(DeliveryLeg leg);
 
     /// <summary>Saves, or returns false when another request changed the trip, or planned the same trip, first.</summary>

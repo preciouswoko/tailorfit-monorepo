@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Npgsql;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Payments.Application;
 using TailorFit.Modules.Payments.Domain;
@@ -66,6 +67,99 @@ internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<Ledger
     }
 }
 
+internal sealed class PayoutConfiguration : IEntityTypeConfiguration<Payout>
+{
+    public void Configure(EntityTypeBuilder<Payout> builder)
+    {
+        builder.ToTable("Payouts");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasMaxLength(16);
+        builder.Property(p => p.UserId).HasMaxLength(64);
+        builder.Property(p => p.PayeeRole).HasConversion<string>().HasMaxLength(16);
+        builder.Property(p => p.OrderId).HasMaxLength(16);
+        builder.Property(p => p.TripId).HasMaxLength(16);
+        builder.Property(p => p.EarningKey).HasMaxLength(48);
+        builder.Property(p => p.Currency).HasMaxLength(3);
+        builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(p => p.Reference).HasMaxLength(50);
+        builder.Property(p => p.PayoutAccountId).HasMaxLength(16);
+        builder.Property(p => p.RecipientCode).HasMaxLength(64);
+        builder.Property(p => p.ProviderTransferCode).HasMaxLength(64);
+        builder.Property(p => p.BlockedReason).HasMaxLength(Payout.MaxReasonLength);
+        builder.Property(p => p.HoldReason).HasMaxLength(Payout.MaxReasonLength);
+        builder.Property(p => p.FailureReason).HasMaxLength(Payout.MaxReasonLength);
+        builder.HasIndex(p => p.EarningKey).IsUnique();
+        builder.HasIndex(p => p.Reference).IsUnique();
+        builder.HasIndex(p => new { p.Status, p.UpdatedAtUtc });
+        builder.HasIndex(p => new { p.UserId, p.CreatedAtUtc });
+        builder.HasIndex(p => p.OrderId);
+
+        // Two worker runs picking the same payout: only one starts the transfer.
+        builder.Property<uint>("Version").IsRowVersion();
+    }
+}
+
+internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
+{
+    public void Configure(EntityTypeBuilder<Refund> builder)
+    {
+        builder.ToTable("Refunds");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasMaxLength(16);
+        builder.Property(r => r.OrderId).HasMaxLength(16);
+        builder.Property(r => r.PaymentId).HasMaxLength(16);
+        builder.Property(r => r.PaymentReference).HasMaxLength(64);
+        builder.Property(r => r.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(r => r.IdempotencyKey).HasMaxLength(64);
+        builder.Property(r => r.TaxAccount).HasMaxLength(48);
+        builder.Property(r => r.Currency).HasMaxLength(3);
+        builder.Property(r => r.Reason).HasMaxLength(Refund.MaxReasonLength);
+        builder.Property(r => r.RequestedByUserId).HasMaxLength(64);
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(r => r.ProviderRefundId).HasMaxLength(64);
+        builder.Property(r => r.FailureReason).HasMaxLength(Refund.MaxReasonLength);
+        builder.HasIndex(r => r.IdempotencyKey).IsUnique();
+        builder.HasIndex(r => new { r.Status, r.UpdatedAtUtc });
+        builder.HasIndex(r => r.OrderId);
+        builder.HasIndex(r => r.PaymentReference);
+        builder.Property<uint>("Version").IsRowVersion();
+    }
+}
+
+internal sealed class PayoutAccountConfiguration : IEntityTypeConfiguration<PayoutAccount>
+{
+    public void Configure(EntityTypeBuilder<PayoutAccount> builder)
+    {
+        builder.ToTable("PayoutAccounts");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).HasMaxLength(16);
+        builder.Property(a => a.UserId).HasMaxLength(64);
+        builder.Property(a => a.BankCode).HasMaxLength(10);
+        builder.Property(a => a.BankName).HasMaxLength(100);
+        builder.Property(a => a.AccountNumber).HasMaxLength(10);
+        builder.Property(a => a.AccountName).HasMaxLength(150);
+        builder.Property(a => a.RecipientCode).HasMaxLength(64);
+        builder.Property(a => a.Currency).HasMaxLength(3);
+        builder.Ignore(a => a.MaskedAccountNumber);
+        builder.HasIndex(a => a.UserId).IsUnique();
+        builder.Property<uint>("Version").IsRowVersion();
+    }
+}
+
+internal sealed class PayoutControlConfiguration : IEntityTypeConfiguration<PayoutControl>
+{
+    public void Configure(EntityTypeBuilder<PayoutControl> builder)
+    {
+        builder.ToTable("PayoutControls");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasMaxLength(16);
+        builder.Property(c => c.Reason).HasMaxLength(PayoutControl.MaxReasonLength);
+        builder.Property(c => c.ChangedByUserId).HasMaxLength(64);
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.HasData(new { Id = PayoutControl.SingletonId, IsFrozen = false });
+    }
+}
+
 internal sealed class PaymentRepository(TailorFitDbContext db) : IPaymentRepository
 {
     public Task<Payment?> FindByReferenceAsync(string reference, CancellationToken ct = default) =>
@@ -97,8 +191,129 @@ internal sealed class PaymentRepository(TailorFitDbContext db) : IPaymentReposit
     }
 }
 
+internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepository
+{
+    private static readonly RefundStatus[] OpenRefund = [RefundStatus.Sending, RefundStatus.Pending];
+
+    public async Task<PayoutControl> GetControlAsync(CancellationToken ct = default)
+    {
+        var control = await db.Set<PayoutControl>().FirstOrDefaultAsync(c => c.Id == PayoutControl.SingletonId, ct);
+        if (control is not null) return control;
+        control = PayoutControl.Default();
+        db.Set<PayoutControl>().Add(control);
+        return control;
+    }
+
+    public Task<PayoutAccount?> FindAccountAsync(string userId, CancellationToken ct = default) =>
+        db.Set<PayoutAccount>().FirstOrDefaultAsync(a => a.UserId == userId, ct);
+
+    public Task<Payout?> FindPayoutAsync(string payoutId, CancellationToken ct = default) =>
+        db.Set<Payout>().FirstOrDefaultAsync(p => p.Id == payoutId, ct);
+
+    public Task<Payout?> FindPayoutByReferenceAsync(string reference, CancellationToken ct = default) =>
+        db.Set<Payout>().FirstOrDefaultAsync(p => p.Reference == reference, ct);
+
+    public async Task<(IReadOnlyList<Payout> Items, int Total)> SearchPayoutsAsync(
+        string? userId, PayoutStatus? status, PageRequest page, CancellationToken ct = default)
+    {
+        var query = db.Set<Payout>().AsNoTracking();
+        if (userId is not null) query = query.Where(p => p.UserId == userId);
+        if (status is not null) query = query.Where(p => p.Status == status);
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id).Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<string>> ListPayoutIdsAsync(
+        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default) =>
+        await db.Set<Payout>().AsNoTracking()
+            .Where(p => statuses.Contains(p.Status) && p.UpdatedAtUtc <= before)
+            .OrderBy(p => p.UpdatedAtUtc).ThenBy(p => p.Id)
+            .Take(limit).Select(p => p.Id).ToListAsync(ct);
+
+    public Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default) =>
+        db.Set<Refund>().FirstOrDefaultAsync(r => r.Id == refundId, ct);
+
+    public async Task<IReadOnlyList<Refund>> ListRefundsForOrderAsync(string orderId, CancellationToken ct = default) =>
+        await db.Set<Refund>().AsNoTracking().Where(r => r.OrderId == orderId).OrderBy(r => r.CreatedAtUtc).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Payout>> ListPayoutsForOrderAsync(string orderId, CancellationToken ct = default) =>
+        await db.Set<Payout>().AsNoTracking().Where(p => p.OrderId == orderId).OrderBy(p => p.CreatedAtUtc).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListRefundIdsAsync(
+        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default) =>
+        await db.Set<Refund>().AsNoTracking()
+            .Where(r => statuses.Contains(r.Status) && r.UpdatedAtUtc <= before)
+            .OrderBy(r => r.UpdatedAtUtc).ThenBy(r => r.Id)
+            .Take(limit).Select(r => r.Id).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListOpenRefundIdsForPaymentAsync(string paymentReference, CancellationToken ct = default) =>
+        await db.Set<Refund>().AsNoTracking()
+            .Where(r => r.PaymentReference == paymentReference && OpenRefund.Contains(r.Status))
+            .Select(r => r.Id).ToListAsync(ct);
+
+    public async Task<long> QueuedRefundEscrowAsync(string orderId, CancellationToken ct = default) =>
+        await db.Set<Refund>().Where(r => r.OrderId == orderId && r.Status == RefundStatus.Queued).SumAsync(r => r.EscrowMinor, ct);
+
+    public Task<bool> RefundExistsAsync(string idempotencyKey, CancellationToken ct = default) =>
+        db.Set<Refund>().AnyAsync(r => r.IdempotencyKey == idempotencyKey, ct);
+
+    public async Task<long> RefundedTaxAsync(string paymentId, CancellationToken ct = default) =>
+        await db.Set<Refund>().Where(r => r.PaymentId == paymentId && r.Status != RefundStatus.Failed).SumAsync(r => r.TaxMinor, ct);
+
+    public void Add(PayoutAccount account) => db.Set<PayoutAccount>().Add(account);
+    public void Add(Payout payout) => db.Set<Payout>().Add(payout);
+    public void Add(Refund refund) => db.Set<Refund>().Add(refund);
+    public void Add(LedgerTransaction transaction) => db.Set<LedgerTransaction>().Add(transaction);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}
+
 internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
 {
+    public async Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default)
+    {
+        var account = LedgerAccounts.Escrow(orderId);
+        return await db.Set<LedgerTransaction>()
+            .Where(t => t.OrderId == orderId && t.Kind == kind)
+            .SelectMany(t => t.Entries)
+            .Where(e => e.Account == account)
+            .SumAsync(e => e.AmountMinor, ct);
+    }
+
+    public async Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default)
+    {
+        if (keys.Count == 0) return new HashSet<string>();
+        return (await db.Set<LedgerTransaction>().Where(t => keys.Contains(t.IdempotencyKey)).Select(t => t.IdempotencyKey).ToListAsync(ct))
+            .ToHashSet();
+    }
+
+    public async Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, CancellationToken ct = default)
+    {
+        var accounts = await db.Set<LedgerEntry>()
+            .Where(e => e.Account.StartsWith(LedgerAccounts.EscrowPrefix))
+            .GroupBy(e => e.Account)
+            .Where(g => g.Sum(e => e.AmountMinor) < 0)
+            .OrderBy(g => g.Min(e => e.Id))
+            .Take(limit)
+            .Select(g => g.Key)
+            .ToListAsync(ct);
+        return accounts.Select(a => LedgerAccounts.OrderIdOfEscrow(a)!).ToList();
+    }
+
     public async Task<long> EscrowBalanceAsync(string orderId, CancellationToken ct = default)
     {
         var account = LedgerAccounts.Escrow(orderId);
@@ -141,7 +356,31 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
             .Select(g => new { Account = g.Key, Balance = -g.Sum(e => e.AmountMinor) })
             .ToListAsync(ct);
 
+        var captured = await db.Set<LedgerTransaction>()
+            .Where(t => t.Kind == LedgerTransactionKind.PaymentCaptured && t.OrderId != null)
+            .SelectMany(t => t.Entries.Where(e => e.Account.StartsWith(LedgerAccounts.EscrowPrefix)), (t, e) => new { t.OrderId, e.AmountMinor })
+            .GroupBy(x => x.OrderId)
+            .Select(g => new { OrderId = g.Key!, Captured = -g.Sum(x => x.AmountMinor) })
+            .ToListAsync(ct);
+
+        var queued = await db.Set<Refund>().Where(r => r.Status == RefundStatus.Queued)
+            .GroupBy(r => r.OrderId).Select(g => new { OrderId = g.Key, Escrow = g.Sum(r => r.EscrowMinor) }).ToListAsync(ct);
+
+        var payables = await db.Set<LedgerEntry>()
+            .Where(e => e.Account.StartsWith(LedgerAccounts.PayablePrefix))
+            .GroupBy(e => e.Account)
+            .Select(g => new { Account = g.Key, Balance = -g.Sum(e => e.AmountMinor) })
+            .ToListAsync(ct);
+
+        var unpaid = new[] { PayoutStatus.Queued, PayoutStatus.Held, PayoutStatus.Failed };
+        var owed = await db.Set<Payout>().Where(p => unpaid.Contains(p.Status))
+            .GroupBy(p => p.UserId).Select(g => new { UserId = g.Key, Owed = g.Sum(p => p.AmountMinor) }).ToListAsync(ct);
+
         return new ReconciliationData(
-            payments, transactions, escrow.Select(b => (LedgerAccounts.OrderIdOfEscrow(b.Account)!, b.Balance)).ToList());
+            payments, transactions, escrow.Select(b => (LedgerAccounts.OrderIdOfEscrow(b.Account)!, b.Balance)).ToList(),
+            captured.Select(c => (c.OrderId, c.Captured)).ToList(),
+            queued.Select(q => (q.OrderId, q.Escrow)).ToList(),
+            payables.Select(p => (p.Account[LedgerAccounts.PayablePrefix.Length..], p.Balance)).ToList(),
+            owed.Select(o => (o.UserId, o.Owed)).ToList());
     }
 }

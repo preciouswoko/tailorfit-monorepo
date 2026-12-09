@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TailorFit.Modules.Dispatch.Application;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Infrastructure;
 using TailorFit.Modules.Dispatch.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Contracts;
@@ -17,6 +18,8 @@ public static class DispatchModule
         services.AddScoped<RiderMatcher>();
         services.AddScoped<LegDispatcher>();
         services.AddScoped<LegPlanner>();
+        services.AddScoped<TripCompletedPublisher>();
+        services.AddScoped<ICompletedTrips, CompletedTrips>();
         services.AddScoped<OrderDispatchListener>();
         services.AddScoped<IOrderStatusChangedHandler>(sp => sp.GetRequiredService<OrderDispatchListener>());
         services.AddScoped<DispatchSweep>();

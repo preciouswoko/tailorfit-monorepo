@@ -1,5 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Domain;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
@@ -153,6 +155,7 @@ public sealed class OrderDispatchListener(
     IOrderWorkflow orders,
     IDeliveryLegRepository legs,
     LegPlanner planner,
+    TripCompletedPublisher completed,
     TimeProvider clock) : IOrderStatusChangedHandler
 {
     public async Task HandleAsync(OrderStatusChanged change, CancellationToken ct = default)
@@ -203,12 +206,18 @@ public sealed class OrderDispatchListener(
     private async Task FinishAsync(string orderId, LegKind kind, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
+        var finished = new List<DeliveryLeg>();
         foreach (var leg in (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.Kind == kind && l.IsOpen))
         {
-            if (leg.Status == LegStatus.Assigned) leg.Complete(now);
+            if (leg.Status == LegStatus.Assigned)
+            {
+                leg.Complete(now);
+                finished.Add(leg);
+            }
             else leg.Cancel(now);
         }
-        await legs.TrySaveChangesAsync(ct);
+        if (!await legs.TrySaveChangesAsync(ct)) return;
+        foreach (var leg in finished) await completed.PublishAsync(leg, ct);
     }
 
     private async Task CancelAllAsync(string orderId, CancellationToken ct)
@@ -217,6 +226,43 @@ public sealed class OrderDispatchListener(
         foreach (var leg in await legs.ListForOrderAsync(orderId, ct)) leg.Cancel(now);
         await legs.TrySaveChangesAsync(ct);
     }
+}
+
+/// <summary>Tells other modules (payments) that a rider finished a trip. A failing handler never undoes the trip.</summary>
+public sealed class TripCompletedPublisher(IServiceProvider services, ILogger<TripCompletedPublisher> logger)
+{
+    public async Task PublishAsync(DeliveryLeg leg, CancellationToken ct = default)
+    {
+        if (CompletedTrips.ToContract(leg) is not { } trip) return;
+
+        // Resolved when needed, not injected: a handler may itself read trips through this module.
+        foreach (var handler in services.GetServices<ITripCompletedHandler>())
+        {
+            try
+            {
+                await handler.HandleAsync(trip, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "{Handler} failed for trip {TripId}; it will be repaired later.", handler.GetType().Name, trip.TripId);
+            }
+        }
+    }
+}
+
+/// <summary>Completed trips as other modules see them.</summary>
+public sealed class CompletedTrips(IDeliveryLegRepository legs) : ICompletedTrips
+{
+    public async Task<IReadOnlyList<CompletedTrip>> ListForOrderAsync(string orderId, CancellationToken ct = default) =>
+        (await legs.ListForOrderAsync(orderId, ct)).Select(ToContract).OfType<CompletedTrip>().ToList();
+
+    public async Task<IReadOnlyList<CompletedTrip>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default) =>
+        (await legs.ListCompletedSinceAsync(since, limit, ct)).Select(ToContract).OfType<CompletedTrip>().ToList();
+
+    internal static CompletedTrip? ToContract(DeliveryLeg leg) =>
+        leg is { Status: LegStatus.Completed, RiderUserId: { } rider, RiderPayMinor: { } pay, CompletedAtUtc: { } at }
+            ? new CompletedTrip(leg.Id, leg.OrderId, leg.Kind.ToString(), rider, pay, leg.Currency, at)
+            : null;
 }
 
 /// <summary>

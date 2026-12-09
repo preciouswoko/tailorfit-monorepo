@@ -20,6 +20,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private static readonly string[] CustomerOnly = [TestRoles.Customer];
     private static readonly string[] PartiesOnly = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Rider];
     private static readonly string[] RiderOnly = [TestRoles.Rider];
+    private static readonly string[] PayeesOnly = [TestRoles.Tailor, TestRoles.Rider];
     private const string TailorDetails =
         """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
     private const string RiderDetails =
@@ -54,6 +55,18 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/admin/pricing/rules", """{"scope":"Tailor","subjectUserId":"nope","commissionBps":1500,"reason":"r"}""", AdminOnly },
         { "POST", $"/api/admin/pricing/rules/{AnyId}/retire", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/pricing/resolve?customerUserId=a&tailorUserId=b", "", AdminOnly },
+        { "POST", $"/api/orders/{AnyId}/confirm-receipt", "", CustomerOnly },
+        { "GET", "/api/payouts/banks", "", PayeesOnly },
+        { "GET", "/api/payouts/account", "", PayeesOnly },
+        { "PUT", "/api/payouts/account", """{"bankCode":"058","accountNumber":"12"}""", PayeesOnly },
+        { "GET", "/api/payouts/me", "", PayeesOnly },
+        { "GET", "/api/admin/payouts", "", AdminOnly },
+        { "POST", $"/api/admin/payouts/{AnyId}/hold", """{"reason":"r"}""", AdminOnly },
+        { "POST", $"/api/admin/payouts/{AnyId}/resume", """{"reason":"r"}""", AdminOnly },
+        { "GET", "/api/admin/payouts/freeze", "", AdminOnly },
+        { "PUT", "/api/admin/payouts/freeze", """{"frozen":false,"reason":""}""", AdminOnly },
+        { "POST", $"/api/admin/payments/orders/{AnyId}/refunds", """{"amountMinor":100,"reason":"r"}""", AdminOnly },
+        { "POST", $"/api/admin/refunds/{AnyId}/retry", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/tailors", "", AnyRole },
         { "GET", $"/api/tailors/{AnyId}", "", AnyRole },
         { "GET", "/api/tailors/me", "", TailorOnly },

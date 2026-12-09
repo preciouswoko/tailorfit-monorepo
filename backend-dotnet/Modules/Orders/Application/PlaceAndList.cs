@@ -23,6 +23,9 @@ public interface IOrderQueries
 
     /// <summary>Ids of rider-delivery orders where a trip is due or under way, least recently changed first.</summary>
     Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default);
+
+    /// <summary>Ids of orders in <paramref name="status"/> that haven't changed since before <paramref name="before"/>, oldest first.</summary>
+    Task<IReadOnlyList<string>> ListInStatusSinceBeforeAsync(OrderStatus status, DateTimeOffset before, int limit, CancellationToken ct = default);
 }
 
 public static class OrderGroups

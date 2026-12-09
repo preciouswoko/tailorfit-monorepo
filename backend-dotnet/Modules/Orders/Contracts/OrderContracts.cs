@@ -107,6 +107,12 @@ public interface IOrderWorkflow
     /// <summary>The same for many orders at once (reconciliation). Unknown ids are left out.</summary>
     Task<IReadOnlyList<OrderPaymentInfo>> FindManyForPaymentAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default);
 
+    /// <summary>
+    /// Orders still Delivered (the customer hasn't confirmed receipt or asked for changes) since before
+    /// <paramref name="deliveredBefore"/>, oldest first, so the escrow timer can complete them (T24).
+    /// </summary>
+    Task<IReadOnlyList<string>> ListDeliveredBeforeAsync(DateTimeOffset deliveredBefore, int limit, CancellationToken ct = default);
+
     /// <summary>Lets a rider read the order and move its delivery states.</summary>
     Task<Result<bool>> AddRiderAsync(string orderId, string riderUserId, CancellationToken ct = default);
 
@@ -153,6 +159,16 @@ public interface IOrderStatusChangedHandler
 /// <param name="TotalMinor">What the customer pays (tax-inclusive); 0 when the order has no checkout snapshot.</param>
 /// <param name="TaxMinor">The tax inside <paramref name="TotalMinor"/>, recorded separately in the ledger.</param>
 /// <param name="TaxAccount">Which tax the money belongs to, for example "vat:NG"; null when no tax applies.</param>
+/// <param name="Split">How the checkout splits between the tailor, riders and TailorFit; null for orders from before T16.</param>
 public record OrderPaymentInfo(
     string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
-    long TotalMinor, long TaxMinor, string? TaxAccount);
+    long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null);
+
+/// <summary>
+/// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every
+/// amount is tax-inclusive with its tax given beside it. <paramref name="DeliveryExtrasMinor"/> is the refundable
+/// buffer, never taxed.
+/// </summary>
+public record OrderMoneySplit(
+    long GarmentMinor, long GarmentTaxMinor, long DeliveryFeeMinor, long DeliveryTaxMinor, long ServiceFeeMinor, long ServiceFeeTaxMinor,
+    long DeliveryExtrasMinor, int TailorShareBps);

@@ -56,6 +56,7 @@ public sealed class SettlePayment(
     IPaymentProvider provider,
     IOrderWorkflow orders,
     INotificationPublisher notifications,
+    OrderEscrow escrow,
     TimeProvider clock,
     ILogger<SettlePayment> logger)
 {
@@ -115,8 +116,13 @@ public sealed class SettlePayment(
             if (order is null || order.IsFunded) return;
         }
 
-        // Paid for an order that can no longer take money (cancelled meanwhile): the money stays in escrow until refunded.
-        logger.LogWarning("Payment {PaymentId} succeeded for order {OrderId} in state {Status}; refund needed", payment.Id, order.OrderId, order.Status);
+        // Paid for an order that can no longer take money (cancelled meanwhile): it goes straight back to the customer.
+        logger.LogWarning("Payment {PaymentId} succeeded for order {OrderId} in state {Status}; refunding", payment.Id, order.OrderId, order.Status);
+        if (order.Status == "Cancelled")
+        {
+            await escrow.RefundCancelledAsync(order.OrderId, ct);
+            return;
+        }
         await notifications.NotifyRoleAsync(
             "Admin", "Refund needed",
             $"Payment {payment.Reference} arrived for order {order.OrderId}, which is {order.Status}. The money is held in escrow; refund it.",
@@ -124,8 +130,12 @@ public sealed class SettlePayment(
     }
 }
 
-/// <summary>A provider's webhook. Fails closed: no secret or a bad signature means nothing is read.</summary>
-public sealed class HandlePaymentWebhook(IPaymentProvider provider, SettlePayment settle, ILogger<HandlePaymentWebhook> logger)
+/// <summary>
+/// A provider's webhook. Fails closed: no secret or a bad signature means nothing is read. Charge, transfer and refund
+/// events only prompt a check with the provider's own API; the body never decides anything.
+/// </summary>
+public sealed class HandlePaymentWebhook(
+    IPaymentProvider provider, SettlePayment settle, PayoutSender payouts, RefundSender refunds, ILogger<HandlePaymentWebhook> logger)
 {
     public async Task<Result<bool>> HandleAsync(byte[] rawBody, string? signature, CancellationToken ct = default)
     {
@@ -134,6 +144,16 @@ public sealed class HandlePaymentWebhook(IPaymentProvider provider, SettlePaymen
 
         var webhook = provider.ReadWebhook(rawBody);
         if (webhook is null) return Error.Validation("Unreadable event.");
+        if (webhook is { IsTransfer: true, Reference: { Length: > 0 } transfer })
+        {
+            await payouts.CheckByReferenceAsync(transfer, ct);
+            return true;
+        }
+        if (webhook is { IsRefund: true, Reference: { Length: > 0 } refunded })
+        {
+            await refunds.CheckForPaymentAsync(refunded, ct);
+            return true;
+        }
         if (!webhook.IsChargeSucceeded || string.IsNullOrWhiteSpace(webhook.Reference)) return true;
 
         var settled = await settle.HandleAsync(webhook.Reference, ct);
@@ -166,8 +186,8 @@ public sealed class GetPayment(IPaymentRepository payments, SettlePayment settle
     }
 }
 
-/// <summary>Admin view of one order's money: payments, ledger entries and escrow.</summary>
-public sealed class GetOrderMoney(IOrderWorkflow orders, IPaymentRepository payments, ILedgerQueries ledger)
+/// <summary>Admin view of one order's money: payments, ledger entries, escrow, payouts and refunds.</summary>
+public sealed class GetOrderMoney(IOrderWorkflow orders, IPaymentRepository payments, ILedgerQueries ledger, IPayoutRepository payouts)
 {
     public async Task<Result<OrderMoneyResponse>> HandleAsync(string orderId, CancellationToken ct = default)
     {
@@ -180,7 +200,9 @@ public sealed class GetOrderMoney(IOrderWorkflow orders, IPaymentRepository paym
             (await payments.ListForOrderAsync(orderId, ct)).Select(PaymentMapper.ToResponse).ToList(),
             entries.Select(e => new LedgerEntryResponse(
                 e.Transaction.Id, e.Transaction.Kind.ToString(), e.Entry.Account, e.Entry.AmountMinor, e.Transaction.Description,
-                e.Transaction.CreatedAtUtc)).ToList());
+                e.Transaction.CreatedAtUtc)).ToList(),
+            (await payouts.ListPayoutsForOrderAsync(orderId, ct)).Select(PayoutMapper.ToResponse).ToList(),
+            (await payouts.ListRefundsForOrderAsync(orderId, ct)).Select(PayoutMapper.ToResponse).ToList());
     }
 }
 
