@@ -54,5 +54,10 @@ abstract final class ApiPaths {
   static String scan(String scanId) => '/api/scans/$scanId';
   static String scanDispatch(String scanId) => '/api/scans/$scanId/dispatch';
 
+  static const String notificationsMe = '/api/notifications/me';
+  static const String notificationsReadAll = '/api/notifications/me/read-all';
+  static String notificationRead(String notificationId) =>
+      '/api/notifications/$notificationId/read';
+
   static const String realtimeHub = '/hubs/tailorfit';
 }

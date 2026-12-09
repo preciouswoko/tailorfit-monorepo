@@ -11,6 +11,8 @@ public interface INotificationRepository
     Task<NotificationRecord?> FindVisibleToAsync(string notificationId, string userId, string role, CancellationToken ct = default);
     Task<bool> IsReadAsync(string notificationId, string userId, CancellationToken ct = default);
     Task AddReadAsync(NotificationRead read, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListUnreadVisibleIdsAsync(string userId, string role, CancellationToken ct = default);
+    Task<int> AddReadsAsync(IReadOnlyCollection<NotificationRead> reads, CancellationToken ct = default);
 }
 
 public interface IDeviceTokenRepository

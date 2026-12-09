@@ -21,6 +21,7 @@ public static class NotificationModule
         services.AddSingleton<ITransactionalEmail, TransactionalEmail>();
         services.AddScoped<ListMyNotifications>();
         services.AddScoped<MarkNotificationRead>();
+        services.AddScoped<MarkAllNotificationsRead>();
         services.AddScoped<RegisterDeviceToken>();
         services.AddScoped<BroadcastNotification>();
         return services;

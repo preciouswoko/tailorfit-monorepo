@@ -4,6 +4,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../notifications/presentation/widgets/notification_bell_button.dart';
 
 class RiderShellPage extends ConsumerStatefulWidget {
   const RiderShellPage({super.key});
@@ -30,6 +31,7 @@ class _RiderShellPageState extends ConsumerState<RiderShellPage> {
       appBar: AppBar(
         title: Text('TailorFit Rider — ${current.$1}'),
         actions: [
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout, color: AppColors.champagne),

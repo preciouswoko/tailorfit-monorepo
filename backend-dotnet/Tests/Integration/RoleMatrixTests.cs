@@ -40,6 +40,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", $"/api/scans/{AnyId}", "", AnyRole },
         { "POST", "/api/auth/device-token", """{"fcmToken":"t","platform":"android"}""", AnyRole },
         { "GET", "/api/notifications/me", "", AnyRole },
+        { "POST", "/api/notifications/me/read-all", "", AnyRole },
         { "POST", $"/api/notifications/{AnyId}/read", "", AnyRole },
         { "POST", "/api/notifications/broadcast", """{"targetRole":"Tailor","title":"t","body":"b"}""", AdminOnly },
         { "GET", "/api/support/tickets", "", AnyRole },

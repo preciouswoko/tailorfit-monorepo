@@ -11,12 +11,18 @@ namespace TailorFit.Modules.Notification.Api;
 public sealed class NotificationsController(
     ListMyNotifications listMine,
     MarkNotificationRead markRead,
+    MarkAllNotificationsRead markAllRead,
     BroadcastNotification broadcast) : ControllerBase
 {
     [Authorize]
     [HttpGet("me")]
     public async Task<ActionResult<IReadOnlyList<NotificationResponse>>> Mine(CancellationToken ct) =>
         Ok(await listMine.HandleAsync(User.UserId()!, User.RoleOrDefault(), ct));
+
+    [Authorize]
+    [HttpPost("me/read-all")]
+    public async Task<ActionResult<NotificationsMarkedRead>> MarkAllRead(CancellationToken ct) =>
+        Ok(new NotificationsMarkedRead(await markAllRead.HandleAsync(User.UserId()!, User.RoleOrDefault(), ct)));
 
     [Authorize]
     [HttpPost("{notificationId}/read")]

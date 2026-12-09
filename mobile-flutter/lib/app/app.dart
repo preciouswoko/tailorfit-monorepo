@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
+import '../features/notifications/presentation/state/notifications_realtime.dart';
 import '../features/security/domain/services/notification_route_resolver.dart';
 import '../shared/themes/app_theme.dart';
 import 'router/app_router.dart';
@@ -24,6 +25,7 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
   void initState() {
     super.initState();
     Future.microtask(() async {
+      ref.read(notificationsRealtimeBinderProvider);
       await ref.read(authControllerProvider.notifier).initialize();
       await _attachPushTapHandlers();
     });
