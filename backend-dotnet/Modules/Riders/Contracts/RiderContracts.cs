@@ -72,6 +72,21 @@ public record RiderLocationPingResponse(
     DateTimeOffset AcceptedAtUtc,
     DateTimeOffset NextPingAfterUtc);
 
+/// <summary>A latitude and longitude in WGS 84 degrees.</summary>
+public sealed record GeoPoint(double Latitude, double Longitude);
+
+/// <summary>Where an online rider was at their last ping, for live tracking (T21). Never returned as is by an endpoint.</summary>
+public sealed record RiderPosition(string RiderId, double Latitude, double Longitude, DateTimeOffset RecordedAtUtc);
+
+/// <summary>
+/// Another module's reaction to an accepted location ping (dispatch streams it to the customer, T21). Runs after the
+/// position is stored; a failing listener is logged and never fails the ping.
+/// </summary>
+public interface IRiderLocationListener
+{
+    Task OnLocationAsync(string riderUserId, RiderPosition position, CancellationToken ct = default);
+}
+
 /// <summary>A rider near a point, used by dispatch (T20). Never returned by an API endpoint.</summary>
 public sealed record NearbyRider(string RiderId, double Latitude, double Longitude, double DistanceKm);
 
@@ -90,6 +105,9 @@ public interface IRiderLocations
     /// <summary>Removes the rider's position when they go offline or are taken offline.</summary>
     Task RemoveAsync(string riderId, CancellationToken ct = default);
 
+    /// <summary>The rider's last position, or null when they are offline or haven't sent one.</summary>
+    Task<GeoPoint?> FindAsync(string riderId, CancellationToken ct = default);
+
     /// <summary>Online riders within <paramref name="radiusKm"/>, nearest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<NearbyRider>> NearestOnlineAsync(
         double latitude, double longitude, double radiusKm, int limit, CancellationToken ct = default);
@@ -105,6 +123,9 @@ public interface IRiderDirectory
     Task<RiderReference?> FindByUserAsync(string userId, CancellationToken ct = default);
 
     Task<RiderReference?> FindAsync(string riderId, CancellationToken ct = default);
+
+    /// <summary>The rider's last known position while online, or null (offline, no ping yet, or locations unavailable).</summary>
+    Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default);
 }
 
 public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType);

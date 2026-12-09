@@ -24,12 +24,13 @@ public sealed class ListTrips(IDeliveryLegRepository legs)
     }
 }
 
-public sealed class GetTrip(IDeliveryLegRepository legs)
+/// <summary>One trip for operations, with links to its handover photos.</summary>
+public sealed class GetTrip(IDeliveryLegRepository legs, IObjectStorage storage)
 {
     public async Task<Result<AdminTripResponse>> HandleAsync(string tripId, CancellationToken ct = default)
     {
         var leg = await legs.FindAsync(tripId, ct);
-        return leg is null ? Error.NotFound() : DispatchMapper.ToAdmin(leg);
+        return leg is null ? Error.NotFound() : DispatchMapper.ToAdmin(leg, storage.IsConfigured ? storage : null);
     }
 }
 

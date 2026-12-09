@@ -267,12 +267,14 @@ public sealed class CompletedTrips(IDeliveryLegRepository legs) : ICompletedTrip
 
 /// <summary>
 /// Runs every few seconds: ends offers whose 30 seconds are up and asks the next rider, searches again for trips that
-/// found nobody, and plans any trip an order is waiting for but doesn't have (for example after a crash).
+/// found nobody, plans any trip an order is waiting for but doesn't have (for example after a crash), and moves orders
+/// whose verified handover didn't reach them.
 /// </summary>
 public sealed class DispatchSweep(
     IDeliveryLegRepository legs,
     LegDispatcher dispatcher,
     OrderDispatchListener listener,
+    HandoverFollowUp handovers,
     IOrderWorkflow orders,
     ILogger<DispatchSweep> logger)
 {
@@ -297,6 +299,18 @@ public sealed class DispatchSweep(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError(ex, "Could not plan the trips for order {OrderId}; will retry next run.", orderId);
+            }
+        }
+
+        foreach (var leg in await legs.ListOrderMovesDueAsync(BatchSize, ct))
+        {
+            try
+            {
+                await handovers.ApplyAsync(leg, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Could not move order {OrderId} after trip {LegId}'s handover; will retry next run.", leg.OrderId, leg.Id);
             }
         }
     }

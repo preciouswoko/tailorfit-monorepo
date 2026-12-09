@@ -1331,6 +1331,93 @@ components:
         assignedAtUtc: { type: string, format: date-time }
         completedAtUtc: { type: string, format: date-time, nullable: true }
         cancelledAtUtc: { type: string, format: date-time, nullable: true }
+        nextHandover: { allOf: [{ $ref: '#/components/schemas/HandoverStage' }], nullable: true, description: The handover to record next while the trip is active }
+        pickedUpAtUtc: { type: string, format: date-time, nullable: true }
+        droppedOffAtUtc: { type: string, format: date-time, nullable: true }
+        handoverLockedUntilUtc: { type: string, format: date-time, nullable: true, description: Set after 5 wrong codes; no handover is accepted until then }
+    HandoverStage:
+      type: string
+      enum: [Pickup, Dropoff]
+      description: 'Pickup: the rider collects (fabric from the customer, garment from the tailor). Dropoff: the rider hands over (fabric to the tailor, garment to the customer).'
+    HandoverPhotoUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, image/heic] }
+    HandoverPhotoUploadResponse:
+      type: object
+      required: [photoKey, uploadUrl]
+      properties:
+        photoKey: { type: string, description: Send this with the code once the upload has finished }
+        uploadUrl: { type: string, description: Pre-signed PUT URL, valid 15 minutes }
+    ConfirmHandoverRequest:
+      type: object
+      required: [code, photoKey]
+      properties:
+        code: { type: string, pattern: '^[0-9]{4}$', description: The 4-digit code the other person reads out from their app }
+        photoKey: { type: string, description: From the photo upload for this trip and stage }
+        latitude: { type: number, format: double, nullable: true, description: Where the phone is; send both or neither }
+        longitude: { type: number, format: double, nullable: true }
+    Handover:
+      type: object
+      required: [stage, recordedAtUtc]
+      properties:
+        stage: { $ref: '#/components/schemas/HandoverStage' }
+        recordedAtUtc: { type: string, format: date-time }
+        photoUrl: { type: string, nullable: true, description: 'Short-lived link; given to admins and the customer, and to the tailor for handovers they took part in' }
+    RiderLocation:
+      type: object
+      required: [latitude, longitude, recordedAtUtc, ageSeconds, isStale]
+      properties:
+        latitude: { type: number, format: double }
+        longitude: { type: number, format: double }
+        recordedAtUtc: { type: string, format: date-time }
+        ageSeconds: { type: integer }
+        isStale: { type: boolean, description: True when the last ping is more than 20 seconds old (pings arrive at most every 10 seconds) }
+    TripEta:
+      type: object
+      required: [toward, distanceMeters, durationSeconds, arrivesAtUtc, source]
+      properties:
+        toward: { $ref: '#/components/schemas/HandoverStage' }
+        distanceMeters: { type: integer, format: int64 }
+        durationSeconds: { type: integer }
+        arrivesAtUtc: { type: string, format: date-time }
+        source: { type: string, enum: [Route, Estimate], description: 'Route: road route with traffic (refreshed at most once a minute or after 500 m). Estimate: straight line at city speed, when no route is available.' }
+    TripTracking:
+      type: object
+      required: [tripId, kind, status, stage, handovers]
+      properties:
+        tripId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        status: { $ref: '#/components/schemas/TripStatus' }
+        stage: { type: string, enum: [FindingRider, HeadingToPickup, HeadingToDropoff, HandedOver, Completed, Cancelled] }
+        riderVehicleType: { type: string, nullable: true }
+        handoverCode: { type: string, nullable: true, description: 'The 4-digit code the caller reads out to the rider at their next handover on this trip. Customer: fabric pickup and garment drop-off. Tailor: fabric drop-off and garment pickup. Never shown to riders or admins.' }
+        riderLocation: { allOf: [{ $ref: '#/components/schemas/RiderLocation' }], nullable: true, description: 'Customer: while a rider is assigned. Tailor: only while the rider comes to collect a garment (other positions would reveal the customer''s address).' }
+        eta: { allOf: [{ $ref: '#/components/schemas/TripEta' }], nullable: true, description: 'Customer: always while assigned. Tailor: while the rider heads to them.' }
+        pickedUpAtUtc: { type: string, format: date-time, nullable: true }
+        completedAtUtc: { type: string, format: date-time, nullable: true }
+        handovers: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+    OrderTracking:
+      type: object
+      required: [orderId, orderStatus, trips]
+      properties:
+        orderId: { type: string }
+        orderStatus: { type: string }
+        trips: { type: array, items: { $ref: '#/components/schemas/TripTracking' } }
+    TripLocationEvent:
+      type: object
+      description: 'SignalR event "TripLocation" on /hubs/tailorfit, sent to the user''s own group (from the JWT) on each accepted rider ping, at most every 10 seconds. Not an HTTP response.'
+      required: [orderId, tripId, kind, stage, recordedAtUtc]
+      properties:
+        orderId: { type: string }
+        tripId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        stage: { type: string }
+        latitude: { type: number, format: double, nullable: true, description: Null for someone who may see only the arrival time }
+        longitude: { type: number, format: double, nullable: true }
+        recordedAtUtc: { type: string, format: date-time }
+        eta: { allOf: [{ $ref: '#/components/schemas/TripEta' }], nullable: true }
     RiderTripPage:
       type: object
       required: [items, page, pageSize, total]
@@ -1379,6 +1466,9 @@ components:
         cancelledAtUtc: { type: string, format: date-time, nullable: true }
         nextSearchAtUtc: { type: string, format: date-time, nullable: true, description: When dispatch looks for a rider again }
         offers: { type: array, items: { $ref: '#/components/schemas/TripOfferSummary' } }
+        pickedUpAtUtc: { type: string, format: date-time, nullable: true }
+        handoverLockedUntilUtc: { type: string, format: date-time, nullable: true }
+        handovers: { type: array, items: { $ref: '#/components/schemas/Handover' }, description: With photo links on the single-trip endpoint }
     AdminTripPage:
       type: object
       required: [items, page, pageSize, total]
@@ -3258,6 +3348,9 @@ paths:
         (MaterialReceived and every later state, or a dispute raised from one) nobody can move the order to Cancelled
         (409); admins settle such disputes with a refund, rework or completion. Each change is recorded as an event and
         notifies the other people on the order in the app and by push. Admins are told about disputes.
+        On orders carried by TailorFit riders, MaterialReceived, OutForDelivery and Delivered come only from the
+        rider's verified handover (4-digit code and photo, see /api/riders/me/trips/{tripId}/handovers/{stage}); the
+        tailor and rider can't set them here (409), and an admin can record one with a reason when the app can't.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
@@ -3587,6 +3680,94 @@ paths:
         '400': { description: Unknown group }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Rider role required }
+  /api/riders/me/trips/{tripId}:
+    get:
+      summary: One of this rider's trips, with its next handover (Rider only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The trip
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderTrip' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such trip for this rider }
+  /api/riders/me/trips/{tripId}/handovers/{stage}/photo:
+    post:
+      summary: A pre-signed URL for the photo of the trip's next handover (Rider only). Upload it before sending the code.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HandoverPhotoUploadRequest' }
+      responses:
+        '200':
+          description: Upload URL and photo key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoverPhotoUploadResponse' }
+        '400': { description: Unknown stage or content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such trip for this rider }
+        '409': { description: 'Not this stage''s turn: collect first, the handover is already recorded, or the trip isn''t active' }
+        '503': { description: Photo storage is not configured }
+  /api/riders/me/trips/{tripId}/handovers/{stage}:
+    post:
+      summary: Record a handover with the other person's 4-digit code and the uploaded photo (Rider only)
+      description: >-
+        Pickup comes first, then drop-off. The code is read out by the person handing over or receiving the goods
+        (fabric run: customer then tailor; garment run: tailor then customer). A verified handover moves the order as
+        the platform: fabric drop-off to MaterialReceived (pays the tailor's advance and ends cancelling), garment
+        pickup to OutForDelivery, garment drop-off to Delivered. 5 wrong codes replace the code, tell its holder and
+        admins, and pause handovers on the trip for 15 minutes.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmHandoverRequest' }
+      responses:
+        '200':
+          description: Recorded; the updated trip
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderTrip' }
+        '400': { description: 'Wrong code (the message says how many tries are left), missing code, photo not uploaded, or bad coordinates' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: No such trip for this rider }
+        '409': { description: 'Not this stage''s turn, the trip isn''t active, or the order is on hold (for example disputed)' }
+        '429': { description: Too many wrong codes; handovers on this trip are paused (see handoverLockedUntilUtc) }
+  /api/orders/{orderId}/tracking:
+    get:
+      summary: Live tracking for an order (its customer, its tailor, or Admin)
+      description: >-
+        Each trip's stage, the caller's handover code, and the rider's last position and ETA where the caller may see
+        them. Positions are pushed live over SignalR as TripLocation (see TripLocationEvent). Anyone not on the order
+        gets 404.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order's trips, oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTracking' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Admin role required }
+        '404': { description: No such order for this caller }
   /api/admin/dispatch/trips:
     get:
       summary: Every rider trip, newest first (Admin only)

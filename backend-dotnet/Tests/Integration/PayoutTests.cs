@@ -129,8 +129,10 @@ public class PayoutTests(TailorFitApiFactory api)
         var reference = await PayAsync(customer, order.OrderId);
 
         await AcceptOfferAsync(fabricRider);
-        await MoveAsync(tailor, order.OrderId, "MaterialReceived");
-        // The fabric is with the tailor: the rider is paid for the trip and the tailor gets their advance.
+        await TestHandovers.HandOverAsync(api, fabricRider, customer, order.OrderId, "pickup");
+        Assert.Empty((await MoneyAsync(order.OrderId)).Payouts!);
+        await TestHandovers.HandOverAsync(api, fabricRider, tailor, order.OrderId, "dropoff");
+        // The verified handover put the fabric with the tailor: the rider is paid for the trip and the tailor gets their advance.
         var early = (await MoneyAsync(order.OrderId)).Payouts!;
         var fabricPay = Assert.Single(early, p => p.Kind == "Rider");
         Assert.Equal(("TripPay", fabricRider.UserId), (fabricPay.Purpose, fabricPay.UserId));
@@ -141,8 +143,8 @@ public class PayoutTests(TailorFitApiFactory api)
         await MoveAsync(tailor, order.OrderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
         foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, order.OrderId, step);
         await AcceptOfferAsync(garmentRider);
-        await MoveAsync(garmentRider, order.OrderId, "OutForDelivery");
-        await MoveAsync(garmentRider, order.OrderId, "Delivered");
+        await TestHandovers.HandOverAsync(api, garmentRider, tailor, order.OrderId, "pickup");
+        await TestHandovers.HandOverAsync(api, garmentRider, customer, order.OrderId, "dropoff");
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{order.OrderId}/confirm-receipt", null)).StatusCode);
 
         var money = await MoneyAsync(order.OrderId);

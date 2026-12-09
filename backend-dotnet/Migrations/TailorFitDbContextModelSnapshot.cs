@@ -306,6 +306,18 @@ namespace TailorFit.Api.Migrations
                     b.Property<long>("DistanceMeters")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DropoffCode")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("DropoffCodeFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DroppedOffAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("EmptySearches")
                         .HasColumnType("integer");
 
@@ -323,6 +335,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<double>("FromLongitude")
                         .HasColumnType("double precision");
 
+                    b.Property<DateTimeOffset?>("HandoverLockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -335,6 +350,22 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("OrderMoveDue")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("PickedUpAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PickupCode")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("PickupCodeFailures")
+                        .HasColumnType("integer");
 
                     b.Property<string>("RiderId")
                         .HasMaxLength(64)
@@ -377,6 +408,9 @@ namespace TailorFit.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderMoveDue")
+                        .HasFilter("\"OrderMoveDue\" IS NOT NULL");
+
                     b.HasIndex("OrderId", "Kind")
                         .IsUnique()
                         .HasFilter("\"Status\" <> 'Cancelled'");
@@ -386,6 +420,49 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("Status", "NextSearchAtUtc");
 
                     b.ToTable("DeliveryLegs", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.LegHandover", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("LegId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("PhotoObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RiderUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LegId", "Stage")
+                        .IsUnique();
+
+                    b.ToTable("DeliveryLegHandovers", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.LegOffer", b =>
@@ -2553,6 +2630,15 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("TailorProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.LegHandover", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", null)
+                        .WithMany("Handovers")
+                        .HasForeignKey("LegId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.LegOffer", b =>
                 {
                     b.HasOne("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", null)
@@ -3108,6 +3194,8 @@ namespace TailorFit.Api.Migrations
 
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", b =>
                 {
+                    b.Navigation("Handovers");
+
                     b.Navigation("Offers");
                 });
 

@@ -11,9 +11,9 @@ public sealed record OrderTransitionRule(
 
 /// <summary>
 /// The only way an order changes state (Ops runbook: state is never hand-edited). Anything not listed here is refused.
-/// Paid comes only from a verified payment (System). Logistics states come from dispatch (System) or the assigned
-/// rider. Once paid, only an admin can cancel, because money must be refunded. Disputes pause the order until an admin
-/// resolves them.
+/// Paid comes only from a verified payment (System). Logistics states come from dispatch (System) when a rider's
+/// handover is verified with its code and photo (T21), or from an admin with a reason. Once paid, only an admin can
+/// cancel, because money must be refunded. Disputes pause the order until an admin resolves them.
 /// </summary>
 public static class OrderTransitions
 {
@@ -43,6 +43,11 @@ public static class OrderTransitions
             .Distinct()
             .ToList();
 
+    private const string HandoverWhy =
+        "The rider records this handover with the 4-digit code and a photo, so it can't be changed by hand.";
+
+    private const string SelfPickupWhy = "The customer is collecting this order from the tailor.";
+
     private const string NoCancelWhy =
         "The tailor already has the fabric, so this order can't be cancelled. Settle a dispute with a refund, rework or completion.";
 
@@ -63,7 +68,13 @@ public static class OrderTransitions
             guard: o => o.RequiresMaterialPickup, why: "This order has no material to collect.");
         Add(OrderStatus.Paid, OrderStatus.TimelineIssued, [OrderActor.Tailor],
             guard: o => !o.RequiresMaterialPickup, why: "The customer's material must be collected first.");
-        Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.Tailor, OrderActor.System]);
+        // With a rider, the fabric arriving is the rider's verified handover to the tailor (code and photo, T21): it
+        // pays the tailor's advance and locks cancellation, so nobody marks it by hand. An admin can record it with a
+        // reason when the handover can't be done in the app.
+        Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.System]);
+        Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.Tailor],
+            guard: o => !o.HasRiderTrips, why: HandoverWhy);
+        Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.Admin], reason: true);
         Add(OrderStatus.MaterialReceived, OrderStatus.TimelineIssued, [OrderActor.Tailor]);
 
         // Making the garment.
@@ -73,13 +84,20 @@ public static class OrderTransitions
         Add(OrderStatus.FittingQC, OrderStatus.Sewing, [OrderActor.Tailor], reason: true);
         Add(OrderStatus.FittingQC, OrderStatus.ReadyForPickup, [OrderActor.Tailor]);
 
-        // Delivery: dispatch or the assigned rider.
-        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Rider, OrderActor.System],
-            guard: o => !o.IsSelfPickup, why: "The customer is collecting this order from the tailor.");
+        // Delivery: the rider's verified handovers move these (System); an admin can record one with a reason. Orders
+        // from before rider trips (no delivery snapshot) are still moved by their rider.
+        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.System],
+            guard: o => !o.IsSelfPickup, why: SelfPickupWhy);
+        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Rider],
+            guard: o => !o.IsSelfPickup && !o.HasRiderTrips, why: HandoverWhy);
+        Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Admin], reason: true,
+            guard: o => !o.IsSelfPickup, why: SelfPickupWhy);
         // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual.
         Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Tailor],
             guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
-        Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider, OrderActor.System]);
+        Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.System]);
+        Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider], guard: o => !o.HasRiderTrips, why: HandoverWhy);
+        Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Admin], reason: true);
         Add(OrderStatus.Delivered, OrderStatus.Completed, [OrderActor.Customer, OrderActor.System]);
 
         // Rework: the customer sends it back, the tailor picks the work up again.

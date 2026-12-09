@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using TailorFit.BuildingBlocks.Application;
 using Microsoft.Extensions.Logging;
 using TailorFit.Modules.Compliance.Contracts;
@@ -69,11 +70,14 @@ public sealed class GoOffline(
 
 /// <summary>
 /// Accepts a location while online, at most once every ten seconds per rider. PostgreSQL holds the last ping time so
-/// the limit survives restarts and races; Redis holds the actual coordinate.
+/// the limit survives restarts and races; Redis holds the actual coordinate. Each accepted position is passed to the
+/// <see cref="IRiderLocationListener"/>s (live tracking, T21).
 /// </summary>
 public sealed class PingRiderLocation(
     IRiderProfileRepository profiles,
     IRiderLocations locations,
+    IServiceProvider services,
+    ILogger<PingRiderLocation> logger,
     TimeProvider clock)
 {
     public async Task<Result<RiderLocationPingResponse>> HandleAsync(
@@ -108,7 +112,24 @@ public sealed class PingRiderLocation(
             return Error.Unavailable(Messages.LocationUnavailable);
         }
 
+        await PublishAsync(userId, new RiderPosition(profile.Id, request.Latitude, request.Longitude, now), ct);
         return new RiderLocationPingResponse(profile.Id, now, profile.NextPingAfterUtc!.Value);
+    }
+
+    // Resolved when needed, not injected: listeners live in other modules that themselves read riders.
+    private async Task PublishAsync(string userId, RiderPosition position, CancellationToken ct)
+    {
+        foreach (var listener in services.GetServices<IRiderLocationListener>())
+        {
+            try
+            {
+                await listener.OnLocationAsync(userId, position, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "{Listener} failed for a location ping from rider {RiderId}.", listener.GetType().Name, position.RiderId);
+            }
+        }
     }
 }
 

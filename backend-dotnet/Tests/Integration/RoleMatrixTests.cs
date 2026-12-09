@@ -21,6 +21,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
     private static readonly string[] PartiesOnly = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Rider];
     private static readonly string[] RiderOnly = [TestRoles.Rider];
     private static readonly string[] PayeesOnly = [TestRoles.Tailor, TestRoles.Rider];
+    private static readonly string[] CustomerTailorAdmin = [TestRoles.Customer, TestRoles.Tailor, TestRoles.Admin];
     private const string TailorDetails =
         """{"businessName":"B","address":{"line":"1 Road","city":"Lagos","countryCode":"NG"},"latitude":6.4,"longitude":3.4,"priceBand":"Standard","leadTimeDays":7}""";
     private const string RiderDetails =
@@ -94,6 +95,10 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", $"/api/riders/me/offers/{AnyId}/accept", "", RiderOnly },
         { "POST", $"/api/riders/me/offers/{AnyId}/decline", "", RiderOnly },
         { "GET", "/api/riders/me/trips", "", RiderOnly },
+        { "GET", $"/api/riders/me/trips/{AnyId}", "", RiderOnly },
+        { "POST", $"/api/riders/me/trips/{AnyId}/handovers/pickup/photo", """{"contentType":"image/jpeg"}""", RiderOnly },
+        { "POST", $"/api/riders/me/trips/{AnyId}/handovers/pickup", """{"code":"1234","photoKey":"x"}""", RiderOnly },
+        { "GET", $"/api/orders/{AnyId}/tracking", "", CustomerTailorAdmin },
         { "GET", "/api/admin/dispatch/trips", "", AdminOnly },
         { "GET", $"/api/admin/dispatch/trips/{AnyId}", "", AdminOnly },
         { "POST", $"/api/admin/dispatch/trips/{AnyId}/reassign", """{"riderId":null,"reason":"r"}""", AdminOnly },

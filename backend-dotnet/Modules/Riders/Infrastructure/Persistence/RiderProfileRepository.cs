@@ -68,7 +68,7 @@ internal sealed class RiderProfileRepository(TailorFitDbContext db) : IRiderProf
 }
 
 /// <summary>Read-only answers for other modules; never exposes the entity.</summary>
-internal sealed class RiderDirectory(TailorFitDbContext db) : IRiderDirectory
+internal sealed class RiderDirectory(TailorFitDbContext db, IRiderLocations locations) : IRiderDirectory
 {
     public Task<RiderReference?> FindByUserAsync(string userId, CancellationToken ct = default) =>
         db.Set<RiderProfile>().AsNoTracking()
@@ -83,4 +83,24 @@ internal sealed class RiderDirectory(TailorFitDbContext db) : IRiderDirectory
             .Select(p => new RiderReference(
                 p.Id, p.UserId, p.Status == RiderVerificationStatus.Verified, p.IsOnline, p.VehicleType.ToString()))
             .FirstOrDefaultAsync(ct);
+
+    public async Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default)
+    {
+        var lastPing = await db.Set<RiderProfile>().AsNoTracking()
+            .Where(p => p.Id == riderId && p.IsOnline)
+            .Select(p => p.LastLocationPingAtUtc)
+            .FirstOrDefaultAsync(ct);
+        if (lastPing is not { } at || !locations.IsAvailable) return null;
+
+        try
+        {
+            return await locations.FindAsync(riderId, ct) is { } point
+                ? new RiderPosition(riderId, point.Latitude, point.Longitude, at)
+                : null;
+        }
+        catch (RiderLocationUnavailableException)
+        {
+            return null;
+        }
+    }
 }

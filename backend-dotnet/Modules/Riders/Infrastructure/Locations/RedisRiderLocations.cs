@@ -37,6 +37,19 @@ internal sealed class RedisRiderLocations(IConnectionMultiplexer redis) : IRider
         }
     }
 
+    public async Task<GeoPoint?> FindAsync(string riderId, CancellationToken ct = default)
+    {
+        try
+        {
+            var position = await redis.GetDatabase().GeoPositionAsync(LocationKey, riderId);
+            return position is { } p ? new GeoPoint(p.Latitude, p.Longitude) : null;
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
+        {
+            throw new RiderLocationUnavailableException("Rider location storage is unavailable.", ex);
+        }
+    }
+
     public async Task<IReadOnlyList<NearbyRider>> NearestOnlineAsync(
         double latitude, double longitude, double radiusKm, int limit, CancellationToken ct = default)
     {
@@ -79,6 +92,9 @@ internal sealed class UnavailableRiderLocations : IRiderLocations
         throw new RiderLocationUnavailableException("Rider location storage is not configured.");
 
     public Task RemoveAsync(string riderId, CancellationToken ct = default) =>
+        throw new RiderLocationUnavailableException("Rider location storage is not configured.");
+
+    public Task<GeoPoint?> FindAsync(string riderId, CancellationToken ct = default) =>
         throw new RiderLocationUnavailableException("Rider location storage is not configured.");
 
     public Task<IReadOnlyList<NearbyRider>> NearestOnlineAsync(

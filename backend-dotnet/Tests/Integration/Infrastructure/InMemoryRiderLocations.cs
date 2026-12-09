@@ -27,6 +27,9 @@ public sealed class InMemoryRiderLocations : IRiderLocations
         return Task.CompletedTask;
     }
 
+    public Task<GeoPoint?> FindAsync(string riderId, CancellationToken ct = default) =>
+        Task.FromResult(_positions.TryGetValue(riderId, out var p) ? new GeoPoint(p.Latitude, p.Longitude) : null);
+
     public Task<IReadOnlyList<NearbyRider>> NearestOnlineAsync(
         double latitude, double longitude, double radiusKm, int limit, CancellationToken ct = default)
     {

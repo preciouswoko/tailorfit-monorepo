@@ -1,0 +1,129 @@
+using TailorFit.Modules.Dispatch.Domain;
+using Xunit;
+
+namespace TailorFit.Api.Tests.Unit;
+
+/// <summary>Handover proof on a trip (T21): order of handovers, codes, the wrong-code lock and who may see what.</summary>
+public class HandoverDomainTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+
+    private static DeliveryLeg AssignedLeg(LegKind kind = LegKind.MaterialPickup)
+    {
+        var leg = DeliveryLeg.Plan(new LegPlan("ORD-1", kind, 6.5, 3.4, "Lekki", 6.45, 3.39, "Yaba", 12_000, 2_300_00, 9_000, "NGN"), Now);
+        var offer = leg.Offer("RDR-1", "USR-1", Now);
+        Assert.Null(leg.Accept(offer.Id, "USR-1", Now));
+        return leg;
+    }
+
+    private static string Photo(DeliveryLeg leg, HandoverStage stage) => leg.PhotoFolder(stage) + "p.jpg";
+
+    private static string Other(string code) => ((int.Parse(code) + 1) % 10_000).ToString("D4");
+
+    [Fact]
+    public void Codes_are_four_digits_and_different_for_pickup_and_drop_off()
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var leg = AssignedLeg();
+            Assert.Matches("^[0-9]{4}$", leg.PickupCode);
+            Assert.Matches("^[0-9]{4}$", leg.DropoffCode);
+            Assert.NotEqual(leg.PickupCode, leg.DropoffCode);
+        }
+    }
+
+    [Fact]
+    public void Pickup_comes_first_then_drop_off_and_each_only_once()
+    {
+        var leg = AssignedLeg();
+        Assert.Equal(HandoverResult.OutOfOrder,
+            leg.RecordHandover(HandoverStage.Dropoff, "USR-1", leg.DropoffCode, Photo(leg, HandoverStage.Dropoff), null, null, Now).Result);
+        Assert.Equal(HandoverResult.NotYourTrip,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-2", leg.PickupCode, Photo(leg, HandoverStage.Pickup), null, null, Now).Result);
+
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", $" {leg.PickupCode} ", Photo(leg, HandoverStage.Pickup), 6.5, 3.4, Now).Result);
+        Assert.Equal((HandoverStage?)HandoverStage.Dropoff, leg.NextHandover);
+        Assert.Equal(HandoverResult.OutOfOrder,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, Photo(leg, HandoverStage.Pickup), null, null, Now).Result);
+
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Dropoff, "USR-1", leg.DropoffCode, Photo(leg, HandoverStage.Dropoff), null, null, Now).Result);
+        Assert.Null(leg.NextHandover);
+        Assert.Equal([HandoverStage.Pickup, HandoverStage.Dropoff], leg.Handovers.Select(h => h.Stage));
+    }
+
+    [Fact]
+    public void A_photo_from_another_folder_is_a_bug_not_a_handover()
+    {
+        var leg = AssignedLeg();
+        Assert.Throws<ArgumentException>(() =>
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, "handovers/LEG-OTHER/pickup/p.jpg", null, null, Now));
+    }
+
+    [Fact]
+    public void The_fifth_wrong_code_replaces_the_code_and_pauses_handovers()
+    {
+        var leg = AssignedLeg();
+        var original = leg.PickupCode;
+        var photo = Photo(leg, HandoverStage.Pickup);
+
+        for (var left = DeliveryLeg.MaxHandoverAttempts - 1; left > 0; left--)
+            Assert.Equal(new HandoverOutcome(HandoverResult.WrongCode, left),
+                leg.RecordHandover(HandoverStage.Pickup, "USR-1", Other(original), photo, null, null, Now));
+
+        var locked = leg.RecordHandover(HandoverStage.Pickup, "USR-1", Other(original), photo, null, null, Now);
+        Assert.Equal((HandoverResult.Locked, true, Now + DeliveryLeg.HandoverLockout), (locked.Result, locked.CodeReplaced, locked.LockedUntilUtc));
+        Assert.NotEqual(original, leg.PickupCode);
+        Assert.NotEqual(leg.DropoffCode, leg.PickupCode);
+
+        Assert.Equal(HandoverResult.Locked,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, photo, null, null, Now.AddMinutes(14)).Result);
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, photo, null, null, Now.AddMinutes(16)).Result);
+    }
+
+    [Fact]
+    public void The_fabric_run_goes_customer_to_tailor_and_the_garment_run_back()
+    {
+        var fabric = AssignedLeg(LegKind.MaterialPickup);
+        Assert.Equal(fabric.PickupCode, fabric.CodeFor(HandoverParty.Customer));
+        Assert.Equal(fabric.DropoffCode, fabric.CodeFor(HandoverParty.Tailor));
+
+        var garment = AssignedLeg(LegKind.Delivery);
+        Assert.Equal(garment.PickupCode, garment.CodeFor(HandoverParty.Tailor));
+        Assert.Equal(garment.DropoffCode, garment.CodeFor(HandoverParty.Customer));
+
+        garment.Cancel(Now);
+        Assert.Null(garment.CodeFor(HandoverParty.Customer));
+    }
+
+    [Fact]
+    public void Tailors_see_the_rider_only_while_a_garment_is_collected_from_them()
+    {
+        var fabric = AssignedLeg(LegKind.MaterialPickup);
+        Assert.True(fabric.MaySeeRiderPosition(HandoverParty.Customer));
+        Assert.False(fabric.MaySeeRiderPosition(HandoverParty.Tailor));
+        Assert.False(fabric.MaySeeArrivalTime(HandoverParty.Tailor));
+        fabric.RecordHandover(HandoverStage.Pickup, "USR-1", fabric.PickupCode, Photo(fabric, HandoverStage.Pickup), null, null, Now);
+        Assert.False(fabric.MaySeeRiderPosition(HandoverParty.Tailor));
+        Assert.True(fabric.MaySeeArrivalTime(HandoverParty.Tailor));
+        Assert.Equal((6.45, 3.39), fabric.NextStop);
+
+        var garment = AssignedLeg(LegKind.Delivery);
+        Assert.True(garment.MaySeeRiderPosition(HandoverParty.Tailor));
+        garment.RecordHandover(HandoverStage.Pickup, "USR-1", garment.PickupCode, Photo(garment, HandoverStage.Pickup), null, null, Now);
+        Assert.False(garment.MaySeeRiderPosition(HandoverParty.Tailor));
+        Assert.False(garment.MaySeeArrivalTime(HandoverParty.Tailor));
+        Assert.True(garment.MaySeeRiderPosition(HandoverParty.Customer));
+    }
+
+    [Fact]
+    public void Codes_compare_whole_four_digit_strings_only()
+    {
+        Assert.True(HandoverCode.Matches("0042", "0042"));
+        Assert.False(HandoverCode.Matches("0042", "42"));
+        Assert.False(HandoverCode.Matches("0042", "00420"));
+        Assert.False(HandoverCode.Matches("0042", null));
+    }
+}

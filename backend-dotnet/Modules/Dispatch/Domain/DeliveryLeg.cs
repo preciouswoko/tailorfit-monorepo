@@ -15,7 +15,14 @@ public sealed class DeliveryLeg
 
     public const int MaxReasonLength = 500;
 
+    /// <summary>Wrong handover codes allowed per code before it is replaced and handovers pause.</summary>
+    public const int MaxHandoverAttempts = 5;
+
+    /// <summary>How long handovers pause after <see cref="MaxHandoverAttempts"/> wrong codes.</summary>
+    public static readonly TimeSpan HandoverLockout = TimeSpan.FromMinutes(15);
+
     private readonly List<LegOffer> _offers = [];
+    private readonly List<LegHandover> _handovers = [];
 
     private DeliveryLeg() { }
 
@@ -58,7 +65,144 @@ public sealed class DeliveryLeg
     /// <summary>Searches that found nobody since the last offer; the first one tells the operations team.</summary>
     public int EmptySearches { get; private set; }
 
+    /// <summary>
+    /// The code the person handing the goods to the rider reads out at collection (T21). Never shown to the rider.
+    /// </summary>
+    public string PickupCode { get; private set; } = string.Empty;
+
+    /// <summary>The code the person receiving the goods reads out to the rider. Never shown to the rider.</summary>
+    public string DropoffCode { get; private set; } = string.Empty;
+
+    public int PickupCodeFailures { get; private set; }
+    public int DropoffCodeFailures { get; private set; }
+
+    /// <summary>Set after too many wrong codes; no handover on this trip is accepted until then.</summary>
+    public DateTimeOffset? HandoverLockedUntilUtc { get; private set; }
+
+    /// <summary>When the rider collected the goods with a verified code and photo.</summary>
+    public DateTimeOffset? PickedUpAtUtc { get; private set; }
+
+    /// <summary>When the rider handed the goods over with a verified code and photo.</summary>
+    public DateTimeOffset? DroppedOffAtUtc { get; private set; }
+
+    /// <summary>
+    /// The order state a verified handover still has to move the order to (for example MaterialReceived). Cleared once
+    /// the order has moved; <c>DispatchSweep</c> retries anything left, so a handover always reaches the order.
+    /// </summary>
+    public string? OrderMoveDue { get; private set; }
+
     public IReadOnlyList<LegOffer> Offers => _offers;
+
+    public IReadOnlyList<LegHandover> Handovers => _handovers;
+
+    /// <summary>The handover the rider has to record next, or null when the trip has no rider or is finished.</summary>
+    public HandoverStage? NextHandover => Status != LegStatus.Assigned ? null
+        : PickedUpAtUtc is null ? HandoverStage.Pickup
+        : DroppedOffAtUtc is null ? HandoverStage.Dropoff
+        : null;
+
+    /// <summary>
+    /// Who reads out the code for a stage: the fabric run goes customer to tailor, the garment run tailor to customer.
+    /// </summary>
+    public HandoverParty CodeHolder(HandoverStage stage) => (Kind, stage) switch
+    {
+        (LegKind.MaterialPickup, HandoverStage.Pickup) => HandoverParty.Customer,
+        (LegKind.MaterialPickup, HandoverStage.Dropoff) => HandoverParty.Tailor,
+        (LegKind.Delivery, HandoverStage.Pickup) => HandoverParty.Tailor,
+        _ => HandoverParty.Customer
+    };
+
+    /// <summary>The code a party holds on this trip while that handover is still to come; null otherwise.</summary>
+    public string? CodeFor(HandoverParty party)
+    {
+        if (!IsOpen) return null;
+        if (PickedUpAtUtc is null && CodeHolder(HandoverStage.Pickup) == party) return PickupCode;
+        if (DroppedOffAtUtc is null && CodeHolder(HandoverStage.Dropoff) == party) return DropoffCode;
+        return null;
+    }
+
+    /// <summary>Where the rider is heading now: the pickup point until they collect, then the drop-off point.</summary>
+    public (double Latitude, double Longitude) NextStop =>
+        PickedUpAtUtc is null ? (FromLatitude, FromLongitude) : (ToLatitude, ToLongitude);
+
+    /// <summary>
+    /// The customer follows the rider on every trip they have. The tailor sees the rider's position only while the
+    /// rider comes to collect a garment from them: at any other time the position would give away the customer's
+    /// address, which tailors never see.
+    /// </summary>
+    public bool MaySeeRiderPosition(HandoverParty party) =>
+        Status == LegStatus.Assigned
+        && (party == HandoverParty.Customer || (Kind == LegKind.Delivery && PickedUpAtUtc is null));
+
+    /// <summary>A party is told when the rider will reach them: the customer always, the tailor while the rider heads to them.</summary>
+    public bool MaySeeArrivalTime(HandoverParty party) =>
+        Status == LegStatus.Assigned
+        && (party == HandoverParty.Customer || NextHandover is { } next && CodeHolder(next) == HandoverParty.Tailor);
+
+    /// <summary>The storage folder a handover photo must be uploaded under, so a photo can't be borrowed from another trip.</summary>
+    public string PhotoFolder(HandoverStage stage) => $"handovers/{Id}/{stage.ToString().ToLowerInvariant()}/";
+
+    /// <summary>
+    /// The rider records a handover with the code the other person read out and a photo already uploaded. A wrong code
+    /// counts against that code; the last allowed miss replaces the code and pauses handovers for
+    /// <see cref="HandoverLockout"/>, so 4 digits can't be guessed.
+    /// </summary>
+    public HandoverOutcome RecordHandover(
+        HandoverStage stage, string riderUserId, string? code, string photoObjectKey, double? latitude, double? longitude, DateTimeOffset now)
+    {
+        if (RiderUserId != riderUserId) return new(HandoverResult.NotYourTrip);
+        if (Status != LegStatus.Assigned) return new(HandoverResult.NotActive);
+        if (NextHandover != stage) return new(HandoverResult.OutOfOrder);
+        if (HandoverLockedUntilUtc > now) return new(HandoverResult.Locked, 0, HandoverLockedUntilUtc);
+        if (!photoObjectKey.StartsWith(PhotoFolder(stage), StringComparison.Ordinal))
+            throw new ArgumentException("The photo doesn't belong to this handover.", nameof(photoObjectKey));
+
+        var pickup = stage == HandoverStage.Pickup;
+        if (!HandoverCode.Matches(pickup ? PickupCode : DropoffCode, code))
+        {
+            UpdatedAtUtc = now;
+            var failures = pickup ? ++PickupCodeFailures : ++DropoffCodeFailures;
+            if (failures < MaxHandoverAttempts) return new(HandoverResult.WrongCode, MaxHandoverAttempts - failures);
+
+            ReplaceCode(stage);
+            HandoverLockedUntilUtc = now + HandoverLockout;
+            return new(HandoverResult.Locked, 0, HandoverLockedUntilUtc) { CodeReplaced = true };
+        }
+
+        _handovers.Add(LegHandover.Record(Id, stage, riderUserId, photoObjectKey, latitude, longitude, now));
+        if (pickup)
+        {
+            PickedUpAtUtc = now;
+            PickupCodeFailures = 0;
+        }
+        else
+        {
+            DroppedOffAtUtc = now;
+            DropoffCodeFailures = 0;
+        }
+        UpdatedAtUtc = now;
+        return new(HandoverResult.Verified);
+    }
+
+    /// <summary>Remembers that the order still has to move after a verified handover.</summary>
+    public void ExpectOrderMove(string toStatus) => OrderMoveDue = toStatus;
+
+    /// <summary>The order has moved (or no longer can); nothing is left to repair.</summary>
+    public void OrderMoveDone() => OrderMoveDue = null;
+
+    private void ReplaceCode(HandoverStage stage)
+    {
+        if (stage == HandoverStage.Pickup)
+        {
+            PickupCode = HandoverCode.NewUnlike(DropoffCode);
+            PickupCodeFailures = 0;
+        }
+        else
+        {
+            DropoffCode = HandoverCode.NewUnlike(PickupCode);
+            DropoffCodeFailures = 0;
+        }
+    }
 
     public LegOffer? PendingOffer => _offers.FirstOrDefault(o => o.Status == OfferStatus.Pending);
 
@@ -73,8 +217,11 @@ public sealed class DeliveryLeg
         if (plan.FeeMinor < 0) throw new ArgumentOutOfRangeException(nameof(plan), "A trip fee can't be negative.");
         if (plan.RiderShareBps is < 0 or > 10_000) throw new ArgumentOutOfRangeException(nameof(plan), "The rider share must be 0 to 10,000 bps.");
 
+        var pickupCode = HandoverCode.New();
         return new DeliveryLeg
         {
+            PickupCode = pickupCode,
+            DropoffCode = HandoverCode.NewUnlike(pickupCode),
             OrderId = plan.OrderId,
             Kind = plan.Kind,
             Status = LegStatus.Searching,

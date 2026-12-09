@@ -17,7 +17,11 @@ public record RiderTripOfferResponse(
     DateTimeOffset OfferedAtUtc,
     DateTimeOffset ExpiresAtUtc);
 
-/// <summary>A trip the rider took. <paramref name="RiderPayMinor"/> was fixed when they accepted.</summary>
+/// <summary>
+/// A trip the rider took. <paramref name="RiderPayMinor"/> was fixed when they accepted. <paramref name="NextHandover"/>
+/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs the other person's 4-digit code
+/// and a photo. <paramref name="HandoverLockedUntilUtc"/> is set after too many wrong codes.
+/// </summary>
 public record RiderTripResponse(
     string TripId,
     string OrderId,
@@ -30,7 +34,65 @@ public record RiderTripResponse(
     string Currency,
     DateTimeOffset AssignedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    DateTimeOffset? CancelledAtUtc);
+    DateTimeOffset? CancelledAtUtc,
+    string? NextHandover = null,
+    DateTimeOffset? PickedUpAtUtc = null,
+    DateTimeOffset? DroppedOffAtUtc = null,
+    DateTimeOffset? HandoverLockedUntilUtc = null);
+
+/// <summary>A photo for a handover. ContentType is image/jpeg, image/png, image/webp or image/heic.</summary>
+public record HandoverPhotoUploadRequest(string? ContentType);
+
+/// <summary>PUT the photo to <paramref name="UploadUrl"/> (valid 15 minutes), then send <paramref name="PhotoKey"/> with the code.</summary>
+public record HandoverPhotoUploadResponse(string PhotoKey, string UploadUrl);
+
+/// <summary>
+/// The rider records a handover: the code the other person read out, the uploaded photo, and where the phone is, if it
+/// shares that.
+/// </summary>
+public record ConfirmHandoverRequest(string? Code, string? PhotoKey, double? Latitude = null, double? Longitude = null);
+
+/// <summary>A recorded handover. PhotoUrl is a short-lived link, given only to people allowed to see that photo.</summary>
+public record HandoverResponse(string Stage, DateTimeOffset RecordedAtUtc, string? PhotoUrl);
+
+/// <summary>Where the rider was at their last ping. IsStale is true when that is more than 20 seconds old.</summary>
+public record RiderLocationResponse(double Latitude, double Longitude, DateTimeOffset RecordedAtUtc, int AgeSeconds, bool IsStale);
+
+/// <summary>
+/// When the rider should reach their next stop (Toward is Pickup or Dropoff). Source is Route (road route with
+/// traffic) or Estimate (straight line, when no route could be had).
+/// </summary>
+public record TripEtaResponse(string Toward, long DistanceMeters, int DurationSeconds, DateTimeOffset ArrivesAtUtc, string Source);
+
+/// <summary>
+/// One trip as the customer, tailor or admin follows it. Stage is FindingRider, HeadingToPickup, HeadingToDropoff,
+/// Completed or Cancelled. HandoverCode is the 4-digit code the caller reads out to the rider at their next handover
+/// on this trip (null when they have none). The rider's position is shown only to those allowed to see it (the tailor
+/// only while the rider comes to collect a garment); the ETA only to the person the rider is heading to, and the customer.
+/// </summary>
+public record TripTrackingResponse(
+    string TripId,
+    string Kind,
+    string Status,
+    string Stage,
+    string? RiderVehicleType,
+    string? HandoverCode,
+    RiderLocationResponse? RiderLocation,
+    TripEtaResponse? Eta,
+    DateTimeOffset? PickedUpAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    IReadOnlyList<HandoverResponse> Handovers);
+
+/// <summary>Live tracking for one order: its trips, oldest first. Live updates arrive over SignalR as TripLocation.</summary>
+public record OrderTrackingResponse(string OrderId, string OrderStatus, IReadOnlyList<TripTrackingResponse> Trips);
+
+/// <summary>
+/// The SignalR TripLocation event, sent to each person following a trip whenever the rider's phone reports a position
+/// (at most every 10 seconds). Latitude and longitude are null for someone who may see only the arrival time.
+/// </summary>
+public record TripLocationEvent(
+    string OrderId, string TripId, string Kind, string Stage, double? Latitude, double? Longitude, DateTimeOffset RecordedAtUtc,
+    TripEtaResponse? Eta);
 
 /// <summary>The rider's answer to an offer, with the trip when they accepted.</summary>
 public record TripOfferAnswerResponse(string OfferId, string Status, RiderTripResponse? Trip);
@@ -55,7 +117,10 @@ public record AdminTripResponse(
     DateTimeOffset? CompletedAtUtc,
     DateTimeOffset? CancelledAtUtc,
     DateTimeOffset? NextSearchAtUtc,
-    IReadOnlyList<TripOfferSummary> Offers);
+    IReadOnlyList<TripOfferSummary> Offers,
+    DateTimeOffset? PickedUpAtUtc = null,
+    DateTimeOffset? HandoverLockedUntilUtc = null,
+    IReadOnlyList<HandoverResponse>? Handovers = null);
 
 public record TripOfferSummary(
     string OfferId, string RiderId, string Status, DateTimeOffset OfferedAtUtc, DateTimeOffset ExpiresAtUtc, DateTimeOffset? RespondedAtUtc);
