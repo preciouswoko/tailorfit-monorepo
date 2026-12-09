@@ -11,6 +11,12 @@ namespace TailorFit.Api.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "CancellationTermsAcceptedAtUtc",
+                table: "Orders",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "PayoutAccounts",
                 columns: table => new
@@ -197,6 +203,10 @@ namespace TailorFit.Api.Migrations
 
             migrationBuilder.DropIndex(
                 name: "IX_Orders_Status_UpdatedAtUtc",
+                table: "Orders");
+
+            migrationBuilder.DropColumn(
+                name: "CancellationTermsAcceptedAtUtc",
                 table: "Orders");
         }
     }

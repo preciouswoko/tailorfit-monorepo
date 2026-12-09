@@ -817,7 +817,7 @@ components:
         longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
     PlaceOrderRequest:
       type: object
-      required: [designId, measurementVersionId, deliveryAddress]
+      required: [designId, measurementVersionId, deliveryAddress, acceptCancellationTerms]
       properties:
         designId: { type: string, description: 'A Published, available design of a Verified tailor' }
         measurementVersionId: { type: string, description: 'A version of one of the customer''s own measurement sets. The tailor sees exactly these numbers.' }
@@ -826,6 +826,12 @@ components:
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
+        acceptCancellationTerms:
+          type: boolean
+          description: >-
+            The customer's "I accept" tick: once the tailor has the fabric (a rider delivered it, or work started on
+            fabric the customer brought) the order can't be cancelled, and the tailor is paid part of their share.
+            Must be true to place an order (400 otherwise); the quote endpoint ignores it.
     DeliveryMethod:
       type: string
       description: 'Delivery: a TailorFit rider brings the garment (priced by road distance). SelfPickup: the customer collects it from the tailor; no trips, no delivery fee, no buffer, and no material pickup.'
@@ -949,6 +955,7 @@ components:
             materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
             deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
+            cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
     PaymentCheckout:
       type: object
       description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
@@ -3247,7 +3254,9 @@ paths:
     post:
       summary: Move an order to another state. Only moves in the transition table, by the caller's role, are allowed.
       description: >-
-        Paid comes only from a verified payment and is never accepted here. Each change is recorded as an event and
+        Paid comes only from a verified payment and is never accepted here. Once the tailor has the fabric
+        (MaterialReceived and every later state, or a dispute raised from one) nobody can move the order to Cancelled
+        (409); admins settle such disputes with a refund, rework or completion. Each change is recorded as an event and
         notifies the other people on the order in the app and by push. Admins are told about disputes.
       security: [{ BearerAuth: [] }]
       parameters:

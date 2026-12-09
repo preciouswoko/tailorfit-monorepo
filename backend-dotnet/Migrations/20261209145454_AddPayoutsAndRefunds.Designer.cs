@@ -13,7 +13,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261209142925_AddPayoutsAndRefunds")]
+    [Migration("20261209145454_AddPayoutsAndRefunds")]
     partial class AddPayoutsAndRefunds
     {
         /// <inheritdoc />
@@ -1103,6 +1103,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Id")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("CancellationTermsAcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");

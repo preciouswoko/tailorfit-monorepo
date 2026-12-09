@@ -43,6 +43,9 @@ public static class OrderTransitions
             .Distinct()
             .ToList();
 
+    private const string NoCancelWhy =
+        "The tailor already has the fabric, so this order can't be cancelled. Settle a dispute with a refund, rework or completion.";
+
     private static List<OrderTransitionRule> Build()
     {
         var rules = new List<OrderTransitionRule>();
@@ -83,16 +86,20 @@ public static class OrderTransitions
         Add(OrderStatus.Delivered, OrderStatus.Rework, [OrderActor.Customer, OrderActor.Admin], reason: true);
         Add(OrderStatus.Rework, OrderStatus.Sewing, [OrderActor.Tailor]);
 
-        // Once money is held: disputes from either side, cancellation only by an admin (who refunds).
+        // Once money is held: disputes from either side, cancellation only by an admin (who refunds), and only until
+        // the tailor has the fabric. After that nobody cancels: the customer accepted this at checkout.
         foreach (var status in Enum.GetValues<OrderStatus>().Where(OrderStatuses.IsFunded))
         {
             Add(status, OrderStatus.Disputed, DisputeParties, reason: true);
-            Add(status, OrderStatus.Cancelled, [OrderActor.Admin], reason: true);
+            if (OrderStatuses.TailorHasFabric(status)) Add(status, OrderStatus.Cancelled, [OrderActor.Admin], reason: true, guard: _ => false, why: NoCancelWhy);
+            else Add(status, OrderStatus.Cancelled, [OrderActor.Admin], reason: true);
         }
 
-        // An admin resolves a dispute: finish it, cancel it, send it to rework, or resume where it stopped.
+        // An admin resolves a dispute: finish it, cancel it (only if the tailor didn't have the fabric yet), send it to
+        // rework, or resume where it stopped. Money can be returned with a refund while it is disputed.
         Add(OrderStatus.Disputed, OrderStatus.Completed, [OrderActor.Admin], reason: true);
-        Add(OrderStatus.Disputed, OrderStatus.Cancelled, [OrderActor.Admin], reason: true);
+        Add(OrderStatus.Disputed, OrderStatus.Cancelled, [OrderActor.Admin], reason: true,
+            guard: o => o.StatusBeforeDispute is not { } before || !OrderStatuses.TailorHasFabric(before), why: NoCancelWhy);
         Add(OrderStatus.Disputed, OrderStatus.Rework, [OrderActor.Admin], reason: true);
         foreach (var status in Enum.GetValues<OrderStatus>().Where(OrderStatuses.IsFunded).Where(s => s != OrderStatus.Rework))
         {

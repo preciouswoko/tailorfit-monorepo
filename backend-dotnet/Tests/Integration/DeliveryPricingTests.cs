@@ -39,7 +39,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
 
         var (_, design) = await PublishedDesignAsync(api, 50_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), Fabric(city, lat, lng), null, "Delivery", Express: true);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), Fabric(city, lat, lng), null, "Delivery", Express: true, AcceptCancellationTerms: true);
 
         var placed = await PlaceAsync(customer, request);
         var trips = placed.Charges!.Delivery!.Trips;
@@ -74,7 +74,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
         api.Routes.SetRoute(lat, lng, 10_000);
 
         var quote = await QuoteAsync(customer, new PlaceOrderRequest(
-            design.DesignId, null, At(city, lat, lng), At(city, lat, lng, "Fabric market"), null, null, Express: true));
+            design.DesignId, null, At(city, lat, lng), At(city, lat, lng, "Fabric market"), null, null, Express: true, AcceptCancellationTerms: true));
 
         Assert.Equal(["MaterialPickup", "Delivery"], quote.Delivery!.Trips.Select(t => t.Kind));
         Assert.Equal(0, quote.Delivery.Trips[0].ExpressMinor);
@@ -92,7 +92,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var versionId = await MeasurementVersionAsync(customer);
 
-        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, At(city, null, null), null, null, "selfpickup"));
+        var placed = await PlaceAsync(customer, new PlaceOrderRequest(design.DesignId, versionId, At(city, null, null), null, null, "selfpickup", AcceptCancellationTerms: true));
         Assert.Equal(["Garment"], placed.Charges!.Lines.Select(l => l.Kind));
         Assert.Equal(30_000_00, placed.Charges.TotalMinor);
         var delivery = placed.Charges.Delivery!;
@@ -101,11 +101,11 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
         Assert.Equal("SelfPickup", placed.DeliveryMethod);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, null, null), At(city, null, null), null, "SelfPickup"))).StatusCode);
+            design.DesignId, versionId, At(city, null, null), At(city, null, null), null, "SelfPickup", AcceptCancellationTerms: true))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, null, null), null, null, "SelfPickup", Express: true))).StatusCode);
+            design.DesignId, versionId, At(city, null, null), null, null, "SelfPickup", Express: true, AcceptCancellationTerms: true))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, null, null), null, null, "Drone"))).StatusCode);
+            design.DesignId, versionId, At(city, null, null), null, null, "Drone", AcceptCancellationTerms: true))).StatusCode);
     }
 
     [Fact]
@@ -118,17 +118,17 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
 
         var fabric = Fabric(city, lat + 0.01, lng + 0.01);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, null, null), fabric, null))).StatusCode);
+            design.DesignId, versionId, At(city, null, null), fabric, null, AcceptCancellationTerms: true))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, lat, null), fabric, null))).StatusCode);
+            design.DesignId, versionId, At(city, lat, null), fabric, null, AcceptCancellationTerms: true))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, 91, lng), fabric, null))).StatusCode);
+            design.DesignId, versionId, At(city, 91, lng), fabric, null, AcceptCancellationTerms: true))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, lat, lng), Fabric(city, null, null), null))).StatusCode);
+            design.DesignId, versionId, At(city, lat, lng), Fabric(city, null, null), null, AcceptCancellationTerms: true))).StatusCode);
 
         api.Routes.NoRouteTo(lat, lng);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, versionId, At(city, lat, lng), fabric, null))).StatusCode);
+            design.DesignId, versionId, At(city, lat, lng), fabric, null, AcceptCancellationTerms: true))).StatusCode);
     }
 
     [Fact]
@@ -139,11 +139,11 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
         var customer = await api.CreateClientAsync(TestRoles.Customer);
 
         var response = await PostAsync(customer, new PlaceOrderRequest(
-            design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), null, null, "Delivery"));
+            design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), null, null, "Delivery", AcceptCancellationTerms: true));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("fabric run", await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, (await customer.Http.PostAsJsonAsync("/api/orders/quote",
-            new PlaceOrderRequest(design.DesignId, null, At(city, lat, lng), null, null))).StatusCode);
+            new PlaceOrderRequest(design.DesignId, null, At(city, lat, lng), null, null, AcceptCancellationTerms: true))).StatusCode);
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
             new CreatePricingRuleRequest("Customer", customer.UserId, null, 0, null, null, "Free delivery promo"));
         Assert.Equal(HttpStatusCode.Created, rule.StatusCode);
 
-        var quote = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, null, At(city, lat, lng), Fabric(city, lat, lng), null));
+        var quote = await QuoteAsync(customer, new PlaceOrderRequest(design.DesignId, null, At(city, lat, lng), Fabric(city, lat, lng), null, AcceptCancellationTerms: true));
         Assert.Equal(0, quote.Delivery!.TotalMinor);
         Assert.DoesNotContain(quote.Lines, l => l.Kind == "Delivery");
         Assert.Equal(30_000_00 + 2_000_00, quote.TotalMinor);
@@ -170,7 +170,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
         var (city, lat, lng) = NewPlace();
         var (_, design) = await PublishedDesignAsync(api, 30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), Fabric(city, lat, lng), null);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At(city, lat, lng), Fabric(city, lat, lng), null, AcceptCancellationTerms: true);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PutAsJsonAsync(
             "/api/admin/pricing/delivery-settings", new UpdateDeliverySettingsRequest(false, " "))).StatusCode);
@@ -246,7 +246,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
     }
 
     private static Task<HttpResponseMessage> PostAsync(TestUserClient customer, PlaceOrderRequest request) =>
-        customer.Http.PostAsJsonAsync("/api/orders", request);
+        customer.Http.PostAsJsonAsync("/api/orders", request with { AcceptCancellationTerms = true });
 
     private static async Task<OrderChargesResponse> QuoteAsync(TestUserClient customer, PlaceOrderRequest request)
     {
@@ -257,7 +257,7 @@ public class DeliveryPricingTests(TailorFitApiFactory api)
 
     private static async Task<OrderDetailResponse> PlaceAsync(TestUserClient customer, PlaceOrderRequest request)
     {
-        var response = await customer.Http.PostAsJsonAsync("/api/orders", request);
+        var response = await customer.Http.PostAsJsonAsync("/api/orders", request with { AcceptCancellationTerms = true });
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
     }

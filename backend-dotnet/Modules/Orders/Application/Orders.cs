@@ -21,6 +21,9 @@ public interface IOrderRepository
 internal static class OrderMessages
 {
     public const string ChangedConcurrently = "The order was changed by another request. Reload and try again.";
+
+    public const string AcceptCancellationTerms =
+        "Tick \"I accept\" to agree that the order can't be cancelled once the tailor has your fabric (acceptCancellationTerms).";
 }
 
 /// <summary>Maps API roles to order actors. Nobody calling the API is System.</summary>

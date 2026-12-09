@@ -26,7 +26,7 @@ public record OrderAddressDto(
 /// <param name="Express">Express delivery, for an extra fee.</param>
 public record PlaceOrderRequest(
     string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
-    string? DeliveryMethod = null, bool Express = false);
+    string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false);
 
 public record OrderMeasurementsResponse(
     string VersionId, string SetId, int Number, bool IsEstimate, MeasurementValuesDto Values, string? Notes);
@@ -88,7 +88,8 @@ public record OrderDetailResponse(
     OrderAddressDto? DeliveryAddress,
     OrderAddressDto? MaterialPickupAddress,
     OrderChargesResponse? Charges,
-    string DeliveryMethod = "Delivery");
+    string DeliveryMethod = "Delivery",
+    DateTimeOffset? CancellationTermsAcceptedAtUtc = null);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 

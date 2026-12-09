@@ -1101,6 +1101,9 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<DateTimeOffset?>("CancellationTermsAcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");
 

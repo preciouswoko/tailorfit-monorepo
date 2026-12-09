@@ -70,7 +70,8 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             seesAddresses ? ToDto(order.DeliveryAddress) : null,
             seesAddresses ? ToDto(order.MaterialPickupAddress) : null,
             viewer is OrderActor.Customer or OrderActor.Admin ? ToResponse(order.Charges, order.Currency, order.Delivery) : null,
-            (order.Delivery?.Method ?? DeliveryMethod.Delivery).ToString());
+            (order.Delivery?.Method ?? DeliveryMethod.Delivery).ToString(),
+            order.CancellationTermsAcceptedAtUtc);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -132,6 +133,7 @@ public sealed class PlaceOrder(
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.MeasurementVersionId)) return Error.Validation("measurementVersionId is required.");
+        if (!request.AcceptCancellationTerms) return Error.Validation(OrderMessages.AcceptCancellationTerms);
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
         var (design, delivery, pickup, quote, deliverySnapshot) = prepared.Value!;

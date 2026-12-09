@@ -122,7 +122,7 @@ public class PayoutTests(TailorFitApiFactory api)
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var at = new OrderAddressDto("Home", "Payoutville", "Lagos", "NG", null, "+2348012345678", null, place.Lat, place.Lng);
         var placed = await customer.Http.PostAsJsonAsync("/api/orders",
-            new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), at, at with { Line = "Fabric market" }, null));
+            new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), at, at with { Line = "Fabric market" }, null, AcceptCancellationTerms: true));
         Assert.True(placed.StatusCode == HttpStatusCode.Created, await placed.Content.ReadAsStringAsync());
         var order = (await placed.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
         await MoveAsync(tailor, order.OrderId, "Accepted");
@@ -440,26 +440,29 @@ public class PayoutTests(TailorFitApiFactory api)
     }
 
     [Fact]
-    public async Task Cancelling_after_the_advance_lets_the_tailor_keep_it_and_refunds_the_customer_the_rest()
+    public async Task Once_the_tailor_has_the_fabric_nobody_can_cancel_and_a_dispute_is_settled_with_a_refund()
     {
         var admin = await api.CreateClientAsync(TestRoles.Admin);
         var (tailor, _) = await PublishedDesignAsync(api, Price);
         var (customer, orderId, reference) = await PaidOrderAsync(tailor);
         await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        await MoveAsync(customer, orderId, "Disputed", reason: "Tailor stopped answering");
 
-        // Resuming from the dispute doesn't pay the advance twice.
+        var cancel = await admin.Http.PostAsJsonAsync($"/api/orders/{orderId}/transitions", new OrderTransitionRequest("Cancelled", "Customer changed mind", null));
+        Assert.Equal(HttpStatusCode.Conflict, cancel.StatusCode);
+        Assert.Contains("can't be cancelled", await cancel.Content.ReadAsStringAsync());
+
+        await MoveAsync(customer, orderId, "Disputed", reason: "Tailor stopped answering");
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.Http.PostAsJsonAsync(
+            $"/api/orders/{orderId}/transitions", new OrderTransitionRequest("Cancelled", "Dispute upheld", null))).StatusCode);
+        Assert.DoesNotContain("Cancelled", (await TimelineAsync(admin, orderId)).NextActions);
+
+        // The admin settles with a partial refund and resumes the work; the advance is never paid twice.
+        Assert.Equal(HttpStatusCode.Created, (await RefundAsync(admin, orderId, 5_000_00)).StatusCode);
         await MoveAsync(admin, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(9), "Tailor is back");
         await SweepAsync();
-        Assert.Equal(Advance, Assert.Single((await MoneyAsync(orderId)).Payouts!).AmountMinor);
-
-        await MoveAsync(admin, orderId, "Cancelled", reason: "Customer and tailor agreed to stop");
-        await SweepAsync();
         var money = await MoneyAsync(orderId);
-        var refund = Assert.Single(money.Refunds!);
-        Assert.Equal(("Cancellation", Total - Tax - Advance), (refund.Kind, refund.AmountMinor - refund.TaxMinor));
-        Assert.Equal(0, money.EscrowBalanceMinor);
-        Assert.Equal(refund.AmountMinor, Assert.Single(api.Paystack.RefundsFor(reference)).AmountMinor);
+        Assert.Equal(Advance, Assert.Single(money.Payouts!).AmountMinor);
+        Assert.Equal(5_000_00, Assert.Single(api.Paystack.RefundsFor(reference)).AmountMinor);
         Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId);
     }
 
