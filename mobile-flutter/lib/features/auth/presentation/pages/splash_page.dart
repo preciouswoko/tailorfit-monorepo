@@ -29,7 +29,7 @@ class SplashPage extends StatelessWidget {
               'Precision Bespoke. Tailored to You.',
               style: AppTextStyles.body(
                 fontSize: 13,
-                color: AppColors.ivory.withOpacity(0.85),
+                color: AppColors.ivory.withValues(alpha: 0.85),
               ),
             ),
           ],

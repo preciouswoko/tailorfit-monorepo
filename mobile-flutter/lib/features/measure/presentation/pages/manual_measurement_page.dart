@@ -295,10 +295,10 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                     padding: const EdgeInsets.all(12),
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: AppColors.champagne.withOpacity(0.22),
+                      color: AppColors.champagne.withValues(alpha: 0.22),
                       borderRadius: BorderRadius.circular(12),
                       border:
-                          Border.all(color: AppColors.gold.withOpacity(0.5)),
+                          Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
                     ),
                     child: Text(
                       'Saving creates version ${widget.existingSet!.current.number + 1} for "${widget.existingSet!.name}". Earlier versions are preserved automatically.',
@@ -321,7 +321,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                     padding: const EdgeInsets.all(12),
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: AppColors.error.withOpacity(0.1),
+                      color: AppColors.error.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.error),
                     ),

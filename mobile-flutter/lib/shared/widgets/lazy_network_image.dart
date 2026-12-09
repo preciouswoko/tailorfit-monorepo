@@ -72,7 +72,7 @@ class _PlaceholderBox extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             AppColors.ivory,
-            AppColors.champagne.withOpacity(loading ? 0.35 : 0.22),
+            AppColors.champagne.withValues(alpha: loading ? 0.35 : 0.22),
           ],
         ),
       ),
@@ -80,7 +80,7 @@ class _PlaceholderBox extends StatelessWidget {
         child: Icon(
           icon,
           size: 30,
-          color: AppColors.oxblood.withOpacity(loading ? 0.45 : 0.3),
+          color: AppColors.oxblood.withValues(alpha: loading ? 0.45 : 0.3),
         ),
       ),
     );

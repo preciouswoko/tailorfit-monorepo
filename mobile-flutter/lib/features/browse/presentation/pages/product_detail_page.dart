@@ -73,7 +73,7 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                                       decoration: BoxDecoration(
                                         color: _photoIndex == i
                                             ? AppColors.champagne
-                                            : AppColors.ivory.withOpacity(0.65),
+                                            : AppColors.ivory.withValues(alpha: 0.65),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                     ),

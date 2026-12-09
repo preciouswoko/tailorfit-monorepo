@@ -229,7 +229,7 @@ class _GuarantorFormPageState extends ConsumerState<GuarantorFormPage> {
                     style: AppTextStyles.label(color: AppColors.ink)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<GuarantorIdType>(
-                  value: _idType,
+                  initialValue: _idType,
                   decoration: InputDecoration(
                     errorText: _fieldErrors['idType'],
                   ),

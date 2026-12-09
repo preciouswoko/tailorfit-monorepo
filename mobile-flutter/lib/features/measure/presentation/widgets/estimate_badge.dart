@@ -17,7 +17,7 @@ class EstimateBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.gold.withOpacity(0.16),
+        color: AppColors.gold.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.gold),
       ),
@@ -51,9 +51,9 @@ class EstimateDisclaimerBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.champagne.withOpacity(0.24),
+        color: AppColors.champagne.withValues(alpha: 0.24),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.gold.withOpacity(0.6)),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -80,7 +80,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         backgroundColor: AppColors.card,
-        indicatorColor: AppColors.champagne.withOpacity(0.35),
+        indicatorColor: AppColors.champagne.withValues(alpha: 0.35),
         destinations: _tabs
             .map(
               (t) => NavigationDestination(

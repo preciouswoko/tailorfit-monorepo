@@ -96,7 +96,7 @@ class _TailorProfilePageState extends ConsumerState<TailorProfilePage> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.champagne.withOpacity(0.2),
+                            color: AppColors.champagne.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(

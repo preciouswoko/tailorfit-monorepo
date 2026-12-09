@@ -39,7 +39,7 @@ class DesignCard extends StatelessWidget {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.oxblood.withOpacity(0.9),
+                        color: AppColors.oxblood.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -62,7 +62,7 @@ class DesignCard extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.ink.withOpacity(0.85),
+                          color: AppColors.ink.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(

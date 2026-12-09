@@ -446,7 +446,7 @@ class _CaptureBody extends StatelessWidget {
                   child: Container(
                     height: 200,
                     width: double.infinity,
-                    color: AppColors.oxblood.withOpacity(0.92),
+                    color: AppColors.oxblood.withValues(alpha: 0.92),
                     child: cameraController != null &&
                             cameraController!.value.isInitialized
                         ? Stack(
@@ -487,7 +487,7 @@ class _CaptureBody extends StatelessWidget {
                               if (countdown > 0)
                                 Positioned.fill(
                                   child: ColoredBox(
-                                    color: Colors.black.withOpacity(0.35),
+                                    color: Colors.black.withValues(alpha: 0.35),
                                     child: Center(
                                       child: Text(
                                         '$countdown',
@@ -628,7 +628,7 @@ class _CaptureBody extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.error.withOpacity(0.1),
+              color: AppColors.error.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.error),
             ),
