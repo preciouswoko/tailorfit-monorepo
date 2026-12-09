@@ -43,7 +43,7 @@ builder.Services
     .AddComplianceModule()
     .AddRidersModule(builder.Configuration)
     .AddOrdersModule()
-    .AddPaymentsModule()
+    .AddPaymentsModule(builder.Configuration)
     .AddDispatchModule()
     .AddAdminModule();
 

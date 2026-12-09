@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -12,9 +13,12 @@ namespace TailorFit.Modules.Payments.Infrastructure;
 /// <summary>
 /// Paystack (https://paystack.com/docs): hosted checkout via /transaction/initialize, confirmation via
 /// /transaction/verify/:reference, and webhooks signed with HMAC-SHA512 of the raw body using the secret key
-/// (x-paystack-signature). The secret key never leaves the server.
+/// (x-paystack-signature). Payouts use Transfers: /bank, /bank/resolve, /transferrecipient, /transfer and
+/// /transfer/verify/:reference (Transfer OTP must be off in the dashboard for automatic payouts). Refunds use /refund.
+/// The secret key never leaves the server.
 /// </summary>
-internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfiguration config, ILogger<PaystackProvider> logger) : IPaymentProvider
+internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfiguration config, ILogger<PaystackProvider> logger)
+    : IPaymentProvider, IPayoutProvider
 {
     public const string HttpClientName = "paystack";
     public const string SignatureHeader = "x-paystack-signature";
@@ -127,11 +131,182 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             if (type is null) return null;
             var reference = json.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
                 ? Text(data, "reference") : null;
+            if (type.StartsWith("transfer.", StringComparison.Ordinal))
+                return new ProviderWebhookEvent(type, reference, false, IsTransfer: true);
+            if (type.StartsWith("refund.", StringComparison.Ordinal))
+            {
+                var paymentReference = Text(data, "transaction_reference")
+                    ?? (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("transaction", out var t) ? Text(t, "reference") : null);
+                return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true);
+            }
             return new ProviderWebhookEvent(type, reference, type == "charge.success");
         }
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    public async Task<IReadOnlyList<ProviderBank>?> ListBanksAsync(string currency, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/bank?currency={Uri.EscapeDataString(currency)}&perPage=100", null, ct);
+        if (status != HttpStatusCode.OK || data is not { ValueKind: JsonValueKind.Array } banks) return null;
+        return banks.EnumerateArray()
+            .Where(b => !(b.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.False))
+            .Select(b => (Code: Text(b, "code"), Name: Text(b, "name")))
+            .Where(b => !string.IsNullOrWhiteSpace(b.Code) && !string.IsNullOrWhiteSpace(b.Name))
+            .Select(b => new ProviderBank(b.Code!, b.Name!))
+            .DistinctBy(b => b.Code)
+            .ToList();
+    }
+
+    public async Task<ProviderAccountLookup> ResolveAccountAsync(string accountNumber, string bankCode, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get,
+            $"/bank/resolve?account_number={Uri.EscapeDataString(accountNumber)}&bank_code={Uri.EscapeDataString(bankCode)}", null, ct);
+        return status switch
+        {
+            HttpStatusCode.OK when Text(data, "account_name") is { Length: > 0 } name => new ProviderAccountLookup(ProviderOutcome.Succeeded, name.Trim()),
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity => new ProviderAccountLookup(ProviderOutcome.Failed, null),
+            _ => new ProviderAccountLookup(ProviderOutcome.Unreachable, null)
+        };
+    }
+
+    public async Task<string?> CreateRecipientAsync(
+        string accountName, string accountNumber, string bankCode, string currency, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Post, "/transferrecipient", new Dictionary<string, object?>
+        {
+            ["type"] = "nuban",
+            ["name"] = accountName,
+            ["account_number"] = accountNumber,
+            ["bank_code"] = bankCode,
+            ["currency"] = currency
+        }, ct);
+        return status is HttpStatusCode.OK or HttpStatusCode.Created ? Text(data, "recipient_code") : null;
+    }
+
+    public async Task<ProviderTransferResult> TransferAsync(ProviderTransferRequest request, CancellationToken ct = default)
+    {
+        var (status, data, message) = await SendWithMessageAsync(HttpMethod.Post, "/transfer", new Dictionary<string, object?>
+        {
+            ["source"] = "balance",
+            ["amount"] = request.AmountMinor,
+            ["recipient"] = request.RecipientCode,
+            ["reference"] = request.Reference,
+            ["reason"] = request.Reason,
+            ["currency"] = request.Currency
+        }, ct);
+        return status switch
+        {
+            HttpStatusCode.OK or HttpStatusCode.Created => TransferResult(data),
+            HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity =>
+                new ProviderTransferResult(ProviderOutcome.Failed, null, message ?? "Paystack refused the transfer."),
+            _ => new ProviderTransferResult(ProviderOutcome.Unreachable, null, null)
+        };
+    }
+
+    public async Task<ProviderTransferResult> VerifyTransferAsync(string reference, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/transfer/verify/{Uri.EscapeDataString(reference)}", null, ct);
+        return status switch
+        {
+            HttpStatusCode.OK when Text(data, "reference") == reference => TransferResult(data),
+            HttpStatusCode.NotFound or HttpStatusCode.BadRequest => new ProviderTransferResult(ProviderOutcome.NotFound, null, null),
+            _ => new ProviderTransferResult(ProviderOutcome.Unreachable, null, null)
+        };
+    }
+
+    public async Task<ProviderRefundResult> RefundAsync(ProviderRefundRequest request, CancellationToken ct = default)
+    {
+        var (status, data, message) = await SendWithMessageAsync(HttpMethod.Post, "/refund", new Dictionary<string, object?>
+        {
+            ["transaction"] = request.PaymentReference,
+            ["amount"] = request.AmountMinor,
+            ["currency"] = request.Currency,
+            ["merchant_note"] = request.Note
+        }, ct);
+        return status switch
+        {
+            HttpStatusCode.OK or HttpStatusCode.Created => RefundResult(data),
+            HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity =>
+                new ProviderRefundResult(ProviderOutcome.Failed, null, message ?? "Paystack refused the refund."),
+            _ => new ProviderRefundResult(ProviderOutcome.Unreachable, null, null)
+        };
+    }
+
+    public async Task<ProviderRefundResult> GetRefundAsync(string providerRefundId, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/refund/{Uri.EscapeDataString(providerRefundId)}", null, ct);
+        return status switch
+        {
+            HttpStatusCode.OK => RefundResult(data),
+            HttpStatusCode.NotFound => new ProviderRefundResult(ProviderOutcome.NotFound, providerRefundId, "Paystack has no such refund."),
+            _ => new ProviderRefundResult(ProviderOutcome.Unreachable, providerRefundId, null)
+        };
+    }
+
+    private static ProviderTransferResult TransferResult(JsonElement? data)
+    {
+        var status = Text(data, "status") ?? "unknown";
+        var outcome = status switch
+        {
+            "success" => ProviderOutcome.Succeeded,
+            "failed" or "reversed" or "abandoned" or "rejected" or "blocked" => ProviderOutcome.Failed,
+            _ => ProviderOutcome.Pending
+        };
+        return new ProviderTransferResult(outcome, Text(data, "transfer_code"), outcome == ProviderOutcome.Failed ? $"Paystack reported the transfer as {status}." : null);
+    }
+
+    private static ProviderRefundResult RefundResult(JsonElement? data)
+    {
+        var status = Text(data, "status") ?? "unknown";
+        var outcome = status switch
+        {
+            "processed" => ProviderOutcome.Succeeded,
+            "failed" => ProviderOutcome.Failed,
+            _ => ProviderOutcome.Pending
+        };
+        var id = data is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty("id", out var idElement) ? idElement.ToString() : null;
+        return new ProviderRefundResult(outcome, id, outcome == ProviderOutcome.Failed ? "Paystack reported the refund as failed." : null);
+    }
+
+    private async Task<(HttpStatusCode? Status, JsonElement? Data)> SendAsync(
+        HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        var (status, data, _) = await SendWithMessageAsync(method, path, body, ct);
+        return (status, data);
+    }
+
+    /// <summary>Calls Paystack and returns the HTTP status, the "data" element and Paystack's message. Null status: unreachable.</summary>
+    private async Task<(HttpStatusCode? Status, JsonElement? Data, string? Message)> SendWithMessageAsync(
+        HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, $"{_baseUrl}{path}");
+            if (body is not null) request.Content = JsonContent.Create(body);
+            using var response = await Client().SendAsync(request, ct);
+            var text = await response.Content.ReadAsStringAsync(ct);
+            JsonElement? data = null;
+            string? message = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                using var json = JsonDocument.Parse(text);
+                if (json.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.RootElement.TryGetProperty("data", out var d)) data = d.Clone();
+                    message = Text(json.RootElement, "message");
+                }
+            }
+            if (!response.IsSuccessStatusCode)
+                logger.LogWarning("Paystack {Method} {Path} returned {Status}", method, path.Split('?')[0], (int)response.StatusCode);
+            return (response.StatusCode, data, message);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning(ex, "Paystack {Method} {Path} failed", method, path.Split('?')[0]);
+            return (null, null, null);
         }
     }
 
@@ -146,4 +321,6 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    private static string? Text(JsonElement? element, string property) => element is { } e ? Text(e, property) : null;
 }

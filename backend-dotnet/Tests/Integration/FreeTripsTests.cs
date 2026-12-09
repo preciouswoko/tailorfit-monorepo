@@ -29,7 +29,7 @@ public class FreeTripsTests(TailorFitApiFactory api)
         var admin = await api.CreateClientAsync(TestRoles.Admin);
         var (_, design) = await PublishedDesignAsync(api, 30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null, AcceptCancellationTerms: true);
 
         var grant = await GrantAsync(admin, new GrantFreeTripsRequest(customer.UserId, 3, "Welcome offer", null));
         Assert.Equal((customer.UserId, 3, 3, admin.UserId), (grant.CustomerUserId, grant.Trips, grant.Remaining, grant.GrantedByUserId));
@@ -64,7 +64,7 @@ public class FreeTripsTests(TailorFitApiFactory api)
         var admin = await api.CreateClientAsync(TestRoles.Admin);
         var (_, design) = await PublishedDesignAsync(api, 30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null, AcceptCancellationTerms: true);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PutAsJsonAsync("/api/admin/pricing/delivery-settings",
             new UpdateDeliverySettingsRequest(null, "Too many", 11))).StatusCode);
@@ -125,10 +125,10 @@ public class FreeTripsTests(TailorFitApiFactory api)
         var admin = await api.CreateClientAsync(TestRoles.Admin);
         var (_, design) = await PublishedDesignAsync(api, 30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), At("Home"), At("Fabric market"), null, AcceptCancellationTerms: true);
         await GrantAsync(admin, new GrantFreeTripsRequest(customer.UserId, 1, "Welcome offer", null));
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => customer.Http.PostAsJsonAsync("/api/orders", request)));
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => customer.Http.PostAsJsonAsync("/api/orders", request with { AcceptCancellationTerms = true })));
         var placed = new List<OrderDetailResponse>();
         foreach (var r in responses)
         {
@@ -168,7 +168,7 @@ public class FreeTripsTests(TailorFitApiFactory api)
 
     private static async Task<OrderDetailResponse> PlaceAsync(TestUserClient customer, PlaceOrderRequest request)
     {
-        var response = await customer.Http.PostAsJsonAsync("/api/orders", request);
+        var response = await customer.Http.PostAsJsonAsync("/api/orders", request with { AcceptCancellationTerms = true });
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
     }

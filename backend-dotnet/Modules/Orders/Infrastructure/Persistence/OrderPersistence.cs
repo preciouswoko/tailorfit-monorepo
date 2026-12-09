@@ -26,6 +26,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => new { o.CustomerUserId, o.Status });
         builder.HasIndex(o => new { o.TailorUserId, o.Status });
         builder.HasIndex(o => o.DesignId);
+        builder.HasIndex(o => new { o.Status, o.UpdatedAtUtc });
 
         builder.HasMany(o => o.Events).WithOne().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(o => o.Riders).WithOne().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Cascade);
@@ -208,6 +209,15 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
         await db.Set<Order>().AsNoTracking()
             .Where(o => o.Delivery != null && o.Delivery.Method == DeliveryMethod.Delivery)
             .Where(o => RiderStages.Contains(o.Status) || (o.Status == OrderStatus.Paid && o.RequiresMaterialPickup))
+            .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListInStatusSinceBeforeAsync(
+        OrderStatus status, DateTimeOffset before, int limit, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.Status == status && o.UpdatedAtUtc < before)
             .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
             .Take(limit)
             .Select(o => o.Id)

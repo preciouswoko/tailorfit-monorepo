@@ -212,7 +212,7 @@ public class DispatchTests(TailorFitApiFactory api)
         var (_, design) = await PublishedDesignAsync(api, 30_000_00);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var placed = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
-            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), null, null, "SelfPickup"));
+            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), null, null, "SelfPickup", AcceptCancellationTerms: true));
         Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
         var selfPickup = (await placed.Content.ReadFromJsonAsync<OrderDetailResponse>())!.OrderId;
         Assert.Empty(await AdminTripsForOrderAsync(selfPickup));
@@ -242,7 +242,7 @@ public class DispatchTests(TailorFitApiFactory api)
                     new CreatePricingRuleRequest("Customer", customer.UserId, null, 0, null, null, "Free delivery promo"))).StatusCode);
 
             var response = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
-                design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null));
+                design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null, AcceptCancellationTerms: true));
             Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
             var order = (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
             Assert.Equal(0, order.Charges!.Delivery!.TotalMinor);
@@ -281,7 +281,7 @@ public class DispatchTests(TailorFitApiFactory api)
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var response = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
-            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null));
+            design.DesignId, await MeasurementVersionAsync(customer), At(place, "Home"), At(place, "Fabric market"), null, AcceptCancellationTerms: true));
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         _ = tailor;
         return (customer, (await response.Content.ReadFromJsonAsync<OrderDetailResponse>())!.OrderId);

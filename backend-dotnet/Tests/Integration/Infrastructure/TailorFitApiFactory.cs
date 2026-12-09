@@ -55,6 +55,9 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");
         // Dispatch tests run the sweep themselves with a chosen clock.
         builder.UseSetting("DISPATCH_SWEEP_SECONDS", "0");
+        // Payout tests run the payout sweep themselves; new bank accounts can be paid at once (the hold is unit-tested).
+        builder.UseSetting("PAYOUT_SWEEP_SECONDS", "0");
+        builder.UseSetting("PAYOUT_NEW_ACCOUNT_HOLD_HOURS", "0");
         builder.UseSetting("PAYSTACK_SECRET_KEY", FakePaystack.SecretKey);
         builder.UseSetting("PAYSTACK_BASE_URL", "https://api.paystack.test");
         builder.UseSetting("GOOGLE_MAPS_API_KEY", FakeGoogleRoutes.ApiKey);

@@ -12,7 +12,8 @@ namespace TailorFit.Modules.Orders.Api;
 [Authorize]
 [Route("api/orders")]
 public sealed class OrdersController(
-    PlaceOrder place, ListMyOrders listMine, GetOrder getOrder, GetOrderTimeline timeline, TransitionOrder transition) : ControllerBase
+    PlaceOrder place, ListMyOrders listMine, GetOrder getOrder, GetOrderTimeline timeline, TransitionOrder transition,
+    ConfirmReceipt confirmReceipt) : ControllerBase
 {
     [HttpPost]
     [Authorize(Roles = "Customer")]
@@ -59,6 +60,15 @@ public sealed class OrdersController(
     public async Task<IActionResult> Transition(string orderId, [FromBody] OrderTransitionRequest request, CancellationToken ct)
     {
         var result = await transition.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>The customer has their garment and is happy: the order completes and the tailor is paid.</summary>
+    [HttpPost("{orderId}/confirm-receipt")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> ConfirmReceipt(string orderId, CancellationToken ct)
+    {
+        var result = await confirmReceipt.HandleAsync(User.UserId()!, orderId, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

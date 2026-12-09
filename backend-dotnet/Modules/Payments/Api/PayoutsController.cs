@@ -1,0 +1,110 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TailorFit.BuildingBlocks.Api;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Payments.Application;
+using TailorFit.Modules.Payments.Contracts;
+
+namespace TailorFit.Modules.Payments.Api;
+
+/// <summary>Tailors and riders: the bank account they are paid to, and their payouts. Caller and role come from the JWT.</summary>
+[ApiController]
+[Authorize(Roles = "Tailor,Rider")]
+[Route("api/payouts")]
+public sealed class PayoutsController(
+    ListPayoutBanks banks, GetMyPayoutAccount getAccount, SetMyPayoutAccount setAccount, ListMyPayouts listMine) : ControllerBase
+{
+    [HttpGet("banks")]
+    public async Task<IActionResult> Banks(CancellationToken ct)
+    {
+        var result = await banks.HandleAsync(ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("account")]
+    public async Task<IActionResult> Account(CancellationToken ct)
+    {
+        var result = await getAccount.HandleAsync(User.UserId()!, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPut("account")]
+    public async Task<IActionResult> SetAccount([FromBody] SetPayoutAccountRequest request, CancellationToken ct)
+    {
+        var result = await setAccount.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, HttpContext.ClientOrigin(), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("me")]
+    public async Task<IActionResult> Mine([FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await listMine.HandleAsync(User.UserId()!, status, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+}
+
+/// <summary>Operations: the payout queue, hold and resume, the freeze switch, and refunds. Every change is audit-logged.</summary>
+[ApiController]
+[Authorize(Roles = "Admin")]
+[Route("api/admin")]
+public sealed class AdminPayoutsController(
+    ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, GetTailorAdvance getAdvance,
+    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund)
+    : ControllerBase
+{
+    [HttpGet("payouts")]
+    public async Task<IActionResult> List(
+        [FromQuery] string? status, [FromQuery] string? userId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await list.HandleAsync(userId, status, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("payouts/{payoutId}/hold")]
+    public async Task<IActionResult> Hold(string payoutId, [FromBody] PayoutActionRequest request, CancellationToken ct)
+    {
+        var result = await hold.HoldAsync(User.UserId()!, payoutId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("payouts/{payoutId}/resume")]
+    public async Task<IActionResult> Resume(string payoutId, [FromBody] PayoutActionRequest request, CancellationToken ct)
+    {
+        var result = await hold.ResumeAsync(User.UserId()!, payoutId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("payouts/freeze")]
+    public async Task<IActionResult> Freeze(CancellationToken ct) => Ok(await getFreeze.HandleAsync(ct));
+
+    [HttpPut("payouts/freeze")]
+    public async Task<IActionResult> SetFreeze([FromBody] SetPayoutFreezeRequest request, CancellationToken ct)
+    {
+        var result = await setFreeze.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("payouts/tailor-advance")]
+    public async Task<IActionResult> TailorAdvance(CancellationToken ct) => Ok(await getAdvance.HandleAsync(ct));
+
+    [HttpPut("payouts/tailor-advance")]
+    public async Task<IActionResult> SetTailorAdvance([FromBody] SetTailorAdvanceRequest request, CancellationToken ct)
+    {
+        var result = await setAdvance.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("payments/orders/{orderId}/refunds")]
+    public async Task<IActionResult> Refund(string orderId, [FromBody] CreateRefundRequest request, CancellationToken ct)
+    {
+        var result = await refund.HandleAsync(User.UserId()!, orderId, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("refunds/{refundId}/retry")]
+    public async Task<IActionResult> RetryRefund(string refundId, [FromBody] PayoutActionRequest request, CancellationToken ct)
+    {
+        var result = await retryRefund.HandleAsync(User.UserId()!, refundId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+}

@@ -12,9 +12,11 @@ namespace TailorFit.Modules.Payments.Application;
 /// <item>CaptureAmount: a capture that doesn't equal its payment's gross amount.</item>
 /// <item>TaxAmount: a capture whose tax credit doesn't equal the payment's tax.</item>
 /// <item>CaptureWithoutPayment: a capture whose payment isn't Succeeded.</item>
-/// <item>EscrowAmount: a paid order whose escrow isn't exactly its checkout total less tax.</item>
+/// <item>EscrowAmount: a paid order whose captured escrow isn't exactly its checkout total less tax.</item>
 /// <item>UnpaidOrderHoldsMoney: escrow on an order that was never marked Paid.</item>
-/// <item>RefundDue: escrow on a cancelled order.</item>
+/// <item>RefundDue: escrow on a cancelled order that no queued refund will return.</item>
+/// <item>ReleaseDue: escrow on a completed order that no queued refund will return.</item>
+/// <item>PayableMismatch: what the ledger says we owe a tailor or rider differs from their unsent payouts.</item>
 /// </list>
 /// </summary>
 public sealed class ReconcilePayments(ILedgerQueries ledger, IOrderWorkflow orders, TimeProvider clock)
@@ -51,12 +53,16 @@ public sealed class ReconcilePayments(ILedgerQueries ledger, IOrderWorkflow orde
         }
 
         var balances = data.EscrowBalances.ToDictionary(b => b.OrderId, b => b.Balance);
+        var capturedByOrder = data.EscrowCaptured.ToDictionary(c => c.OrderId, c => c.Captured);
+        var queuedByOrder = data.QueuedRefunds.ToDictionary(q => q.OrderId, q => q.EscrowMinor);
         var orderIds = balances.Keys.Union(data.Payments.Where(p => p.Status == PaymentStatus.Succeeded).Select(p => p.OrderId)).ToList();
         var infos = (await orders.FindManyForPaymentAsync(orderIds, ct)).ToDictionary(o => o.OrderId);
 
         foreach (var orderId in orderIds)
         {
             var balance = balances.GetValueOrDefault(orderId);
+            var unreserved = balance - queuedByOrder.GetValueOrDefault(orderId);
+            var captured = capturedByOrder.GetValueOrDefault(orderId);
             if (!infos.TryGetValue(orderId, out var order))
             {
                 mismatches.Add(new("EscrowAmount", orderId, null, $"Escrow holds {balance} for an order that doesn't exist."));
@@ -65,19 +71,29 @@ public sealed class ReconcilePayments(ILedgerQueries ledger, IOrderWorkflow orde
 
             if (order.Status == "Cancelled")
             {
-                if (balance != 0) mismatches.Add(new("RefundDue", orderId, null, $"Cancelled order still holds {balance} in escrow."));
+                if (unreserved != 0) mismatches.Add(new("RefundDue", orderId, null, $"Cancelled order still holds {unreserved} in escrow."));
+                continue;
             }
-            else if (order.IsFunded || order.Status == "Completed")
+            if (!order.IsFunded && order.Status != "Completed")
             {
-                // Completed orders keep their escrow until payouts (T17) release it. Tax goes to the tax account, not escrow.
-                var expected = order.TotalMinor - order.TaxMinor;
-                if (balance != expected)
-                    mismatches.Add(new("EscrowAmount", orderId, null, $"Escrow is {balance}, expected {expected} (total {order.TotalMinor} less tax {order.TaxMinor})."));
+                if (balance != 0) mismatches.Add(new("UnpaidOrderHoldsMoney", orderId, null, $"Order is {order.Status} but escrow holds {balance}."));
+                continue;
             }
-            else if (balance != 0)
-            {
-                mismatches.Add(new("UnpaidOrderHoldsMoney", orderId, null, $"Order is {order.Status} but escrow holds {balance}."));
-            }
+
+            // Tax goes to the tax account, not escrow. Riders, releases and refunds take escrow out later.
+            var expected = order.TotalMinor - order.TaxMinor;
+            if (captured != expected)
+                mismatches.Add(new("EscrowAmount", orderId, null, $"Escrow captured {captured}, expected {expected} (total {order.TotalMinor} less tax {order.TaxMinor})."));
+            else if (order.Status == "Completed" && unreserved != 0)
+                mismatches.Add(new("ReleaseDue", orderId, null, $"Completed order still holds {unreserved} in escrow."));
+        }
+
+        var owed = data.PayoutsOutstanding.ToDictionary(o => o.UserId, o => o.Owed);
+        foreach (var userId in data.PayableBalances.Select(p => p.UserId).Union(owed.Keys))
+        {
+            var balance = data.PayableBalances.FirstOrDefault(p => p.UserId == userId).Balance;
+            if (balance != owed.GetValueOrDefault(userId))
+                mismatches.Add(new("PayableMismatch", null, null, $"Ledger owes user {userId} {balance}; unsent payouts total {owed.GetValueOrDefault(userId)}."));
         }
 
         return new ReconciliationReport(

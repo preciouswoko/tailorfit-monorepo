@@ -19,6 +19,17 @@ public static class LedgerAccounts
 
     public const string TaxPrefix = "tax:";
 
+    /// <summary>What TailorFit owes one tailor or rider and hasn't sent to their bank yet (liability).</summary>
+    public static string Payable(string userId) => $"{PayablePrefix}{userId}";
+
+    public const string PayablePrefix = "payable:";
+
+    /// <summary>
+    /// TailorFit's own income: commission and service fees at release, less what it pays riders above a trip's fee
+    /// (free or discounted trips). Credit-normal.
+    /// </summary>
+    public const string PlatformRevenue = "revenue:platform";
+
     public static string? OrderIdOfEscrow(string account) =>
         account.StartsWith(EscrowPrefix, StringComparison.Ordinal) ? account[EscrowPrefix.Length..] : null;
 }
@@ -26,7 +37,28 @@ public static class LedgerAccounts
 public enum LedgerTransactionKind
 {
     /// <summary>A verified payment: the provider's clearing account is debited and the order's escrow credited.</summary>
-    PaymentCaptured
+    PaymentCaptured,
+
+    /// <summary>A rider finished a trip: their pay moves from the order's escrow (and TailorFit, above the trip's fee) to what we owe them.</summary>
+    RiderEarned,
+
+    /// <summary>The order completed: the rest of the tailor's share and TailorFit's revenue leave escrow.</summary>
+    EscrowReleased,
+
+    /// <summary>A transfer to a tailor's or rider's bank was sent: what we owe them leaves the provider balance.</summary>
+    PayoutSent,
+
+    /// <summary>The provider failed or reversed a transfer: the money is owed again.</summary>
+    PayoutReversed,
+
+    /// <summary>Money sent back to the customer's card or account from escrow, with the tax inside it.</summary>
+    RefundSent,
+
+    /// <summary>The provider failed a refund: the money is back in escrow and tax.</summary>
+    RefundReversed,
+
+    /// <summary>The fabric is with the tailor: their advance (part of their share) moves from escrow to what we owe them.</summary>
+    TailorAdvance
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -99,6 +131,89 @@ public sealed class LedgerTransaction
             lines,
             now);
     }
+}
+
+/// <summary>The T24 postings. Each has a unique idempotency key, so posting the same event twice is refused.</summary>
+public static class LedgerPostings
+{
+    /// <summary>
+    /// A rider's pay for a finished trip. <paramref name="fromEscrowMinor"/> comes out of the order's escrow (at most the
+    /// delivery money the customer paid); the rest is TailorFit's cost, debited to its revenue.
+    /// </summary>
+    public static LedgerTransaction RiderEarned(
+        string tripId, string orderId, string riderUserId, long payMinor, long fromEscrowMinor, string currency, DateTimeOffset now)
+    {
+        if (payMinor <= 0 || fromEscrowMinor < 0 || fromEscrowMinor > payMinor)
+            throw new ArgumentOutOfRangeException(nameof(fromEscrowMinor), "Escrow can cover at most the rider's pay.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.RiderEarned, $"rider:{tripId}", orderId, null, currency, $"Rider pay for trip {tripId} on order {orderId}",
+            NonZero(
+                (LedgerAccounts.Escrow(orderId), fromEscrowMinor),
+                (LedgerAccounts.PlatformRevenue, payMinor - fromEscrowMinor),
+                (LedgerAccounts.Payable(riderUserId), -payMinor)),
+            now);
+    }
+
+    /// <summary>The fabric is with the tailor and work can start: their advance moves from escrow to what we owe them.</summary>
+    public static LedgerTransaction TailorAdvance(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "An advance must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.TailorAdvance, $"advance:{orderId}", orderId, null, currency, $"Tailor advance for order {orderId}",
+            [(LedgerAccounts.Escrow(orderId), amountMinor), (LedgerAccounts.Payable(tailorUserId), -amountMinor)],
+            now);
+    }
+
+    /// <summary>
+    /// The order completed: the rest of the tailor's share and TailorFit's revenue leave escrow. Null when there is
+    /// nothing to release.
+    /// </summary>
+    public static LedgerTransaction? EscrowReleased(
+        string orderId, string tailorUserId, long tailorMinor, long revenueMinor, string currency, DateTimeOffset now)
+    {
+        if (tailorMinor < 0 || revenueMinor < 0) throw new ArgumentOutOfRangeException(nameof(tailorMinor), "A release can't be negative.");
+        if (tailorMinor + revenueMinor == 0) return null;
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.EscrowReleased, $"release:{orderId}", orderId, null, currency, $"Escrow released for order {orderId}",
+            NonZero(
+                (LedgerAccounts.Escrow(orderId), tailorMinor + revenueMinor),
+                (LedgerAccounts.Payable(tailorUserId), -tailorMinor),
+                (LedgerAccounts.PlatformRevenue, -revenueMinor)),
+            now);
+    }
+
+    public static LedgerTransaction PayoutSent(Payout payout, string provider, DateTimeOffset now) => LedgerTransaction.Post(
+        LedgerTransactionKind.PayoutSent, $"payout:{payout.Reference}", payout.OrderId, null, payout.Currency,
+        $"Payout {payout.Id} ({payout.Reference})",
+        [(LedgerAccounts.Payable(payout.UserId), payout.AmountMinor), (LedgerAccounts.ProviderClearing(provider), -payout.AmountMinor)],
+        now);
+
+    public static LedgerTransaction PayoutReversed(Payout payout, string provider, DateTimeOffset now) => LedgerTransaction.Post(
+        LedgerTransactionKind.PayoutReversed, $"payout-reversal:{payout.Reference}", payout.OrderId, null, payout.Currency,
+        $"Payout {payout.Id} ({payout.Reference}) failed",
+        [(LedgerAccounts.ProviderClearing(provider), payout.AmountMinor), (LedgerAccounts.Payable(payout.UserId), -payout.AmountMinor)],
+        now);
+
+    public static LedgerTransaction RefundSent(Refund refund, string provider, DateTimeOffset now) => LedgerTransaction.Post(
+        LedgerTransactionKind.RefundSent, $"refund:{refund.Id}:{refund.Attempts}", refund.OrderId, refund.PaymentId, refund.Currency,
+        $"Refund {refund.Id} for order {refund.OrderId}",
+        NonZero(
+            (LedgerAccounts.Escrow(refund.OrderId), refund.EscrowMinor),
+            (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), refund.TaxMinor),
+            (LedgerAccounts.ProviderClearing(provider), -refund.AmountMinor)),
+        now);
+
+    public static LedgerTransaction RefundReversed(Refund refund, string provider, DateTimeOffset now) => LedgerTransaction.Post(
+        LedgerTransactionKind.RefundReversed, $"refund-reversal:{refund.Id}:{refund.Attempts}", refund.OrderId, refund.PaymentId, refund.Currency,
+        $"Refund {refund.Id} for order {refund.OrderId} failed",
+        NonZero(
+            (LedgerAccounts.ProviderClearing(provider), refund.AmountMinor),
+            (LedgerAccounts.Escrow(refund.OrderId), -refund.EscrowMinor),
+            (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), -refund.TaxMinor)),
+        now);
+
+    private static List<(string, long)> NonZero(params (string Account, long AmountMinor)[] lines) =>
+        lines.Where(l => l.AmountMinor != 0).ToList();
 }
 
 public sealed class LedgerEntry

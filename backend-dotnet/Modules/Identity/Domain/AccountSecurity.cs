@@ -18,6 +18,7 @@ public static class SecurityEventTypes
     public const string SignedOutEverywhere = "SignedOutEverywhere";
     public const string DormantAlert = "DormantAlert";
     public const string KycSubmitted = "KycSubmitted";
+    public const string PayoutAccountChanged = "PayoutAccountChanged";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -31,7 +32,8 @@ public static class SecurityEventTypes
         DeviceRemoved,
         SignedOutEverywhere,
         DormantAlert,
-        KycSubmitted
+        KycSubmitted,
+        PayoutAccountChanged
     ];
 
     public static string? Match(string? type) =>

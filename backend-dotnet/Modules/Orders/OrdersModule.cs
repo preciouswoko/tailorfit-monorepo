@@ -21,6 +21,7 @@ public static class OrdersModule
         services.AddScoped<IOrderWorkflow, OrderWorkflow>();
         services.AddScoped<GetOrderTimeline>();
         services.AddScoped<TransitionOrder>();
+        services.AddScoped<ConfirmReceipt>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
         return services;
     }

@@ -124,6 +124,13 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<DeliveryLeg>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default) =>
+        await Legs.AsNoTracking()
+            .Where(l => l.Status == LegStatus.Completed && l.CompletedAtUtc >= since && l.RiderUserId != null && l.RiderPayMinor != null)
+            .OrderBy(l => l.CompletedAtUtc).ThenBy(l => l.Id)
+            .Take(limit)
+            .ToListAsync(ct);
+
     public void Add(DeliveryLeg leg) => Legs.Add(leg);
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TailorFit.Modules.Dispatch.Contracts;
+using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Payments.Application;
 using TailorFit.Modules.Payments.Contracts;
 using TailorFit.Modules.Payments.Infrastructure;
@@ -6,15 +8,25 @@ using TailorFit.Modules.Payments.Infrastructure.Persistence;
 
 namespace TailorFit.Modules.Payments;
 
-/// <summary>Payments: provider checkout, verified webhooks, the double-entry ledger and escrow per order.</summary>
+/// <summary>
+/// Payments: provider checkout, verified webhooks, the double-entry ledger and escrow per order, and (T24) escrow
+/// release, payouts to tailors and riders, refunds and the payout freeze switch.
+/// </summary>
 public static class PaymentsModule
 {
-    public static IServiceCollection AddPaymentsModule(this IServiceCollection services)
+    public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration config)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(new PayoutOptions(
+            TimeSpan.FromDays(Math.Max(1, config.GetValue("ESCROW_AUTO_RELEASE_DAYS", 3))),
+            TimeSpan.FromHours(Math.Max(0, config.GetValue("PAYOUT_NEW_ACCOUNT_HOLD_HOURS", 24)))));
+
         services.AddHttpClient(PaystackProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
-        services.AddSingleton<IPaymentProvider, PaystackProvider>();
+        services.AddSingleton<PaystackProvider>();
+        services.AddSingleton<IPaymentProvider>(sp => sp.GetRequiredService<PaystackProvider>());
+        services.AddSingleton<IPayoutProvider>(sp => sp.GetRequiredService<PaystackProvider>());
         services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<IPayoutRepository, PayoutRepository>();
         services.AddScoped<ILedgerQueries, LedgerQueries>();
         services.AddScoped<IEscrow, Escrow>();
         services.AddScoped<StartOrderPayment>();
@@ -23,6 +35,27 @@ public static class PaymentsModule
         services.AddScoped<GetPayment>();
         services.AddScoped<GetOrderMoney>();
         services.AddScoped<ReconcilePayments>();
+
+        services.AddScoped<OrderEscrow>();
+        services.AddScoped<IOrderStatusChangedHandler, OrderMoneyListener>();
+        services.AddScoped<ITripCompletedHandler, TripEarningsListener>();
+        services.AddScoped<EscrowTimer>();
+        services.AddScoped<PayoutSender>();
+        services.AddScoped<RefundSender>();
+        services.AddScoped<PayoutSweep>();
+        services.AddScoped<ListPayoutBanks>();
+        services.AddScoped<GetMyPayoutAccount>();
+        services.AddScoped<SetMyPayoutAccount>();
+        services.AddScoped<ListMyPayouts>();
+        services.AddScoped<ListPayouts>();
+        services.AddScoped<ChangePayoutHold>();
+        services.AddScoped<GetPayoutFreeze>();
+        services.AddScoped<SetPayoutFreeze>();
+        services.AddScoped<GetTailorAdvance>();
+        services.AddScoped<SetTailorAdvance>();
+        services.AddScoped<RequestRefund>();
+        services.AddScoped<RetryRefund>();
+        services.AddHostedService<PayoutWorker>();
         return services;
     }
 }

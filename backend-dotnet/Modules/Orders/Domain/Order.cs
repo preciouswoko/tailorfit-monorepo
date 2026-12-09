@@ -38,6 +38,12 @@ public sealed class Order
     public DateOnly? CompletionDate { get; private set; }
 
     public DateTimeOffset PlacedAtUtc { get; private set; }
+
+    /// <summary>
+    /// When the customer ticked "I accept": once the tailor has the fabric the order can't be cancelled. Null only for
+    /// orders placed before the checkbox existed.
+    /// </summary>
+    public DateTimeOffset? CancellationTermsAcceptedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
     /// <summary>Number of events so far; each event's sequence is unique per order.</summary>
@@ -94,6 +100,7 @@ public sealed class Order
             Delivery = placement.Delivery,
             Status = OrderStatus.Placed,
             PlacedAtUtc = now,
+            CancellationTermsAcceptedAtUtc = now,
             UpdatedAtUtc = now
         };
         order.Append(null, OrderStatus.Placed, OrderActor.Customer, placement.CustomerUserId, null, now);

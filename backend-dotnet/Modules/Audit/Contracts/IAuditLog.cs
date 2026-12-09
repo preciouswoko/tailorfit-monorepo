@@ -13,11 +13,13 @@ public static class AuditSubjectTypes
     public const string Rider = "Rider";
     public const string DeliveryTrip = "DeliveryTrip";
     public const string FreeTripGrant = "FreeTripGrant";
+    public const string Payout = "Payout";
+    public const string Refund = "Refund";
 
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -47,6 +49,13 @@ public static class AuditActions
     public const string DeliveryTripReassigned = "dispatch.trip_reassigned";
     public const string FreeTripsGranted = "pricing.free_trips_granted";
     public const string FreeTripsRevoked = "pricing.free_trips_revoked";
+    public const string PayoutsFrozen = "payouts.frozen";
+    public const string PayoutsUnfrozen = "payouts.unfrozen";
+    public const string PayoutHeld = "payouts.held";
+    public const string PayoutResumed = "payouts.resumed";
+    public const string RefundIssued = "refunds.issued";
+    public const string RefundRetried = "refunds.retried";
+    public const string TailorAdvanceChanged = "payouts.tailor_advance_changed";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -70,6 +79,13 @@ public static class AuditActions
         DeliveryTripReassigned,
         FreeTripsGranted,
         FreeTripsRevoked,
+        PayoutsFrozen,
+        PayoutsUnfrozen,
+        PayoutHeld,
+        PayoutResumed,
+        RefundIssued,
+        RefundRetried,
+        TailorAdvanceChanged,
     ];
 }
 

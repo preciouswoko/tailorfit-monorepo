@@ -62,3 +62,28 @@ public record TripOfferSummary(
 
 /// <summary>Move a trip to a named rider, or leave <paramref name="RiderId"/> empty to let dispatch find the next one.</summary>
 public record ReassignTripRequest(string? RiderId, string? Reason);
+
+/// <summary>
+/// A trip a rider finished: the fabric reached the tailor or the garment reached the customer. RiderPayMinor is what
+/// they earned, fixed when they accepted the trip.
+/// </summary>
+public record CompletedTrip(
+    string TripId, string OrderId, string Kind, string RiderUserId, long RiderPayMinor, string Currency, DateTimeOffset CompletedAtUtc);
+
+/// <summary>Completed trips, for payments to pay riders (T24). Only trips with a rider and a fixed pay are listed.</summary>
+public interface ICompletedTrips
+{
+    Task<IReadOnlyList<CompletedTrip>> ListForOrderAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>Trips completed at or after <paramref name="since"/>, oldest first, so a missed earning can be repaired.</summary>
+    Task<IReadOnlyList<CompletedTrip>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Another module's reaction to a trip being completed (payments books the rider's pay). Runs after the trip is saved.
+/// Handlers must be idempotent: a failure is logged, and the owning module repairs it from <see cref="ICompletedTrips"/>.
+/// </summary>
+public interface ITripCompletedHandler
+{
+    Task HandleAsync(CompletedTrip trip, CancellationToken ct = default);
+}

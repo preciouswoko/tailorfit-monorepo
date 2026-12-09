@@ -42,6 +42,21 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task The_customer_must_accept_that_the_order_cant_be_cancelled_once_the_tailor_has_the_fabric()
+    {
+        var (_, design) = await PublishedDesignAsync(40_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null);
+
+        var refused = await customer.Http.PostAsJsonAsync("/api/orders", request);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("I accept", await refused.Content.ReadAsStringAsync());
+
+        var placed = await PlaceAsync(customer, request);
+        Assert.NotNull(placed.CancellationTermsAcceptedAtUtc);
+    }
+
+    [Fact]
     public async Task Later_design_edits_never_change_a_placed_order()
     {
         var (tailor, design) = await PublishedDesignAsync(50_000_00);
@@ -194,7 +209,7 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     }
 
     private static Task<HttpResponseMessage> PostAsync(TestUserClient customer, PlaceOrderRequest request) =>
-        customer.Http.PostAsJsonAsync("/api/orders", request);
+        customer.Http.PostAsJsonAsync("/api/orders", request with { AcceptCancellationTerms = true });
 
     private static async Task<OrderDetailResponse> PlaceAsync(TestUserClient customer, PlaceOrderRequest request)
     {

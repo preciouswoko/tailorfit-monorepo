@@ -51,11 +51,12 @@ public class OrderTransitionTests
             case (OrderStatus.Delivered, OrderStatus.Completed): return [C, S];
             case (OrderStatus.Delivered, OrderStatus.Rework): return [C, A];
             case (OrderStatus.Rework, OrderStatus.Sewing): return [T];
-            case (OrderStatus.Disputed, OrderStatus.Completed or OrderStatus.Cancelled or OrderStatus.Rework): return [A];
+            case (OrderStatus.Disputed, OrderStatus.Completed or OrderStatus.Rework): return [A];
+            case (OrderStatus.Disputed, OrderStatus.Cancelled): return []; // disputed at Sewing: the tailor has the fabric
             case (OrderStatus.Disputed, OrderStatus.Sewing): return [A]; // resumes where it stopped
         }
         if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, A];
-        if (Funded.Contains(from) && to == OrderStatus.Cancelled) return [A];
+        if (Funded.Contains(from) && to == OrderStatus.Cancelled && !OrderStatuses.TailorHasFabric(from)) return [A];
         return [];
     }
 
@@ -155,12 +156,28 @@ public class OrderTransitionTests
     }
 
     [Fact]
+    public void Nobody_can_cancel_once_the_tailor_has_the_fabric()
+    {
+        var waiting = OrderAt(OrderStatus.MaterialPickup);
+        Assert.Contains(OrderStatus.Cancelled, OrderTransitions.NextFor(waiting, A));
+        Assert.Null(waiting.Apply(OrderStatus.Disputed, C, "cus", "Rider never came", Now));
+        Assert.Contains(OrderStatus.Cancelled, OrderTransitions.NextFor(waiting, A));
+
+        var received = OrderAt(OrderStatus.MaterialReceived);
+        var refusal = received.Apply(OrderStatus.Cancelled, A, "adm", "Customer changed their mind", Now);
+        Assert.Contains("already has the fabric", refusal!.Message);
+        Assert.Null(received.Apply(OrderStatus.Disputed, C, "cus", "Changed my mind", Now));
+        Assert.Contains("already has the fabric", received.Apply(OrderStatus.Cancelled, A, "adm", "Dispute upheld", Now)!.Message);
+        Assert.Equal(OrderStatus.Disputed, received.Status);
+    }
+
+    [Fact]
     public void A_dispute_resumes_only_where_it_stopped()
     {
         var order = OrderAt(OrderStatus.Cutting);
         Assert.Null(order.Apply(OrderStatus.Disputed, C, "cus", "Tailor stopped answering", Now));
         Assert.Equal(OrderStatus.Cutting, order.StatusBeforeDispute);
-        Assert.Equal([OrderStatus.Cutting, OrderStatus.Completed, OrderStatus.Cancelled, OrderStatus.Rework],
+        Assert.Equal([OrderStatus.Cutting, OrderStatus.Completed, OrderStatus.Rework],
             OrderTransitions.NextFor(order, A).OrderBy(s => s));
 
         Assert.Equal(OrderRefusalKind.NotAllowed, order.Apply(OrderStatus.Sewing, A, "adm", "Resume", Now)!.Kind);

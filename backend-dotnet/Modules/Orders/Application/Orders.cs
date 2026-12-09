@@ -21,6 +21,9 @@ public interface IOrderRepository
 internal static class OrderMessages
 {
     public const string ChangedConcurrently = "The order was changed by another request. Reload and try again.";
+
+    public const string AcceptCancellationTerms =
+        "Tick \"I accept\" to agree that the order can't be cancelled once the tailor has your fabric (acceptCancellationTerms).";
 }
 
 /// <summary>Maps API roles to order actors. Nobody calling the API is System.</summary>
@@ -186,6 +189,16 @@ public sealed class TransitionOrder(OrderStateMachine machine)
     }
 }
 
+/// <summary>
+/// The customer confirms they have their garment (Delivered to Completed). Completing the order releases its escrow to
+/// the tailor (T24); the escrow timer does the same when the customer doesn't answer.
+/// </summary>
+public sealed class ConfirmReceipt(OrderStateMachine machine)
+{
+    public Task<Result<OrderTimelineResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default) =>
+        machine.MoveAsync(orderId, nameof(OrderStatus.Completed), OrderActor.Customer, customerUserId, null, null, ct);
+}
+
 /// <summary>The platform's own moves, for payments, dispatch and timers.</summary>
 public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository orders, IOrderQueries queries, TimeProvider clock) : IOrderWorkflow
 {
@@ -198,7 +211,12 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
     private static OrderPaymentInfo ToPaymentInfo(Order o) => new(
         o.Id, o.CustomerUserId, o.TailorUserId, o.Title, o.Status.ToString(), OrderStatuses.IsFunded(o.Status) || o.Status == OrderStatus.Disputed,
         o.PriceMinor, o.Currency, o.Charges?.TotalMinor ?? 0, o.Charges?.TaxMinor ?? 0,
-        o.Charges is { TaxName: not null, TaxMinor: > 0 } c ? $"{c.TaxName}:{c.TaxCountryCode}" : null);
+        o.Charges is { TaxName: not null, TaxMinor: > 0 } c ? $"{c.TaxName}:{c.TaxCountryCode}" : null,
+        o.Charges is { } m && o.Pricing is { } p
+            ? new OrderMoneySplit(
+                m.GarmentMinor, m.GarmentTaxMinor, m.DeliveryFeeMinor, m.DeliveryTaxMinor, m.ServiceFeeMinor, m.ServiceFeeTaxMinor,
+                m.DeliveryExtrasMinor, p.TailorShareBps)
+            : null);
 
     public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
@@ -225,6 +243,9 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
 
     public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
         queries.ListAwaitingRidersAsync(limit, ct);
+
+    public Task<IReadOnlyList<string>> ListDeliveredBeforeAsync(DateTimeOffset deliveredBefore, int limit, CancellationToken ct = default) =>
+        queries.ListInStatusSinceBeforeAsync(OrderStatus.Delivered, deliveredBefore, limit, ct);
 
     private static OrderDispatchInfo ToDispatchInfo(Order o)
     {

@@ -41,6 +41,16 @@ public static class OrderStatuses
         or OrderStatus.Cutting or OrderStatus.Sewing or OrderStatus.FittingQC or OrderStatus.ReadyForPickup
         or OrderStatus.OutForDelivery or OrderStatus.Delivered or OrderStatus.Rework;
 
+    /// <summary>
+    /// The tailor has the customer's fabric (a rider delivered it, or there was none to collect and work has started):
+    /// the tailor has been paid their advance, and nobody can cancel the order any more. The customer accepted this at
+    /// checkout. Disputes are settled with a refund, rework or completion instead.
+    /// </summary>
+    public static bool TailorHasFabric(OrderStatus status) => status is
+        OrderStatus.MaterialReceived or OrderStatus.TimelineIssued or OrderStatus.Cutting or OrderStatus.Sewing
+        or OrderStatus.FittingQC or OrderStatus.ReadyForPickup or OrderStatus.OutForDelivery or OrderStatus.Delivered
+        or OrderStatus.Rework;
+
     /// <summary>The group each role's order lists use (decision 1).</summary>
     public static string GroupOf(OrderStatus status) => status switch
     {
