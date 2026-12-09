@@ -208,10 +208,10 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: Scaffold(
-              appBar: AppBar(actions: [NotificationBellButton()]),
-              body: NotificationsPage(),
+              appBar: AppBar(actions: const [NotificationBellButton()]),
+              body: const NotificationsPage(),
             ),
           ),
         ),
