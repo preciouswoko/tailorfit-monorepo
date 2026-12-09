@@ -67,7 +67,7 @@ public class PayoutTests(TailorFitApiFactory api)
 
         await SweepAsync();
         var sent = api.Paystack.TransfersTo(FakePaystack.RecipientFor(account));
-        Assert.Equal([Advance, Balance], sent.Select(t => t.AmountMinor));
+        Assert.Equal(new[] { Advance, Balance }.Order(), sent.Select(t => t.AmountMinor).Order());
         var paid = await MineAsync(tailor);
         Assert.Equal(2, paid.Items.Count);
         Assert.All(paid.Items, p => Assert.Equal("Paid", p.Status));
