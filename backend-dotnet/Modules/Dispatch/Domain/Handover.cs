@@ -102,3 +102,29 @@ public static class HandoverCode
             && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(typed));
     }
 }
+
+/// <summary>
+/// A customer's choice about the PIN for their own handovers (the fabric pickup and the garment drop-off). On by
+/// default. Turned off, the rider records those handovers with a photo only. The tailor's handovers always need their
+/// PIN, because the fabric reaching the tailor releases money.
+/// </summary>
+public sealed class CustomerHandoverSettings
+{
+    private CustomerHandoverSettings() { }
+
+    public string CustomerUserId { get; private set; } = string.Empty;
+    public bool RequirePin { get; private set; } = true;
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    public static CustomerHandoverSettings Create(string customerUserId, DateTimeOffset now) =>
+        new() { CustomerUserId = customerUserId, RequirePin = true, UpdatedAtUtc = now };
+
+    /// <summary>True when this changed the setting.</summary>
+    public bool Set(bool requirePin, DateTimeOffset now)
+    {
+        if (RequirePin == requirePin) return false;
+        RequirePin = requirePin;
+        UpdatedAtUtc = now;
+        return true;
+    }
+}

@@ -280,6 +280,23 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("NextOfKin", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.CustomerHandoverSettings", b =>
+                {
+                    b.Property<string>("CustomerUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("RequirePin")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CustomerUserId");
+
+                    b.ToTable("CustomerHandoverSettings", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", b =>
                 {
                     b.Property<string>("Id")

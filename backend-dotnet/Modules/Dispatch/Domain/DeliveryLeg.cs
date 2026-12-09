@@ -145,20 +145,22 @@ public sealed class DeliveryLeg
     /// <summary>
     /// The rider records a handover with the code the other person read out and a photo already uploaded. A wrong code
     /// counts against that code; the last allowed miss replaces the code and pauses handovers for
-    /// <see cref="HandoverLockout"/>, so 4 digits can't be guessed.
+    /// <see cref="HandoverLockout"/>, so 4 digits can't be guessed. When <paramref name="codeRequired"/> is false (a
+    /// customer who turned their PIN off) the photo alone is enough and any code sent is ignored.
     /// </summary>
     public HandoverOutcome RecordHandover(
-        HandoverStage stage, string riderUserId, string? code, string photoObjectKey, double? latitude, double? longitude, DateTimeOffset now)
+        HandoverStage stage, string riderUserId, string? code, string photoObjectKey, double? latitude, double? longitude, DateTimeOffset now,
+        bool codeRequired = true)
     {
         if (RiderUserId != riderUserId) return new(HandoverResult.NotYourTrip);
         if (Status != LegStatus.Assigned) return new(HandoverResult.NotActive);
         if (NextHandover != stage) return new(HandoverResult.OutOfOrder);
-        if (HandoverLockedUntilUtc > now) return new(HandoverResult.Locked, 0, HandoverLockedUntilUtc);
+        if (codeRequired && HandoverLockedUntilUtc > now) return new(HandoverResult.Locked, 0, HandoverLockedUntilUtc);
         if (!photoObjectKey.StartsWith(PhotoFolder(stage), StringComparison.Ordinal))
             throw new ArgumentException("The photo doesn't belong to this handover.", nameof(photoObjectKey));
 
         var pickup = stage == HandoverStage.Pickup;
-        if (!HandoverCode.Matches(pickup ? PickupCode : DropoffCode, code))
+        if (codeRequired && !HandoverCode.Matches(pickup ? PickupCode : DropoffCode, code))
         {
             UpdatedAtUtc = now;
             var failures = pickup ? ++PickupCodeFailures : ++DropoffCodeFailures;

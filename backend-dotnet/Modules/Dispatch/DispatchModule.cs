@@ -29,6 +29,10 @@ public static class DispatchModule
         services.AddMemoryCache();
         services.AddScoped<TripEtaCalculator>();
         services.AddScoped<HandoverFollowUp>();
+        services.AddScoped<ICustomerHandoverSettingsRepository, CustomerHandoverSettingsRepository>();
+        services.AddScoped<HandoverPinPolicy>();
+        services.AddScoped<GetMyHandoverPin>();
+        services.AddScoped<SetMyHandoverPin>();
         services.AddScoped<RequestHandoverPhotoUpload>();
         services.AddScoped<ConfirmHandover>();
         services.AddScoped<GetMyTrip>();

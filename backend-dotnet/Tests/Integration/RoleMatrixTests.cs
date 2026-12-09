@@ -99,6 +99,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", $"/api/riders/me/trips/{AnyId}/handovers/pickup/photo", """{"contentType":"image/jpeg"}""", RiderOnly },
         { "POST", $"/api/riders/me/trips/{AnyId}/handovers/pickup", """{"code":"1234","photoKey":"x"}""", RiderOnly },
         { "GET", $"/api/orders/{AnyId}/tracking", "", CustomerTailorAdmin },
+        { "GET", "/api/customers/me/handover-pin", "", CustomerOnly },
+        { "PUT", "/api/customers/me/handover-pin", """{"requirePin":true}""", CustomerOnly },
         { "GET", "/api/admin/dispatch/trips", "", AdminOnly },
         { "GET", $"/api/admin/dispatch/trips/{AnyId}", "", AdminOnly },
         { "POST", $"/api/admin/dispatch/trips/{AnyId}/reassign", """{"riderId":null,"reason":"r"}""", AdminOnly },

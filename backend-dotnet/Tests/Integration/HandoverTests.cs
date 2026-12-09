@@ -122,6 +122,38 @@ public class HandoverTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task A_customer_can_turn_their_pin_off_but_the_tailor_handover_still_needs_one()
+    {
+        var (customer, tailor, rider, orderId) = await FabricRunAcceptedAsync();
+        Assert.True((await customer.Http.GetFromJsonAsync<HandoverPinSettingResponse>("/api/customers/me/handover-pin"))!.RequirePin);
+        Assert.Equal(HttpStatusCode.BadRequest, (await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new { })).StatusCode);
+
+        var off = await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new HandoverPinSettingRequest(false));
+        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        Assert.False((await off.Content.ReadFromJsonAsync<HandoverPinSettingResponse>())!.RequirePin);
+        Assert.Contains(await InboxAsync(customer), n => n.Title == "Delivery PIN turned off");
+        Assert.False((await TrackingAsync(customer, orderId)).CustomerPinRequired);
+
+        // The customer's own handover: a photo alone is enough.
+        var trip = await ActiveTripAsync(rider, orderId);
+        var mine = (await rider.Http.GetFromJsonAsync<RiderTripResponse>($"/api/riders/me/trips/{trip.TripId}"))!;
+        Assert.Equal(("Pickup", (bool?)false), (mine.NextHandover, mine.NextHandoverNeedsPin));
+        var picked = await SendAsync(rider, trip.TripId, "pickup", null, await PhotoAsync(api, rider, trip.TripId, "pickup"));
+        Assert.Equal(HttpStatusCode.OK, picked.StatusCode);
+        var after = (await picked.Content.ReadFromJsonAsync<RiderTripResponse>())!;
+        Assert.Equal(("Dropoff", (bool?)true), (after.NextHandover, after.NextHandoverNeedsPin));
+
+        // The tailor's handover releases money, so it always needs the tailor's PIN.
+        var photo = await PhotoAsync(api, rider, trip.TripId, "dropoff");
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "dropoff", null, photo)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(rider, trip.TripId, "dropoff", await CodeAsync(tailor, orderId, trip.TripId), photo)).StatusCode);
+        Assert.Equal("MaterialReceived", (await TimelineAsync(customer, orderId)).Status);
+
+        var on = await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new HandoverPinSettingRequest(true));
+        Assert.True((await on.Content.ReadFromJsonAsync<HandoverPinSettingResponse>())!.RequirePin);
+    }
+
+    [Fact]
     public async Task An_admin_can_record_a_handover_with_a_reason_when_the_app_cant()
     {
         var (customer, _, rider, orderId) = await FabricRunAcceptedAsync();
@@ -175,9 +207,12 @@ public class HandoverTests(TailorFitApiFactory api)
         Assert.Equal("Dropoff", tailorView.Eta!.Toward);
     }
 
-    private (double Lat, double Lng) NewPlace()
+    private static int _places;
+
+    /// <summary>A fresh spot for each call, 0.1 degrees (about 11 km) from the last, so tests never share riders.</summary>
+    private static (double Lat, double Lng) NewPlace()
     {
-        var n = Random.Shared.Next(1, 400);
+        var n = Interlocked.Increment(ref _places) * 2;
         return (-50 + n * 0.1, -170 + n * 0.1);
     }
 

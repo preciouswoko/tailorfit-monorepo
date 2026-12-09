@@ -99,6 +99,7 @@ public sealed class GetOrderTracking(
     IRiderDirectory riders,
     TripEtaCalculator eta,
     IObjectStorage storage,
+    HandoverPinPolicy pins,
     TimeProvider clock)
 {
     /// <summary>A position older than this is flagged stale: two location pings were missed.</summary>
@@ -120,7 +121,7 @@ public sealed class GetOrderTracking(
         var trips = new List<TripTrackingResponse>();
         foreach (var leg in await legs.ListForOrderAsync(orderId, ct))
             trips.Add(await TrackAsync(leg, viewer, ct));
-        return new OrderTrackingResponse(order.OrderId, order.Status, trips);
+        return new OrderTrackingResponse(order.OrderId, order.Status, trips, await pins.CustomerRequiresPinAsync(order.CustomerUserId, ct));
     }
 
     private async Task<TripTrackingResponse> TrackAsync(DeliveryLeg leg, TrackingViewer viewer, CancellationToken ct)
@@ -190,12 +191,16 @@ public sealed class RiderLocationBroadcaster(
     }
 }
 
-/// <summary>One of the signed-in rider's trips, with its next handover.</summary>
-public sealed class GetMyTrip(IDeliveryLegRepository legs)
+/// <summary>One of the signed-in rider's trips, with its next handover and whether that needs a PIN.</summary>
+public sealed class GetMyTrip(IDeliveryLegRepository legs, IOrderWorkflow orders, HandoverPinPolicy pins)
 {
     public async Task<Result<RiderTripResponse>> HandleAsync(string riderUserId, string tripId, CancellationToken ct = default)
     {
         var leg = await legs.FindAsync(tripId, ct);
-        return leg is null || leg.RiderUserId != riderUserId ? Error.NotFound() : DispatchMapper.ToRiderTrip(leg);
+        if (leg is null || leg.RiderUserId != riderUserId) return Error.NotFound();
+
+        var trip = DispatchMapper.ToRiderTrip(leg);
+        if (leg.NextHandover is not { } next || await orders.FindForDispatchAsync(leg.OrderId, ct) is not { } order) return trip;
+        return trip with { NextHandoverNeedsPin = await pins.IsRequiredAsync(leg, next, order.CustomerUserId, ct) };
     }
 }

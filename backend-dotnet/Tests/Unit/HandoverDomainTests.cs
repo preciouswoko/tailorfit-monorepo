@@ -119,6 +119,25 @@ public class HandoverDomainTests
     }
 
     [Fact]
+    public void Without_a_required_pin_the_photo_alone_records_the_handover()
+    {
+        var leg = AssignedLeg();
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", null, Photo(leg, HandoverStage.Pickup), null, null, Now, codeRequired: false).Result);
+        Assert.Equal(0, leg.PickupCodeFailures);
+    }
+
+    [Fact]
+    public void A_customer_setting_starts_on_and_reports_real_changes_only()
+    {
+        var settings = CustomerHandoverSettings.Create("CUS-1", Now);
+        Assert.True(settings.RequirePin);
+        Assert.False(settings.Set(true, Now));
+        Assert.True(settings.Set(false, Now.AddMinutes(1)));
+        Assert.Equal((false, Now.AddMinutes(1)), (settings.RequirePin, settings.UpdatedAtUtc));
+    }
+
+    [Fact]
     public void Codes_compare_whole_four_digit_strings_only()
     {
         Assert.True(HandoverCode.Matches("0042", "0042"));

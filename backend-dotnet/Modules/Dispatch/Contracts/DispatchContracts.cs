@@ -19,8 +19,10 @@ public record RiderTripOfferResponse(
 
 /// <summary>
 /// A trip the rider took. <paramref name="RiderPayMinor"/> was fixed when they accepted. <paramref name="NextHandover"/>
-/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs the other person's 4-digit code
-/// and a photo. <paramref name="HandoverLockedUntilUtc"/> is set after too many wrong codes.
+/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs a photo and, unless the customer
+/// turned their PIN off for their own handovers, the other person's 4-digit code. <paramref name="NextHandoverNeedsPin"/>
+/// says which (given by the single-trip and handover endpoints). <paramref name="HandoverLockedUntilUtc"/> is set after
+/// too many wrong codes.
 /// </summary>
 public record RiderTripResponse(
     string TripId,
@@ -38,7 +40,16 @@ public record RiderTripResponse(
     string? NextHandover = null,
     DateTimeOffset? PickedUpAtUtc = null,
     DateTimeOffset? DroppedOffAtUtc = null,
-    DateTimeOffset? HandoverLockedUntilUtc = null);
+    DateTimeOffset? HandoverLockedUntilUtc = null,
+    bool? NextHandoverNeedsPin = null);
+
+/// <summary>
+/// The customer's PIN setting for their own handovers (fabric pickup, garment drop-off). On by default; when off, the
+/// rider needs only a photo there. The tailor's handovers always need the tailor's PIN.
+/// </summary>
+public record HandoverPinSettingResponse(bool RequirePin, DateTimeOffset? UpdatedAtUtc);
+
+public record HandoverPinSettingRequest(bool? RequirePin);
 
 /// <summary>A photo for a handover. ContentType is image/jpeg, image/png, image/webp or image/heic.</summary>
 public record HandoverPhotoUploadRequest(string? ContentType);
@@ -83,8 +94,11 @@ public record TripTrackingResponse(
     DateTimeOffset? CompletedAtUtc,
     IReadOnlyList<HandoverResponse> Handovers);
 
-/// <summary>Live tracking for one order: its trips, oldest first. Live updates arrive over SignalR as TripLocation.</summary>
-public record OrderTrackingResponse(string OrderId, string OrderStatus, IReadOnlyList<TripTrackingResponse> Trips);
+/// <summary>
+/// Live tracking for one order: its trips, oldest first. Live updates arrive over SignalR as TripLocation.
+/// <paramref name="CustomerPinRequired"/> is whether the customer's handovers need their PIN (their setting).
+/// </summary>
+public record OrderTrackingResponse(string OrderId, string OrderStatus, IReadOnlyList<TripTrackingResponse> Trips, bool CustomerPinRequired = true);
 
 /// <summary>
 /// The SignalR TripLocation event, sent to each person following a trip whenever the rider's phone reports a position

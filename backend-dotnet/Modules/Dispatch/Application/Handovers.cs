@@ -84,6 +84,7 @@ public sealed class ConfirmHandover(
     IObjectStorage storage,
     IOrderWorkflow orders,
     HandoverFollowUp followUp,
+    HandoverPinPolicy pins,
     INotificationPublisher notifications,
     TimeProvider clock)
 {
@@ -91,7 +92,6 @@ public sealed class ConfirmHandover(
         string riderUserId, string tripId, string? stageName, ConfirmHandoverRequest request, CancellationToken ct = default)
     {
         if (!HandoverOrderRules.TryParseStage(stageName, out var stage)) return Error.Validation(HandoverMessages.BadStage);
-        if (string.IsNullOrWhiteSpace(request.Code)) return Error.Validation("code is required: the 4 digits the other person reads out.");
         if (!ValidPosition(request.Latitude, request.Longitude))
             return Error.Validation("Send both latitude (-90 to 90) and longitude (-180 to 180), or neither.");
 
@@ -110,7 +110,12 @@ public sealed class ConfirmHandover(
         if (order is null) return Error.NotFound();
         if (!allowedIn.Contains(order.Status)) return Error.Conflict(HandoverMessages.OnHold(order.Status));
 
-        var outcome = leg.RecordHandover(stage, riderUserId, request.Code, photoKey, request.Latitude, request.Longitude, clock.GetUtcNow());
+        var pinRequired = await pins.IsRequiredAsync(leg, stage, order.CustomerUserId, ct);
+        if (pinRequired && string.IsNullOrWhiteSpace(request.Code))
+            return Error.Validation("code is required: the 4 digits the other person reads out.");
+
+        var outcome = leg.RecordHandover(
+            stage, riderUserId, request.Code, photoKey, request.Latitude, request.Longitude, clock.GetUtcNow(), pinRequired);
         if (outcome.Result == HandoverResult.Verified && movesTo is not null) leg.ExpectOrderMove(movesTo);
         var changed = outcome.Result is HandoverResult.Verified or HandoverResult.WrongCode or HandoverResult.Locked;
         if (changed && !await legs.TrySaveChangesAsync(ct))
@@ -133,7 +138,8 @@ public sealed class ConfirmHandover(
 
         await followUp.ApplyAsync(leg, ct);
         if (leg.Kind == LegKind.MaterialPickup && stage == HandoverStage.Pickup) await TellFabricOnTheWayAsync(order, ct);
-        return DispatchMapper.ToRiderTrip(leg);
+        var trip = DispatchMapper.ToRiderTrip(leg);
+        return leg.NextHandover is { } next ? trip with { NextHandoverNeedsPin = await pins.IsRequiredAsync(leg, next, order.CustomerUserId, ct) } : trip;
     }
 
     private static bool ValidPosition(double? latitude, double? longitude) =>

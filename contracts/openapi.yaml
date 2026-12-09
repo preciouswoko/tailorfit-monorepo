@@ -1335,6 +1335,18 @@ components:
         pickedUpAtUtc: { type: string, format: date-time, nullable: true }
         droppedOffAtUtc: { type: string, format: date-time, nullable: true }
         handoverLockedUntilUtc: { type: string, format: date-time, nullable: true, description: Set after 5 wrong codes; no handover is accepted until then }
+        nextHandoverNeedsPin: { type: boolean, nullable: true, description: 'Whether the next handover needs the code (false when it is the customer''s and they turned their PIN off). Given by the single-trip and handover endpoints only.' }
+    HandoverPinSetting:
+      type: object
+      required: [requirePin]
+      properties:
+        requirePin: { type: boolean, description: 'On (default): riders need the customer''s PIN to collect their fabric and hand over their garment. Off: a photo is enough there. The tailor''s handovers always need the tailor''s PIN.' }
+        updatedAtUtc: { type: string, format: date-time, nullable: true }
+    HandoverPinSettingRequest:
+      type: object
+      required: [requirePin]
+      properties:
+        requirePin: { type: boolean }
     HandoverStage:
       type: string
       enum: [Pickup, Dropoff]
@@ -1352,9 +1364,9 @@ components:
         uploadUrl: { type: string, description: Pre-signed PUT URL, valid 15 minutes }
     ConfirmHandoverRequest:
       type: object
-      required: [code, photoKey]
+      required: [photoKey]
       properties:
-        code: { type: string, pattern: '^[0-9]{4}$', description: The 4-digit code the other person reads out from their app }
+        code: { type: string, pattern: '^[0-9]{4}$', nullable: true, description: 'The 4-digit code the other person reads out from their app. Required unless the handover is the customer''s and they turned their PIN off.' }
         photoKey: { type: string, description: From the photo upload for this trip and stage }
         latitude: { type: number, format: double, nullable: true, description: Where the phone is; send both or neither }
         longitude: { type: number, format: double, nullable: true }
@@ -1405,6 +1417,7 @@ components:
         orderId: { type: string }
         orderStatus: { type: string }
         trips: { type: array, items: { $ref: '#/components/schemas/TripTracking' } }
+        customerPinRequired: { type: boolean, description: Whether the customer's handovers need their PIN (their setting) }
     TripLocationEvent:
       type: object
       description: 'SignalR event "TripLocation" on /hubs/tailorfit, sent to the user''s own group (from the JWT) on each accepted rider ping, at most every 10 seconds. Not an HTTP response.'
@@ -3749,6 +3762,39 @@ paths:
         '404': { description: No such trip for this rider }
         '409': { description: 'Not this stage''s turn, the trip isn''t active, or the order is on hold (for example disputed)' }
         '429': { description: Too many wrong codes; handovers on this trip are paused (see handoverLockedUntilUtc) }
+  /api/customers/me/handover-pin:
+    get:
+      summary: The customer's delivery PIN setting (Customer only). On by default.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoverPinSetting' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+    put:
+      summary: Turn the PIN for the customer's own handovers on or off (Customer only)
+      description: >-
+        Applies at once, including to trips under way. Turning it off is confirmed in the app and by email. The
+        tailor's handovers always need the tailor's PIN, because the fabric reaching the tailor releases money.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HandoverPinSettingRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoverPinSetting' }
+        '400': { description: requirePin missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Changed by another request at the same moment; try again }
   /api/orders/{orderId}/tracking:
     get:
       summary: Live tracking for an order (its customer, its tailor, or Admin)

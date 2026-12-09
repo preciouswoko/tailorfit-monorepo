@@ -45,6 +45,17 @@ public interface IDeliveryLegRepository
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
+public interface ICustomerHandoverSettingsRepository
+{
+    /// <summary>The customer's settings, tracked, or null when they never changed them (the PIN is then on).</summary>
+    Task<CustomerHandoverSettings?> FindAsync(string customerUserId, CancellationToken ct = default);
+
+    void Add(CustomerHandoverSettings settings);
+
+    /// <summary>Saves, or returns false when another request saved the same customer's settings first.</summary>
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
 internal static class DispatchMessages
 {
     public const string ChangedConcurrently = "This trip was changed by another request. Reload and try again.";

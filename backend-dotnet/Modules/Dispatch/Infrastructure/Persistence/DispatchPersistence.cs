@@ -66,6 +66,40 @@ internal sealed class LegHandoverConfiguration : IEntityTypeConfiguration<LegHan
     }
 }
 
+internal sealed class CustomerHandoverSettingsConfiguration : IEntityTypeConfiguration<CustomerHandoverSettings>
+{
+    public void Configure(EntityTypeBuilder<CustomerHandoverSettings> builder)
+    {
+        builder.ToTable("CustomerHandoverSettings");
+        builder.HasKey(s => s.CustomerUserId);
+        builder.Property(s => s.CustomerUserId).HasMaxLength(64);
+    }
+}
+
+internal sealed class CustomerHandoverSettingsRepository(TailorFitDbContext db) : ICustomerHandoverSettingsRepository
+{
+    private const string UniqueViolation = "23505";
+
+    public Task<CustomerHandoverSettings?> FindAsync(string customerUserId, CancellationToken ct = default) =>
+        db.Set<CustomerHandoverSettings>().FirstOrDefaultAsync(s => s.CustomerUserId == customerUserId, ct);
+
+    public void Add(CustomerHandoverSettings settings) => db.Set<CustomerHandoverSettings>().Add(settings);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}
+
 internal sealed class LegOfferConfiguration : IEntityTypeConfiguration<LegOffer>
 {
     public void Configure(EntityTypeBuilder<LegOffer> builder)

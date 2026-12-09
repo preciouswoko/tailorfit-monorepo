@@ -261,9 +261,12 @@ public class DispatchTests(TailorFitApiFactory api)
         }
     }
 
+    private static int _places;
+
+    /// <summary>A fresh spot for each call, 0.1 degrees (about 11 km) from the last, so tests never share riders.</summary>
     private static (double Lat, double Lng) NewPlace()
     {
-        var n = Random.Shared.Next(1, 400);
+        var n = Interlocked.Increment(ref _places) * 2;
         return (-30 + n * 0.1, 140 + n * 0.1);
     }
 
