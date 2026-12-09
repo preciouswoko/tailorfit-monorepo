@@ -38,6 +38,6 @@ public static class DispatchMapper
             .ToList(),
         leg.PickedUpAtUtc, leg.HandoverLockedUntilUtc,
         leg.Handovers.OrderBy(h => h.RecordedAtUtc)
-            .Select(h => new HandoverResponse(h.Stage.ToString(), h.RecordedAtUtc, storage?.CreatePresignedGetUrl(h.PhotoObjectKey)))
+            .Select(h => new HandoverResponse(h.Stage.ToString(), h.RecordedAtUtc, h.PhotoObjectKey is { } key ? storage?.CreatePresignedGetUrl(key) : null))
             .ToList());
 }

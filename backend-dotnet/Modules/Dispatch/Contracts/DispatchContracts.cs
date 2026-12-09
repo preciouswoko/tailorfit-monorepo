@@ -19,8 +19,8 @@ public record RiderTripOfferResponse(
 
 /// <summary>
 /// A trip the rider took. <paramref name="RiderPayMinor"/> was fixed when they accepted. <paramref name="NextHandover"/>
-/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs a photo and, unless the customer
-/// turned their PIN off for their own handovers, the other person's 4-digit code. <paramref name="NextHandoverNeedsPin"/>
+/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs the other person's 4-digit code,
+/// unless it is the customer's and they turned their PIN off. A photo of the goods is optional. <paramref name="NextHandoverNeedsPin"/>
 /// says which (given by the single-trip and handover endpoints). <paramref name="HandoverLockedUntilUtc"/> is set after
 /// too many wrong codes.
 /// </summary>
@@ -45,21 +45,21 @@ public record RiderTripResponse(
 
 /// <summary>
 /// The customer's PIN setting for their own handovers (fabric pickup, garment drop-off). On by default; when off, the
-/// rider needs only a photo there. The tailor's handovers always need the tailor's PIN.
+/// rider just records those handovers, with nothing to enter. The tailor's handovers always need the tailor's PIN.
 /// </summary>
 public record HandoverPinSettingResponse(bool RequirePin, DateTimeOffset? UpdatedAtUtc);
 
 public record HandoverPinSettingRequest(bool? RequirePin);
 
-/// <summary>A photo for a handover. ContentType is image/jpeg, image/png, image/webp or image/heic.</summary>
+/// <summary>An optional photo of the goods at a handover. ContentType is image/jpeg, image/png, image/webp or image/heic.</summary>
 public record HandoverPhotoUploadRequest(string? ContentType);
 
-/// <summary>PUT the photo to <paramref name="UploadUrl"/> (valid 15 minutes), then send <paramref name="PhotoKey"/> with the code.</summary>
+/// <summary>PUT the photo to <paramref name="UploadUrl"/> (valid 15 minutes), then send <paramref name="PhotoKey"/> with the handover.</summary>
 public record HandoverPhotoUploadResponse(string PhotoKey, string UploadUrl);
 
 /// <summary>
-/// The rider records a handover: the code the other person read out, the uploaded photo, and where the phone is, if it
-/// shares that.
+/// The rider records a handover: the code the other person read out (left out when the customer turned their PIN off
+/// for their own handovers), an optional uploaded photo, and where the phone is, if it shares that.
 /// </summary>
 public record ConfirmHandoverRequest(string? Code, string? PhotoKey, double? Latitude = null, double? Longitude = null);
 

@@ -58,7 +58,7 @@ public sealed class SetMyHandoverPin(
             var (title, body) = requirePin
                 ? ("Delivery PIN turned on", "Riders now need your 4-digit PIN, shown in the app, to collect your fabric and to hand over your garment.")
                 : ("Delivery PIN turned off",
-                    "Riders can now collect your fabric and hand over your garment with a photo only, without your PIN. " +
+                    "Riders can now collect your fabric and hand over your garment without your PIN. " +
                     "If this wasn't you, turn it back on in the app and change your password.");
             await notifications.NotifyUserAsync(customerUserId, "Customer", title, body, sendEmail: !requirePin, ct: ct);
         }

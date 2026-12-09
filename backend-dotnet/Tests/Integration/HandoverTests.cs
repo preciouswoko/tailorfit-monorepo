@@ -15,7 +15,7 @@ using static TailorFit.Api.Tests.Integration.Infrastructure.TestHandovers;
 namespace TailorFit.Api.Tests.Integration;
 
 /// <summary>
-/// T21: every pickup and drop-off needs the other person's 4-digit code and a photo; the verified drop-off at the
+/// T21: every pickup and drop-off needs the other person's 4-digit code (a photo of the goods is optional); the verified drop-off at the
 /// tailor is what puts the fabric with them (advance paid, no more cancelling); customers and tailors follow the rider
 /// only as far as their privacy rules allow. Each test works on its own patch of the map.
 /// </summary>
@@ -44,7 +44,8 @@ public class HandoverTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.Conflict,
             (await rider.Http.PostAsJsonAsync($"/api/riders/me/trips/{trip.TripId}/handovers/dropoff/photo", new HandoverPhotoUploadRequest("image/jpeg"))).StatusCode);
 
-        // A photo is required, and must be this handover's own upload.
+        // A code is required, and an optional photo must be this handover's own upload.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "pickup", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "pickup", customerCode, $"handovers/{trip.TripId}/pickup/never-uploaded.jpg")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "pickup", customerCode, "riders/someone-elses-photo.jpg")).StatusCode);
 
@@ -61,6 +62,7 @@ public class HandoverTests(TailorFitApiFactory api)
 
         var picked = await HandOverAsync(api, rider, customer, orderId, "pickup");
         Assert.Equal(("Dropoff", "Assigned"), (picked.NextHandover, picked.Status));
+        Assert.Null(Assert.Single(Assert.Single((await TrackingAsync(customer, orderId)).Trips).Handovers).PhotoUrl);
         Assert.NotNull(picked.PickedUpAtUtc);
         Assert.Null(await CodeAsync(customer, orderId, trip.TripId));
         Assert.Equal(tailorCode, await CodeAsync(tailor, orderId, trip.TripId));
@@ -73,22 +75,22 @@ public class HandoverTests(TailorFitApiFactory api)
     public async Task The_verified_drop_off_at_the_tailor_pays_the_advance_and_locks_cancellation()
     {
         var (customer, tailor, rider, orderId) = await FabricRunAcceptedAsync();
-        await HandOverAsync(api, rider, customer, orderId, "pickup");
+        await HandOverAsync(api, rider, customer, orderId, "pickup", withPhoto: true);
         var admin = await api.CreateClientAsync(TestRoles.Admin);
         Assert.Empty((await MoneyAsync(admin, orderId)).Payouts!);
 
-        var done = await HandOverAsync(api, rider, tailor, orderId, "dropoff");
+        var done = await HandOverAsync(api, rider, tailor, orderId, "dropoff", withPhoto: true);
         Assert.Equal("Completed", done.Status);
 
         var timeline = await TimelineAsync(customer, orderId);
         Assert.Equal(("MaterialReceived", "System"), (timeline.Status, timeline.Events[^1].Actor));
-        Assert.Contains("code and photo", timeline.Events[^1].Reason);
+        Assert.Contains("handover", timeline.Events[^1].Reason);
         var payouts = (await MoneyAsync(admin, orderId)).Payouts!;
         Assert.Contains(payouts, p => p.Purpose == "TailorAdvance");
         Assert.Contains(payouts, p => p.Purpose == "TripPay" && p.UserId == rider.UserId);
         Assert.DoesNotContain("Cancelled", (await TimelineAsync(admin, orderId)).NextActions);
 
-        // Both handovers are on record, with photos for operations and the customer.
+        // Both handovers are on record, with the optional photos for operations and the customer.
         var tracking = Assert.Single((await TrackingAsync(customer, orderId)).Trips);
         Assert.Equal(("Completed", 2), (tracking.Stage, tracking.Handovers.Count));
         Assert.All(tracking.Handovers, h => Assert.StartsWith("https://storage.integration.test/get/handovers/", h.PhotoUrl));
@@ -134,19 +136,18 @@ public class HandoverTests(TailorFitApiFactory api)
         Assert.Contains(await InboxAsync(customer), n => n.Title == "Delivery PIN turned off");
         Assert.False((await TrackingAsync(customer, orderId)).CustomerPinRequired);
 
-        // The customer's own handover: a photo alone is enough.
+        // The customer's own handover: nothing to enter.
         var trip = await ActiveTripAsync(rider, orderId);
         var mine = (await rider.Http.GetFromJsonAsync<RiderTripResponse>($"/api/riders/me/trips/{trip.TripId}"))!;
         Assert.Equal(("Pickup", (bool?)false), (mine.NextHandover, mine.NextHandoverNeedsPin));
-        var picked = await SendAsync(rider, trip.TripId, "pickup", null, await PhotoAsync(api, rider, trip.TripId, "pickup"));
+        var picked = await SendAsync(rider, trip.TripId, "pickup", null);
         Assert.Equal(HttpStatusCode.OK, picked.StatusCode);
         var after = (await picked.Content.ReadFromJsonAsync<RiderTripResponse>())!;
         Assert.Equal(("Dropoff", (bool?)true), (after.NextHandover, after.NextHandoverNeedsPin));
 
         // The tailor's handover releases money, so it always needs the tailor's PIN.
-        var photo = await PhotoAsync(api, rider, trip.TripId, "dropoff");
-        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "dropoff", null, photo)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(rider, trip.TripId, "dropoff", await CodeAsync(tailor, orderId, trip.TripId), photo)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(rider, trip.TripId, "dropoff", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(rider, trip.TripId, "dropoff", await CodeAsync(tailor, orderId, trip.TripId))).StatusCode);
         Assert.Equal("MaterialReceived", (await TimelineAsync(customer, orderId)).Status);
 
         var on = await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new HandoverPinSettingRequest(true));

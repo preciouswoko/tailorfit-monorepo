@@ -7,8 +7,8 @@ using Xunit;
 namespace TailorFit.Api.Tests.Integration.Infrastructure;
 
 /// <summary>
-/// Handovers as the apps do them (T21): the code holder reads their code from the order's tracking, the rider uploads
-/// a photo and sends the code with it.
+/// Handovers as the apps do them (T21): the code holder reads their code from the order's tracking and the rider
+/// sends it, optionally with a photo of the goods.
 /// </summary>
 internal static class TestHandovers
 {
@@ -36,16 +36,16 @@ internal static class TestHandovers
         return upload.PhotoKey;
     }
 
-    public static Task<HttpResponseMessage> SendAsync(TestUserClient rider, string tripId, string stage, string? code, string photoKey) =>
+    public static Task<HttpResponseMessage> SendAsync(TestUserClient rider, string tripId, string stage, string? code, string? photoKey = null) =>
         rider.Http.PostAsJsonAsync($"/api/riders/me/trips/{tripId}/handovers/{stage}", new ConfirmHandoverRequest(code, photoKey, 6.5, 3.4));
 
-    /// <summary>A full, correct handover: the holder's code plus a fresh photo.</summary>
+    /// <summary>A correct handover with the holder's code, and a photo of the goods when <paramref name="withPhoto"/>.</summary>
     public static async Task<RiderTripResponse> HandOverAsync(
-        TailorFitApiFactory api, TestUserClient rider, TestUserClient holder, string orderId, string stage)
+        TailorFitApiFactory api, TestUserClient rider, TestUserClient holder, string orderId, string stage, bool withPhoto = false)
     {
         var trip = await ActiveTripAsync(rider, orderId);
         var code = await CodeAsync(holder, orderId, trip.TripId);
-        var photo = await PhotoAsync(api, rider, trip.TripId, stage);
+        var photo = withPhoto ? await PhotoAsync(api, rider, trip.TripId, stage) : null;
         var response = await SendAsync(rider, trip.TripId, stage, code, photo);
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"{stage}: {await response.Content.ReadAsStringAsync()}");
         return (await response.Content.ReadFromJsonAsync<RiderTripResponse>())!;

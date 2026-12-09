@@ -457,7 +457,6 @@ namespace TailorFit.Api.Migrations
                         .HasColumnType("double precision");
 
                     b.Property<string>("PhotoObjectKey")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 

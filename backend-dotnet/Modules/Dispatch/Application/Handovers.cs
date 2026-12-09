@@ -31,7 +31,7 @@ internal static class HandoverMessages
     public const string CollectFirst = "Collect the item first: the pickup handover isn't recorded yet.";
     public const string AlreadyDone = "This handover is already recorded.";
     public const string NotActive = "This trip isn't active, so there is no handover to record.";
-    public const string PhotoMissing = "Upload the handover photo first, then send its photoKey with the code.";
+    public const string PhotoMissing = "That photo wasn't uploaded for this handover. Upload it first, or leave photoKey out.";
 
     public static string OnHold(string status) =>
         $"This order is {status}, so the handover can't be recorded now. Please contact TailorFit support.";
@@ -43,7 +43,7 @@ internal static class HandoverMessages
         $"Too many wrong codes. For safety, this handover is paused until {until:HH:mm} UTC and a new code has been sent to the other person.";
 }
 
-/// <summary>Gives the assigned rider a pre-signed URL for the photo of their next handover.</summary>
+/// <summary>Gives the assigned rider a pre-signed URL for an optional photo of the goods at their next handover.</summary>
 public sealed class RequestHandoverPhotoUpload(IDeliveryLegRepository legs, IObjectStorage storage)
 {
     public static readonly IReadOnlyDictionary<string, string> AllowedContentTypes = new Dictionary<string, string>
@@ -75,7 +75,8 @@ public sealed class RequestHandoverPhotoUpload(IDeliveryLegRepository legs, IObj
 }
 
 /// <summary>
-/// The rider records a handover with the code the other person read out and the photo they uploaded. A verified
+/// The rider records a handover with the code the other person read out (not needed for the customer's handovers when
+/// they turned their PIN off), optionally with a photo of the goods they uploaded. A verified
 /// handover moves the order (fabric at the tailor, garment out for delivery, garment delivered) as the platform; that
 /// move is remembered on the trip until it succeeds, so it is never lost.
 /// </summary>
@@ -101,8 +102,9 @@ public sealed class ConfirmHandover(
         if (leg.NextHandover != stage)
             return Error.Conflict(stage == HandoverStage.Dropoff ? HandoverMessages.CollectFirst : HandoverMessages.AlreadyDone);
 
-        var photoKey = request.PhotoKey?.Trim() ?? string.Empty;
-        if (!photoKey.StartsWith(leg.PhotoFolder(stage), StringComparison.Ordinal) || !await storage.ExistsAsync(photoKey, ct))
+        var photoKey = string.IsNullOrWhiteSpace(request.PhotoKey) ? null : request.PhotoKey.Trim();
+        if (photoKey is not null
+            && (!photoKey.StartsWith(leg.PhotoFolder(stage), StringComparison.Ordinal) || !await storage.ExistsAsync(photoKey, ct)))
             return Error.Validation(HandoverMessages.PhotoMissing);
 
         var (allowedIn, movesTo) = HandoverOrderRules.For(leg.Kind, stage);
@@ -188,7 +190,7 @@ public sealed class HandoverFollowUp(IOrderWorkflow orders, IDeliveryLegReposito
         var order = await orders.FindForDispatchAsync(leg.OrderId, ct);
         if (order is not null && order.Status != to && !Ended.Contains(order.Status))
         {
-            var moved = await orders.ApplySystemTransitionAsync(leg.OrderId, to, "Rider handover verified with code and photo.", ct);
+            var moved = await orders.ApplySystemTransitionAsync(leg.OrderId, to, "Rider handover recorded in the app.", ct);
             if (!moved.IsSuccess)
             {
                 var now = await orders.FindForDispatchAsync(leg.OrderId, ct);

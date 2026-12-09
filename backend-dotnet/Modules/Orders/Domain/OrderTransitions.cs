@@ -12,7 +12,7 @@ public sealed record OrderTransitionRule(
 /// <summary>
 /// The only way an order changes state (Ops runbook: state is never hand-edited). Anything not listed here is refused.
 /// Paid comes only from a verified payment (System). Logistics states come from dispatch (System) when a rider's
-/// handover is verified with its code and photo (T21), or from an admin with a reason. Once paid, only an admin can
+/// handover is recorded with its PIN (T21), or from an admin with a reason. Once paid, only an admin can
 /// cancel, because money must be refunded. Disputes pause the order until an admin resolves them.
 /// </summary>
 public static class OrderTransitions
@@ -44,7 +44,7 @@ public static class OrderTransitions
             .ToList();
 
     private const string HandoverWhy =
-        "The rider records this handover with the 4-digit code and a photo, so it can't be changed by hand.";
+        "The rider records this handover in the app with the 4-digit code, so it can't be changed by hand.";
 
     private const string SelfPickupWhy = "The customer is collecting this order from the tailor.";
 
@@ -68,7 +68,7 @@ public static class OrderTransitions
             guard: o => o.RequiresMaterialPickup, why: "This order has no material to collect.");
         Add(OrderStatus.Paid, OrderStatus.TimelineIssued, [OrderActor.Tailor],
             guard: o => !o.RequiresMaterialPickup, why: "The customer's material must be collected first.");
-        // With a rider, the fabric arriving is the rider's verified handover to the tailor (code and photo, T21): it
+        // With a rider, the fabric arriving is the rider's handover to the tailor, confirmed with the tailor's PIN (T21): it
         // pays the tailor's advance and locks cancellation, so nobody marks it by hand. An admin can record it with a
         // reason when the handover can't be done in the app.
         Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.System]);

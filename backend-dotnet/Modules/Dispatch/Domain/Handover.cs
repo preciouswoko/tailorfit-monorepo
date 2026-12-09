@@ -18,8 +18,9 @@ public enum HandoverParty
 }
 
 /// <summary>
-/// Proof that one handover happened (T21): the rider typed the code the other person read out to them and photographed
-/// the goods. Append-only; one per stage per trip.
+/// Proof that one handover happened (T21): the rider typed the code the other person read out to them (unless the
+/// customer turned their PIN off for their own handovers), optionally with a photo of the goods. Append-only; one per
+/// stage per trip.
 /// </summary>
 public sealed class LegHandover
 {
@@ -30,8 +31,8 @@ public sealed class LegHandover
     public HandoverStage Stage { get; private set; }
     public string RiderUserId { get; private set; } = string.Empty;
 
-    /// <summary>The photo in private object storage, shown through short-lived links only.</summary>
-    public string PhotoObjectKey { get; private set; } = string.Empty;
+    /// <summary>An optional photo of the goods in private object storage, shown through short-lived links only.</summary>
+    public string? PhotoObjectKey { get; private set; }
 
     /// <summary>Where the rider's phone said they were, when it shared that.</summary>
     public double? Latitude { get; private set; }
@@ -40,7 +41,7 @@ public sealed class LegHandover
     public DateTimeOffset RecordedAtUtc { get; private set; }
 
     internal static LegHandover Record(
-        string legId, HandoverStage stage, string riderUserId, string photoObjectKey, double? latitude, double? longitude, DateTimeOffset now) =>
+        string legId, HandoverStage stage, string riderUserId, string? photoObjectKey, double? latitude, double? longitude, DateTimeOffset now) =>
         new()
         {
             LegId = legId,
@@ -105,7 +106,7 @@ public static class HandoverCode
 
 /// <summary>
 /// A customer's choice about the PIN for their own handovers (the fabric pickup and the garment drop-off). On by
-/// default. Turned off, the rider records those handovers with a photo only. The tailor's handovers always need their
+/// default. Turned off, the rider records those handovers with nothing to enter. The tailor's handovers always need their
 /// PIN, because the fabric reaching the tailor releases money.
 /// </summary>
 public sealed class CustomerHandoverSettings

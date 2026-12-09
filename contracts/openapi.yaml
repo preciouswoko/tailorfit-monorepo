@@ -1340,7 +1340,7 @@ components:
       type: object
       required: [requirePin]
       properties:
-        requirePin: { type: boolean, description: 'On (default): riders need the customer''s PIN to collect their fabric and hand over their garment. Off: a photo is enough there. The tailor''s handovers always need the tailor''s PIN.' }
+        requirePin: { type: boolean, description: 'On (default): riders need the customer''s PIN to collect their fabric and hand over their garment. Off: the rider records those handovers with nothing to enter. The tailor''s handovers always need the tailor''s PIN.' }
         updatedAtUtc: { type: string, format: date-time, nullable: true }
     HandoverPinSettingRequest:
       type: object
@@ -1364,10 +1364,9 @@ components:
         uploadUrl: { type: string, description: Pre-signed PUT URL, valid 15 minutes }
     ConfirmHandoverRequest:
       type: object
-      required: [photoKey]
       properties:
         code: { type: string, pattern: '^[0-9]{4}$', nullable: true, description: 'The 4-digit code the other person reads out from their app. Required unless the handover is the customer''s and they turned their PIN off.' }
-        photoKey: { type: string, description: From the photo upload for this trip and stage }
+        photoKey: { type: string, nullable: true, description: Optional; from the photo upload for this trip and stage }
         latitude: { type: number, format: double, nullable: true, description: Where the phone is; send both or neither }
         longitude: { type: number, format: double, nullable: true }
     Handover:
@@ -3362,7 +3361,7 @@ paths:
         (409); admins settle such disputes with a refund, rework or completion. Each change is recorded as an event and
         notifies the other people on the order in the app and by push. Admins are told about disputes.
         On orders carried by TailorFit riders, MaterialReceived, OutForDelivery and Delivered come only from the
-        rider's verified handover (4-digit code and photo, see /api/riders/me/trips/{tripId}/handovers/{stage}); the
+        rider's verified handover (4-digit code, see /api/riders/me/trips/{tripId}/handovers/{stage}); the
         tailor and rider can't set them here (409), and an admin can record one with a reason when the app can't.
       security: [{ BearerAuth: [] }]
       parameters:
@@ -3710,7 +3709,7 @@ paths:
         '404': { description: No such trip for this rider }
   /api/riders/me/trips/{tripId}/handovers/{stage}/photo:
     post:
-      summary: A pre-signed URL for the photo of the trip's next handover (Rider only). Upload it before sending the code.
+      summary: A pre-signed URL for an optional photo of the goods at the trip's next handover (Rider only)
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: tripId, in: path, required: true, schema: { type: string } }
@@ -3734,9 +3733,10 @@ paths:
         '503': { description: Photo storage is not configured }
   /api/riders/me/trips/{tripId}/handovers/{stage}:
     post:
-      summary: Record a handover with the other person's 4-digit code and the uploaded photo (Rider only)
+      summary: Record a handover with the other person's 4-digit code (Rider only)
       description: >-
-        Pickup comes first, then drop-off. The code is read out by the person handing over or receiving the goods
+        Pickup comes first, then drop-off. No photo is needed (rider identity comes from KYC); one of the goods can be
+        attached through photoKey. The customer's handovers need no code when they turned their PIN off. The code is read out by the person handing over or receiving the goods
         (fabric run: customer then tailor; garment run: tailor then customer). A verified handover moves the order as
         the platform: fabric drop-off to MaterialReceived (pays the tailor's advance and ends cancelling), garment
         pickup to OutForDelivery, garment drop-off to Delivered. 5 wrong codes replace the code, tell its holder and
@@ -3756,7 +3756,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RiderTrip' }
-        '400': { description: 'Wrong code (the message says how many tries are left), missing code, photo not uploaded, or bad coordinates' }
+        '400': { description: 'Wrong code (the message says how many tries are left), missing code, a photoKey that was not uploaded, or bad coordinates' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Rider role required }
         '404': { description: No such trip for this rider }

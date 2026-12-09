@@ -119,12 +119,15 @@ public class HandoverDomainTests
     }
 
     [Fact]
-    public void Without_a_required_pin_the_photo_alone_records_the_handover()
+    public void Without_a_required_pin_nothing_is_needed_and_photos_are_always_optional()
     {
         var leg = AssignedLeg();
         Assert.Equal(HandoverResult.Verified,
-            leg.RecordHandover(HandoverStage.Pickup, "USR-1", null, Photo(leg, HandoverStage.Pickup), null, null, Now, codeRequired: false).Result);
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", null, null, null, null, Now, codeRequired: false).Result);
         Assert.Equal(0, leg.PickupCodeFailures);
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Dropoff, "USR-1", leg.DropoffCode, null, null, null, Now).Result);
+        Assert.All(leg.Handovers, h => Assert.Null(h.PhotoObjectKey));
     }
 
     [Fact]
