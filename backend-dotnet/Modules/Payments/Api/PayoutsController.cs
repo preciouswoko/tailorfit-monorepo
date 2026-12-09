@@ -48,7 +48,8 @@ public sealed class PayoutsController(
 [Authorize(Roles = "Admin")]
 [Route("api/admin")]
 public sealed class AdminPayoutsController(
-    ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, RequestRefund refund, RetryRefund retryRefund)
+    ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, GetTailorAdvance getAdvance,
+    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund)
     : ControllerBase
 {
     [HttpGet("payouts")]
@@ -80,6 +81,16 @@ public sealed class AdminPayoutsController(
     public async Task<IActionResult> SetFreeze([FromBody] SetPayoutFreezeRequest request, CancellationToken ct)
     {
         var result = await setFreeze.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("payouts/tailor-advance")]
+    public async Task<IActionResult> TailorAdvance(CancellationToken ct) => Ok(await getAdvance.HandleAsync(ct));
+
+    [HttpPut("payouts/tailor-advance")]
+    public async Task<IActionResult> SetTailorAdvance([FromBody] SetTailorAdvanceRequest request, CancellationToken ct)
+    {
+        var result = await setAdvance.HandleAsync(User.UserId()!, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

@@ -17,7 +17,10 @@ using static TailorFit.Api.Tests.Integration.CheckoutTests;
 
 namespace TailorFit.Api.Tests.Integration;
 
-/// <summary>T24: escrow release on confirmed receipt or by timer, payouts by transfer, refunds and the freeze switch.</summary>
+/// <summary>
+/// T24: the tailor's advance once the fabric is with them, escrow release on confirmed receipt or by timer, payouts by
+/// transfer, refunds and the freeze switch.
+/// </summary>
 [Collection(IntegrationCollection.Name)]
 public class PayoutTests(TailorFitApiFactory api)
 {
@@ -26,14 +29,27 @@ public class PayoutTests(TailorFitApiFactory api)
     private static readonly long Total = Unit.OrderTransitionTests.ChargesFor(Price, false).TotalMinor;
     private static readonly long Tax = Unit.OrderTransitionTests.ChargesFor(Price, false).TaxMinor;
     private static readonly long TailorShare = (long)Math.Round((Price - GarmentTax) * 0.8m, MidpointRounding.AwayFromZero);
+    private static readonly long Advance = (long)Math.Round(TailorShare * 0.7m, MidpointRounding.AwayFromZero);
+    private static readonly long Balance = TailorShare - Advance;
 
     [Fact]
-    public async Task Confirming_receipt_releases_the_tailor_share_and_pays_it_to_their_verified_bank_account()
+    public async Task The_tailor_gets_70_percent_when_work_starts_and_the_rest_when_the_customer_confirms_receipt()
     {
         var (tailor, _) = await PublishedDesignAsync(api, Price);
         var (customer, orderId, _) = await PaidOrderAsync(tailor);
         var account = await BankAsync(tailor);
-        await DeliverAsync(tailor, orderId);
+
+        // No fabric to collect: issuing the timeline is when the tailor starts work, so the advance is due.
+        await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
+        var advance = Assert.Single((await MoneyAsync(orderId)).Payouts!);
+        Assert.Equal(("Tailor", "TailorAdvance", Advance, "Queued"), (advance.Kind, advance.Purpose, advance.AmountMinor, advance.Status));
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Part payment released");
+        await SweepAsync();
+        Assert.Equal(Advance, Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account))).AmountMinor);
+        Assert.Equal(Total - Tax - Advance, (await MoneyAsync(orderId)).EscrowBalanceMinor);
+
+        await DeliverAsync(tailor, orderId, fromTimeline: true);
+        Assert.Single((await MoneyAsync(orderId)).Payouts!);
 
         var confirmed = await customer.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null);
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
@@ -41,23 +57,26 @@ public class PayoutTests(TailorFitApiFactory api)
 
         var money = await MoneyAsync(orderId);
         Assert.Equal(0, money.EscrowBalanceMinor);
-        var payout = Assert.Single(money.Payouts!);
-        Assert.Equal(("Tailor", TailorShare, "Queued", tailor.UserId), (payout.Kind, payout.AmountMinor, payout.Status, payout.UserId));
+        var balance = Assert.Single(money.Payouts!, p => p.Purpose == "TailorBalance");
+        Assert.Equal(("Tailor", Balance, "Queued", tailor.UserId), (balance.Kind, balance.AmountMinor, balance.Status, balance.UserId));
         // TailorFit keeps the rest of the escrow (commission and the delivery money no rider earned).
         Assert.Contains(money.Ledger, e => e.Account == "revenue:platform" && e.AmountMinor == -(Total - Tax - TailorShare));
-        Assert.Contains(money.Ledger, e => e.Account == $"payable:{tailor.UserId}" && e.AmountMinor == -TailorShare);
-        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Payment released");
+        Assert.Contains(money.Ledger, e => e.Account == $"payable:{tailor.UserId}" && e.AmountMinor == -Advance);
+        Assert.Contains(money.Ledger, e => e.Account == $"payable:{tailor.UserId}" && e.AmountMinor == -Balance);
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Payment released" && n.Body.Contains("balance"));
 
         await SweepAsync();
-        var sent = Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)));
-        Assert.Equal(TailorShare, sent.AmountMinor);
+        var sent = api.Paystack.TransfersTo(FakePaystack.RecipientFor(account));
+        Assert.Equal([Advance, Balance], sent.Select(t => t.AmountMinor));
         var paid = await MineAsync(tailor);
-        Assert.Equal("Paid", Assert.Single(paid.Items).Status);
+        Assert.Equal(2, paid.Items.Count);
+        Assert.All(paid.Items, p => Assert.Equal("Paid", p.Status));
+        Assert.Equal(TailorShare, paid.Items.Sum(p => p.AmountMinor));
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "You've been paid");
 
         // Running again sends nothing twice; the books agree.
         await SweepAsync();
-        Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)));
+        Assert.Equal(2, api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)).Count);
         Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId || m.Detail.Contains(tailor.UserId));
     }
 
@@ -72,7 +91,7 @@ public class PayoutTests(TailorFitApiFactory api)
         await DeliverAsync(tailor, orderId);
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await tailor.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
-        Assert.Equal(0, (await MoneyAsync(orderId)).Payouts!.Count);
+        Assert.Equal("TailorAdvance", Assert.Single((await MoneyAsync(orderId)).Payouts!).Purpose);
     }
 
     [Fact]
@@ -90,7 +109,7 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Equal("Completed", timeline.Status);
         Assert.Equal(("System", "Completed"), (timeline.Events[^1].Actor, timeline.Events[^1].ToStatus));
         Assert.Contains("3 days after delivery", timeline.Events[^1].Reason);
-        Assert.Equal(TailorShare, Assert.Single((await MoneyAsync(orderId)).Payouts!).AmountMinor);
+        Assert.Equal(Balance, Assert.Single((await MoneyAsync(orderId)).Payouts!, p => p.Purpose == "TailorBalance").AmountMinor);
     }
 
     [Fact]
@@ -111,8 +130,12 @@ public class PayoutTests(TailorFitApiFactory api)
 
         await AcceptOfferAsync(fabricRider);
         await MoveAsync(tailor, order.OrderId, "MaterialReceived");
-        var fabricPay = Assert.Single((await MoneyAsync(order.OrderId)).Payouts!);
-        Assert.Equal(("Rider", fabricRider.UserId), (fabricPay.Kind, fabricPay.UserId));
+        // The fabric is with the tailor: the rider is paid for the trip and the tailor gets their advance.
+        var early = (await MoneyAsync(order.OrderId)).Payouts!;
+        var fabricPay = Assert.Single(early, p => p.Kind == "Rider");
+        Assert.Equal(("TripPay", fabricRider.UserId), (fabricPay.Purpose, fabricPay.UserId));
+        Assert.Equal(("TailorAdvance", Advance), Assert.Single(early, p => p.Kind == "Tailor") is var a ? (a.Purpose, a.AmountMinor) : default);
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Part payment released");
         Assert.Contains(await InboxAsync(fabricRider), n => n.Title == "Trip pay earned");
 
         await MoveAsync(tailor, order.OrderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
@@ -123,7 +146,8 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{order.OrderId}/confirm-receipt", null)).StatusCode);
 
         var money = await MoneyAsync(order.OrderId);
-        Assert.Equal(["Rider", "Rider", "Tailor"], money.Payouts!.Select(p => p.Kind).Order());
+        Assert.Equal(["TailorAdvance", "TailorBalance", "TripPay", "TripPay"], money.Payouts!.Select(p => p.Purpose).Order());
+        Assert.Equal(TailorShare, money.Payouts!.Where(p => p.Kind == "Tailor").Sum(p => p.AmountMinor));
         Assert.All(money.Payouts!.Where(p => p.Kind == "Rider"), p => Assert.Equal(fabricPay.AmountMinor, p.AmountMinor));
         var extras = order.Charges!.Lines.SingleOrDefault(l => l.Kind == "DeliveryExtras")?.AmountMinor ?? 0;
         if (extras > 0)
@@ -164,7 +188,7 @@ public class PayoutTests(TailorFitApiFactory api)
             await SweepAsync();
 
             // The ledger still records what is owed; nothing leaves.
-            Assert.Equal("Queued", Assert.Single((await MoneyAsync(orderId)).Payouts!).Status);
+            Assert.Equal(["Queued", "Queued"], (await MoneyAsync(orderId)).Payouts!.Select(p => p.Status));
             Assert.Equal("Queued", Assert.Single((await MoneyAsync(cancelledId)).Refunds!).Status);
             Assert.Empty(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)));
             Assert.Empty(api.Paystack.RefundsFor(cancelledReference));
@@ -176,7 +200,7 @@ public class PayoutTests(TailorFitApiFactory api)
         }
 
         await SweepAsync();
-        Assert.Equal("Paid", Assert.Single((await MoneyAsync(orderId)).Payouts!).Status);
+        Assert.Equal(["Paid", "Paid"], (await MoneyAsync(orderId)).Payouts!.Select(p => p.Status));
         Assert.Equal(Total, Assert.Single(api.Paystack.RefundsFor(cancelledReference)).AmountMinor);
         var audit = await admin.Http.GetFromJsonAsync<PagedResponse<AuditEntryResponse>>("/api/admin/audit?subjectType=Payout&pageSize=50");
         Assert.Contains(audit!.Items, e => e.Action == AuditActions.PayoutsFrozen && e.Details == "Suspected account takeover");
@@ -191,9 +215,10 @@ public class PayoutTests(TailorFitApiFactory api)
         var account = await BankAsync(tailor);
         var (customer, orderId, _) = await PaidOrderAsync(tailor);
         await DeliverAsync(tailor, orderId);
+        await SweepAsync(); // the advance goes out normally
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
 
-        // Paystack accepts the transfer, then reports it failed (webhook; the body is checked with the verify API).
+        // Paystack accepts the balance transfer, then reports it failed (webhook; the body is checked with the verify API).
         api.Paystack.NextTransferStatus = "pending";
         try
         {
@@ -203,12 +228,12 @@ public class PayoutTests(TailorFitApiFactory api)
         {
             api.Paystack.NextTransferStatus = "success";
         }
-        var transfer = Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)));
-        Assert.Equal("Sent", Assert.Single((await MoneyAsync(orderId)).Payouts!).Status);
+        var transfer = Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)), t => t.AmountMinor == Balance);
+        Assert.Equal("Sent", (await BalancePayoutAsync(orderId)).Status);
         api.Paystack.SetTransferStatus(transfer.Reference, "failed");
         Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.Event("transfer.failed", new { reference = transfer.Reference }))).StatusCode);
 
-        var failed = Assert.Single((await MoneyAsync(orderId)).Payouts!);
+        var failed = await BalancePayoutAsync(orderId);
         Assert.Equal("Failed", failed.Status);
         Assert.Contains(await InboxAsync(admin), n => n.Title == "Payout failed" && n.Body.Contains(failed.PayoutId));
         Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.Detail.Contains(tailor.UserId));
@@ -218,9 +243,9 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Equal("Queued", (await resumed.Content.ReadFromJsonAsync<PayoutResponse>())!.Status);
         await SweepAsync();
 
-        var paid = Assert.Single((await MoneyAsync(orderId)).Payouts!);
+        var paid = await BalancePayoutAsync(orderId);
         Assert.Equal(("Paid", 2), (paid.Status, paid.Attempts));
-        Assert.Equal(2, api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)).Count);
+        Assert.Equal(2, api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)).Count(t => t.AmountMinor == Balance));
         Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId || m.Detail.Contains(tailor.UserId));
     }
 
@@ -234,7 +259,10 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
 
         await SweepAsync();
-        var waiting = Assert.Single((await MineAsync(tailor)).Items);
+        var mine = (await MineAsync(tailor)).Items;
+        Assert.Equal(2, mine.Count);
+        Assert.All(mine, p => Assert.Contains("bank account", p.BlockedReason));
+        var waiting = Assert.Single(mine, p => p.Purpose == "TailorBalance");
         Assert.Equal("Queued", waiting.Status);
         Assert.Contains("bank account", waiting.BlockedReason);
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Payout waiting");
@@ -245,14 +273,16 @@ public class PayoutTests(TailorFitApiFactory api)
             (await admin.Http.PostAsJsonAsync($"/api/admin/payouts/{waiting.PayoutId}/hold", new PayoutActionRequest("Again"))).StatusCode);
         var account = await BankAsync(tailor);
         await SweepAsync();
-        Assert.Empty(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account)));
+        // Only the advance, which isn't held, goes out.
+        Assert.Equal(Advance, Assert.Single(api.Paystack.TransfersTo(FakePaystack.RecipientFor(account))).AmountMinor);
 
         await admin.Http.PostAsJsonAsync($"/api/admin/payouts/{waiting.PayoutId}/resume", new PayoutActionRequest("Complaint resolved"));
         await SweepAsync();
-        Assert.Equal("Paid", Assert.Single((await MineAsync(tailor)).Items).Status);
+        Assert.All((await MineAsync(tailor)).Items, p => Assert.Equal("Paid", p.Status));
 
         var list = await admin.Http.GetFromJsonAsync<PagedResponse<PayoutResponse>>($"/api/admin/payouts?userId={tailor.UserId}&status=Paid");
-        Assert.Equal(waiting.PayoutId, Assert.Single(list!.Items).PayoutId);
+        Assert.Contains(list!.Items, p => p.PayoutId == waiting.PayoutId);
+        Assert.Equal(2, list.Items.Count);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.GetAsync("/api/admin/payouts?status=Lost")).StatusCode);
         var audit = await admin.Http.GetFromJsonAsync<PagedResponse<AuditEntryResponse>>($"/api/admin/audit?subjectType=Payout&subjectId={waiting.PayoutId}");
         Assert.Equal([AuditActions.PayoutHeld, AuditActions.PayoutResumed], audit!.Items.Select(e => e.Action).Order());
@@ -376,6 +406,69 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Equal(0, (await MoneyAsync(orderId)).EscrowBalanceMinor);
     }
 
+    [Fact]
+    public async Task Admins_can_change_the_advance_percentage_for_advances_paid_from_then_on()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Equal(70, (await admin.Http.GetFromJsonAsync<TailorAdvanceResponse>("/api/admin/payouts/tailor-advance"))!.Percent);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetAdvanceAsync(admin, 101, "Too much")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetAdvanceAsync(admin, null, "Missing")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetAdvanceAsync(admin, 50, " ")).StatusCode);
+
+        var (tailor, _) = await PublishedDesignAsync(api, Price);
+        var (customer, orderId, _) = await PaidOrderAsync(tailor);
+        var changed = await SetAdvanceAsync(admin, 50, "Tailors asked for more on completion");
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+            Assert.Equal((50, admin.UserId), (await changed.Content.ReadFromJsonAsync<TailorAdvanceResponse>()) is { } r ? (r.Percent, r.ChangedByUserId) : default);
+            await DeliverAsync(tailor, orderId);
+        }
+        finally
+        {
+            Assert.Equal(HttpStatusCode.OK, (await SetAdvanceAsync(admin, 70, "Back to the default")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
+        var half = (long)Math.Round(TailorShare * 0.5m, MidpointRounding.AwayFromZero);
+        var payouts = (await MoneyAsync(orderId)).Payouts!;
+        Assert.Equal(half, Assert.Single(payouts, p => p.Purpose == "TailorAdvance").AmountMinor);
+        Assert.Equal(TailorShare - half, Assert.Single(payouts, p => p.Purpose == "TailorBalance").AmountMinor);
+
+        var audit = await admin.Http.GetFromJsonAsync<PagedResponse<AuditEntryResponse>>("/api/admin/audit?subjectType=Payout&pageSize=50");
+        Assert.Contains(audit!.Items, e => e.Action == AuditActions.TailorAdvanceChanged && e.Details!.Contains("70% to 50%"));
+    }
+
+    [Fact]
+    public async Task Cancelling_after_the_advance_lets_the_tailor_keep_it_and_refunds_the_customer_the_rest()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var (tailor, _) = await PublishedDesignAsync(api, Price);
+        var (customer, orderId, reference) = await PaidOrderAsync(tailor);
+        await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
+        await MoveAsync(customer, orderId, "Disputed", reason: "Tailor stopped answering");
+
+        // Resuming from the dispute doesn't pay the advance twice.
+        await MoveAsync(admin, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(9), "Tailor is back");
+        await SweepAsync();
+        Assert.Equal(Advance, Assert.Single((await MoneyAsync(orderId)).Payouts!).AmountMinor);
+
+        await MoveAsync(admin, orderId, "Cancelled", reason: "Customer and tailor agreed to stop");
+        await SweepAsync();
+        var money = await MoneyAsync(orderId);
+        var refund = Assert.Single(money.Refunds!);
+        Assert.Equal(("Cancellation", Total - Tax - Advance), (refund.Kind, refund.AmountMinor - refund.TaxMinor));
+        Assert.Equal(0, money.EscrowBalanceMinor);
+        Assert.Equal(refund.AmountMinor, Assert.Single(api.Paystack.RefundsFor(reference)).AmountMinor);
+        Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId);
+    }
+
+    private static Task<HttpResponseMessage> SetAdvanceAsync(TestUserClient admin, int? percent, string reason) =>
+        admin.Http.PutAsJsonAsync("/api/admin/payouts/tailor-advance", new SetTailorAdvanceRequest(percent, reason));
+
+    private async Task<PayoutResponse> BalancePayoutAsync(string orderId) =>
+        Assert.Single((await MoneyAsync(orderId)).Payouts!, p => p.Purpose == "TailorBalance");
+
     private static string NewAccountNumber() => Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString();
 
     private static Task<HttpResponseMessage> SetBankAsync(TestUserClient who, string bankCode, string number) =>
@@ -428,9 +521,9 @@ public class PayoutTests(TailorFitApiFactory api)
         return (await response.Content.ReadFromJsonAsync<PaymentCheckoutResponse>())!;
     }
 
-    private async Task DeliverAsync(TestUserClient tailor, string orderId)
+    private async Task DeliverAsync(TestUserClient tailor, string orderId, bool fromTimeline = false)
     {
-        await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
+        if (!fromTimeline) await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
         foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
         using var scope = api.Services.CreateScope();
         var workflow = scope.ServiceProvider.GetRequiredService<IOrderWorkflow>();

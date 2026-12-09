@@ -21,9 +21,9 @@ internal static class Naira
 }
 
 /// <summary>
-/// Moves an order's escrow when the order or its trips reach a milestone: a finished trip books the rider's pay, a
-/// completed order releases the tailor's share, TailorFit's revenue and the unused extras buffer, a cancelled order
-/// refunds what is left. Every step is idempotent (unique ledger keys, unique payout and refund keys), so listeners and
+/// Moves an order's escrow when the order or its trips reach a milestone: the fabric reaching the tailor pays their
+/// advance (part of their share), a finished trip books the rider's pay, a completed order releases the rest of the
+/// tailor's share, TailorFit's revenue and the unused extras buffer, a cancelled order refunds what is left. Every step is idempotent (unique ledger keys, unique payout and refund keys), so listeners and
 /// the sweep can call it again and again.
 /// </summary>
 public sealed class OrderEscrow(
@@ -59,7 +59,44 @@ public sealed class OrderEscrow(
             $"You earned {Naira.Format(trip.RiderPayMinor)} for your trip on order {order.OrderId}. We'll send it to your bank account.", ct: ct);
     }
 
-    /// <summary>A completed order: pays the tailor, returns the unused extras buffer and books TailorFit's revenue.</summary>
+    /// <summary>
+    /// Order states in which the fabric is with the tailor and work has started (or finished): their advance is due.
+    /// Not while Disputed: an admin decides first, and resuming the order pays it.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> AdvanceDueStatuses = new HashSet<string>
+    {
+        "MaterialReceived", "TimelineIssued", "Cutting", "Sewing", "FittingQC", "ReadyForPickup", "OutForDelivery", "Delivered", "Rework"
+    };
+
+    /// <summary>
+    /// The fabric is with the tailor: pays them the advance, a set part of their share (PayoutControl.TailorAdvanceBps,
+    /// 70% by default). Once per order; the rest is paid when the order completes.
+    /// </summary>
+    public async Task PayAdvanceAsync(string orderId, CancellationToken ct = default)
+    {
+        if ((await ledger.ExistingKeysAsync([$"advance:{orderId}", $"release:{orderId}"], ct)).Count > 0) return;
+        var order = await orders.FindForPaymentAsync(orderId, ct);
+        if (order is not { Split: { } split } || !AdvanceDueStatuses.Contains(order.Status)) return;
+
+        var advanceBps = (await payouts.GetControlAsync(ct)).TailorAdvanceBps;
+        if (advanceBps <= 0) return;
+        if (await SinglePaymentAsync(order, ct) is null) return;
+
+        var amount = EscrowRelease.TailorAdvance(
+            split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, advanceBps, await AvailableAsync(orderId, ct), split.DeliveryExtrasMinor);
+        if (amount <= 0) return;
+
+        var now = clock.GetUtcNow();
+        payouts.Add(LedgerPostings.TailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
+        payouts.Add(Payout.ForTailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
+        if (!await payouts.TrySaveChangesAsync(ct)) return;
+
+        await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Part payment released",
+            $"The fabric for \"{order.Title}\" is with you, so {Naira.Format(amount)} of your pay is on its way to your bank account. " +
+            "The rest follows when the customer has the finished garment.", ct: ct);
+    }
+
+    /// <summary>A completed order: pays the rest of the tailor's share, returns the unused extras buffer and books TailorFit's revenue.</summary>
     public async Task ReleaseAsync(string orderId, CancellationToken ct = default)
     {
         if ((await ledger.ExistingKeysAsync([$"release:{orderId}"], ct)).Count > 0) return;
@@ -72,8 +109,9 @@ public sealed class OrderEscrow(
         if (payment is null) return;
 
         var available = await AvailableAsync(orderId, ct);
+        var advance = await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.TailorAdvance, ct);
         var (extras, tailor, revenue) = EscrowRelease.Split(
-            available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor);
+            available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor, advance);
         if (extras + tailor + revenue == 0) return;
 
         var now = clock.GetUtcNow();
@@ -89,8 +127,9 @@ public sealed class OrderEscrow(
 
         if (tailor > 0)
         {
+            var what = advance > 0 ? $"The balance of your pay, {Naira.Format(tailor)}," : Naira.Format(tailor);
             await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Payment released",
-                $"The customer has their \"{order.Title}\". {Naira.Format(tailor)} is released to you and on its way to your bank account.", ct: ct);
+                $"The customer has their \"{order.Title}\". {what} is released to you and on its way to your bank account.", ct: ct);
         }
         if (extras > 0)
         {
@@ -167,11 +206,15 @@ public sealed class OrderEscrow(
     }
 }
 
-/// <summary>Completing an order releases its escrow; cancelling it refunds what is left.</summary>
+/// <summary>
+/// The fabric reaching the tailor pays their advance (MaterialReceived, or TimelineIssued for an order with no fabric to
+/// collect); completing an order releases its escrow; cancelling it refunds what is left.
+/// </summary>
 public sealed class OrderMoneyListener(OrderEscrow escrow) : IOrderStatusChangedHandler
 {
     public Task HandleAsync(OrderStatusChanged change, CancellationToken ct = default) => change.ToStatus switch
     {
+        "MaterialReceived" or "TimelineIssued" => escrow.PayAdvanceAsync(change.OrderId, ct),
         "Completed" => escrow.ReleaseAsync(change.OrderId, ct),
         "Cancelled" => escrow.RefundCancelledAsync(change.OrderId, ct),
         _ => Task.CompletedTask

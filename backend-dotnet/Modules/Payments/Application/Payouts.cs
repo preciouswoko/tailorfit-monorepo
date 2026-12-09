@@ -16,7 +16,7 @@ internal static class PayoutMapper
 {
     public static PayoutResponse ToResponse(Payout p) => new(
         p.Id, p.UserId, p.PayeeRole.ToString(), p.OrderId, p.TripId, p.AmountMinor, p.Currency, p.Status.ToString(), p.BlockedReason,
-        p.HoldReason, p.FailureReason, p.Attempts, p.CreatedAtUtc, p.SentAtUtc, p.PaidAtUtc);
+        p.HoldReason, p.FailureReason, p.Attempts, p.CreatedAtUtc, p.SentAtUtc, p.PaidAtUtc, p.Purpose.ToString());
 
     public static RefundResponse ToResponse(Refund r) => new(
         r.Id, r.OrderId, r.PaymentReference, r.Kind.ToString(), r.AmountMinor, r.TaxMinor, r.Currency, r.Status.ToString(), r.Reason,
@@ -26,6 +26,9 @@ internal static class PayoutMapper
         a.BankCode, a.BankName, a.MaskedAccountNumber, a.AccountName, a.Currency, a.VerifiedAtUtc, a.PayableFrom(options.NewAccountHold));
 
     public static PayoutFreezeResponse ToResponse(PayoutControl c) => new(c.IsFrozen, c.Reason, c.ChangedByUserId, c.ChangedAtUtc);
+
+    public static TailorAdvanceResponse ToAdvanceResponse(PayoutControl c) =>
+        new(c.TailorAdvanceBps / 100, c.TailorAdvanceChangedByUserId, c.TailorAdvanceChangedAtUtc);
 
     public static bool TryParse<T>(string? value, out T? result) where T : struct, Enum
     {
@@ -438,6 +441,7 @@ public sealed class PayoutSweep(
         {
             if (order.Status == "Completed") await escrow.ReleaseAsync(order.OrderId, ct);
             else if (order.Status == "Cancelled") await escrow.RefundCancelledAsync(order.OrderId, ct);
+            else if (OrderEscrow.AdvanceDueStatuses.Contains(order.Status)) await escrow.PayAdvanceAsync(order.OrderId, ct);
         }
     }
 
@@ -519,5 +523,34 @@ public sealed class SetPayoutFreeze(IPayoutRepository payouts, IAuditLog audit, 
                 : $"Queued transfers and refunds will now go out. Reason: {reason}",
             ct: ct);
         return PayoutMapper.ToResponse(control);
+    }
+}
+
+public sealed class GetTailorAdvance(IPayoutRepository payouts)
+{
+    public async Task<TailorAdvanceResponse> HandleAsync(CancellationToken ct = default) =>
+        PayoutMapper.ToAdvanceResponse(await payouts.GetControlAsync(ct));
+}
+
+/// <summary>
+/// Sets the part of a tailor's share paid once the fabric is with them (default 70%). Applies to advances paid from
+/// now on; advances already paid are not changed. Audit-logged with the old and new percentage.
+/// </summary>
+public sealed class SetTailorAdvance(IPayoutRepository payouts, IAuditLog audit, TimeProvider clock)
+{
+    public async Task<Result<TailorAdvanceResponse>> HandleAsync(string adminUserId, SetTailorAdvanceRequest request, CancellationToken ct = default)
+    {
+        if (request.Percent is not (>= 0 and <= 100)) return Error.Validation("percent must be a whole number from 0 to 100.");
+        var (reason, invalid) = PayoutMapper.Reason(request.Reason, PayoutControl.MaxReasonLength);
+        if (invalid is not null) return invalid;
+
+        var control = await payouts.GetControlAsync(ct);
+        var before = control.TailorAdvanceBps / 100;
+        control.SetTailorAdvance(request.Percent.Value * 100, adminUserId, clock.GetUtcNow());
+        if (!await payouts.TrySaveChangesAsync(ct)) return Error.Conflict("Someone else changed the payout settings. Reload and try again.");
+
+        await audit.RecordAsync(adminUserId, AuditActions.TailorAdvanceChanged, AuditSubjectTypes.Payout, PayoutControl.SingletonId,
+            $"Tailor advance {before}% to {request.Percent}%. {reason}", ct);
+        return PayoutMapper.ToAdvanceResponse(control);
     }
 }

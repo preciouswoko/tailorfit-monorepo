@@ -39,13 +39,14 @@ public record PayoutAccountResponse(
     DateTimeOffset PayableFromUtc);
 
 /// <summary>
-/// Money owed to a tailor (Kind Tailor: their share of an order) or rider (Kind Rider: their pay for one trip). Status is
-/// Queued, Held, Sending, Sent, Paid or Failed. BlockedReason says why a queued payout is waiting.
+/// Money owed to a tailor (Kind Tailor: their share of an order) or rider (Kind Rider: their pay for one trip). Purpose
+/// is TailorAdvance (the part payment once the fabric is with the tailor), TailorBalance (the rest on completion) or
+/// TripPay. Status is Queued, Held, Sending, Sent, Paid or Failed. BlockedReason says why a queued payout is waiting.
 /// </summary>
 public record PayoutResponse(
     string PayoutId, string UserId, string Kind, string OrderId, string? TripId, long AmountMinor, string Currency, string Status,
     string? BlockedReason, string? HoldReason, string? FailureReason, int Attempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SentAtUtc,
-    DateTimeOffset? PaidAtUtc);
+    DateTimeOffset? PaidAtUtc, string Purpose);
 
 /// <summary>
 /// Money returned to the customer. Kind is Cancellation, Admin or ExtrasBuffer; Status is Queued, Sending, Pending,
@@ -64,6 +65,11 @@ public record PayoutActionRequest(string? Reason);
 public record SetPayoutFreezeRequest(bool Frozen, string? Reason);
 
 public record PayoutFreezeResponse(bool Frozen, string? Reason, string? ChangedByUserId, DateTimeOffset? ChangedAtUtc);
+
+/// <summary>The part of a tailor's share paid once the fabric is with them, as a whole percentage (0 to 100; 0 turns advances off).</summary>
+public record SetTailorAdvanceRequest(int? Percent, string? Reason);
+
+public record TailorAdvanceResponse(int Percent, string? ChangedByUserId, DateTimeOffset? ChangedAtUtc);
 
 public record ReconciliationMismatch(string Kind, string? OrderId, string? PaymentId, string Detail);
 

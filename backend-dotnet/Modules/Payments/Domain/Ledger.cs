@@ -42,7 +42,7 @@ public enum LedgerTransactionKind
     /// <summary>A rider finished a trip: their pay moves from the order's escrow (and TailorFit, above the trip's fee) to what we owe them.</summary>
     RiderEarned,
 
-    /// <summary>The order completed: the tailor's share and TailorFit's revenue leave escrow.</summary>
+    /// <summary>The order completed: the rest of the tailor's share and TailorFit's revenue leave escrow.</summary>
     EscrowReleased,
 
     /// <summary>A transfer to a tailor's or rider's bank was sent: what we owe them leaves the provider balance.</summary>
@@ -55,7 +55,10 @@ public enum LedgerTransactionKind
     RefundSent,
 
     /// <summary>The provider failed a refund: the money is back in escrow and tax.</summary>
-    RefundReversed
+    RefundReversed,
+
+    /// <summary>The fabric is with the tailor: their advance (part of their share) moves from escrow to what we owe them.</summary>
+    TailorAdvance
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -151,7 +154,20 @@ public static class LedgerPostings
             now);
     }
 
-    /// <summary>The order completed: the tailor's share and TailorFit's revenue leave escrow. Null when there is nothing to release.</summary>
+    /// <summary>The fabric is with the tailor and work can start: their advance moves from escrow to what we owe them.</summary>
+    public static LedgerTransaction TailorAdvance(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "An advance must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.TailorAdvance, $"advance:{orderId}", orderId, null, currency, $"Tailor advance for order {orderId}",
+            [(LedgerAccounts.Escrow(orderId), amountMinor), (LedgerAccounts.Payable(tailorUserId), -amountMinor)],
+            now);
+    }
+
+    /// <summary>
+    /// The order completed: the rest of the tailor's share and TailorFit's revenue leave escrow. Null when there is
+    /// nothing to release.
+    /// </summary>
     public static LedgerTransaction? EscrowReleased(
         string orderId, string tailorUserId, long tailorMinor, long revenueMinor, string currency, DateTimeOffset now)
     {

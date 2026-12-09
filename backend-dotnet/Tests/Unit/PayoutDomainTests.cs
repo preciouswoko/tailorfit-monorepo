@@ -27,6 +27,39 @@ public class PayoutDomainTests
         Assert.Equal((0L, 0L, 0L), EscrowRelease.Split(0, 50_000_00, 8_000, 1_000_00));
     }
 
+    [Fact]
+    public void The_tailor_advance_is_a_set_part_of_their_share_and_completion_pays_the_rest()
+    {
+        // ₦50,000 garment before tax, 80% share (₦40,000), 70% advance: ₦28,000 now, ₦12,000 on completion.
+        Assert.Equal(28_000_00, EscrowRelease.TailorAdvance(50_000_00, 8_000, 7_000, 60_000_00, 1_000_00));
+        var (extras, tailor, revenue) = EscrowRelease.Split(60_000_00 - 28_000_00, 50_000_00, 8_000, 1_000_00, 28_000_00);
+        Assert.Equal((1_000_00L, 12_000_00L, 19_000_00L), (extras, tailor, revenue));
+
+        // Adjustable: 50% and 0% (advances off, everything on completion).
+        Assert.Equal(20_000_00, EscrowRelease.TailorAdvance(50_000_00, 8_000, 5_000, 60_000_00, 0));
+        Assert.Equal(0, EscrowRelease.TailorAdvance(50_000_00, 8_000, 0, 60_000_00, 0));
+        // Never more than escrow holds beyond the extras buffer.
+        Assert.Equal(9_000_00, EscrowRelease.TailorAdvance(50_000_00, 8_000, 7_000, 10_000_00, 1_000_00));
+        // An advance never makes the balance negative.
+        Assert.Equal((0L, 0L, 5_000_00L), EscrowRelease.Split(5_000_00, 50_000_00, 8_000, 0, 45_000_00));
+    }
+
+    [Fact]
+    public void The_advance_posting_moves_escrow_to_what_the_tailor_is_owed()
+    {
+        var posting = LedgerPostings.TailorAdvance("ORD-1", "tailor-1", 28_000_00, "NGN", Now);
+        Assert.Equal(("advance:ORD-1", LedgerTransactionKind.TailorAdvance), (posting.IdempotencyKey, posting.Kind));
+        Assert.Equal(0, posting.Entries.Sum(e => e.AmountMinor));
+        Assert.Contains(posting.Entries, e => e.Account == "escrow:ORD-1" && e.AmountMinor == 28_000_00);
+        Assert.Contains(posting.Entries, e => e.Account == "payable:tailor-1" && e.AmountMinor == -28_000_00);
+        Assert.Equal((PayoutPurpose.TailorAdvance, "advance:ORD-1"),
+            (Payout.ForTailorAdvance("ORD-1", "tailor-1", 28_000_00, "NGN", Now) is var p ? (p.Purpose, p.EarningKey) : default));
+
+        var control = PayoutControl.Default();
+        Assert.Equal(7_000, control.TailorAdvanceBps);
+        Assert.Throws<ArgumentOutOfRangeException>(() => control.SetTailorAdvance(10_001, "admin", Now));
+    }
+
     [Theory]
     [InlineData(2_070_00, 4_000_00, 0, 50_000_00, 2_070_00)]     // the customer's delivery money covers the rider
     [InlineData(2_070_00, 4_000_00, 2_070_00, 50_000_00, 1_930_00)] // second trip: only what's left of the delivery money

@@ -55,6 +55,7 @@ public static class AuditActions
     public const string PayoutResumed = "payouts.resumed";
     public const string RefundIssued = "refunds.issued";
     public const string RefundRetried = "refunds.retried";
+    public const string TailorAdvanceChanged = "payouts.tailor_advance_changed";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -84,6 +85,7 @@ public static class AuditActions
         PayoutResumed,
         RefundIssued,
         RefundRetried,
+        TailorAdvanceChanged,
     ];
 }
 

@@ -65,6 +65,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", $"/api/admin/payouts/{AnyId}/resume", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/payouts/freeze", "", AdminOnly },
         { "PUT", "/api/admin/payouts/freeze", """{"frozen":false,"reason":""}""", AdminOnly },
+        { "GET", "/api/admin/payouts/tailor-advance", "", AdminOnly },
+        { "PUT", "/api/admin/payouts/tailor-advance", """{"percent":70,"reason":""}""", AdminOnly },
         { "POST", $"/api/admin/payments/orders/{AnyId}/refunds", """{"amountMinor":100,"reason":"r"}""", AdminOnly },
         { "POST", $"/api/admin/refunds/{AnyId}/retry", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/tailors", "", AnyRole },

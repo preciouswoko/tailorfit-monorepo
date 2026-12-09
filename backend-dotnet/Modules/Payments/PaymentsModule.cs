@@ -51,6 +51,8 @@ public static class PaymentsModule
         services.AddScoped<ChangePayoutHold>();
         services.AddScoped<GetPayoutFreeze>();
         services.AddScoped<SetPayoutFreeze>();
+        services.AddScoped<GetTailorAdvance>();
+        services.AddScoped<SetTailorAdvance>();
         services.AddScoped<RequestRefund>();
         services.AddScoped<RetryRefund>();
         services.AddHostedService<PayoutWorker>();

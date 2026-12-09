@@ -985,7 +985,7 @@ components:
       required: [transactionId, kind, account, amountMinor, description, createdAtUtc]
       properties:
         transactionId: { type: string }
-        kind: { type: string, enum: [PaymentCaptured, RiderEarned, EscrowReleased, PayoutSent, PayoutReversed, RefundSent, RefundReversed] }
+        kind: { type: string, enum: [PaymentCaptured, RiderEarned, EscrowReleased, PayoutSent, PayoutReversed, RefundSent, RefundReversed, TailorAdvance] }
         account: { type: string, description: 'clearing:{provider} (money at the provider), escrow:{orderId} (held for an order), tax:{name}:{country} (tax owed, for example tax:vat:ng), payable:{userId} (owed to a tailor or rider, not yet sent) or revenue:platform (TailorFit''s own income, less what it pays riders above a trip''s fee)' }
         amountMinor: { type: integer, format: int64, description: 'Debit positive, credit negative; each transaction sums to zero' }
         description: { type: string }
@@ -1037,12 +1037,16 @@ components:
       enum: [Queued, Held, Sending, Sent, Paid, Failed]
     Payout:
       type: object
-      description: 'Money owed to a tailor (kind Tailor: their share of an order) or a rider (kind Rider: their pay for one trip).'
-      required: [payoutId, userId, kind, orderId, amountMinor, currency, status, attempts, createdAtUtc]
+      description: >-
+        Money owed to a tailor (kind Tailor: their share of an order, in two parts) or a rider (kind Rider: their pay
+        for one trip). Purpose TailorAdvance is the tailor's part payment once the fabric is with them (70% of their
+        share by default, set by admins), TailorBalance the rest when the order completes, TripPay a rider's trip pay.
+      required: [payoutId, userId, kind, purpose, orderId, amountMinor, currency, status, attempts, createdAtUtc]
       properties:
         payoutId: { type: string }
         userId: { type: string }
         kind: { type: string, enum: [Tailor, Rider] }
+        purpose: { type: string, enum: [TailorAdvance, TailorBalance, TripPay] }
         orderId: { type: string }
         tripId: { type: string, nullable: true }
         amountMinor: { type: integer, format: int64 }
@@ -1105,6 +1109,19 @@ components:
       properties:
         frozen: { type: boolean, description: While true no transfer or refund leaves TailorFit }
         reason: { type: string, nullable: true }
+        changedByUserId: { type: string, nullable: true }
+        changedAtUtc: { type: string, format: date-time, nullable: true }
+    SetTailorAdvanceRequest:
+      type: object
+      required: [percent, reason]
+      properties:
+        percent: { type: integer, minimum: 0, maximum: 100, description: 'Part of the tailor''s share paid once the fabric is with them; 0 turns advances off' }
+        reason: { type: string, maxLength: 500, description: Audit-logged }
+    TailorAdvance:
+      type: object
+      required: [percent]
+      properties:
+        percent: { type: integer, minimum: 0, maximum: 100 }
         changedByUserId: { type: string, nullable: true }
         changedAtUtc: { type: string, format: date-time, nullable: true }
     ReconciliationMismatch:
@@ -3078,6 +3095,40 @@ paths:
         '400': { description: Missing reason }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/admin/payouts/tailor-advance:
+    get:
+      summary: The tailor advance percentage (Admin only)
+      description: >-
+        Tailors are paid this percentage of their share once the fabric is with them (MaterialReceived, or
+        TimelineIssued when there is no fabric to collect), and the rest when the order completes. Default 70.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The setting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorAdvance' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Change the tailor advance percentage (Admin only, audit-logged)
+      description: Applies to advances paid from now on; advances already paid are not changed.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetTailorAdvanceRequest' }
+      responses:
+        '200':
+          description: The setting as it is now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorAdvance' }
+        '400': { description: Percent outside 0 to 100, or missing reason }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Someone else changed the payout settings at the same time }
   /api/payouts/banks:
     get:
       summary: Banks a payout account can be at (Tailor or Rider)

@@ -76,6 +76,7 @@ internal sealed class PayoutConfiguration : IEntityTypeConfiguration<Payout>
         builder.Property(p => p.Id).HasMaxLength(16);
         builder.Property(p => p.UserId).HasMaxLength(64);
         builder.Property(p => p.PayeeRole).HasConversion<string>().HasMaxLength(16);
+        builder.Property(p => p.Purpose).HasConversion<string>().HasMaxLength(16);
         builder.Property(p => p.OrderId).HasMaxLength(16);
         builder.Property(p => p.TripId).HasMaxLength(16);
         builder.Property(p => p.EarningKey).HasMaxLength(48);
@@ -155,8 +156,9 @@ internal sealed class PayoutControlConfiguration : IEntityTypeConfiguration<Payo
         builder.Property(c => c.Id).HasMaxLength(16);
         builder.Property(c => c.Reason).HasMaxLength(PayoutControl.MaxReasonLength);
         builder.Property(c => c.ChangedByUserId).HasMaxLength(64);
+        builder.Property(c => c.TailorAdvanceChangedByUserId).HasMaxLength(64);
         builder.Property<uint>("Version").IsRowVersion();
-        builder.HasData(new { Id = PayoutControl.SingletonId, IsFrozen = false });
+        builder.HasData(new { Id = PayoutControl.SingletonId, IsFrozen = false, TailorAdvanceBps = PayoutControl.DefaultTailorAdvanceBps });
     }
 }
 

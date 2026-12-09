@@ -6,6 +6,19 @@ public enum PayeeRole
     Rider
 }
 
+/// <summary>What a payout pays for.</summary>
+public enum PayoutPurpose
+{
+    /// <summary>A rider's pay for one finished trip.</summary>
+    TripPay,
+
+    /// <summary>The tailor's part payment, sent once the fabric is with them and work can start.</summary>
+    TailorAdvance,
+
+    /// <summary>The rest of the tailor's share, sent when the customer has the finished garment.</summary>
+    TailorBalance
+}
+
 public enum PayoutStatus
 {
     /// <summary>Waiting to be sent. <see cref="Payout.BlockedReason"/> says why when something stops it, such as no bank account yet.</summary>
@@ -28,7 +41,8 @@ public enum PayoutStatus
 }
 
 /// <summary>
-/// Money owed to one tailor (their share of an order) or rider (their pay for a trip), and its journey to their bank.
+/// Money owed to one tailor (the advance or the balance of their share of an order) or rider (their pay for a trip), and
+/// its journey to their bank.
 /// Created in the same save as the ledger posting that makes the money owed, so every payout is backed by the ledger.
 /// Each send attempt has its own lowercase reference, which the provider uses to refuse duplicates.
 /// </summary>
@@ -42,11 +56,12 @@ public sealed class Payout
     public string UserId { get; private set; } = string.Empty;
     public PayeeRole PayeeRole { get; private set; }
     public string OrderId { get; private set; } = string.Empty;
+    public PayoutPurpose Purpose { get; private set; }
 
     /// <summary>The rider trip this pays for; null for a tailor's share.</summary>
     public string? TripId { get; private set; }
 
-    /// <summary>Unique: "tailor:{orderId}" or "rider:{tripId}", so the same earning is never queued twice.</summary>
+    /// <summary>Unique: "advance:{orderId}", "tailor:{orderId}" or "rider:{tripId}", so the same earning is never queued twice.</summary>
     public string EarningKey { get; private set; } = string.Empty;
 
     public long AmountMinor { get; private set; }
@@ -73,20 +88,27 @@ public sealed class Payout
     public DateTimeOffset? SentAtUtc { get; private set; }
     public DateTimeOffset? PaidAtUtc { get; private set; }
 
+    /// <summary>The tailor's part payment once the fabric is with them.</summary>
+    public static Payout ForTailorAdvance(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now) =>
+        Create(tailorUserId, PayeeRole.Tailor, PayoutPurpose.TailorAdvance, orderId, null, $"advance:{orderId}", amountMinor, currency, now);
+
+    /// <summary>The rest of the tailor's share when the order completes.</summary>
     public static Payout ForTailor(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now) =>
-        Create(tailorUserId, PayeeRole.Tailor, orderId, null, $"tailor:{orderId}", amountMinor, currency, now);
+        Create(tailorUserId, PayeeRole.Tailor, PayoutPurpose.TailorBalance, orderId, null, $"tailor:{orderId}", amountMinor, currency, now);
 
     public static Payout ForRider(string tripId, string orderId, string riderUserId, long amountMinor, string currency, DateTimeOffset now) =>
-        Create(riderUserId, PayeeRole.Rider, orderId, tripId, $"rider:{tripId}", amountMinor, currency, now);
+        Create(riderUserId, PayeeRole.Rider, PayoutPurpose.TripPay, orderId, tripId, $"rider:{tripId}", amountMinor, currency, now);
 
     private static Payout Create(
-        string userId, PayeeRole role, string orderId, string? tripId, string earningKey, long amountMinor, string currency, DateTimeOffset now)
+        string userId, PayeeRole role, PayoutPurpose purpose, string orderId, string? tripId, string earningKey, long amountMinor,
+        string currency, DateTimeOffset now)
     {
         if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A payout must be for more than zero.");
         return new Payout
         {
             UserId = userId,
             PayeeRole = role,
+            Purpose = purpose,
             OrderId = orderId,
             TripId = tripId,
             EarningKey = earningKey,
@@ -228,13 +250,15 @@ public sealed class PayoutAccount
 }
 
 /// <summary>
-/// The incident switch (Ops runbook): while frozen, no transfer or refund leaves TailorFit. The ledger keeps recording
-/// what is owed, and everything queued goes out once an admin unfreezes. One row.
+/// Platform payout settings, one row. The incident switch (Ops runbook): while frozen, no transfer or refund leaves
+/// TailorFit; the ledger keeps recording what is owed, and everything queued goes out once an admin unfreezes. The
+/// tailor advance: the part of a tailor's share paid once the fabric is with them (default 70%), the rest on completion.
 /// </summary>
 public sealed class PayoutControl
 {
     public const string SingletonId = "payouts";
     public const int MaxReasonLength = 500;
+    public const int DefaultTailorAdvanceBps = 7_000;
 
     private PayoutControl() { }
 
@@ -244,7 +268,22 @@ public sealed class PayoutControl
     public string? ChangedByUserId { get; private set; }
     public DateTimeOffset? ChangedAtUtc { get; private set; }
 
+    /// <summary>Basis points of the tailor's share paid as the advance: 7000 is 70%, 0 turns advances off.</summary>
+    public int TailorAdvanceBps { get; private set; } = DefaultTailorAdvanceBps;
+
+    public string? TailorAdvanceChangedByUserId { get; private set; }
+    public DateTimeOffset? TailorAdvanceChangedAtUtc { get; private set; }
+
     public static PayoutControl Default() => new();
+
+    /// <summary>Applies to advances paid from now on; advances already paid stay as they are.</summary>
+    public void SetTailorAdvance(int bps, string adminUserId, DateTimeOffset now)
+    {
+        if (bps is < 0 or > 10_000) throw new ArgumentOutOfRangeException(nameof(bps), "The advance must be between 0% and 100%.");
+        TailorAdvanceBps = bps;
+        TailorAdvanceChangedByUserId = adminUserId;
+        TailorAdvanceChangedAtUtc = now;
+    }
 
     public void Set(bool frozen, string reason, string adminUserId, DateTimeOffset now)
     {
@@ -260,19 +299,27 @@ public static class EscrowRelease
 {
     /// <summary>
     /// From what is left in escrow: the unused delivery-extras buffer goes back to the customer first, then the tailor
-    /// gets their share of the garment price before tax (capped by what is left), and TailorFit keeps the rest
-    /// (commission, service fee and the rider commission). A partial refund given earlier therefore reduces TailorFit's
-    /// part before the tailor's.
+    /// gets the rest of their share of the garment price before tax (their share less the advance already paid to them,
+    /// capped by what is left), and TailorFit keeps the remainder (commission, service fee and the rider commission). A
+    /// partial refund given earlier therefore reduces TailorFit's part before the tailor's.
     /// </summary>
     public static (long ExtrasRefundMinor, long TailorMinor, long RevenueMinor) Split(
-        long availableMinor, long garmentNetMinor, int tailorShareBps, long extrasBufferMinor)
+        long availableMinor, long garmentNetMinor, int tailorShareBps, long extrasBufferMinor, long tailorPaidMinor = 0)
     {
         if (availableMinor <= 0) return (0, 0, 0);
         var extras = Math.Clamp(extrasBufferMinor, 0, availableMinor);
         var rest = availableMinor - extras;
-        var tailor = Math.Min(Share(garmentNetMinor, tailorShareBps), rest);
+        var tailor = Math.Clamp(Share(garmentNetMinor, tailorShareBps) - tailorPaidMinor, 0, rest);
         return (extras, tailor, rest - tailor);
     }
+
+    /// <summary>
+    /// The tailor's advance: <paramref name="advanceBps"/> of their share of the garment price before tax, never more
+    /// than escrow holds beyond the delivery-extras buffer.
+    /// </summary>
+    public static long TailorAdvance(
+        long garmentNetMinor, int tailorShareBps, int advanceBps, long availableMinor, long extrasBufferMinor) =>
+        Math.Clamp(Share(Share(garmentNetMinor, tailorShareBps), advanceBps), 0, Math.Max(0, availableMinor - Math.Max(0, extrasBufferMinor)));
 
     /// <summary>Basis points of an amount, rounded half away from zero, never negative.</summary>
     public static long Share(long amountMinor, int bps) =>

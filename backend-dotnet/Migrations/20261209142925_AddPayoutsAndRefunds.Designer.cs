@@ -13,7 +13,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261209135919_AddPayoutsAndRefunds")]
+    [Migration("20261209142925_AddPayoutsAndRefunds")]
     partial class AddPayoutsAndRefunds
     {
         /// <inheritdoc />
@@ -1474,6 +1474,11 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("RecipientCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -1607,6 +1612,16 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int>("TailorAdvanceBps")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("TailorAdvanceChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TailorAdvanceChangedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1621,7 +1636,8 @@ namespace TailorFit.Api.Migrations
                         new
                         {
                             Id = "payouts",
-                            IsFrozen = false
+                            IsFrozen = false,
+                            TailorAdvanceBps = 7000
                         });
                 });
 

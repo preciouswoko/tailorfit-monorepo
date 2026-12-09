@@ -41,6 +41,9 @@ namespace TailorFit.Api.Migrations
                     Reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                     ChangedByUserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     ChangedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    TailorAdvanceBps = table.Column<int>(type: "integer", nullable: false),
+                    TailorAdvanceChangedByUserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    TailorAdvanceChangedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -56,6 +59,7 @@ namespace TailorFit.Api.Migrations
                     UserId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     PayeeRole = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     OrderId = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Purpose = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     TripId = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: true),
                     EarningKey = table.Column<string>(type: "character varying(48)", maxLength: 48, nullable: false),
                     AmountMinor = table.Column<long>(type: "bigint", nullable: false),
@@ -113,8 +117,8 @@ namespace TailorFit.Api.Migrations
 
             migrationBuilder.InsertData(
                 table: "PayoutControls",
-                columns: new[] { "Id", "ChangedAtUtc", "ChangedByUserId", "IsFrozen", "Reason" },
-                values: new object[] { "payouts", null, null, false, null });
+                columns: new[] { "Id", "ChangedAtUtc", "ChangedByUserId", "IsFrozen", "Reason", "TailorAdvanceBps", "TailorAdvanceChangedAtUtc", "TailorAdvanceChangedByUserId" },
+                values: new object[] { "payouts", null, null, false, null, 7000, null, null });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Orders_Status_UpdatedAtUtc",

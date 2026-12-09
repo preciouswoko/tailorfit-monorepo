@@ -1471,6 +1471,11 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("RecipientCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -1604,6 +1609,16 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int>("TailorAdvanceBps")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("TailorAdvanceChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TailorAdvanceChangedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1618,7 +1633,8 @@ namespace TailorFit.Api.Migrations
                         new
                         {
                             Id = "payouts",
-                            IsFrozen = false
+                            IsFrozen = false,
+                            TailorAdvanceBps = 7000
                         });
                 });
 
