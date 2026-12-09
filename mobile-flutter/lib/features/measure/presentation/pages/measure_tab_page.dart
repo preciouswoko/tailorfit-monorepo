@@ -176,7 +176,7 @@ class _MeasureHeroCard extends StatelessWidget {
           Text(
             'Every edit saves a new version so your orders always keep the exact fit you ordered with.',
             style: AppTextStyles.body(
-              color: AppColors.ivory.withOpacity(0.85),
+              color: AppColors.ivory.withValues(alpha: 0.85),
               fontSize: 13,
             ),
           ),

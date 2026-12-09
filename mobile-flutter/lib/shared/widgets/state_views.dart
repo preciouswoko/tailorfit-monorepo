@@ -32,7 +32,7 @@ class ErrorStateView extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.champagne.withOpacity(0.25),
+                color: AppColors.champagne.withValues(alpha: 0.25),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -97,7 +97,7 @@ class EmptyStateView extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.champagne.withOpacity(0.25),
+                color: AppColors.champagne.withValues(alpha: 0.25),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 30, color: AppColors.oxblood),

@@ -180,8 +180,8 @@ class _SecurityEventCard extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: isAlert
-              ? AppColors.error.withOpacity(0.12)
-              : AppColors.champagne.withOpacity(0.28),
+              ? AppColors.error.withValues(alpha: 0.12)
+              : AppColors.champagne.withValues(alpha: 0.28),
           child: Icon(
             isAlert ? Icons.shield_outlined : Icons.verified_user_outlined,
             color: isAlert ? AppColors.error : AppColors.oxblood,

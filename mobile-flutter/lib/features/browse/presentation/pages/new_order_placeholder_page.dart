@@ -36,7 +36,7 @@ class NewOrderPlaceholderPage extends StatelessWidget {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: AppColors.champagne.withOpacity(0.25),
+                          color: AppColors.champagne.withValues(alpha: 0.25),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(

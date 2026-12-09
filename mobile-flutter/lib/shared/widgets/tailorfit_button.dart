@@ -25,7 +25,7 @@ class TailorFitPrimaryButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.oxblood,
           foregroundColor: AppColors.champagne,
-          disabledBackgroundColor: AppColors.oxblood.withOpacity(0.65),
+          disabledBackgroundColor: AppColors.oxblood.withValues(alpha: 0.65),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),

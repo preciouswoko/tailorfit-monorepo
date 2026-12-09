@@ -521,7 +521,7 @@ class _MarketFilterSheetState extends State<_MarketFilterSheet> {
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.oxblood,
+              activeThumbColor: AppColors.oxblood,
               title: Text(
                 'Include unavailable designs',
                 style: AppTextStyles.body(fontSize: 14),

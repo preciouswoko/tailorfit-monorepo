@@ -34,7 +34,7 @@ class OnboardingSlideView extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: AppColors.champagne.withOpacity(0.28),
+                    color: AppColors.champagne.withValues(alpha: 0.28),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
