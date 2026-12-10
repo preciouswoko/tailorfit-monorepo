@@ -265,6 +265,22 @@ public sealed class CompletedTrips(IDeliveryLegRepository legs) : ICompletedTrip
             : null;
 }
 
+/// <summary>Custody of an order's fabric, read from each trip's verified handovers.</summary>
+public sealed class FabricCustody(IDeliveryLegRepository legs) : IFabricCustody
+{
+    public async Task<IReadOnlyList<TripCustody>> ListForOrderAsync(string orderId, CancellationToken ct = default) =>
+        (await legs.ListForOrderAsync(orderId, ct)).Select(ToContract).ToList();
+
+    internal static TripCustody ToContract(DeliveryLeg leg)
+    {
+        var pickup = leg.Handovers.FirstOrDefault(h => h.Stage == HandoverStage.Pickup);
+        var dropoff = leg.Handovers.FirstOrDefault(h => h.Stage == HandoverStage.Dropoff);
+        return new TripCustody(
+            leg.Id, leg.Kind.ToString(), leg.Status.ToString(), pickup?.RiderUserId ?? leg.RiderUserId,
+            pickup?.RecordedAtUtc ?? leg.PickedUpAtUtc, dropoff?.RecordedAtUtc ?? leg.DroppedOffAtUtc);
+    }
+}
+
 /// <summary>
 /// Runs every few seconds: ends offers whose 30 seconds are up and asks the next rider, searches again for trips that
 /// found nobody, plans any trip an order is waiting for but doesn't have (for example after a crash), and moves orders

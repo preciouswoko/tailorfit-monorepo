@@ -18,8 +18,8 @@ public class TermsTests(TailorFitApiFactory api)
 
     [Theory]
     [InlineData("Customer", new[] { "TermsOfUse", "PrivacyPolicy" })]
-    [InlineData("Tailor", new[] { "TermsOfUse", "PrivacyPolicy", "TailorAgreement" })]
-    [InlineData("Rider", new[] { "TermsOfUse", "PrivacyPolicy", "RiderAgreement" })]
+    [InlineData("Tailor", new[] { "TermsOfUse", "PrivacyPolicy", "TailorAgreement", "FabricLiability" })]
+    [InlineData("Rider", new[] { "TermsOfUse", "PrivacyPolicy", "RiderAgreement", "FabricLiability" })]
     public async Task Anyone_can_read_the_documents_a_role_must_accept(string role, string[] kinds)
     {
         var documents = await api.CreateAnonymousClient()

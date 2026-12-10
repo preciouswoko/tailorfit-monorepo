@@ -90,6 +90,7 @@ public static class IdentityModule
         services.AddScoped<PublishLegalDocument>();
         services.AddScoped<ListLegalDocuments>();
         services.AddScoped<ListTermsAcceptances>();
+        services.AddScoped<IFabricLiabilityAgreements, FabricLiabilityAgreements>();
         services.AddScoped<ListUsers>();
         services.AddScoped<GetAdminUser>();
         services.AddScoped<LegalDocumentSeeder>();

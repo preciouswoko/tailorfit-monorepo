@@ -10,7 +10,13 @@ public static class LegalDocumentKinds
     public const string TailorAgreement = "TailorAgreement";
     public const string RiderAgreement = "RiderAgreement";
 
-    public static readonly IReadOnlyList<string> All = [TermsOfUse, PrivacyPolicy, TailorAgreement, RiderAgreement];
+    /// <summary>
+    /// Tailors and riders agree to pay for a customer's fabric that is damaged or lost through their fault. Admins
+    /// invoice them under it, so the acceptance (version and time) is the record that they agreed.
+    /// </summary>
+    public const string FabricLiability = "FabricLiability";
+
+    public static readonly IReadOnlyList<string> All = [TermsOfUse, PrivacyPolicy, TailorAgreement, RiderAgreement, FabricLiability];
 
     public static string? Match(string? kind) =>
         All.FirstOrDefault(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase));
@@ -19,8 +25,8 @@ public static class LegalDocumentKinds
     public static IReadOnlyList<string> RequiredFor(string role) => role switch
     {
         Roles.Customer => [TermsOfUse, PrivacyPolicy],
-        Roles.Tailor => [TermsOfUse, PrivacyPolicy, TailorAgreement],
-        Roles.Rider => [TermsOfUse, PrivacyPolicy, RiderAgreement],
+        Roles.Tailor => [TermsOfUse, PrivacyPolicy, TailorAgreement, FabricLiability],
+        Roles.Rider => [TermsOfUse, PrivacyPolicy, RiderAgreement, FabricLiability],
         _ => []
     };
 }

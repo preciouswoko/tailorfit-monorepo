@@ -166,3 +166,18 @@ public interface ITripCompletedHandler
 {
     Task HandleAsync(CompletedTrip trip, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Who held an order's fabric on one trip, from the verified handovers: the rider who confirmed the pickup (with the
+/// PIN) held it until the drop-off was confirmed. <paramref name="RiderUserId"/> is the pickup rider, or the assigned
+/// rider when nobody has collected yet.
+/// </summary>
+public record TripCustody(
+    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc);
+
+/// <summary>An order's trips as custody records, for admins deciding who was at fault for damaged fabric.</summary>
+public interface IFabricCustody
+{
+    /// <summary>The order's trips, oldest first; empty for self-pickup orders and orders without trips.</summary>
+    Task<IReadOnlyList<TripCustody>> ListForOrderAsync(string orderId, CancellationToken ct = default);
+}
