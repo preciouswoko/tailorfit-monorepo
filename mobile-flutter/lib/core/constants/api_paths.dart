@@ -37,6 +37,26 @@ abstract final class ApiPaths {
   static String tailorDesigns(String tailorId) =>
       '/api/tailors/$tailorId/designs';
 
+  static const String tailorMe = '/api/tailors/me';
+  static const String tailorMePhotos = '/api/tailors/me/photos';
+  static String tailorMePhoto(String photoId) =>
+      '/api/tailors/me/photos/$photoId';
+  static const String tailorMeKycDocuments = '/api/tailors/me/kyc-documents';
+  static String tailorMeKycDocument(String documentId) =>
+      '/api/tailors/me/kyc-documents/$documentId';
+  static const String tailorMeKycSubmit = '/api/tailors/me/kyc/submit';
+  static const String tailorMeDesigns = '/api/tailors/me/designs';
+  static String tailorMeDesign(String designId) =>
+      '/api/tailors/me/designs/$designId';
+  static String tailorMeDesignPublish(String designId) =>
+      '/api/tailors/me/designs/$designId/publish';
+  static String tailorMeDesignUnpublish(String designId) =>
+      '/api/tailors/me/designs/$designId/unpublish';
+  static String tailorMeDesignPhotos(String designId) =>
+      '/api/tailors/me/designs/$designId/photos';
+  static String tailorMeDesignPhoto(String designId, String photoId) =>
+      '/api/tailors/me/designs/$designId/photos/$photoId';
+
   static const String userMe = '/api/users/me';
   static const String userConsents = '/api/users/me/consents';
   static String userConsent(String purpose) =>
