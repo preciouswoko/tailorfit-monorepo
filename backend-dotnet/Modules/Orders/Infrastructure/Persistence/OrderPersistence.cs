@@ -222,4 +222,26 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
             .Take(limit)
             .Select(o => o.Id)
             .ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default)
+    {
+        var orders = db.Set<Order>().AsNoTracking();
+        if (query.Statuses is not null) orders = orders.Where(o => query.Statuses.Contains(o.Status));
+        if (query.Term is not null)
+        {
+            var idPart = query.Term.ToUpperInvariant();
+            var people = query.PartyUserIds ?? Array.Empty<string>();
+            orders = orders.Where(o => o.Id.Contains(idPart)
+                || people.Contains(o.CustomerUserId)
+                || people.Contains(o.TailorUserId)
+                || o.Riders.Any(r => people.Contains(r.RiderUserId)));
+        }
+
+        var total = await orders.CountAsync(ct);
+        var items = await orders.OrderByDescending(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Skip(query.Page.Skip).Take(query.Page.PageSize)
+            .Include(o => o.Riders)
+            .ToListAsync(ct);
+        return (items, total);
+    }
 }

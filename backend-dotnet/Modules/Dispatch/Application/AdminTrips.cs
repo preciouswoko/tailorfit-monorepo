@@ -9,7 +9,8 @@ namespace TailorFit.Modules.Dispatch.Application;
 
 public sealed class ListTrips(IDeliveryLegRepository legs)
 {
-    public async Task<Result<PagedResponse<AdminTripResponse>>> HandleAsync(string? status, PageRequest page, CancellationToken ct = default)
+    public async Task<Result<PagedResponse<AdminTripResponse>>> HandleAsync(
+        string? status, string? orderId, PageRequest page, CancellationToken ct = default)
     {
         LegStatus? filter = null;
         if (!string.IsNullOrWhiteSpace(status))
@@ -19,7 +20,8 @@ public sealed class ListTrips(IDeliveryLegRepository legs)
             filter = parsed;
         }
 
-        var (items, total) = await legs.SearchAsync(filter, page, ct);
+        var order = string.IsNullOrWhiteSpace(orderId) ? null : orderId.Trim();
+        var (items, total) = await legs.SearchAsync(filter, order, page, ct);
         return new PagedResponse<AdminTripResponse>(items.Select(DispatchMapper.ToAdmin).ToList(), page.Page, page.PageSize, total);
     }
 }

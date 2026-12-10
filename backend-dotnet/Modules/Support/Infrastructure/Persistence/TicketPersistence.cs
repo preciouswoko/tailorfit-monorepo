@@ -14,6 +14,9 @@ internal sealed class SupportTicketConfiguration : IEntityTypeConfiguration<Supp
         builder.ToTable("SupportTickets");
         builder.HasKey(t => t.Id);
         builder.HasIndex(t => t.UserId);
+        builder.HasIndex(t => t.OrderId);
+        builder.HasIndex(t => new { t.Status, t.CreatedAtUtc });
+        builder.Property(t => t.ResolvedByUserId).HasMaxLength(64);
     }
 }
 
@@ -33,6 +36,31 @@ internal sealed class TicketRepository(TailorFitDbContext db) : ITicketRepositor
             query = query.Where(t => t.Role.ToLower() == role.ToLower());
 
         return await query.OrderByDescending(t => t.CreatedAtUtc).Take(limit).ToListAsync(ct);
+    }
+
+    public async Task<(IReadOnlyList<SupportTicket> Items, int Total)> SearchAsync(TicketQuery query, CancellationToken ct = default)
+    {
+        var tickets = Tickets.AsNoTracking();
+        if (query.Status is not null) tickets = tickets.Where(t => t.Status == query.Status);
+        if (query.Role is not null) tickets = tickets.Where(t => t.Role == query.Role);
+        if (query.OrderId is not null) tickets = tickets.Where(t => t.OrderId == query.OrderId);
+        if (query.Term is not null)
+        {
+            var lowered = query.Term.ToLowerInvariant();
+            var people = query.RequesterUserIds ?? Array.Empty<string>();
+            tickets = tickets.Where(t => t.Id.ToLower().Contains(lowered)
+                || t.Subject.ToLower().Contains(lowered)
+                || t.Description.ToLower().Contains(lowered)
+                || people.Contains(t.UserId));
+        }
+
+        var total = await tickets.CountAsync(ct);
+        var items = await tickets
+            .OrderBy(t => t.Status == TicketStatus.Open ? 0 : 1)
+            .ThenByDescending(t => t.CreatedAtUtc).ThenBy(t => t.Id)
+            .Skip(query.Page.Skip).Take(query.Page.PageSize)
+            .ToListAsync(ct);
+        return (items, total);
     }
 
     public Task<SupportTicket?> FindAsync(string ticketId, CancellationToken ct = default) =>

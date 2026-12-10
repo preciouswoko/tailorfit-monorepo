@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TailorFit.BuildingBlocks.Api;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Support.Application;
 using TailorFit.Modules.Support.Contracts;
 
@@ -26,7 +27,30 @@ public sealed class SupportController(ListTickets listTickets, OpenTicket openTi
     [HttpPost("{ticketId}/resolve")]
     public async Task<IActionResult> Resolve(string ticketId, [FromBody] ResolveTicketRequest request, CancellationToken ct)
     {
-        var result = await resolveTicket.HandleAsync(ticketId, request, ct);
+        var result = await resolveTicket.HandleAsync(User.UserId()!, ticketId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+}
+
+/// <summary>The admin support desk (T26). Tickets are resolved through <c>POST /api/support/tickets/{id}/resolve</c>.</summary>
+[ApiController]
+[Authorize(Roles = "Admin")]
+[Route("api/admin/support/tickets")]
+public sealed class AdminSupportController(SearchTickets searchTickets, GetAdminTicket get) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List(
+        [FromQuery] string? status, [FromQuery] string? role, [FromQuery] string? orderId, [FromQuery] string? search,
+        [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await searchTickets.HandleAsync(status, role, orderId, search, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("{ticketId}")]
+    public async Task<IActionResult> Get(string ticketId, CancellationToken ct)
+    {
+        var result = await get.HandleAsync(ticketId, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

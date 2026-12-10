@@ -26,7 +26,18 @@ public interface IOrderQueries
 
     /// <summary>Ids of orders in <paramref name="status"/> that haven't changed since before <paramref name="before"/>, oldest first.</summary>
     Task<IReadOnlyList<string>> ListInStatusSinceBeforeAsync(OrderStatus status, DateTimeOffset before, int limit, CancellationToken ct = default);
+
+    /// <summary>Every order matching the admin filters, most recently changed first, with its riders, untracked.</summary>
+    Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default);
 }
+
+/// <summary>
+/// The admin orders table's filters. <paramref name="Term"/> matches part of an order id;
+/// <paramref name="PartyUserIds"/> matches orders where any of these users is the customer, tailor or a rider. When
+/// both are given an order matches either.
+/// </summary>
+public sealed record AdminOrderQuery(
+    IReadOnlyCollection<OrderStatus>? Statuses, string? Term, IReadOnlyCollection<string>? PartyUserIds, PageRequest Page);
 
 public static class OrderGroups
 {

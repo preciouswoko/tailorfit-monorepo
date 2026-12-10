@@ -16,11 +16,13 @@ public static class AuditSubjectTypes
     public const string Payout = "Payout";
     public const string Refund = "Refund";
     public const string FabricInvoice = "FabricInvoice";
+    public const string Order = "Order";
+    public const string SupportTicket = "SupportTicket";
 
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -60,6 +62,8 @@ public static class AuditActions
     public const string FabricInvoiceIssued = "fabric_invoice.issued";
     public const string FabricInvoicePaymentRecorded = "fabric_invoice.payment_recorded";
     public const string FabricInvoiceWaived = "fabric_invoice.waived";
+    public const string OrderMovedByAdmin = "order.moved_by_admin";
+    public const string SupportTicketResolved = "support.ticket_resolved";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -93,6 +97,8 @@ public static class AuditActions
         FabricInvoiceIssued,
         FabricInvoicePaymentRecorded,
         FabricInvoiceWaived,
+        OrderMovedByAdmin,
+        SupportTicketResolved,
     ];
 }
 

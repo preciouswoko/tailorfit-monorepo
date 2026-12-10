@@ -1,0 +1,247 @@
+import { apiRequest, queryString, type PagedResponse } from './client';
+import type { Payout, Refund } from './money';
+
+export type OrderStatus =
+  | 'Placed'
+  | 'Accepted'
+  | 'Paid'
+  | 'MaterialPickup'
+  | 'MaterialReceived'
+  | 'TimelineIssued'
+  | 'Cutting'
+  | 'Sewing'
+  | 'FittingQC'
+  | 'ReadyForPickup'
+  | 'OutForDelivery'
+  | 'Delivered'
+  | 'Completed'
+  | 'Cancelled'
+  | 'Disputed'
+  | 'Rework';
+
+export type OrderGroup = 'InProgress' | 'Completed' | 'Cancelled';
+
+export const ORDER_STATUSES: OrderStatus[] = [
+  'Placed',
+  'Accepted',
+  'Paid',
+  'MaterialPickup',
+  'MaterialReceived',
+  'TimelineIssued',
+  'Cutting',
+  'Sewing',
+  'FittingQC',
+  'ReadyForPickup',
+  'OutForDelivery',
+  'Delivered',
+  'Completed',
+  'Cancelled',
+  'Disputed',
+  'Rework',
+];
+
+/** Plain-language names for each stage, as operations say them. */
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  Placed: 'Placed',
+  Accepted: 'Accepted',
+  Paid: 'Paid',
+  MaterialPickup: 'Fabric pickup',
+  MaterialReceived: 'Fabric with tailor',
+  TimelineIssued: 'Date set',
+  Cutting: 'Cutting',
+  Sewing: 'Sewing',
+  FittingQC: 'Fitting and QC',
+  ReadyForPickup: 'Ready',
+  OutForDelivery: 'Out for delivery',
+  Delivered: 'Delivered',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+  Disputed: 'Disputed',
+  Rework: 'Rework',
+};
+
+/** Order.MaxReasonLength on the API. */
+export const ORDER_REASON_MAX = 500;
+/** ReassignTripRequest reason limit on the API (DeliveryLeg.MaxReasonLength). */
+export const TRIP_REASON_MAX = 500;
+
+export interface AdminOrderParty {
+  userId: string;
+  fullName: string | null;
+}
+
+export interface AdminOrderContact extends AdminOrderParty {
+  email: string | null;
+  phoneNumber: string | null;
+}
+
+export interface AdminOrderSummary {
+  orderId: string;
+  title: string;
+  status: OrderStatus;
+  group: OrderGroup;
+  statusBeforeDispute: OrderStatus | null;
+  customer: AdminOrderParty;
+  tailor: AdminOrderParty;
+  riders: AdminOrderParty[];
+  priceMinor: number;
+  totalMinor: number;
+  currency: string;
+  deliveryMethod: 'Delivery' | 'SelfPickup';
+  placedAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface OrderEvent {
+  sequence: number;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus;
+  actor: 'Customer' | 'Tailor' | 'Rider' | 'Admin' | 'System';
+  reason: string | null;
+  occurredAtUtc: string;
+}
+
+export interface OrderAddress {
+  line: string | null;
+  city: string | null;
+  region: string | null;
+  countryCode: string | null;
+  postalCode: string | null;
+  phoneNumber: string | null;
+  directions: string | null;
+}
+
+export interface OrderChargeLine {
+  kind: 'Garment' | 'Delivery' | 'ServiceFee' | 'DeliveryExtras';
+  amountMinor: number;
+  taxMinor: number;
+}
+
+export interface OrderCharges {
+  lines: OrderChargeLine[];
+  totalMinor: number;
+  taxMinor: number;
+  currency: string;
+}
+
+export interface OrderDetail {
+  orderId: string;
+  title: string;
+  status: OrderStatus;
+  group: OrderGroup;
+  priceMinor: number;
+  currency: string;
+  requiresMaterialPickup: boolean;
+  completionDate: string | null;
+  nextActions: OrderStatus[];
+  events: OrderEvent[];
+  designId: string | null;
+  tailorId: string;
+  placedAtUtc: string;
+  notes: string | null;
+  deliveryAddress: OrderAddress | null;
+  materialPickupAddress: OrderAddress | null;
+  charges: OrderCharges | null;
+  deliveryMethod: 'Delivery' | 'SelfPickup';
+  cancellationTermsAcceptedAtUtc: string | null;
+}
+
+export interface AdminOrderDetail {
+  order: OrderDetail;
+  statusBeforeDispute: OrderStatus | null;
+  customer: AdminOrderContact;
+  tailor: AdminOrderContact;
+  riders: AdminOrderContact[];
+}
+
+export interface TripHandover {
+  stage: string;
+  recordedAtUtc: string;
+  photoUrl: string | null;
+}
+
+export interface AdminTrip {
+  tripId: string;
+  orderId: string;
+  kind: 'MaterialPickup' | 'Delivery';
+  status: string;
+  fromArea: string;
+  toArea: string;
+  distanceMeters: number;
+  feeMinor: number;
+  riderPayMinor: number | null;
+  currency: string;
+  riderId: string | null;
+  riderUserId: string | null;
+  createdAtUtc: string;
+  assignedAtUtc: string | null;
+  completedAtUtc: string | null;
+  cancelledAtUtc: string | null;
+  pickedUpAtUtc: string | null;
+  handoverLockedUntilUtc: string | null;
+  handovers: TripHandover[] | null;
+}
+
+export interface OrderPayment {
+  paymentId: string;
+  reference: string;
+  provider: string;
+  status: string;
+  amountMinor: number;
+  currency: string;
+  failureReason: string | null;
+  createdAtUtc: string;
+  paidAtUtc: string | null;
+}
+
+export interface OrderMoney {
+  orderId: string;
+  orderStatus: string;
+  priceMinor: number;
+  totalMinor: number;
+  taxMinor: number;
+  escrowBalanceMinor: number;
+  payments: OrderPayment[];
+  payouts: Payout[] | null;
+  refunds: Refund[] | null;
+}
+
+export interface AdminOrderQuery {
+  status?: string;
+  group?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+
+export function fetchAdminOrders(query: AdminOrderQuery): Promise<PagedResponse<AdminOrderSummary>> {
+  return apiRequest<PagedResponse<AdminOrderSummary>>(`/api/admin/orders${queryString({ ...query })}`);
+}
+
+export function fetchAdminOrder(orderId: string): Promise<AdminOrderDetail> {
+  return apiRequest<AdminOrderDetail>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' });
+}
+
+/** An admin moves the order. The API audit-logs every admin move with its reason. */
+export function moveOrder(orderId: string, to: OrderStatus, reason: string): Promise<unknown> {
+  return apiRequest(`/api/orders/${encodeURIComponent(orderId)}/transitions`, post({ to, reason }));
+}
+
+/** Handover photo links are short-lived, so trips are always fetched fresh. */
+export function fetchOrderTrips(orderId: string): Promise<PagedResponse<AdminTrip>> {
+  return apiRequest<PagedResponse<AdminTrip>>(
+    `/api/admin/dispatch/trips${queryString({ orderId, pageSize: 10 })}`,
+    { cache: 'no-store' },
+  );
+}
+
+/** Moves a trip to a named rider, or back to dispatch to find the next one when riderId is empty. Audit-logged. */
+export function reassignTrip(tripId: string, riderId: string | null, reason: string): Promise<AdminTrip> {
+  return apiRequest<AdminTrip>(`/api/admin/dispatch/trips/${encodeURIComponent(tripId)}/reassign`, post({ riderId, reason }));
+}
+
+export function fetchOrderMoney(orderId: string): Promise<OrderMoney> {
+  return apiRequest<OrderMoney>(`/api/admin/payments/orders/${encodeURIComponent(orderId)}`);
+}

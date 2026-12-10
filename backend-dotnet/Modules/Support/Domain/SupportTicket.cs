@@ -2,6 +2,8 @@ namespace TailorFit.Modules.Support.Domain;
 
 public sealed class SupportTicket
 {
+    public const int MaxResolutionNoteLength = 2000;
+
     private SupportTicket() { }
 
     public string Id { get; private set; } = $"TKT-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
@@ -14,13 +16,33 @@ public sealed class SupportTicket
     public string? ResolutionNote { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>When an admin resolved it; null while open and for tickets resolved before T26.</summary>
+    public DateTimeOffset? ResolvedAtUtc { get; private set; }
+
+    /// <summary>The admin who resolved it; null while open and for tickets resolved before T26.</summary>
+    public string? ResolvedByUserId { get; private set; }
+
     public static SupportTicket Open(string userId, string role, string? orderId, string subject, string description) =>
         new() { UserId = userId, Role = role, OrderId = orderId, Subject = subject, Description = description };
 
-    public void Resolve(string action, string note)
+    /// <summary>Resolves the ticket and returns null, or returns why not and changes nothing.</summary>
+    public TicketRefusal? Resolve(string? action, string? note, string adminUserId, DateTimeOffset now)
     {
+        if (Status == TicketStatus.Resolved) return new(TicketRefusalKind.AlreadyResolved, "This ticket is already resolved.");
+
+        var matchedAction = TicketActions.Match(action);
+        var trimmedNote = note?.Trim();
+        if (matchedAction is null)
+            return new(TicketRefusalKind.Invalid, $"action must be one of {string.Join(", ", TicketActions.All)}.");
+        if (string.IsNullOrEmpty(trimmedNote)) return new(TicketRefusalKind.Invalid, "Write a note for the person who raised the ticket.");
+        if (trimmedNote.Length > MaxResolutionNoteLength)
+            return new(TicketRefusalKind.Invalid, $"The note is too long (max {MaxResolutionNoteLength} characters).");
+
         Status = TicketStatus.Resolved;
-        ResolutionNote = $"{action}: {note}";
+        ResolutionNote = $"{matchedAction}: {trimmedNote}";
+        ResolvedAtUtc = now;
+        ResolvedByUserId = adminUserId;
+        return null;
     }
 }
 
@@ -28,4 +50,29 @@ public static class TicketStatus
 {
     public const string Open = "Open";
     public const string Resolved = "Resolved";
+
+    public static readonly IReadOnlyList<string> All = [Open, Resolved];
+
+    /// <summary>The canonical spelling, or null when the value is not a status.</summary>
+    public static string? Match(string? value) =>
+        All.FirstOrDefault(s => s.Equals(value?.Trim(), StringComparison.OrdinalIgnoreCase));
 }
+
+/// <summary>What support did to settle a ticket. The label is kept at the start of the resolution note.</summary>
+public static class TicketActions
+{
+    public static readonly IReadOnlyList<string> All =
+        ["ApproveFreeRemake", "IssueRefund", "ReleaseEscrow", "ReassignTailor", "ReassignRider", "UnlockScanQuota", "GeneralResolve"];
+
+    /// <summary>The canonical spelling, or null when the value is not an action.</summary>
+    public static string? Match(string? value) =>
+        All.FirstOrDefault(a => a.Equals(value?.Trim(), StringComparison.OrdinalIgnoreCase));
+}
+
+public enum TicketRefusalKind
+{
+    Invalid,
+    AlreadyResolved
+}
+
+public sealed record TicketRefusal(TicketRefusalKind Kind, string Message);

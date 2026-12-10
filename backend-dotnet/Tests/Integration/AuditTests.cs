@@ -135,7 +135,7 @@ public class AuditTests(TailorFitApiFactory api)
 
         var both = await EntriesAsync($"action={AuditActions.TailorVerified}&actorUserId={admin.UserId}&pageSize=50");
         var page = await EntriesAsync($"action={AuditActions.TailorVerified}&actorUserId={admin.UserId}&page=1&pageSize=1");
-        var badType = await admin.Http.GetAsync("/api/admin/audit?subjectType=Order");
+        var badType = await admin.Http.GetAsync("/api/admin/audit?subjectType=Spaceship");
 
         Assert.Contains(both.Items, e => e.SubjectId == first.Id);
         Assert.Contains(both.Items, e => e.SubjectId == second.Id);
