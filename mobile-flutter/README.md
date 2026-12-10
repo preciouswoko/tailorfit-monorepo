@@ -19,6 +19,11 @@ debug builds, for those two hosts.
 - **iOS:** minimum iOS 15.5 (required by Google ML Kit pose detection) in `ios/Podfile`
   and the Xcode project, and `NSCameraUsageDescription` in `ios/Runner/Info.plist`.
 
+### CI
+- `.github/workflows/ci.yml` (Linux): analyze, tests and a debug APK build.
+- `.github/workflows/ios.yml` (macOS): `flutter build ios --release --no-codesign`, only when
+  `mobile-flutter/` or that workflow changes. It needs no Firebase file and no Apple account.
+
 ### Still needed before a store release
 - Firebase config files for push notifications: `android/app/google-services.json` and
   `ios/Runner/GoogleService-Info.plist` (the app starts without them, with push turned off).
