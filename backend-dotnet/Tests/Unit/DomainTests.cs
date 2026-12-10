@@ -70,9 +70,29 @@ public class DomainTests
     public void Resolving_a_ticket_records_action_and_note()
     {
         var ticket = SupportTicket.Open("USR-1", "Customer", null, "Tight shoulders", "Remake please");
-        ticket.Resolve("ApproveFreeRemake", "Remake approved");
+        var now = DateTimeOffset.UtcNow;
+        var refusal = ticket.Resolve("approvefreeremake", " Remake approved ", "ADM-1", now);
 
+        Assert.Null(refusal);
         Assert.Equal(TicketStatus.Resolved, ticket.Status);
         Assert.Equal("ApproveFreeRemake: Remake approved", ticket.ResolutionNote);
+        Assert.Equal("ADM-1", ticket.ResolvedByUserId);
+        Assert.Equal(now, ticket.ResolvedAtUtc);
+        Assert.Equal(TicketRefusalKind.AlreadyResolved, ticket.Resolve("GeneralResolve", "Again", "ADM-2", now)!.Kind);
+        Assert.Equal("ADM-1", ticket.ResolvedByUserId);
+    }
+
+    [Theory]
+    [InlineData("Teleport", "Done")]
+    [InlineData(null, "Done")]
+    [InlineData("GeneralResolve", "  ")]
+    public void A_ticket_needs_a_known_action_and_a_note(string? action, string note)
+    {
+        var ticket = SupportTicket.Open("USR-1", "Customer", null, "Late", "Where is it?");
+
+        var refusal = ticket.Resolve(action, note, "ADM-1", DateTimeOffset.UtcNow);
+
+        Assert.Equal(TicketRefusalKind.Invalid, refusal!.Kind);
+        Assert.Equal(TicketStatus.Open, ticket.Status);
     }
 }
