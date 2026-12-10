@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fetchMoneySummary, type MoneySummary } from '../../shared/api/money';
+import { FabricInvoiceQueue } from './FabricInvoiceQueue';
 import { errorText } from './format';
 import { MoneySummaryCards } from './MoneySummaryCards';
 import { PayoutQueue } from './PayoutQueue';
@@ -8,11 +9,12 @@ import { PayoutSettings } from './PayoutSettings';
 import { PricingRules } from './PricingRules';
 import { RefundQueue } from './RefundQueue';
 
-type Tab = 'payouts' | 'refunds' | 'pricing' | 'settings';
+type Tab = 'payouts' | 'refunds' | 'fabric' | 'pricing' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'payouts', label: 'Payout queue' },
   { id: 'refunds', label: 'Refunds' },
+  { id: 'fabric', label: 'Fabric invoices' },
   { id: 'pricing', label: 'Pricing rules' },
   { id: 'settings', label: 'Settings' },
 ];
@@ -74,6 +76,7 @@ export function PayoutsPage() {
 
       {tab === 'payouts' && <PayoutQueue onChanged={changed} />}
       {tab === 'refunds' && <RefundQueue onChanged={changed} />}
+      {tab === 'fabric' && <FabricInvoiceQueue />}
       {tab === 'pricing' && <PricingRules />}
       {tab === 'settings' && <PayoutSettings onChanged={changed} />}
     </section>

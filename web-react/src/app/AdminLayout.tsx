@@ -43,7 +43,7 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
   '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
   '/payouts': {
     title: 'Escrow, Payouts & Refunds',
-    sub: 'Escrow held, tailor and rider payouts, customer refunds and pricing rules.',
+    sub: 'Escrow held, tailor and rider payouts, customer refunds, fabric damage invoices and pricing rules.',
   },
   '/broadcast': {
     title: 'Notifications & Broadcast',
