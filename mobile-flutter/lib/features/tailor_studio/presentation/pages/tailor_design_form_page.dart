@@ -107,8 +107,20 @@ class _TailorDesignFormPageState extends ConsumerState<TailorDesignFormPage> {
     super.dispose();
   }
 
+  static final RegExp _validNairaPattern = RegExp(
+    r'^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$',
+  );
+
+  /// Parses naira input strictly so decimal commas (e.g. `2500,50`) are
+  /// rejected rather than silently inflating the price by 100×.
+  static double? parseNairaInput(String raw) {
+    final trimmed = raw.trim();
+    if (!_validNairaPattern.hasMatch(trimmed)) return null;
+    return double.tryParse(trimmed.replaceAll(',', ''));
+  }
+
   SaveDesignInput _buildInput() {
-    final naira = double.parse(_priceNairaCtrl.text.trim().replaceAll(',', ''));
+    final naira = parseNairaInput(_priceNairaCtrl.text)!;
     return SaveDesignInput(
       title: _titleCtrl.text.trim(),
       description: _descriptionCtrl.text.trim().isEmpty
@@ -530,12 +542,11 @@ class _TailorDesignFormPageState extends ConsumerState<TailorDesignFormPage> {
                           errorText: _fieldErrors['priceMinor'],
                         ),
                         validator: (v) {
-                          final cleaned = (v ?? '').trim().replaceAll(',', '');
-                          final naira = double.tryParse(cleaned);
+                          final naira = parseNairaInput(v ?? '');
                           if (naira == null ||
                               naira < TailorDesign.minPriceNaira ||
                               naira > TailorDesign.maxPriceNaira) {
-                            return 'Enter a price between ₦100 and ₦100,000,000.';
+                            return 'Enter a price between ₦100 and ₦100,000,000 (use . for kobo).';
                           }
                           return null;
                         },
