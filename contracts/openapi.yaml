@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -364,8 +364,11 @@ components:
         recentEvents: { type: array, description: Latest 50, items: { $ref: '#/components/schemas/SecurityEvent' } }
     LegalDocumentKind:
       type: string
-      description: TermsOfUse and PrivacyPolicy apply to every role; TailorAgreement to Tailors; RiderAgreement to Riders.
-      enum: [TermsOfUse, PrivacyPolicy, TailorAgreement, RiderAgreement]
+      description: >-
+        TermsOfUse and PrivacyPolicy apply to every role; TailorAgreement to Tailors; RiderAgreement to Riders;
+        FabricLiability (the Fabric Care and Liability Agreement, "I accept" that they pay for fabric damaged or lost
+        through their fault) to Tailors and Riders. Apps show FabricLiability with its own checkbox.
+      enum: [TermsOfUse, PrivacyPolicy, TailorAgreement, RiderAgreement, FabricLiability]
     TermsReference:
       type: object
       required: [kind, version]
@@ -1099,6 +1102,71 @@ components:
       properties:
         amountMinor: { type: integer, format: int64, nullable: true, description: 'What the customer gets back, tax included; leave out to refund everything still held' }
         reason: { type: string, maxLength: 500 }
+    IssueFabricInvoiceRequest:
+      type: object
+      required: [liableParty, amountMinor, reason]
+      properties:
+        liableParty: { type: string, enum: [Tailor, Rider] }
+        tripId: { type: string, nullable: true, description: Required for a rider (the trip on which they confirmed collecting the goods); leave out for the tailor }
+        amountMinor: { type: integer, format: int64, minimum: 1, maximum: 1000000000, description: What they owe, in kobo }
+        reason: { type: string, maxLength: 1000, description: What happened and why they are at fault; sent to them }
+        dueInDays: { type: integer, minimum: 1, maximum: 90, default: 14, nullable: true }
+    RecordFabricInvoicePaymentRequest:
+      type: object
+      required: [amountMinor, reference]
+      properties:
+        amountMinor: { type: integer, format: int64, minimum: 1, description: At most what is still owed }
+        reference: { type: string, maxLength: 100, description: The bank transfer reference }
+    FabricInvoice:
+      type: object
+      required: [invoiceId, orderId, userId, liableParty, amountMinor, paidMinor, outstandingMinor, currency, status, reason, agreementVersion, agreementAcceptedAtUtc, issuedAtUtc, dueAtUtc]
+      properties:
+        invoiceId: { type: string, description: 'FDI-...; they quote it when paying' }
+        orderId: { type: string }
+        userId: { type: string }
+        liableParty: { type: string, enum: [Tailor, Rider] }
+        tripId: { type: string, nullable: true }
+        amountMinor: { type: integer, format: int64 }
+        paidMinor: { type: integer, format: int64 }
+        outstandingMinor: { type: integer, format: int64, description: 0 once Paid or Waived }
+        currency: { type: string }
+        status: { type: string, enum: [Unpaid, Paid, Waived] }
+        reason: { type: string }
+        agreementVersion: { type: string, description: The FabricLiability version they accepted }
+        agreementAcceptedAtUtc: { type: string, format: date-time }
+        issuedAtUtc: { type: string, format: date-time }
+        dueAtUtc: { type: string, format: date-time }
+        paymentReference: { type: string, nullable: true }
+        settledAtUtc: { type: string, format: date-time, nullable: true }
+        waiveReason: { type: string, nullable: true }
+    FabricInvoicePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FabricInvoice' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    FabricCustody:
+      type: object
+      required: [orderId, orderStatus, tailorUserId, trips, invoices]
+      properties:
+        orderId: { type: string }
+        orderStatus: { type: string }
+        tailorUserId: { type: string }
+        trips:
+          type: array
+          items:
+            type: object
+            required: [tripId, kind, status]
+            properties:
+              tripId: { type: string }
+              kind: { type: string, enum: [MaterialPickup, Delivery] }
+              status: { type: string }
+              riderUserId: { type: string, nullable: true, description: The rider who confirmed collecting with the PIN (or the assigned rider before collection) }
+              pickedUpAtUtc: { type: string, format: date-time, nullable: true }
+              droppedOffAtUtc: { type: string, format: date-time, nullable: true }
+        invoices: { type: array, items: { $ref: '#/components/schemas/FabricInvoice' } }
     PayoutActionRequest:
       type: object
       required: [reason]
@@ -3306,6 +3374,131 @@ paths:
         '400': { description: Unknown status }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor or Rider role required }
+  /api/payouts/fabric-invoices:
+    get:
+      summary: The caller's fabric damage invoices, newest first (Tailor or Rider)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [Unpaid, Paid, Waived] } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricInvoicePage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor or Rider role required }
+  /api/admin/orders/{orderId}/fabric-custody:
+    get:
+      summary: Who held an order's fabric, from the handover records, and its fabric invoices (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The tailor, each trip's rider and handover times, and invoices issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricCustody' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+  /api/admin/orders/{orderId}/fabric-invoices:
+    post:
+      summary: Invoice the tailor or rider at fault for damaged or lost fabric (Admin only)
+      description: >-
+        Only on a Disputed order, or one whose dispute was settled (Rework, Completed, Cancelled). The tailor can be
+        invoiced only once the fabric reached them; a rider only for a trip on which they confirmed collecting it. They
+        must have accepted the FabricLiability agreement; its version and time are copied onto the invoice. One standing
+        invoice per person per order. They are emailed the amount, reason, due date and how to pay (FABRIC_INVOICE_PAY_TO).
+        Nothing is deducted from payouts. Audit-logged.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueFabricInvoiceRequest' }
+      responses:
+        '201':
+          description: Issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricInvoice' }
+        '400': { description: Missing or out-of-range party, trip, amount, reason or due days }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+        '409': { description: Order not disputed, person never held the fabric or never accepted the agreement, or already invoiced }
+  /api/admin/fabric-invoices:
+    get:
+      summary: Fabric damage invoices, newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: query, required: false, schema: { type: string } }
+        - { name: orderId, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [Unpaid, Paid, Waived] } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricInvoicePage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/fabric-invoices/{invoiceId}/payments:
+    post:
+      summary: Record a bank transfer towards an invoice (Admin only)
+      description: Paid once the payments cover the amount. Audit-logged; the tailor or rider is told.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: invoiceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordFabricInvoicePaymentRequest' }
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricInvoice' }
+        '400': { description: Missing amount or reference }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such invoice }
+        '409': { description: Already Paid or Waived, or more than is owed }
+  /api/admin/fabric-invoices/{invoiceId}/waive:
+    post:
+      summary: Cancel what is still owed on an invoice (Admin only)
+      description: Audit-logged; the tailor or rider is told. A new invoice can then be issued for the same order.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: invoiceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutActionRequest' }
+      responses:
+        '200':
+          description: Waived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FabricInvoice' }
+        '400': { description: Missing reason }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such invoice }
+        '409': { description: Already Paid or Waived }
   /api/orders/{orderId}/confirm-receipt:
     post:
       summary: The customer confirms they have their garment (Customer only)

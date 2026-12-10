@@ -21,6 +21,7 @@ public static class DispatchModule
         services.AddScoped<LegPlanner>();
         services.AddScoped<TripCompletedPublisher>();
         services.AddScoped<ICompletedTrips, CompletedTrips>();
+        services.AddScoped<IFabricCustody, FabricCustody>();
         services.AddScoped<OrderDispatchListener>();
         services.AddScoped<IOrderStatusChangedHandler>(sp => sp.GetRequiredService<OrderDispatchListener>());
         services.AddScoped<DispatchSweep>();

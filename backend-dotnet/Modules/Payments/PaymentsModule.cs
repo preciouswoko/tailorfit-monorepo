@@ -55,6 +55,16 @@ public static class PaymentsModule
         services.AddScoped<SetTailorAdvance>();
         services.AddScoped<RequestRefund>();
         services.AddScoped<RetryRefund>();
+
+        // Fabric damage invoices under the fabric liability agreement tailors and riders accept.
+        services.AddSingleton(new FabricInvoiceOptions(config["FABRIC_INVOICE_PAY_TO"]));
+        services.AddScoped<IFabricInvoiceRepository, FabricInvoiceRepository>();
+        services.AddScoped<GetFabricCustody>();
+        services.AddScoped<IssueFabricInvoice>();
+        services.AddScoped<RecordFabricInvoicePayment>();
+        services.AddScoped<WaiveFabricInvoice>();
+        services.AddScoped<ListFabricInvoices>();
+        services.AddScoped<ListMyFabricInvoices>();
         services.AddHostedService<PayoutWorker>();
         return services;
     }

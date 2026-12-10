@@ -9,6 +9,7 @@ import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../domain/entities/legal_document.dart';
 import '../state/legal_provider.dart';
+import '../widgets/fabric_liability_checkbox.dart';
 import '../widgets/legal_document_sheet.dart';
 
 /// Shown when any API call answers 428 (`terms_acceptance_required`).
@@ -22,6 +23,7 @@ class TermsReacceptPage extends ConsumerStatefulWidget {
 
 class _TermsReacceptPageState extends ConsumerState<TermsReacceptPage> {
   bool _checked = false;
+  bool _fabricChecked = false;
   bool _submitting = false;
   String? _error;
 
@@ -94,6 +96,11 @@ class _TermsReacceptPageState extends ConsumerState<TermsReacceptPage> {
             return const RingTLoadingView(message: 'Returning to TailorFit...');
           }
 
+          final fabricAgreement =
+              pending.where((d) => d.isFabricLiability).toList();
+          final canAccept =
+              _checked && (fabricAgreement.isEmpty || _fabricChecked);
+
           return SafeArea(
             child: ListView(
               padding: const EdgeInsets.all(24),
@@ -144,6 +151,12 @@ class _TermsReacceptPageState extends ConsumerState<TermsReacceptPage> {
                     style: AppTextStyles.body(fontSize: 13),
                   ),
                 ),
+                for (final doc in fabricAgreement)
+                  FabricLiabilityCheckbox(
+                    document: doc,
+                    value: _fabricChecked,
+                    onChanged: (v) => setState(() => _fabricChecked = v),
+                  ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   ErrorBanner(message: _error!),
@@ -152,7 +165,7 @@ class _TermsReacceptPageState extends ConsumerState<TermsReacceptPage> {
                 TailorFitPrimaryButton(
                   label: 'Accept and Continue',
                   isLoading: _submitting,
-                  onPressed: _checked ? () => _accept(pending) : null,
+                  onPressed: canAccept ? () => _accept(pending) : null,
                 ),
               ],
             ),

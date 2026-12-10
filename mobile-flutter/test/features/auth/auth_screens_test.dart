@@ -96,8 +96,25 @@ class _FakeAuthRepository implements AuthRepository {
 class _FakeLegalRepository implements LegalRepository {
   List<TermsReference>? lastAccepted;
   bool allAccepted;
+  final bool withFabricAgreement;
 
-  _FakeLegalRepository({this.allAccepted = false});
+  _FakeLegalRepository({
+    this.allAccepted = false,
+    this.withFabricAgreement = false,
+  });
+
+  static final _fabricAgreement = LegalDocument(
+    id: 'd-3',
+    kind: LegalDocument.fabricLiabilityKind,
+    version: '2026-12-10',
+    title: 'Fabric Care and Liability Agreement',
+    body: 'You pay for fabric damaged through your fault.',
+    publishedAtUtc: DateTime.utc(2026, 12, 10),
+    isPlaceholder: false,
+  );
+
+  List<LegalDocument> get _all =>
+      withFabricAgreement ? [..._docs, _fabricAgreement] : _docs;
 
   static final _docs = [
     LegalDocument(
@@ -122,12 +139,12 @@ class _FakeLegalRepository implements LegalRepository {
 
   @override
   Future<List<LegalDocument>> getCurrentDocuments({String? role}) async =>
-      _docs;
+      _all;
 
   @override
   Future<MyTermsStatus> getMyTermsStatus() async => MyTermsStatus(
         allAccepted: allAccepted,
-        pending: allAccepted ? const [] : _docs,
+        pending: allAccepted ? const [] : _all,
         accepted: const [],
       );
 
@@ -340,5 +357,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(legalRepo.lastAccepted, hasLength(2));
+  });
+
+  testWidgets(
+      'TermsReacceptPage needs the separate fabric "I accept" before continuing',
+      (tester) async {
+    final authRepo = _FakeAuthRepository();
+    final legalRepo = _FakeLegalRepository(withFabricAgreement: true);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          legalRepositoryProvider.overrideWithValue(legalRepo),
+        ],
+        child: const MaterialApp(home: TermsReacceptPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fabricBox = find.byKey(const Key('fabric-liability-accept'));
+    expect(fabricBox, findsOneWidget);
+    expect(find.textContaining('I will pay for it'), findsOneWidget);
+
+    // The general checkbox alone is not enough.
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Accept and Continue'));
+    await tester.tap(find.text('Accept and Continue'));
+    await tester.pumpAndSettle();
+    expect(legalRepo.lastAccepted, isNull);
+
+    await tester.ensureVisible(fabricBox);
+    await tester.tap(fabricBox);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Accept and Continue'));
+    await tester.tap(find.text('Accept and Continue'));
+    await tester.pumpAndSettle();
+
+    expect(legalRepo.lastAccepted, hasLength(3));
+    expect(
+      legalRepo.lastAccepted!.map((t) => t.kind),
+      contains(LegalDocument.fabricLiabilityKind),
+    );
   });
 }
