@@ -536,10 +536,18 @@ components:
       type: object
       required: [targetRole, title, body]
       properties:
+        targetRole: { type: string, enum: [All, Customer, Tailor, Rider, Admin], description: Matched without regard to case }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        body: { type: string, minLength: 1, maxLength: 1000, description: Never written to the audit log }
+        sendEmail: { type: boolean, default: false, description: Also email every user in the role (needs Resend configured) }
+    BroadcastResult:
+      type: object
+      required: [dispatched, targetRole, title, sendEmail]
+      properties:
+        dispatched: { type: boolean }
         targetRole: { type: string, enum: [All, Customer, Tailor, Rider, Admin] }
         title: { type: string }
-        body: { type: string }
-        sendEmail: { type: boolean, default: false }
+        sendEmail: { type: boolean }
     Notification:
       type: object
       required: [id, targetRole, title, body, read, createdAtUtc]
@@ -1103,6 +1111,42 @@ components:
         failureReason: { type: string, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         processedAtUtc: { type: string, format: date-time, nullable: true }
+    RefundPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Refund' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    PayoutTotals:
+      type: object
+      description: Payouts to one kind of payee not yet confirmed paid (queued, held, sending, sent or failed).
+      required: [pendingMinor, pendingCount]
+      properties:
+        pendingMinor: { type: integer, format: int64 }
+        pendingCount: { type: integer }
+    MoneySummary:
+      type: object
+      description: >-
+        Totals for the admin Payouts and Refunds screen, in minor units (kobo). Refunds in the last 30 days leave out
+        failed refunds; refundsInFlight counts queued, sending and pending refunds.
+      required: [currency, escrowHeldMinor, ordersHoldingEscrow, tailorPayouts, riderPayouts, heldPayouts, failedPayouts,
+        refundedLast30DaysMinor, refundsLast30Days, refundsInFlight, failedRefunds, payoutsFrozen, generatedAtUtc]
+      properties:
+        currency: { type: string, enum: [NGN] }
+        escrowHeldMinor: { type: integer, format: int64 }
+        ordersHoldingEscrow: { type: integer }
+        tailorPayouts: { $ref: '#/components/schemas/PayoutTotals' }
+        riderPayouts: { $ref: '#/components/schemas/PayoutTotals' }
+        heldPayouts: { type: integer }
+        failedPayouts: { type: integer }
+        refundedLast30DaysMinor: { type: integer, format: int64 }
+        refundsLast30Days: { type: integer }
+        refundsInFlight: { type: integer }
+        failedRefunds: { type: integer }
+        payoutsFrozen: { type: boolean }
+        generatedAtUtc: { type: string, format: date-time }
     CreateRefundRequest:
       type: object
       required: [reason]
@@ -2292,7 +2336,13 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BroadcastNotificationRequest' }
       responses:
-        '200': { description: Dispatched }
+        '200':
+          description: Dispatched. Past broadcasts are in the audit log under action notification.broadcast.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BroadcastResult' }
+        '400': { description: Unknown target role, or a missing or too long title or body }
+        '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
   /api/support/tickets:
     get:
@@ -3198,6 +3248,36 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such refund }
         '409': { description: 'The refund hasn''t failed, or escrow no longer holds enough' }
+  /api/admin/refunds:
+    get:
+      summary: Refunds to customers, newest first, optionally for one order or in one state (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [Queued, Sending, Pending, Processed, Failed] } }
+        - { name: orderId, in: query, required: false, schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/payments/summary:
+    get:
+      summary: Escrow held, payouts still owed and recent refunds (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The totals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MoneySummary' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
   /api/admin/payouts:
     get:
       summary: Payouts to tailors and riders, newest first (Admin only)

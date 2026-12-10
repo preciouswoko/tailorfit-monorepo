@@ -19,7 +19,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/orders', label: 'Orders & Logistics' },
       { to: '/support', label: 'Support & Disputes' },
-      { to: '/payouts', label: 'Payouts & Refunds' },
+      { to: '/payouts', label: 'Escrow, Payouts & Refunds' },
     ],
   },
   {
@@ -41,10 +41,13 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
   '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
   '/orders': { title: 'Orders & Logistics', sub: 'Marketplace orders and delivery dispatch.' },
   '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
-  '/payouts': { title: 'Payouts & Refunds', sub: 'Escrow, settlements and customer refunds.' },
+  '/payouts': {
+    title: 'Escrow, Payouts & Refunds',
+    sub: 'Escrow held, tailor and rider payouts, customer refunds and pricing rules.',
+  },
   '/broadcast': {
     title: 'Notifications & Broadcast',
-    sub: 'Send push and in-app messages to any role.',
+    sub: 'Send push, in-app and email messages to any role.',
   },
 };
 

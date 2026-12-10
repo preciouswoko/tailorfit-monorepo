@@ -34,6 +34,9 @@ public sealed class NotificationsController(
 
     [Authorize(Roles = "Admin")]
     [HttpPost("broadcast")]
-    public async Task<IActionResult> Broadcast([FromBody] BroadcastNotificationRequest request, CancellationToken ct) =>
-        Ok(await broadcast.HandleAsync(User.UserId()!, request, ct));
+    public async Task<IActionResult> Broadcast([FromBody] BroadcastNotificationRequest request, CancellationToken ct)
+    {
+        var result = await broadcast.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
 }

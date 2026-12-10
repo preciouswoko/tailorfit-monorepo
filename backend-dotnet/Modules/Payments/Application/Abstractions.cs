@@ -125,6 +125,9 @@ public interface ILedgerQueries
     Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, CancellationToken ct = default);
     Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForOrderAsync(string orderId, CancellationToken ct = default);
 
+    /// <summary>What every order's escrow holds together, and how many orders hold some.</summary>
+    Task<(long HeldMinor, int Orders)> EscrowTotalsAsync(CancellationToken ct = default);
+
     /// <summary>Everything reconciliation compares. Fine at launch volumes; page by date when it grows.</summary>
     Task<ReconciliationData> LoadForReconciliationAsync(CancellationToken ct = default);
 }
@@ -156,6 +159,15 @@ public interface IPayoutRepository
         IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default);
 
     Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default);
+
+    Task<(IReadOnlyList<Refund> Items, int Total)> SearchRefundsAsync(
+        string? orderId, RefundStatus? status, PageRequest page, CancellationToken ct = default);
+
+    /// <summary>Payout counts and amounts by payee kind and state, summed in the database.</summary>
+    Task<IReadOnlyList<PayoutTotalRow>> PayoutTotalsAsync(CancellationToken ct = default);
+
+    /// <summary>Refund totals since <paramref name="since"/>, summed in the database.</summary>
+    Task<RefundTotals> RefundTotalsAsync(DateTimeOffset since, CancellationToken ct = default);
     Task<IReadOnlyList<Refund>> ListRefundsForOrderAsync(string orderId, CancellationToken ct = default);
     Task<IReadOnlyList<Payout>> ListPayoutsForOrderAsync(string orderId, CancellationToken ct = default);
 

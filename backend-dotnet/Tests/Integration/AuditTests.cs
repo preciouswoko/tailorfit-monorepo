@@ -106,6 +106,25 @@ public class AuditTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task A_broadcast_needs_a_known_role_a_title_and_a_body()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PostAsJsonAsync(
+            "/api/notifications/broadcast", new BroadcastNotificationRequest("Everyone", "Title", "Body"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PostAsJsonAsync(
+            "/api/notifications/broadcast", new BroadcastNotificationRequest(TestRoles.Rider, " ", "Body"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.PostAsJsonAsync(
+            "/api/notifications/broadcast", new BroadcastNotificationRequest(TestRoles.Rider, "Title", new string('x', 1001)))).StatusCode);
+
+        var sent = await admin.Http.PostAsJsonAsync(
+            "/api/notifications/broadcast", new BroadcastNotificationRequest("rider", " Weekend dispatch ", "Body", SendEmail: true));
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        var result = (await sent.Content.ReadFromJsonAsync<BroadcastResult>())!;
+        Assert.Equal((TestRoles.Rider, "Weekend dispatch", true), (result.TargetRole, result.Title, result.SendEmail));
+    }
+
+    [Fact]
     public async Task The_log_filters_and_pages_newest_first()
     {
         var first = await PendingTailorAsync();
