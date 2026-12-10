@@ -113,19 +113,26 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
 
   /// Resolves a contract-supported image MIME type matching the actual bytes
   /// first (since Android's picker can re-encode WebP to JPEG/PNG while keeping
-  /// the `.webp` filename), falling back to MIME type and filename extension.
+  /// the `.webp` filename), falling back to MIME type and filename extension
+  /// only when [bytes] are not provided. Throws [ValidationFailure] for
+  /// unsupported formats (e.g. HEIC, GIF, or WebP when [allowWebp] is false).
   static String detectImageContentType({
     required String fileName,
     String? mimeType,
     Uint8List? bytes,
     bool allowWebp = true,
   }) {
-    if (bytes != null && bytes.length >= 3) {
-      // JPEG: FF D8 FF
-      if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+    final supportedHint = allowWebp
+        ? 'Unsupported image format. Please select a JPEG, PNG, or WebP image.'
+        : 'Unsupported image format. Please select a JPEG or PNG image.';
+
+    if (bytes != null) {
+      if (bytes.length >= 3 &&
+          bytes[0] == 0xFF &&
+          bytes[1] == 0xD8 &&
+          bytes[2] == 0xFF) {
         return 'image/jpeg';
       }
-      // PNG: 89 50 4E 47 0D 0A 1A 0A
       if (bytes.length >= 8 &&
           bytes[0] == 0x89 &&
           bytes[1] == 0x50 &&
@@ -137,9 +144,7 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
           bytes[7] == 0x0A) {
         return 'image/png';
       }
-      // WebP: RIFF....WEBP
-      if (allowWebp &&
-          bytes.length >= 12 &&
+      if (bytes.length >= 12 &&
           bytes[0] == 0x52 &&
           bytes[1] == 0x49 &&
           bytes[2] == 0x46 &&
@@ -148,20 +153,31 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
           bytes[9] == 0x45 &&
           bytes[10] == 0x42 &&
           bytes[11] == 0x50) {
-        return 'image/webp';
+        if (allowWebp) return 'image/webp';
+        throw ValidationFailure(supportedHint);
       }
+      throw ValidationFailure(supportedHint);
     }
 
     final normalizedMime = mimeType?.trim().toLowerCase();
     if (normalizedMime == 'image/png') return 'image/png';
-    if (normalizedMime == 'image/webp' && allowWebp) return 'image/webp';
+    if (normalizedMime == 'image/webp') {
+      if (allowWebp) return 'image/webp';
+      throw ValidationFailure(supportedHint);
+    }
     if (normalizedMime == 'image/jpeg' || normalizedMime == 'image/jpg') {
       return 'image/jpeg';
     }
 
     final lowerName = fileName.toLowerCase();
     if (lowerName.endsWith('.png')) return 'image/png';
-    if (lowerName.endsWith('.webp') && allowWebp) return 'image/webp';
-    return 'image/jpeg';
+    if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) {
+      return 'image/jpeg';
+    }
+    if (lowerName.endsWith('.webp')) {
+      if (allowWebp) return 'image/webp';
+      throw ValidationFailure(supportedHint);
+    }
+    throw ValidationFailure(supportedHint);
   }
 }

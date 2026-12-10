@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>TailorFit uses the camera to capture front and side photos for Quick Scan measurement estimates. Photos are deleted from your device immediately after upload.</string>
+	<string>TailorFit uses the camera for Quick Scan measurement estimates (deleted immediately after upload) and to capture showcase photos, catalogue designs, and verification documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TailorFit accesses your photo library so you can upload showcase photos, catalogue designs, and verification documents.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

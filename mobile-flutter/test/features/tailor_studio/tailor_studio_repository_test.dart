@@ -7,6 +7,7 @@ import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/data/datasources/tailor_studio_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/data/repositories/tailor_studio_repository_impl.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/domain/entities/tailor_studio_entities.dart';
+import 'package:tailorfit_mobile/features/tailor_studio/domain/services/tailor_media_and_location_service.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) handler;
@@ -386,5 +387,59 @@ void main() {
       socialHandles: SocialHandles.empty,
     );
     expect(verified.willResetVerification(renamed), isTrue);
+  });
+
+  test('detectImageContentType uses magic bytes and refuses unsupported types',
+      () {
+    final jpegBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+    final webpBytes = Uint8List.fromList([
+      0x52,
+      0x49,
+      0x46,
+      0x46,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x57,
+      0x45,
+      0x42,
+      0x50,
+    ]);
+    final gifBytes = Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+
+    // Android re-encoded JPEG keeping a .webp extension
+    expect(
+      DeviceStudioFilePickerService.detectImageContentType(
+        fileName: 'photo.webp',
+        bytes: jpegBytes,
+      ),
+      'image/jpeg',
+    );
+    // WebP allowed for showcase/designs, rejected for KYC
+    expect(
+      DeviceStudioFilePickerService.detectImageContentType(
+        fileName: 'photo.webp',
+        bytes: webpBytes,
+        allowWebp: true,
+      ),
+      'image/webp',
+    );
+    expect(
+      () => DeviceStudioFilePickerService.detectImageContentType(
+        fileName: 'id.webp',
+        bytes: webpBytes,
+        allowWebp: false,
+      ),
+      throwsA(isA<ValidationFailure>()),
+    );
+    // Unsupported formats (e.g. GIF/HEIC) are refused instead of mislabeled JPEG
+    expect(
+      () => DeviceStudioFilePickerService.detectImageContentType(
+        fileName: 'anim.gif',
+        bytes: gifBytes,
+      ),
+      throwsA(isA<ValidationFailure>()),
+    );
   });
 }
