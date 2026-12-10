@@ -1,0 +1,57 @@
+name: iOS build
+
+# Builds the Flutter app for iOS on a macOS runner, without code signing, so
+# iOS-only breakage (pods, Xcode settings, Swift plugins) shows up on the PR.
+# macOS minutes cost more than Linux ones, so this only runs when the mobile
+# app or this workflow changes, and a newer push cancels an older run.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile-flutter/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile-flutter/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile-flutter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+            mobile-flutter/ios/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('mobile-flutter/pubspec.lock', 'mobile-flutter/ios/Podfile') }}
+          restore-keys: |
+            pods-${{ runner.os }}-
+
+      - run: flutter pub get
+
+      # No GoogleService-Info.plist is committed. The app starts without it
+      # (push turned off), and the iOS build does not need it.
+      - name: Build iOS (no code signing)
+        run: flutter build ios --release --no-codesign
