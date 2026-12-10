@@ -159,7 +159,7 @@ export interface RiderProfile {
   updatedAtUtc: string;
 }
 
-export type AuditSubjectType = 'Tailor' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'FreeTripGrant' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'DeliveryTrip' | 'User';
+export type AuditSubjectType = 'Tailor' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'FreeTripGrant' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'DeliveryTrip' | 'User' | 'Payout' | 'Refund';
 
 export interface AuditEntry {
   id: string;
@@ -283,6 +283,11 @@ export function loginRequest(email: string, password: string): Promise<AuthRespo
   );
 }
 
+/** An authenticated call that refreshes the session once on a 401. For feature API modules. */
+export function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return send<T>(path, init, true);
+}
+
 export function fetchMe(): Promise<UserProfile> {
   return send<UserProfile>('/api/users/me', {}, true);
 }
@@ -291,7 +296,7 @@ export function fetchAdminStats(): Promise<AdminStats> {
   return send<AdminStats>('/api/admin/stats', {}, true);
 }
 
-function queryString(params: Record<string, string | number | undefined | null>): string {
+export function queryString(params: Record<string, string | number | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== '') search.set(key, String(value));

@@ -7,6 +7,8 @@ import { PlaceholderPage } from '../features/overview/PlaceholderPage';
 import { UsersPage } from '../features/users/UsersPage';
 import { AuditLogPage } from '../features/audit/AuditLogPage';
 import { CompliancePage } from '../features/compliance/CompliancePage';
+import { BroadcastPage } from '../features/broadcast/BroadcastPage';
+import { PayoutsPage } from '../features/payouts/PayoutsPage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
@@ -39,8 +41,8 @@ export function AppRoutes() {
           <Route path="/audit" element={<AuditLogPage />} />
           <Route path="/orders" element={<PlaceholderPage title="Orders & Logistics" />} />
           <Route path="/support" element={<PlaceholderPage title="Support & Disputes" />} />
-          <Route path="/payouts" element={<PlaceholderPage title="Payouts & Refunds" />} />
-          <Route path="/broadcast" element={<PlaceholderPage title="Notifications & Broadcast" />} />
+          <Route path="/payouts" element={<PayoutsPage />} />
+          <Route path="/broadcast" element={<BroadcastPage />} />
         </Route>
       </Route>
 

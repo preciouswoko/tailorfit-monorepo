@@ -236,6 +236,37 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
     public Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default) =>
         db.Set<Refund>().FirstOrDefaultAsync(r => r.Id == refundId, ct);
 
+    public async Task<(IReadOnlyList<Refund> Items, int Total)> SearchRefundsAsync(
+        string? orderId, RefundStatus? status, PageRequest page, CancellationToken ct = default)
+    {
+        var query = db.Set<Refund>().AsNoTracking();
+        if (orderId is not null) query = query.Where(r => r.OrderId == orderId);
+        if (status is not null) query = query.Where(r => r.Status == status);
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id).Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<PayoutTotalRow>> PayoutTotalsAsync(CancellationToken ct = default)
+    {
+        var rows = await db.Set<Payout>().AsNoTracking()
+            .GroupBy(p => new { p.PayeeRole, p.Status })
+            .Select(g => new { g.Key.PayeeRole, g.Key.Status, Amount = g.Sum(p => p.AmountMinor), Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.Select(r => new PayoutTotalRow(r.PayeeRole, r.Status, r.Amount, r.Count)).ToList();
+    }
+
+    public async Task<RefundTotals> RefundTotalsAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        var refunds = db.Set<Refund>().AsNoTracking();
+        var recent = refunds.Where(r => r.CreatedAtUtc >= since && r.Status != RefundStatus.Failed);
+        var recentMinor = await recent.SumAsync(r => r.AmountMinor, ct);
+        var recentCount = await recent.CountAsync(ct);
+        var inFlight = await refunds.CountAsync(r => r.Status == RefundStatus.Queued || OpenRefund.Contains(r.Status), ct);
+        var failed = await refunds.CountAsync(r => r.Status == RefundStatus.Failed, ct);
+        return new RefundTotals(recentMinor, recentCount, inFlight, failed);
+    }
+
     public async Task<IReadOnlyList<Refund>> ListRefundsForOrderAsync(string orderId, CancellationToken ct = default) =>
         await db.Set<Refund>().AsNoTracking().Where(r => r.OrderId == orderId).OrderBy(r => r.CreatedAtUtc).ToListAsync(ct);
 
@@ -314,6 +345,17 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
             .Select(g => g.Key)
             .ToListAsync(ct);
         return accounts.Select(a => LedgerAccounts.OrderIdOfEscrow(a)!).ToList();
+    }
+
+    public async Task<(long HeldMinor, int Orders)> EscrowTotalsAsync(CancellationToken ct = default)
+    {
+        var balances = db.Set<LedgerEntry>()
+            .Where(e => e.Account.StartsWith(LedgerAccounts.EscrowPrefix))
+            .GroupBy(e => e.Account)
+            .Select(g => -g.Sum(e => e.AmountMinor));
+        var held = await balances.Where(b => b > 0).SumAsync(b => (long?)b, ct) ?? 0;
+        var orders = await balances.CountAsync(b => b > 0, ct);
+        return (held, orders);
     }
 
     public async Task<long> EscrowBalanceAsync(string orderId, CancellationToken ct = default)

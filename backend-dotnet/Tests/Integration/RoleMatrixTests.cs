@@ -63,6 +63,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "PUT", "/api/payouts/account", """{"bankCode":"058","accountNumber":"12"}""", PayeesOnly },
         { "GET", "/api/payouts/me", "", PayeesOnly },
         { "GET", "/api/admin/payouts", "", AdminOnly },
+        { "GET", "/api/admin/refunds", "", AdminOnly },
+        { "GET", "/api/admin/payments/summary", "", AdminOnly },
         { "POST", $"/api/admin/payouts/{AnyId}/hold", """{"reason":"r"}""", AdminOnly },
         { "POST", $"/api/admin/payouts/{AnyId}/resume", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/payouts/freeze", "", AdminOnly },

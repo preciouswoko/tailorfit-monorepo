@@ -471,6 +471,40 @@ public class PayoutTests(TailorFitApiFactory api)
     private static Task<HttpResponseMessage> SetAdvanceAsync(TestUserClient admin, int? percent, string reason) =>
         admin.Http.PutAsJsonAsync("/api/admin/payouts/tailor-advance", new SetTailorAdvanceRequest(percent, reason));
 
+    [Fact]
+    public async Task The_admin_money_screen_totals_escrow_and_lists_refunds_by_order_and_state()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var before = await SummaryAsync(admin);
+        var (tailor, _) = await PublishedDesignAsync(api, Price);
+        var (customer, orderId, _) = await PaidOrderAsync(tailor);
+        var held = (await MoneyAsync(orderId)).EscrowBalanceMinor;
+
+        var paid = await SummaryAsync(admin);
+        Assert.Equal(before.EscrowHeldMinor + held, paid.EscrowHeldMinor);
+        Assert.Equal(before.OrdersHoldingEscrow + 1, paid.OrdersHoldingEscrow);
+        Assert.Equal("NGN", paid.Currency);
+
+        await MoveAsync(customer, orderId, "Disputed", reason: "Seams came apart");
+        Assert.Equal(HttpStatusCode.Created, (await RefundAsync(admin, orderId, 5_000_00)).StatusCode);
+
+        var refunded = await SummaryAsync(admin);
+        Assert.Equal(paid.RefundsLast30Days + 1, refunded.RefundsLast30Days);
+        Assert.Equal(paid.RefundedLast30DaysMinor + 5_000_00, refunded.RefundedLast30DaysMinor);
+        Assert.Equal(paid.RefundsInFlight + 1, refunded.RefundsInFlight);
+
+        var forOrder = await admin.Http.GetFromJsonAsync<PagedResponse<RefundResponse>>($"/api/admin/refunds?orderId={orderId}");
+        var refund = Assert.Single(forOrder!.Items);
+        Assert.Equal((orderId, "Queued", 5_000_00L), (refund.OrderId, refund.Status, refund.AmountMinor));
+        var queued = await admin.Http.GetFromJsonAsync<PagedResponse<RefundResponse>>("/api/admin/refunds?status=queued&pageSize=100");
+        Assert.Contains(queued!.Items, r => r.RefundId == refund.RefundId);
+        Assert.All(queued.Items, r => Assert.Equal("Queued", r.Status));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Http.GetAsync("/api/admin/refunds?status=Lost")).StatusCode);
+    }
+
+    private static async Task<MoneySummaryResponse> SummaryAsync(TestUserClient admin) =>
+        (await admin.Http.GetFromJsonAsync<MoneySummaryResponse>("/api/admin/payments/summary"))!;
+
     private async Task<PayoutResponse> BalancePayoutAsync(string orderId) =>
         Assert.Single((await MoneyAsync(orderId)).Payouts!, p => p.Purpose == "TailorBalance");
 
