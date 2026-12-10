@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
@@ -77,6 +78,7 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
     final contentType = detectImageContentType(
       fileName: picked.name,
       mimeType: picked.mimeType,
+      bytes: bytes,
       allowWebp: allowWebp,
     );
     return PickedUploadFile(
@@ -109,12 +111,47 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
     );
   }
 
-  /// Resolves a contract-supported image MIME type matching the file.
+  /// Resolves a contract-supported image MIME type matching the actual bytes
+  /// first (since Android's picker can re-encode WebP to JPEG/PNG while keeping
+  /// the `.webp` filename), falling back to MIME type and filename extension.
   static String detectImageContentType({
     required String fileName,
     String? mimeType,
+    Uint8List? bytes,
     bool allowWebp = true,
   }) {
+    if (bytes != null && bytes.length >= 3) {
+      // JPEG: FF D8 FF
+      if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+        return 'image/jpeg';
+      }
+      // PNG: 89 50 4E 47 0D 0A 1A 0A
+      if (bytes.length >= 8 &&
+          bytes[0] == 0x89 &&
+          bytes[1] == 0x50 &&
+          bytes[2] == 0x4E &&
+          bytes[3] == 0x47 &&
+          bytes[4] == 0x0D &&
+          bytes[5] == 0x0A &&
+          bytes[6] == 0x1A &&
+          bytes[7] == 0x0A) {
+        return 'image/png';
+      }
+      // WebP: RIFF....WEBP
+      if (allowWebp &&
+          bytes.length >= 12 &&
+          bytes[0] == 0x52 &&
+          bytes[1] == 0x49 &&
+          bytes[2] == 0x46 &&
+          bytes[3] == 0x46 &&
+          bytes[8] == 0x57 &&
+          bytes[9] == 0x45 &&
+          bytes[10] == 0x42 &&
+          bytes[11] == 0x50) {
+        return 'image/webp';
+      }
+    }
+
     final normalizedMime = mimeType?.trim().toLowerCase();
     if (normalizedMime == 'image/png') return 'image/png';
     if (normalizedMime == 'image/webp' && allowWebp) return 'image/webp';
