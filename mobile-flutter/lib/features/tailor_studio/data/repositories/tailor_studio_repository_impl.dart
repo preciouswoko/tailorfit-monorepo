@@ -17,11 +17,18 @@ class TailorStudioRepositoryImpl implements TailorStudioRepository {
   @override
   Future<void> uploadShowcasePhoto(PickedUploadFile file) async {
     final ticket = await _remote.requestShowcasePhotoUpload(file.contentType);
-    await _remote.uploadPresignedBytes(
-      uploadUrl: ticket.uploadUrl,
-      bytes: file.bytes,
-      contentType: file.contentType,
-    );
+    try {
+      await _remote.uploadPresignedBytes(
+        uploadUrl: ticket.uploadUrl,
+        bytes: file.bytes,
+        contentType: file.contentType,
+      );
+    } catch (_) {
+      try {
+        await _remote.deleteShowcasePhoto(ticket.photoId);
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   @override
@@ -37,11 +44,18 @@ class TailorStudioRepositoryImpl implements TailorStudioRepository {
       type: type,
       contentType: file.contentType,
     );
-    await _remote.uploadPresignedBytes(
-      uploadUrl: ticket.uploadUrl,
-      bytes: file.bytes,
-      contentType: file.contentType,
-    );
+    try {
+      await _remote.uploadPresignedBytes(
+        uploadUrl: ticket.uploadUrl,
+        bytes: file.bytes,
+        contentType: file.contentType,
+      );
+    } catch (_) {
+      try {
+        await _remote.deleteKycDocument(ticket.documentId);
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   @override
@@ -84,11 +98,21 @@ class TailorStudioRepositoryImpl implements TailorStudioRepository {
       designId: designId,
       contentType: file.contentType,
     );
-    await _remote.uploadPresignedBytes(
-      uploadUrl: ticket.uploadUrl,
-      bytes: file.bytes,
-      contentType: file.contentType,
-    );
+    try {
+      await _remote.uploadPresignedBytes(
+        uploadUrl: ticket.uploadUrl,
+        bytes: file.bytes,
+        contentType: file.contentType,
+      );
+    } catch (_) {
+      try {
+        await _remote.deleteDesignPhoto(
+          designId: designId,
+          photoId: ticket.photoId,
+        );
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   @override
