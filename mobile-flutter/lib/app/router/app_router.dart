@@ -30,6 +30,11 @@ import '../../features/rider/presentation/pages/rider_shell_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
+import '../../features/tailor_studio/domain/entities/tailor_studio_entities.dart';
+import '../../features/tailor_studio/presentation/pages/tailor_design_form_page.dart';
+import '../../features/tailor_studio/presentation/pages/tailor_kyc_page.dart';
+import '../../features/tailor_studio/presentation/pages/tailor_profile_form_page.dart';
+import '../../features/tailor_studio/presentation/pages/tailor_showcase_photos_page.dart';
 
 /// Pure redirect function so role and gate routing can be unit tested directly.
 String? resolveAppRedirect({
@@ -165,6 +170,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const QuickScanPage(),
       ),
       GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
+      GoRoute(
+        path: '/tailor/profile',
+        builder: (_, state) => TailorProfileFormPage(
+          existingProfile: state.extra is TailorProfile
+              ? state.extra as TailorProfile
+              : null,
+        ),
+      ),
+      GoRoute(
+        path: '/tailor/photos',
+        builder: (_, __) => const TailorShowcasePhotosPage(),
+      ),
+      GoRoute(
+        path: '/tailor/kyc',
+        builder: (_, __) => const TailorKycPage(),
+      ),
+      GoRoute(
+        path: '/tailor/catalogue/new',
+        builder: (_, __) => const TailorDesignFormPage(),
+      ),
+      GoRoute(
+        path: '/tailor/catalogue/:designId',
+        builder: (_, state) => TailorDesignFormPage(
+          designId: state.pathParameters['designId'],
+          initialDesign:
+              state.extra is TailorDesign ? state.extra as TailorDesign : null,
+        ),
+      ),
       GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),
       GoRoute(
         path: '/profile/next-of-kin',

@@ -13,6 +13,88 @@ import 'package:tailorfit_mobile/features/measure/presentation/state/measure_pro
 import 'package:tailorfit_mobile/features/notifications/presentation/widgets/notification_bell_button.dart';
 import 'package:tailorfit_mobile/features/rider/presentation/pages/rider_shell_page.dart';
 import 'package:tailorfit_mobile/features/tailor/presentation/pages/tailor_shell_page.dart';
+import 'package:tailorfit_mobile/features/tailor_studio/domain/entities/tailor_studio_entities.dart';
+import 'package:tailorfit_mobile/features/tailor_studio/domain/repositories/tailor_studio_repository.dart';
+import 'package:tailorfit_mobile/features/tailor_studio/presentation/state/tailor_studio_providers.dart'
+    as studio;
+
+class _EmptyTailorStudioRepository implements TailorStudioRepository {
+  const _EmptyTailorStudioRepository();
+
+  @override
+  Future<TailorProfile?> getMyProfile() async => null;
+
+  @override
+  Future<TailorProfile> saveMyProfile(SaveTailorProfileInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> uploadShowcasePhoto(PickedUploadFile file) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteShowcasePhoto(String photoId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> uploadKycDocument({
+    required KycDocumentType type,
+    required PickedUploadFile file,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteKycDocument(String documentId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TailorProfile> submitKyc() => throw UnimplementedError();
+
+  @override
+  Future<TailorDesignPage> getMyDesigns({
+    DesignStatus? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const TailorDesignPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<TailorDesign> getMyDesign(String designId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TailorDesign> createDesign(SaveDesignInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TailorDesign> updateDesign(String designId, SaveDesignInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> archiveDesign(String designId) => throw UnimplementedError();
+
+  @override
+  Future<void> uploadDesignPhoto({
+    required String designId,
+    required PickedUploadFile file,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteDesignPhoto({
+    required String designId,
+    required String photoId,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TailorDesign> publishDesign(String designId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TailorDesign> unpublishDesign(String designId) =>
+      throw UnimplementedError();
+}
 
 class _EmptyCatalogueRepository implements CatalogueRepository {
   const _EmptyCatalogueRepository();
@@ -102,8 +184,17 @@ void main() {
 
   testWidgets('the tailor shell shows the notification bell', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: TailorShellPage())),
+      ProviderScope(
+        overrides: [
+          studio.tailorStudioRepositoryProvider
+              .overrideWithValue(const _EmptyTailorStudioRepository()),
+          studio.tailorProfileProvider.overrideWith((ref) async => null),
+          dueDiligenceStatusProvider.overrideWith((ref) async => _status),
+        ],
+        child: const MaterialApp(home: TailorShellPage()),
+      ),
     );
+    await tester.pump();
     await tester.pump();
 
     expect(find.byType(NotificationBellButton), findsOneWidget);

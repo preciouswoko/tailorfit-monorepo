@@ -38,3 +38,33 @@ class RingTLoadingView extends StatelessWidget {
     );
   }
 }
+
+/// Overlay that blocks interaction with a translucent scrim and [RingTLoadingView].
+class LoadingOverlay extends StatelessWidget {
+  final bool isLoading;
+  final String? message;
+  final Widget child;
+
+  const LoadingOverlay({
+    super.key,
+    required this.isLoading,
+    required this.child,
+    this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        if (isLoading)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.ivory.withValues(alpha: 0.78),
+              child: RingTLoadingView(message: message),
+            ),
+          ),
+      ],
+    );
+  }
+}

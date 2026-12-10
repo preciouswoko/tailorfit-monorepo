@@ -376,6 +376,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         scan = await _scanRepo.getScan(scanId);
         consecutiveNetworkErrors = 0;
       } on NetworkFailure catch (failure) {
+        if (!mounted || _cancelled) return;
         consecutiveNetworkErrors++;
         if (consecutiveNetworkErrors >= maxConsecutiveNetworkErrors ||
             attempt == _maxPollAttempts - 1) {
