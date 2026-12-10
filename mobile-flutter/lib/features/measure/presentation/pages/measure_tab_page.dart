@@ -9,8 +9,22 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/measurement_reminder_card.dart';
 import '../widgets/scan_privacy_controls_card.dart';
 import '../widgets/unit_toggle.dart';
+
+/// The Measure tab on its own screen, opened by tapping a retake reminder.
+class MeasurePage extends StatelessWidget {
+  const MeasurePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Measurements')),
+      body: const MeasureTabPage(),
+    );
+  }
+}
 
 class MeasureTabPage extends ConsumerStatefulWidget {
   const MeasureTabPage({super.key});
@@ -26,6 +40,7 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
     ref.invalidate(measurementSetsProvider);
     ref.invalidate(myScansProvider);
     ref.invalidate(hasBodyScanConsentProvider);
+    ref.invalidate(measurementReminderProvider);
     await Future.wait([
       ref
           .read(measurementSetsProvider.future)
@@ -41,6 +56,7 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
     );
     if (saved == true && mounted) {
       ref.invalidate(measurementSetsProvider);
+      ref.invalidate(measurementReminderProvider);
     }
   }
 
@@ -53,6 +69,7 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
       setState(() => _selectedSetId = null);
       ref.invalidate(measurementSetsProvider);
       ref.invalidate(myScansProvider);
+      ref.invalidate(measurementReminderProvider);
     }
   }
 
@@ -107,6 +124,10 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
                   onOpenHistory: () => context.push(
                     '/customer/measure/sets/${selectedSet.setId}/history',
                   ),
+                ),
+                const SizedBox(height: 12),
+                MeasurementReminderCard(
+                  onUpdate: () => _openManualEntry(existingSet: selectedSet),
                 ),
               ],
               const SizedBox(height: 24),

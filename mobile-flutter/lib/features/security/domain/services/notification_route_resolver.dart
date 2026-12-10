@@ -4,6 +4,9 @@
 /// Replace title matching with a typed notification payload field once the API adds one.
 abstract final class NotificationRouteResolver {
   static const String securityAlertsRoute = '/profile/security';
+  static const String measurementsRoute = '/customer/measure';
+  static const String measurementReminderTitle =
+      'Time to update your measurements';
 
   static const Set<String> securityAlertTitles = {
     'New device signed in',
@@ -18,6 +21,7 @@ abstract final class NotificationRouteResolver {
     if (securityAlertTitles.contains(normalized)) {
       return securityAlertsRoute;
     }
+    if (normalized == measurementReminderTitle) return measurementsRoute;
     return null;
   }
 

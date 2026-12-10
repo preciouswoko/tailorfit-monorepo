@@ -500,3 +500,27 @@ class ScanDataDeleted {
     required this.deletedPhotos,
   });
 }
+
+/// The customer's retake reminder (`GET /api/measurements/reminder`).
+/// [enabled] is their own choice; [serviceEnabled] is false when an admin has
+/// paused reminders for everyone. [isDue] is true once the measurements are
+/// older than the interval, whether or not reminders are on.
+class MeasurementReminder {
+  final bool enabled;
+  final bool serviceEnabled;
+  final int intervalDays;
+  final DateTime? lastMeasuredAtUtc;
+  final DateTime? dueAtUtc;
+  final bool isDue;
+  final DateTime? lastRemindedAtUtc;
+
+  const MeasurementReminder({
+    required this.enabled,
+    required this.serviceEnabled,
+    required this.intervalDays,
+    this.lastMeasuredAtUtc,
+    this.dueAtUtc,
+    required this.isDue,
+    this.lastRemindedAtUtc,
+  });
+}

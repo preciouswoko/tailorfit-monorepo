@@ -928,6 +928,70 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.MeasurementReminder", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastRemindedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("MeasurementReminders", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.MeasurementReminderSettings", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChangedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("IntervalDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MeasurementReminderSettings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = "reminders",
+                            IntervalDays = 180,
+                            IsEnabled = true
+                        });
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.MeasurementSet", b =>
                 {
                     b.Property<string>("Id")
@@ -1441,13 +1505,13 @@ namespace TailorFit.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Status", "IssuedAtUtc");
-
-                    b.HasIndex("UserId", "IssuedAtUtc");
-
                     b.HasIndex("OrderId", "UserId")
                         .IsUnique()
                         .HasFilter("\"Status\" <> 'Waived'");
+
+                    b.HasIndex("Status", "IssuedAtUtc");
+
+                    b.HasIndex("UserId", "IssuedAtUtc");
 
                     b.ToTable("FabricDamageInvoices", (string)null);
                 });

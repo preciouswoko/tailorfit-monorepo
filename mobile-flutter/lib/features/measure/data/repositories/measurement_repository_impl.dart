@@ -42,6 +42,13 @@ class MeasurementRepositoryImpl
   }
 
   @override
+  Future<MeasurementReminder> getReminder() => _remote.getReminder();
+
+  @override
+  Future<MeasurementReminder> setReminderEnabled(bool enabled) =>
+      _remote.setReminderEnabled(enabled);
+
+  @override
   Future<List<UserConsent>> getActiveConsents() => _remote.getActiveConsents();
 
   @override

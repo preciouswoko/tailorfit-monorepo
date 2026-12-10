@@ -48,6 +48,7 @@ abstract final class ApiPaths {
       '/api/measurements/sets/$setId/versions';
   static String measurementSetVersion(String setId, int number) =>
       '/api/measurements/sets/$setId/versions/$number';
+  static const String measurementReminder = '/api/measurements/reminder';
 
   static const String scans = '/api/scans';
   static const String scansMe = '/api/scans/me';

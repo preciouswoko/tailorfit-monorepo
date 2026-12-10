@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -1782,6 +1782,37 @@ components:
         source: { $ref: '#/components/schemas/MeasurementSource' }
         isEstimate: { type: boolean }
         createdAtUtc: { type: string, format: date-time }
+    MeasurementReminder:
+      type: object
+      required: [enabled, serviceEnabled, intervalDays, isDue]
+      properties:
+        enabled: { type: boolean, description: The customer's own choice; on by default }
+        serviceEnabled: { type: boolean, description: False when an admin has paused reminders for everyone }
+        intervalDays: { type: integer, minimum: 30, maximum: 730 }
+        lastMeasuredAtUtc: { type: string, format: date-time, nullable: true, description: Newest version across the customer's sets; null with no sets }
+        dueAtUtc: { type: string, format: date-time, nullable: true, description: lastMeasuredAtUtc plus the interval }
+        isDue: { type: boolean, description: True once dueAtUtc has passed, whether or not reminders are on }
+        lastRemindedAtUtc: { type: string, format: date-time, nullable: true }
+    SetMeasurementReminderRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    MeasurementReminderSettings:
+      type: object
+      required: [enabled, intervalDays]
+      properties:
+        enabled: { type: boolean }
+        intervalDays: { type: integer, minimum: 30, maximum: 730, description: 'Days after the last update before a customer is reminded; default 180' }
+        changedByUserId: { type: string, nullable: true }
+        changedAtUtc: { type: string, format: date-time, nullable: true }
+    SetMeasurementReminderSettingsRequest:
+      type: object
+      required: [enabled, intervalDays, reason]
+      properties:
+        enabled: { type: boolean }
+        intervalDays: { type: integer, minimum: 30, maximum: 730 }
+        reason: { type: string, maxLength: 500, description: Audit-logged }
     MeasurementSetSummary:
       type: object
       required: [setId, name, current, versionCount, updatedAtUtc]
@@ -4488,6 +4519,76 @@ paths:
               schema: { $ref: '#/components/schemas/MeasurementVersion' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set or version for this user }
+  /api/measurements/reminder:
+    get:
+      summary: The caller's retake reminder (Customer only)
+      description: >-
+        When the customer last updated any of their measurement sets, when a retake is due (the admin's interval after
+        that, 180 days by default) and whether they get reminded. isDue is true once the measurements are older than the
+        interval, even with reminders off, so checkout can suggest a retake before a new order.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The reminder
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementReminder' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+    put:
+      summary: Turn the caller's retake reminders on or off (Customer only)
+      description: >-
+        Reminders are on by default. While on, a customer whose newest measurements are older than the interval gets one
+        push and in-app notification ("Time to update your measurements"), and again after each further interval with no
+        update. It never carries measurements, is never emailed, and only suggests a Quick Scan when the customer holds
+        current BodyScanProcessing consent.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetMeasurementReminderRequest' }
+      responses:
+        '200':
+          description: The reminder as it is now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementReminder' }
+        '400': { description: enabled missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Changed at the same time; try again }
+  /api/admin/measurements/reminder-settings:
+    get:
+      summary: Retake reminder settings (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementReminderSettings' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Change the retake reminder settings (Admin only, audit-logged)
+      description: Turning reminders off stops them for every customer; the interval also moves every customer's due date.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetMeasurementReminderSettingsRequest' }
+      responses:
+        '200':
+          description: The settings as they are now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementReminderSettings' }
+        '400': { description: 'enabled missing, intervalDays outside 30 to 730, or missing reason' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Someone else changed the settings at the same time }
   /api/admin/pricing/rules:
     get:
       summary: Pricing rules, newest first (Admin only)

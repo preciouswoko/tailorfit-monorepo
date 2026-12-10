@@ -22,6 +22,11 @@ abstract interface class MeasurementRepository {
     required String setId,
     required int number,
   });
+
+  /// When the measurements are due for a retake, and whether reminders are on.
+  Future<MeasurementReminder> getReminder();
+
+  Future<MeasurementReminder> setReminderEnabled(bool enabled);
 }
 
 abstract interface class ScanRepository {

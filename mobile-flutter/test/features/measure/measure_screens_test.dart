@@ -107,6 +107,36 @@ class _FakeMeasurementRepo implements MeasurementRepository {
     if (error != null) throw error!;
     return detailVersion!;
   }
+
+  MeasurementReminder? reminder;
+  bool? lastReminderEnabled;
+
+  @override
+  Future<MeasurementReminder> getReminder() async {
+    if (error != null) throw error!;
+    return reminder ??
+        const MeasurementReminder(
+          enabled: true,
+          serviceEnabled: true,
+          intervalDays: 180,
+          isDue: false,
+        );
+  }
+
+  @override
+  Future<MeasurementReminder> setReminderEnabled(bool enabled) async {
+    lastReminderEnabled = enabled;
+    final current = await getReminder();
+    reminder = MeasurementReminder(
+      enabled: enabled,
+      serviceEnabled: current.serviceEnabled,
+      intervalDays: current.intervalDays,
+      lastMeasuredAtUtc: current.lastMeasuredAtUtc,
+      dueAtUtc: current.dueAtUtc,
+      isDue: current.isDue,
+    );
+    return reminder!;
+  }
 }
 
 class _FakeScanRepo implements ScanRepository {
@@ -531,5 +561,92 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(capture.calls, 1);
+  });
+
+  group('MeasurementReminderCard', () {
+    MeasurementSetSummary oneSet(DateTime updated) => MeasurementSetSummary(
+          setId: 'set-1',
+          name: 'My measurements',
+          versionCount: 1,
+          updatedAtUtc: updated,
+          current: MeasurementVersion(
+            versionId: 'v-1',
+            setId: 'set-1',
+            number: 1,
+            source: MeasurementSource.manual,
+            isEstimate: false,
+            values: const MeasurementValues(chestCm: 96),
+            createdAtUtc: updated,
+          ),
+        );
+
+    testWidgets('shows the due date and turns reminders off', (tester) async {
+      final measured = DateTime.utc(2026, 12, 1, 12);
+      final repo = _FakeMeasurementRepo(sets: [oneSet(measured)])
+        ..reminder = MeasurementReminder(
+          enabled: true,
+          serviceEnabled: true,
+          intervalDays: 180,
+          lastMeasuredAtUtc: measured,
+          dueAtUtc: measured.add(const Duration(days: 180)),
+          isDue: false,
+        );
+
+      await tester.pumpWidget(
+        _wrap(
+          const MeasureTabPage(),
+          [
+            measurementRepositoryProvider.overrideWithValue(repo),
+            scanRepositoryProvider.overrideWithValue(_FakeScanRepo()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Retake reminder'), 200,
+          scrollable: find.byType(Scrollable).first);
+
+      expect(find.text('Retake reminder'), findsOneWidget);
+      expect(find.textContaining('every 6 months'), findsOneWidget);
+      expect(find.textContaining('due 30 May 2027'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.byType(Switch), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastReminderEnabled, isFalse);
+    });
+
+    testWidgets('nudges the customer once measurements are due',
+        (tester) async {
+      final measured = DateTime.utc(2026, 1, 1, 12);
+      final repo = _FakeMeasurementRepo(sets: [oneSet(measured)])
+        ..reminder = MeasurementReminder(
+          enabled: true,
+          serviceEnabled: false,
+          intervalDays: 180,
+          lastMeasuredAtUtc: measured,
+          dueAtUtc: measured.add(const Duration(days: 180)),
+          isDue: true,
+        );
+
+      await tester.pumpWidget(
+        _wrap(
+          const MeasureTabPage(),
+          [
+            measurementRepositoryProvider.overrideWithValue(repo),
+            scanRepositoryProvider.overrideWithValue(_FakeScanRepo()),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Update Measurements'), 200,
+          scrollable: find.byType(Scrollable).first);
+
+      expect(find.text('Time to update your measurements'), findsOneWidget);
+      expect(find.text('Update Measurements'), findsOneWidget);
+      // An admin has paused reminders, so there is no switch to show.
+      expect(find.byType(Switch), findsNothing);
+    });
   });
 }

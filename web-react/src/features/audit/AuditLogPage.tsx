@@ -17,6 +17,7 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'Payout',
   'Refund',
   'FabricInvoice',
+  'MeasurementReminder',
   'PricingRule',
   'TaxRule',
   'DeliveryTariff',

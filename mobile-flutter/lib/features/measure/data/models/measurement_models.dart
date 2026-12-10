@@ -159,6 +159,18 @@ abstract final class MeasurementModels {
     );
   }
 
+  static MeasurementReminder parseReminder(Map<String, dynamic> json) {
+    return MeasurementReminder(
+      enabled: json['enabled'] as bool? ?? true,
+      serviceEnabled: json['serviceEnabled'] as bool? ?? true,
+      intervalDays: (json['intervalDays'] as num?)?.toInt() ?? 180,
+      lastMeasuredAtUtc: _parseNullableDate(json['lastMeasuredAtUtc']),
+      dueAtUtc: _parseNullableDate(json['dueAtUtc']),
+      isDue: json['isDue'] as bool? ?? false,
+      lastRemindedAtUtc: _parseNullableDate(json['lastRemindedAtUtc']),
+    );
+  }
+
   static ScanDataDeleted parseScanDataDeleted(Map<String, dynamic> json) {
     return ScanDataDeleted(
       deletedScans: (json['deletedScans'] as num?)?.toInt() ?? 0,
