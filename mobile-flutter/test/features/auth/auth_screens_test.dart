@@ -364,6 +364,10 @@ void main() {
       (tester) async {
     final authRepo = _FakeAuthRepository();
     final legalRepo = _FakeLegalRepository(withFabricAgreement: true);
+    // A tall screen, so the lazy list builds every row down to the button.
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       ProviderScope(
