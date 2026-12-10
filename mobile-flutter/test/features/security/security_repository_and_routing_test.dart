@@ -111,6 +111,12 @@ void main() {
           '/profile/security',
         );
       }
+      expect(
+        NotificationRouteResolver.routeForTitle(
+          'Time to update your measurements',
+        ),
+        '/customer/measure',
+      );
       expect(NotificationRouteResolver.routeForTitle('Order ready'), isNull);
       expect(NotificationRouteResolver.routeForTitle(null), isNull);
     });

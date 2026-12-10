@@ -56,6 +56,11 @@ final myScansProvider = FutureProvider.autoDispose<List<ScanResult>>((ref) {
   return ref.watch(scanRepositoryProvider).getMyScans();
 });
 
+final measurementReminderProvider =
+    FutureProvider.autoDispose<MeasurementReminder>((ref) {
+  return ref.watch(measurementRepositoryProvider).getReminder();
+});
+
 final hasBodyScanConsentProvider = FutureProvider.autoDispose<bool>((ref) {
   return ref.watch(scanRepositoryProvider).hasCurrentBodyScanConsent();
 });

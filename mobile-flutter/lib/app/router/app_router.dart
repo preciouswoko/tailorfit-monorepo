@@ -20,6 +20,7 @@ import '../../features/customer/presentation/pages/customer_shell_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/measure/domain/entities/measurement_entities.dart';
 import '../../features/measure/presentation/pages/manual_measurement_page.dart';
+import '../../features/measure/presentation/pages/measure_tab_page.dart';
 import '../../features/measure/presentation/pages/measurement_history_page.dart';
 import '../../features/measure/presentation/pages/quick_scan_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
@@ -145,6 +146,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           design:
               state.extra is DesignDetail ? state.extra as DesignDetail : null,
         ),
+      ),
+      GoRoute(
+        path: '/customer/measure',
+        builder: (_, __) => const MeasurePage(),
       ),
       GoRoute(
         path: '/customer/measure/manual',

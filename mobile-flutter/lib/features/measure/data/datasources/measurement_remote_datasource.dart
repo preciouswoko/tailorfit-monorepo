@@ -220,6 +220,29 @@ class MeasurementRemoteDatasource {
     }
   }
 
+  Future<MeasurementReminder> getReminder() async {
+    try {
+      final response = await _apiDio.get<Map<String, dynamic>>(
+        ApiPaths.measurementReminder,
+      );
+      return MeasurementModels.parseReminder(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<MeasurementReminder> setReminderEnabled(bool enabled) async {
+    try {
+      final response = await _apiDio.put<Map<String, dynamic>>(
+        ApiPaths.measurementReminder,
+        data: {'enabled': enabled},
+      );
+      return MeasurementModels.parseReminder(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
   Future<ScanDataDeleted> deleteMyScanData() async {
     try {
       final response = await _apiDio.delete<Map<String, dynamic>>(

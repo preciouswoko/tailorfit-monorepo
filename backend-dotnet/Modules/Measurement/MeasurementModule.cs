@@ -29,6 +29,15 @@ public static class MeasurementModule
         services.AddScoped<GetMyMeasurementSet>();
         services.AddScoped<AddMyMeasurementVersion>();
         services.AddScoped<GetMyMeasurementVersion>();
+
+        // Retake reminders: customers are reminded when their measurements are older than the admin's interval.
+        services.AddScoped<IMeasurementReminderRepository, MeasurementReminderRepository>();
+        services.AddScoped<GetMyMeasurementReminder>();
+        services.AddScoped<SetMyMeasurementReminder>();
+        services.AddScoped<GetMeasurementReminderSettings>();
+        services.AddScoped<SetMeasurementReminderSettings>();
+        services.AddScoped<MeasurementReminderSweep>();
+        services.AddHostedService<MeasurementReminderWorker>();
         return services;
     }
 }
