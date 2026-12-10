@@ -212,6 +212,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
       if (!mounted) return;
       _loadedProfile = saved;
       ref.invalidate(tailorProfileProvider);
+      ref.invalidate(tailorCatalogueControllerProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Business profile saved.')),
       );
