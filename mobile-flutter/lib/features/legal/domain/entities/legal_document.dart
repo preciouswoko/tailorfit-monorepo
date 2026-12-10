@@ -28,6 +28,11 @@ class LegalDocument {
     this.changeSummary,
   });
 
+  /// Tailors and riders pay for fabric damaged or lost through their fault.
+  static const fabricLiabilityKind = 'FabricLiability';
+
+  bool get isFabricLiability => kind == fabricLiabilityKind;
+
   TermsReference toReference() => TermsReference(kind: kind, version: version);
 }
 

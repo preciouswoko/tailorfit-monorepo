@@ -39,3 +39,16 @@ public record TermsRequiredResponse(string Error, string Code, IReadOnlyList<Ter
 {
     public const string ErrorCode = "terms_acceptance_required";
 }
+
+/// <summary>When a user accepted a version of a legal document.</summary>
+public record AgreementAcceptance(string Version, DateTimeOffset AcceptedAtUtc);
+
+/// <summary>
+/// Whether a tailor or rider accepted the Fabric Care and Liability Agreement (they pay for fabric damaged or lost
+/// through their fault). Payments checks it before invoicing them for damaged fabric.
+/// </summary>
+public interface IFabricLiabilityAgreements
+{
+    /// <summary>The newest version they accepted, or null when they never accepted one.</summary>
+    Task<AgreementAcceptance?> LatestAcceptanceAsync(string userId, CancellationToken ct = default);
+}

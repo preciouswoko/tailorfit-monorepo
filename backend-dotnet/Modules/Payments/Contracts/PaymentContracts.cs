@@ -86,3 +86,45 @@ public interface IEscrow
     /// <summary>The order's escrow balance in kobo (credits minus debits on its escrow account).</summary>
     Task<long> GetBalanceAsync(string orderId, CancellationToken ct = default);
 }
+
+/// <summary>
+/// An admin invoices the tailor or rider at fault for damaged or lost fabric. <paramref name="LiableParty"/> is
+/// "Tailor" or "Rider"; a rider needs <paramref name="TripId"/>, the trip on which they held the fabric.
+/// <paramref name="DueInDays"/> defaults to 14.
+/// </summary>
+public record IssueFabricInvoiceRequest(string? LiableParty, string? TripId, long? AmountMinor, string? Reason, int? DueInDays = null);
+
+/// <summary>Money the tailor or rider paid by bank transfer, with the transfer's reference.</summary>
+public record RecordFabricInvoicePaymentRequest(long? AmountMinor, string? Reference);
+
+public record FabricInvoiceResponse(
+    string InvoiceId,
+    string OrderId,
+    string UserId,
+    string LiableParty,
+    string? TripId,
+    long AmountMinor,
+    long PaidMinor,
+    long OutstandingMinor,
+    string Currency,
+    string Status,
+    string Reason,
+    string AgreementVersion,
+    DateTimeOffset AgreementAcceptedAtUtc,
+    DateTimeOffset IssuedAtUtc,
+    DateTimeOffset DueAtUtc,
+    string? PaymentReference,
+    DateTimeOffset? SettledAtUtc,
+    string? WaiveReason);
+
+/// <summary>One trip of the order: the rider who confirmed collecting the fabric and when it was handed on.</summary>
+public record FabricCustodyTripResponse(
+    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc);
+
+/// <summary>Who held an order's fabric, from the handover records, and the invoices already issued for it.</summary>
+public record FabricCustodyResponse(
+    string OrderId,
+    string OrderStatus,
+    string TailorUserId,
+    IReadOnlyList<FabricCustodyTripResponse> Trips,
+    IReadOnlyList<FabricInvoiceResponse> Invoices);

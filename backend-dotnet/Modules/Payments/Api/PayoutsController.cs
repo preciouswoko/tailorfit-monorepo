@@ -12,7 +12,8 @@ namespace TailorFit.Modules.Payments.Api;
 [Authorize(Roles = "Tailor,Rider")]
 [Route("api/payouts")]
 public sealed class PayoutsController(
-    ListPayoutBanks banks, GetMyPayoutAccount getAccount, SetMyPayoutAccount setAccount, ListMyPayouts listMine) : ControllerBase
+    ListPayoutBanks banks, GetMyPayoutAccount getAccount, SetMyPayoutAccount setAccount, ListMyPayouts listMine,
+    ListMyFabricInvoices listMyInvoices) : ControllerBase
 {
     [HttpGet("banks")]
     public async Task<IActionResult> Banks(CancellationToken ct)
@@ -39,6 +40,15 @@ public sealed class PayoutsController(
     public async Task<IActionResult> Mine([FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
     {
         var result = await listMine.HandleAsync(User.UserId()!, status, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Invoices for fabric damaged or lost through the caller's fault, and what is still owed.</summary>
+    [HttpGet("fabric-invoices")]
+    public async Task<IActionResult> MyFabricInvoices(
+        [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await listMyInvoices.HandleAsync(User.UserId()!, status, new PageRequest(page, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

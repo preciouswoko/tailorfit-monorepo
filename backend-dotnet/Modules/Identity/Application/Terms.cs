@@ -247,7 +247,8 @@ public sealed class LegalDocumentSeeder(ILegalDocumentRepository documents, Time
         [LegalDocumentKinds.TermsOfUse] = "TailorFit Terms of Use",
         [LegalDocumentKinds.PrivacyPolicy] = "TailorFit Privacy Policy",
         [LegalDocumentKinds.TailorAgreement] = "TailorFit Tailor Agreement",
-        [LegalDocumentKinds.RiderAgreement] = "TailorFit Rider Agreement"
+        [LegalDocumentKinds.RiderAgreement] = "TailorFit Rider Agreement",
+        [LegalDocumentKinds.FabricLiability] = FabricLiabilityText.Title
     };
 
     public async Task SeedAsync(CancellationToken ct = default)
@@ -258,8 +259,10 @@ public sealed class LegalDocumentSeeder(ILegalDocumentRepository documents, Time
             if (await documents.AnyOfKindAsync(kind, ct)) continue;
 
             var title = Titles[kind];
-            var (document, _) = LegalDocument.Publish(
-                kind, PlaceholderVersion, title, PlaceholderBody(title), null, SystemUserId, clock.GetUtcNow(), isPlaceholder: true);
+            var (document, _) = kind == LegalDocumentKinds.FabricLiability
+                ? LegalDocument.Publish(kind, FabricLiabilityText.Version, title, FabricLiabilityText.Body, null, SystemUserId, clock.GetUtcNow())
+                : LegalDocument.Publish(
+                    kind, PlaceholderVersion, title, PlaceholderBody(title), null, SystemUserId, clock.GetUtcNow(), isPlaceholder: true);
             documents.Add(document!);
             added = true;
         }
@@ -277,6 +280,50 @@ public sealed class LegalDocumentSeeder(ILegalDocumentRepository documents, Time
 
         By continuing you agree to use TailorFit honestly and lawfully, and you understand that TailorFit processes
         your account details as described in the Privacy Policy and docs/NDPA_DATA_POLICY.md.
+        """;
+}
+
+internal sealed class FabricLiabilityAgreements(ITermsAcceptanceRepository acceptances) : IFabricLiabilityAgreements
+{
+    public async Task<AgreementAcceptance?> LatestAcceptanceAsync(string userId, CancellationToken ct = default) =>
+        (await acceptances.ListForUserAsync(userId, ct))
+            .Where(a => a.Kind == LegalDocumentKinds.FabricLiability)
+            .OrderByDescending(a => a.AcceptedAtUtc)
+            .Select(a => new AgreementAcceptance(a.Version, a.AcceptedAtUtc))
+            .FirstOrDefault();
+}
+
+/// <summary>
+/// The first version of the fabric agreement tailors and riders accept ("I accept"). Seeded as real text, not a
+/// placeholder; a reviewed version is published through the admin API and everyone is asked to accept it again.
+/// </summary>
+internal static class FabricLiabilityText
+{
+    public const string Title = "Fabric Care and Liability Agreement";
+    public const string Version = "2026-12-10";
+
+    public const string Body =
+        """
+        # Fabric Care and Liability Agreement
+
+        Customers trust TailorFit with their own fabric. While the fabric is with you, you are responsible for it.
+
+        1. **While you hold it.** You hold a customer's fabric from the moment you confirm you received it (a rider
+           when they collect it with the handover PIN, a tailor when it is handed to them) until it is handed on with
+           the next PIN, or until the finished garment reaches the customer.
+        2. **You pay if it is your fault.** If the fabric or the garment made from it is damaged, lost, stolen,
+           swapped or spoiled while you hold it through your fault or negligence, you pay TailorFit the cost of
+           replacing it, so the customer can be compensated.
+        3. **How it is decided.** TailorFit decides who is at fault from the order's dispute, the handover records
+           (who confirmed each handover and when, with any photos), messages and any other evidence. You will be told
+           the decision and the reason, and you can reply through support.
+        4. **How you pay.** TailorFit sends you an invoice for the amount, by email and in the app. Pay it by bank
+           transfer by the due date on the invoice, quoting the invoice number.
+        5. **What is not your fault.** You do not pay for damage that was there before you received the fabric and
+           that you reported at the handover, or for loss caused by events outside your control that you could not
+           reasonably have prevented, such as armed robbery reported to the police.
+
+        By ticking "I accept" you agree to this agreement for every order you take on TailorFit.
         """;
 }
 

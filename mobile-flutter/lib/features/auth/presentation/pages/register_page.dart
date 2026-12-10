@@ -10,6 +10,7 @@ import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../../shared/widgets/tailorfit_text_field.dart';
 import '../../../legal/domain/entities/legal_document.dart';
 import '../../../legal/presentation/state/legal_provider.dart';
+import '../../../legal/presentation/widgets/fabric_liability_checkbox.dart';
 import '../../../legal/presentation/widgets/legal_document_sheet.dart';
 import '../../domain/entities/user_role.dart';
 import '../state/auth_controller.dart';
@@ -31,6 +32,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   UserRole _selectedRole = UserRole.customer;
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
+  bool _acceptedFabricLiability = false;
   String? _termsError;
 
   static const List<UserRole> _selfRegisterRoles = [
@@ -54,6 +56,13 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     if (!_acceptedTerms || docs.isEmpty) {
       setState(() {
         _termsError = 'Please accept the current legal documents to continue.';
+      });
+      return;
+    }
+    if (docs.any((d) => d.isFabricLiability) && !_acceptedFabricLiability) {
+      setState(() {
+        _termsError =
+            'Tick "I accept" for the fabric liability agreement to continue.';
       });
       return;
     }
@@ -113,6 +122,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       onSelected: (_) => setState(() {
                         _selectedRole = role;
                         _acceptedTerms = false;
+                        _acceptedFabricLiability = false;
                       }),
                     );
                   }).toList(),
@@ -264,6 +274,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 )
                 .toList(),
           ),
+          for (final doc in docs.where((d) => d.isFabricLiability))
+            FabricLiabilityCheckbox(
+              document: doc,
+              value: _acceptedFabricLiability,
+              onChanged: (v) => setState(() => _acceptedFabricLiability = v),
+            ),
         ],
       ),
     );
