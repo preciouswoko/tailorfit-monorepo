@@ -130,8 +130,8 @@ public class FabricInvoiceTests(TailorFitApiFactory api)
         Assert.Equal(("Waived", 0L), (body.Status, body.OutstandingMinor));
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Fabric invoice cancelled");
 
-        Assert.Equal(HttpStatusCode.Created, (await IssueAsync(admin, orderId, "Tailor", null, 12_000_00, dueInDays: 30)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await IssueAsync(admin, orderId, "Tailor", null, 1_00, dueInDays: 91)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await IssueAsync(admin, orderId, "Tailor", null, 12_000_00, dueInDays: 30)).StatusCode);
     }
 
     [Fact]
