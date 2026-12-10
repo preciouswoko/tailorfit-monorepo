@@ -429,10 +429,11 @@ class _TailorDesignFormPageState extends ConsumerState<TailorDesignFormPage> {
           .read(tailorStudioRepositoryProvider)
           .archiveDesign(design.designId);
       if (!mounted) return;
+      _mutated = true;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Design archived.')),
       );
-      await Navigator.of(context).maybePop(true);
+      Navigator.of(context).pop(true);
     } on AppFailure catch (e) {
       if (!mounted) return;
       setState(() => _bannerError = e.message);
