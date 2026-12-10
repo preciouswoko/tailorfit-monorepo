@@ -6,11 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../shared/themes/app_colors.dart';
-import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../earnings/presentation/pages/earnings_page.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../security/domain/services/notification_route_resolver.dart';
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../../tailor_orders/presentation/pages/tailor_orders_page.dart';
+import '../../../tailor_orders/presentation/state/tailor_orders_providers.dart';
 import '../../../tailor_studio/domain/entities/tailor_studio_entities.dart';
 import '../../../tailor_studio/presentation/pages/tailor_catalogue_page.dart';
 import '../../../tailor_studio/presentation/pages/tailor_studio_home_page.dart';
@@ -18,7 +22,14 @@ import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../../tailor_studio/presentation/widgets/verification_status_banner.dart';
 
 class TailorShellPage extends ConsumerStatefulWidget {
-  const TailorShellPage({super.key});
+  final String? initialTab;
+  final String? initialOrdersSegment;
+
+  const TailorShellPage({
+    super.key,
+    this.initialTab,
+    this.initialOrdersSegment,
+  });
 
   @override
   ConsumerState<TailorShellPage> createState() => _TailorShellPageState();
@@ -26,23 +37,58 @@ class TailorShellPage extends ConsumerStatefulWidget {
 
 class _TailorShellPageState extends ConsumerState<TailorShellPage>
     with WidgetsBindingObserver {
-  int _tabIndex = 0;
+  late int _tabIndex;
   StreamSubscription<RemoteMessage>? _fcmMessageSub;
   String? _lastSeenVerificationNotificationId;
+  String? _lastSeenOrderNotificationId;
 
   static const _tabs = [
     ('Atelier', Icons.dashboard_outlined),
     ('Orders', Icons.checkroom_outlined),
     ('Catalogue', Icons.collections_outlined),
-    ('Payouts', Icons.account_balance_wallet_outlined),
+    ('Earnings', Icons.account_balance_wallet_outlined),
     ('Profile', Icons.person_outline),
   ];
+
+  static int _tabIndexFromQuery(String? tab) => switch (tab?.toLowerCase()) {
+        'orders' => 1,
+        'catalogue' => 2,
+        'earnings' || 'payouts' => 3,
+        'profile' => 4,
+        _ => 0,
+      };
 
   @override
   void initState() {
     super.initState();
+    _tabIndex = _tabIndexFromQuery(widget.initialTab);
     WidgetsBinding.instance.addObserver(this);
     _attachPushListener();
+    _applyInitialSegment(widget.initialOrdersSegment);
+  }
+
+  @override
+  void didUpdateWidget(covariant TailorShellPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab &&
+        widget.initialTab != null) {
+      setState(() => _tabIndex = _tabIndexFromQuery(widget.initialTab));
+    }
+    if (widget.initialOrdersSegment != oldWidget.initialOrdersSegment &&
+        widget.initialOrdersSegment != null) {
+      _applyInitialSegment(widget.initialOrdersSegment);
+    }
+  }
+
+  void _applyInitialSegment(String? segmentQuery) {
+    final segment = TailorOrderSegment.fromQuery(segmentQuery);
+    if (segment == null) return;
+    Future.microtask(() {
+      if (!mounted) return;
+      ref
+          .read(tailorOrdersQueueControllerProvider.notifier)
+          .selectSegment(segment, forceRefresh: true);
+    });
   }
 
   void _attachPushListener() {
@@ -50,9 +96,14 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
       _fcmMessageSub = FirebaseMessaging.onMessage.listen((message) {
         final title =
             message.notification?.title ?? message.data['title']?.toString();
-        if (TailorVerificationNotifications.isVerificationTitle(title) &&
-            mounted) {
+        if (!mounted) return;
+        if (TailorVerificationNotifications.isVerificationTitle(title)) {
           ref.invalidate(tailorProfileProvider);
+        }
+        if (NotificationRouteResolver.isTailorOrderNotificationTitle(title)) {
+          ref
+              .read(tailorOrdersQueueControllerProvider.notifier)
+              .refresh(silent: true);
         }
       });
     } catch (_) {
@@ -64,6 +115,9 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       ref.invalidate(tailorProfileProvider);
+      ref
+          .read(tailorOrdersQueueControllerProvider.notifier)
+          .refresh(silent: true);
     }
   }
 
@@ -74,12 +128,25 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
     super.dispose();
   }
 
-  void _checkNotificationForVerification(NotificationsState next) {
+  void _handleNotificationsUpdate(NotificationsState next) {
     for (final item in next.items) {
       if (TailorVerificationNotifications.isVerificationTitle(item.title)) {
         if (_lastSeenVerificationNotificationId != item.id) {
           _lastSeenVerificationNotificationId = item.id;
           ref.invalidate(tailorProfileProvider);
+        }
+        break;
+      }
+    }
+    for (final item in next.items) {
+      if (NotificationRouteResolver.isTailorOrderNotificationTitle(
+        item.title,
+      )) {
+        if (_lastSeenOrderNotificationId != item.id) {
+          _lastSeenOrderNotificationId = item.id;
+          ref
+              .read(tailorOrdersQueueControllerProvider.notifier)
+              .refresh(silent: true);
         }
         break;
       }
@@ -90,10 +157,9 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
   Widget build(BuildContext context) {
     ref.listen<NotificationsState>(
       notificationsControllerProvider,
-      (_, next) => _checkNotificationForVerification(next),
+      (_, next) => _handleNotificationsUpdate(next),
     );
 
-    final email = ref.watch(authControllerProvider).session?.email ?? '';
     final profileAsync = ref.watch(tailorProfileProvider);
     final current = _tabs[_tabIndex];
 
@@ -132,13 +198,7 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
                 ),
                 ExcludeFocus(
                   excluding: _tabIndex != 1,
-                  child: _TailorPlaceholderTab(
-                    icon: Icons.checkroom_outlined,
-                    title: 'Tailor Orders',
-                    subtitle:
-                        'Incoming orders and production tracking arrive next.',
-                    email: email,
-                  ),
+                  child: const TailorOrdersPage(),
                 ),
                 ExcludeFocus(
                   excluding: _tabIndex != 2,
@@ -146,12 +206,9 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
                 ),
                 ExcludeFocus(
                   excluding: _tabIndex != 3,
-                  child: _TailorPlaceholderTab(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Tailor Payouts',
-                    subtitle:
-                        'Earnings history and payout bank accounts arrive next.',
-                    email: email,
+                  child: EarningsPage(
+                    onOpenOrder: (orderId) =>
+                        context.push('/tailor/orders/$orderId'),
                   ),
                 ),
                 ExcludeFocus(
@@ -177,53 +234,6 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
               ),
             )
             .toList(),
-      ),
-    );
-  }
-}
-
-class _TailorPlaceholderTab extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String email;
-
-  const _TailorPlaceholderTab({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.email,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 52, color: AppColors.oxblood),
-            const SizedBox(height: 16),
-            Text(title, style: AppTextStyles.heading(fontSize: 24)),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              style: AppTextStyles.body(color: AppColors.muted),
-              textAlign: TextAlign.center,
-            ),
-            if (email.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Signed in as $email',
-                style: AppTextStyles.body(
-                  color: AppColors.muted,
-                  fontSize: 12.5,
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

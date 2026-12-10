@@ -17,6 +17,7 @@ import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
+import '../../features/earnings/presentation/pages/payout_account_form_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/measure/domain/entities/measurement_entities.dart';
 import '../../features/measure/presentation/pages/manual_measurement_page.dart';
@@ -31,6 +32,7 @@ import '../../features/rider/presentation/pages/rider_shell_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
+import '../../features/tailor_orders/presentation/pages/tailor_order_detail_page.dart';
 import '../../features/tailor_studio/domain/entities/tailor_studio_entities.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_design_form_page.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_kyc_page.dart';
@@ -174,7 +176,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/customer/measure/scan',
         builder: (_, __) => const QuickScanPage(),
       ),
-      GoRoute(path: '/tailor', builder: (_, __) => const TailorShellPage()),
+      GoRoute(
+        path: '/tailor',
+        builder: (_, state) => TailorShellPage(
+          initialTab: state.uri.queryParameters['tab'],
+          initialOrdersSegment: state.uri.queryParameters['segment'],
+        ),
+      ),
+      GoRoute(
+        path: '/tailor/orders/:orderId',
+        builder: (_, state) => TailorOrderDetailPage(
+          orderId: state.pathParameters['orderId']!,
+        ),
+      ),
       GoRoute(
         path: '/tailor/profile',
         builder: (_, state) => TailorProfileFormPage(
@@ -233,6 +247,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/security',
         builder: (_, __) => const SecurityAlertsPage(),
+      ),
+      GoRoute(
+        path: '/profile/payout-account',
+        builder: (_, __) => const PayoutAccountFormPage(),
       ),
     ],
   );

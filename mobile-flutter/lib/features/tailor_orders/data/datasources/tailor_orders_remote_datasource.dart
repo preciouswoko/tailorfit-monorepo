@@ -1,0 +1,77 @@
+import 'package:dio/dio.dart';
+
+import '../../../../core/constants/api_paths.dart';
+import '../../../../core/network/dio_error_mapper.dart';
+import '../../domain/entities/tailor_order_entities.dart';
+import '../models/tailor_order_models.dart';
+
+class TailorOrdersRemoteDatasource {
+  final Dio _dio;
+
+  TailorOrdersRemoteDatasource(this._dio);
+
+  Future<OrderPage> listMyOrders({
+    OrderGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        ApiPaths.ordersMe,
+        queryParameters: {
+          if (group != null) 'group': group.apiValue,
+          'page': page < 1 ? 1 : page,
+          'pageSize': pageSize.clamp(1, 50),
+        },
+      );
+      return TailorOrderModels.parsePage(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderDetail> getOrderDetail(String orderId) async {
+    try {
+      final response =
+          await _dio.get<Map<String, dynamic>>(ApiPaths.order(orderId));
+      return TailorOrderModels.parseDetail(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderTimeline> getOrderTimeline(String orderId) async {
+    try {
+      final response =
+          await _dio.get<Map<String, dynamic>>(ApiPaths.orderTimeline(orderId));
+      return TailorOrderModels.parseTimeline(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderTimeline> transitionOrder({
+    required String orderId,
+    required OrderTransitionRequest request,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderTransitions(orderId),
+        data: request.toJson(),
+      );
+      return TailorOrderModels.parseTimeline(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderTracking> getOrderTracking(String orderId) async {
+    try {
+      final response =
+          await _dio.get<Map<String, dynamic>>(ApiPaths.orderTracking(orderId));
+      return TailorOrderModels.parseOrderTracking(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+}

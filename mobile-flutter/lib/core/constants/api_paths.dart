@@ -80,5 +80,21 @@ abstract final class ApiPaths {
   static String notificationRead(String notificationId) =>
       '/api/notifications/$notificationId/read';
 
+  static const String ordersMe = '/api/orders/me';
+  static String order(String orderId) => '/api/orders/$orderId';
+  static String orderTimeline(String orderId) =>
+      '/api/orders/$orderId/timeline';
+  static String orderTransitions(String orderId) =>
+      '/api/orders/$orderId/transitions';
+  static String orderTracking(String orderId) =>
+      '/api/orders/$orderId/tracking';
+
+  static const String payoutBanks = '/api/payouts/banks';
+  static const String payoutAccount = '/api/payouts/account';
+  static const String payoutsMe = '/api/payouts/me';
+  static const String payoutFabricInvoices = '/api/payouts/fabric-invoices';
+
+  static const String supportTickets = '/api/support/tickets';
+
   static const String realtimeHub = '/hubs/tailorfit';
 }

@@ -1,0 +1,656 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../shared/themes/app_colors.dart';
+import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../../shared/widgets/state_views.dart';
+import '../../domain/entities/earnings_entities.dart';
+import '../state/earnings_providers.dart';
+
+/// Shared Earnings tab used by Tailor Studio (T18) and Rider (T22).
+class EarningsPage extends ConsumerStatefulWidget {
+  final ValueChanged<String> onOpenOrder;
+
+  const EarningsPage({
+    super.key,
+    required this.onOpenOrder,
+  });
+
+  @override
+  ConsumerState<EarningsPage> createState() => _EarningsPageState();
+}
+
+class _EarningsPageState extends ConsumerState<EarningsPage> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
+      ref.read(earningsFeedControllerProvider.notifier).loadMorePayouts();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(payoutAccountProvider);
+    await ref
+        .read(earningsFeedControllerProvider.notifier)
+        .refreshAll(silent: true);
+  }
+
+  Future<void> _openPayoutAccountForm() async {
+    final changed = await context.push<bool>('/profile/payout-account');
+    if (changed == true && mounted) {
+      ref.invalidate(payoutAccountProvider);
+    }
+  }
+
+  Future<void> _openInvoiceSupportDialog(FabricInvoice invoice) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _InvoiceSupportDialog(invoice: invoice),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Support ticket sent. Our team will respond shortly.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accountAsync = ref.watch(payoutAccountProvider);
+    final feed = ref.watch(earningsFeedControllerProvider);
+    final controller = ref.read(earningsFeedControllerProvider.notifier);
+
+    return RefreshIndicator(
+      color: AppColors.oxblood,
+      onRefresh: _refresh,
+      child: ListView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          Text('Payout account', style: AppTextStyles.heading(fontSize: 20)),
+          const SizedBox(height: 10),
+          accountAsync.when(
+            loading: () => const SizedBox(
+              height: 110,
+              child: RingTLoadingView(message: 'Loading payout account...'),
+            ),
+            error: (error, _) => ErrorStateView(
+              error: error,
+              onRetry: () => ref.invalidate(payoutAccountProvider),
+            ),
+            data: (account) => _PayoutAccountCard(
+              account: account,
+              onSetOrChange: _openPayoutAccountForm,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text('Payouts', style: AppTextStyles.heading(fontSize: 20)),
+          const SizedBox(height: 10),
+          _buildPayoutsSection(feed, controller),
+          const SizedBox(height: 24),
+          Text(
+            'Fabric damage invoices',
+            style: AppTextStyles.heading(fontSize: 20),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _InvoiceFilterChip(
+                  label: 'All',
+                  selected: feed.invoiceFilter == null,
+                  onTap: () => controller.setInvoiceFilter(null),
+                ),
+                const SizedBox(width: 8),
+                for (final status in FabricInvoiceStatus.values) ...[
+                  _InvoiceFilterChip(
+                    label: status.label,
+                    selected: feed.invoiceFilter == status,
+                    onTap: () => controller.setInvoiceFilter(status),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildInvoicesSection(feed, controller),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPayoutsSection(
+    EarningsFeedState feed,
+    EarningsFeedController controller,
+  ) {
+    if (feed.payoutsError != null && feed.payouts.isEmpty) {
+      return ErrorStateView(
+        error: feed.payoutsError!,
+        onRetry: () => controller.loadPayouts(),
+      );
+    }
+    if (feed.payoutsLoading && feed.payouts.isEmpty) {
+      return const SizedBox(
+        height: 120,
+        child: RingTLoadingView(message: 'Loading payouts...'),
+      );
+    }
+    if (feed.payouts.isEmpty) {
+      return const EmptyStateView(
+        icon: Icons.account_balance_wallet_outlined,
+        title: 'No payouts yet',
+        message: 'Your order advances and balances will appear here.',
+      );
+    }
+
+    return Column(
+      children: [
+        for (final payout in feed.payouts) ...[
+          _PayoutRowCard(
+            payout: payout,
+            onTap: () => widget.onOpenOrder(payout.orderId),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (feed.payoutsLoadingMore)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: RingTLoadingView(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildInvoicesSection(
+    EarningsFeedState feed,
+    EarningsFeedController controller,
+  ) {
+    if (feed.invoicesError != null && feed.invoices.isEmpty) {
+      return ErrorStateView(
+        error: feed.invoicesError!,
+        onRetry: () => controller.loadInvoices(),
+      );
+    }
+    if (feed.invoicesLoading && feed.invoices.isEmpty) {
+      return const SizedBox(
+        height: 120,
+        child: RingTLoadingView(message: 'Loading fabric invoices...'),
+      );
+    }
+    if (feed.invoices.isEmpty) {
+      return const EmptyStateView(
+        icon: Icons.description_outlined,
+        title: 'No fabric damage invoices',
+        message: 'Any fabric liability invoices will appear here.',
+      );
+    }
+
+    return Column(
+      children: [
+        for (final invoice in feed.invoices) ...[
+          _FabricInvoiceCard(
+            invoice: invoice,
+            onContactSupport: () => _openInvoiceSupportDialog(invoice),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+class _PayoutAccountCard extends StatelessWidget {
+  final PayoutAccount? account;
+  final VoidCallback onSetOrChange;
+
+  const _PayoutAccountCard({
+    required this.account,
+    required this.onSetOrChange,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (account == null) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'No payout account set yet',
+                style: AppTextStyles.label(fontSize: 15),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Add your Nigerian bank account so TailorFit can send your advances and balances.',
+                style: AppTextStyles.body(
+                  color: AppColors.muted,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                key: const Key('set_payout_account_button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.oxblood,
+                  foregroundColor: AppColors.ivory,
+                ),
+                onPressed: onSetOrChange,
+                child: const Text('Set payout account'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final acc = account!;
+    return Card(
+      key: const Key('payout_account_card'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    acc.bankName,
+                    style: AppTextStyles.heading(fontSize: 18),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('change_payout_account_button'),
+                  onPressed: onSetOrChange,
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+            Text(
+              '${acc.accountNumberMasked} • ${acc.accountName}',
+              style: AppTextStyles.body(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Payouts go here from ${_formatDayMonthTime(acc.payableFromUtc.toLocal())}',
+              style: AppTextStyles.body(
+                color: AppColors.muted,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PayoutRowCard extends StatelessWidget {
+  final PayoutItem payout;
+  final VoidCallback onTap;
+
+  const _PayoutRowCard({
+    required this.payout,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final note =
+        payout.blockedReason ?? payout.holdReason ?? payout.failureReason;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        key: Key('payout_row_${payout.payoutId}'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      payout.purpose.plainLabel,
+                      style: AppTextStyles.label(fontSize: 14.5),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    CurrencyFormatter.formatNaira(payout.amountMinor),
+                    style: AppTextStyles.label(
+                      color: AppColors.oxblood,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.champagne.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      payout.status.label,
+                      style: AppTextStyles.label(
+                        color: AppColors.oxblood,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Order ${payout.orderId}',
+                      style: AppTextStyles.body(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              if (note != null && note.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  note.trim(),
+                  style: AppTextStyles.body(
+                    fontSize: 12.5,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FabricInvoiceCard extends StatelessWidget {
+  final FabricInvoice invoice;
+  final VoidCallback onContactSupport;
+
+  const _FabricInvoiceCard({
+    required this.invoice,
+    required this.onContactSupport,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final acceptedDate =
+        _formatDayMonthYear(invoice.agreementAcceptedAtUtc.toLocal());
+    final dueDate = _formatDayMonthYear(invoice.dueAtUtc.toLocal());
+
+    return Card(
+      key: Key('fabric_invoice_card_${invoice.invoiceId}'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    invoice.invoiceId,
+                    style: AppTextStyles.heading(fontSize: 17),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: invoice.status == FabricInvoiceStatus.unpaid
+                        ? AppColors.error.withValues(alpha: 0.12)
+                        : AppColors.champagne.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    invoice.status.label,
+                    style: AppTextStyles.label(
+                      color: invoice.status == FabricInvoiceStatus.unpaid
+                          ? AppColors.error
+                          : AppColors.oxblood,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Order ${invoice.orderId} • Due $dueDate',
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Amount: ${CurrencyFormatter.formatNaira(invoice.amountMinor)} • Outstanding: ${CurrencyFormatter.formatNaira(invoice.outstandingMinor)}',
+              style: AppTextStyles.label(fontSize: 13.5),
+            ),
+            const SizedBox(height: 8),
+            Text(invoice.reason, style: AppTextStyles.body(fontSize: 13.5)),
+            const SizedBox(height: 8),
+            Text(
+              'Under the Fabric Care and Liability Agreement v${invoice.agreementVersion} you accepted on $acceptedDate',
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Quote ${invoice.invoiceId} when you pay. Contact support if this is wrong.',
+              style: AppTextStyles.body(fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: Key('invoice_support_button_${invoice.invoiceId}'),
+              onPressed: onContactSupport,
+              icon: const Icon(Icons.support_agent_outlined, size: 18),
+              label: const Text('Contact support'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InvoiceFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _InvoiceFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: AppColors.oxblood,
+      backgroundColor: AppColors.card,
+      label: Text(
+        label,
+        style: AppTextStyles.label(
+          color: selected ? AppColors.ivory : AppColors.ink,
+          fontSize: 12.5,
+        ),
+      ),
+    );
+  }
+}
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String _formatDayMonthTime(DateTime date) {
+  final hh = date.hour.toString().padLeft(2, '0');
+  final mm = date.minute.toString().padLeft(2, '0');
+  return '${date.day} ${_months[date.month - 1]}, $hh:$mm';
+}
+
+String _formatDayMonthYear(DateTime date) {
+  return '${date.day} ${_months[date.month - 1]} ${date.year}';
+}
+
+class _InvoiceSupportDialog extends ConsumerStatefulWidget {
+  final FabricInvoice invoice;
+
+  const _InvoiceSupportDialog({required this.invoice});
+
+  @override
+  ConsumerState<_InvoiceSupportDialog> createState() =>
+      _InvoiceSupportDialogState();
+}
+
+class _InvoiceSupportDialogState extends ConsumerState<_InvoiceSupportDialog> {
+  final _descCtrl = TextEditingController();
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final desc = _descCtrl.text.trim();
+    if (desc.isEmpty) {
+      setState(() => _errorText = 'Please enter a message.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+    try {
+      await ref.read(earningsRepositoryProvider).createSupportTicket(
+            orderId: widget.invoice.orderId,
+            subject: 'Fabric damage invoice ${widget.invoice.invoiceId}',
+            description: desc,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = failure.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Contact support (${widget.invoice.invoiceId})'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tell our team what happened with order ${widget.invoice.orderId}.',
+            style: AppTextStyles.body(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('invoice_support_description_field'),
+            controller: _descCtrl,
+            maxLines: 4,
+            enabled: !_submitting,
+            decoration: InputDecoration(
+              labelText: 'Message',
+              hintText: 'Explain why this invoice is wrong or add details',
+              errorText: _errorText,
+            ),
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('submit_invoice_support_button'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Send ticket'),
+        ),
+      ],
+    );
+  }
+}

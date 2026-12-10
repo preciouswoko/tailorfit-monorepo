@@ -54,7 +54,11 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
     if (route == null) return;
     final auth = ref.read(authControllerProvider);
     if (auth.status == AuthStatus.authenticated) {
-      ref.read(appRouterProvider).push(route);
+      if (route.startsWith('/tailor?')) {
+        ref.read(appRouterProvider).go(route);
+      } else {
+        ref.read(appRouterProvider).push(route);
+      }
     }
   }
 

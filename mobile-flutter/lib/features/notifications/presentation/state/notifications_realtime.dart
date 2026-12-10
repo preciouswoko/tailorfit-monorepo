@@ -13,7 +13,7 @@ import 'notifications_provider.dart';
 final realtimeNotificationServiceProvider =
     Provider<RealtimeNotificationService>((ref) {
   final service = RealtimeNotificationService();
-  ref.onDispose(service.disconnect);
+  ref.onDispose(service.dispose);
   return service;
 });
 
@@ -68,20 +68,20 @@ class NotificationsRealtimeBinder with WidgetsBindingObserver {
       await _ref.read(realtimeNotificationServiceProvider).disconnect();
       final config = _ref.read(appConfigProvider);
       await _ref.read(realtimeNotificationServiceProvider).connect(
-        hubUrl: '${config.apiBaseUrl}${ApiPaths.realtimeHub}',
-        accessTokenFactory: () async {
-          final tokens = await _ref.read(tokenStorageProvider).read();
-          return tokens?.accessToken ?? '';
-        },
-        onNotification: (_) {
-          // Never log or surface the payload here: notification bodies are private.
-          unawaited(
-            _ref
-                .read(notificationsControllerProvider.notifier)
-                .refresh(silent: true),
+            hubUrl: '${config.apiBaseUrl}${ApiPaths.realtimeHub}',
+            accessTokenFactory: () async {
+              final tokens = await _ref.read(tokenStorageProvider).read();
+              return tokens?.accessToken ?? '';
+            },
+            onNotification: (_) {
+              // Never log or surface the payload here: notification bodies are private.
+              unawaited(
+                _ref
+                    .read(notificationsControllerProvider.notifier)
+                    .refresh(silent: true),
+              );
+            },
           );
-        },
-      );
     } catch (error) {
       _connectedUserId = null;
       // Connection failures (offline, hub down) must never block sign-in.
