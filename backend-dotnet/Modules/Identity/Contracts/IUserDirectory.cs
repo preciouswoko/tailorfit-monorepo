@@ -22,4 +22,13 @@ public interface IUserDirectory
 
     /// <summary>Counts of users in each role.</summary>
     Task<UserRoleCounts> CountByRoleAsync(CancellationToken ct = default);
+
+    /// <summary>Contact details for these users, for admin screens. Unknown ids are left out.</summary>
+    Task<IReadOnlyList<UserContact>> GetContactsAsync(IReadOnlyCollection<string> userIds, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ids of up to <paramref name="limit"/> users whose email, name or phone number contains <paramref name="term"/>
+    /// (case-insensitive), so admin searches can find a person's orders or tickets.
+    /// </summary>
+    Task<IReadOnlyList<string>> SearchUserIdsAsync(string term, int limit, CancellationToken ct = default);
 }

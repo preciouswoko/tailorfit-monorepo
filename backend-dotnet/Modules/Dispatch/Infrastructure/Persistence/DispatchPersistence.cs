@@ -171,10 +171,11 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
     }
 
     public async Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> SearchAsync(
-        LegStatus? status, PageRequest page, CancellationToken ct = default)
+        LegStatus? status, string? orderId, PageRequest page, CancellationToken ct = default)
     {
         var query = Legs.AsNoTracking();
         if (status is not null) query = query.Where(l => l.Status == status);
+        if (orderId is not null) query = query.Where(l => l.OrderId == orderId);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(l => l.CreatedAtUtc).ThenBy(l => l.Id)
             .Skip(page.Skip).Take(page.PageSize)

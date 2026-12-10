@@ -14,9 +14,10 @@ namespace TailorFit.Modules.Dispatch.Api;
 public sealed class AdminTripsController(ListTrips list, GetTrip get, ReassignTrip reassign) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    public async Task<IActionResult> List(
+        [FromQuery] string? status, [FromQuery] string? orderId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
     {
-        var result = await list.HandleAsync(status, new PageRequest(page, pageSize), ct);
+        var result = await list.HandleAsync(status, orderId, new PageRequest(page, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

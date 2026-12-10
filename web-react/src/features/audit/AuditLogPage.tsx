@@ -9,9 +9,14 @@ import {
 
 const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'All',
+  'Order',
+  'SupportTicket',
   'Tailor',
   'Rider',
   'DeliveryTrip',
+  'Payout',
+  'Refund',
+  'FabricInvoice',
   'PricingRule',
   'TaxRule',
   'DeliveryTariff',
@@ -22,6 +27,8 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'User',
 ];
 const ACTIONS = [
+  'order.moved_by_admin',
+  'support.ticket_resolved',
   'tailor.verified',
   'tailor.rejected',
   'rider.verified',

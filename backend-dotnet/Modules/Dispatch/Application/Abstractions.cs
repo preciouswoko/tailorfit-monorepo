@@ -27,8 +27,9 @@ public interface IDeliveryLegRepository
     Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> ListForRiderAsync(
         string riderUserId, IReadOnlyCollection<LegStatus> statuses, PageRequest page, CancellationToken ct = default);
 
-    /// <summary>All trips, optionally in one status, newest first, untracked.</summary>
-    Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> SearchAsync(LegStatus? status, PageRequest page, CancellationToken ct = default);
+    /// <summary>All trips, optionally in one status and for one order, newest first, untracked.</summary>
+    Task<(IReadOnlyList<DeliveryLeg> Items, int Total)> SearchAsync(
+        LegStatus? status, string? orderId, PageRequest page, CancellationToken ct = default);
 
     /// <summary>Trips completed at or after <paramref name="since"/> with a rider, oldest first, untracked.</summary>
     Task<IReadOnlyList<DeliveryLeg>> ListCompletedSinceAsync(DateTimeOffset since, int limit, CancellationToken ct = default);

@@ -17,6 +17,8 @@ public static class OrdersModule
         services.AddScoped<PlaceOrder>();
         services.AddScoped<GetOrder>();
         services.AddScoped<ListMyOrders>();
+        services.AddScoped<ListAdminOrders>();
+        services.AddScoped<GetAdminOrder>();
         services.AddScoped<OrderStateMachine>();
         services.AddScoped<IOrderWorkflow, OrderWorkflow>();
         services.AddScoped<GetOrderTimeline>();

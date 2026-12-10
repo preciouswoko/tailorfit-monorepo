@@ -71,6 +71,28 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public Task<string?> GetRoleAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<UserContact>> GetContactsAsync(IReadOnlyCollection<string> userIds, CancellationToken ct = default)
+    {
+        if (userIds.Count == 0) return [];
+        return await Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
+            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<string>> SearchUserIdsAsync(string term, int limit, CancellationToken ct = default)
+    {
+        var lowered = term.Trim().ToLowerInvariant();
+        if (lowered.Length == 0) return [];
+        return await Users.AsNoTracking()
+            .Where(u => u.Email.ToLower().Contains(lowered)
+                || u.FullName.ToLower().Contains(lowered)
+                || (u.PhoneNumber != null && u.PhoneNumber.Contains(lowered)))
+            .OrderBy(u => u.Id)
+            .Take(limit)
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<string>> GetEmailsByRoleAsync(string role, CancellationToken ct = default)
     {
         var query = Users.AsNoTracking();

@@ -3,12 +3,14 @@ import { RingTLoader } from '../components/RingTLoader';
 import { SignInPage } from '../features/auth/SignInPage';
 import { useAuth } from '../features/auth/AuthContext';
 import { OverviewPage } from '../features/overview/OverviewPage';
-import { PlaceholderPage } from '../features/overview/PlaceholderPage';
 import { UsersPage } from '../features/users/UsersPage';
 import { AuditLogPage } from '../features/audit/AuditLogPage';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { BroadcastPage } from '../features/broadcast/BroadcastPage';
 import { PayoutsPage } from '../features/payouts/PayoutsPage';
+import { OrdersPage } from '../features/orders/OrdersPage';
+import { OrderDetailPage } from '../features/orders/OrderDetailPage';
+import { SupportPage } from '../features/support/SupportPage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
@@ -39,8 +41,9 @@ export function AppRoutes() {
           <Route path="/users" element={<UsersPage />} />
           <Route path="/compliance" element={<CompliancePage />} />
           <Route path="/audit" element={<AuditLogPage />} />
-          <Route path="/orders" element={<PlaceholderPage title="Orders & Logistics" />} />
-          <Route path="/support" element={<PlaceholderPage title="Support & Disputes" />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="/support" element={<SupportPage />} />
           <Route path="/payouts" element={<PayoutsPage />} />
           <Route path="/broadcast" element={<BroadcastPage />} />
         </Route>

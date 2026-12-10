@@ -1,0 +1,33 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TailorFit.BuildingBlocks.Api;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Orders.Application;
+
+namespace TailorFit.Modules.Orders.Api;
+
+/// <summary>
+/// Operations look up any order (T26). Admins move orders through <c>POST /api/orders/{id}/transitions</c>, which
+/// audit-logs every admin move.
+/// </summary>
+[ApiController]
+[Authorize(Roles = "Admin")]
+[Route("api/admin/orders")]
+public sealed class AdminOrdersController(ListAdminOrders list, GetAdminOrder get) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List(
+        [FromQuery] string? status, [FromQuery] string? group, [FromQuery] string? search,
+        [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await list.HandleAsync(status, group, search, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("{orderId}")]
+    public async Task<IActionResult> Get(string orderId, CancellationToken ct)
+    {
+        var result = await get.HandleAsync(orderId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+}

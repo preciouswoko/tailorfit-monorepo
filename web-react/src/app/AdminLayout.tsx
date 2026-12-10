@@ -39,8 +39,14 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     sub: 'Guarantor checks, blacklist and security alerts.',
   },
   '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
-  '/orders': { title: 'Orders & Logistics', sub: 'Marketplace orders and delivery dispatch.' },
-  '/support': { title: 'Support & Disputes', sub: 'Cross-role problem queue and resolutions.' },
+  '/orders': {
+    title: 'Orders & Logistics',
+    sub: 'Every order with its stage, tailor and riders. Open one to settle a dispute, move a trip or refund.',
+  },
+  '/support': {
+    title: 'Support & Disputes',
+    sub: 'Tickets from customers, tailors and riders, and orders paused by a dispute.',
+  },
   '/payouts': {
     title: 'Escrow, Payouts & Refunds',
     sub: 'Escrow held, tailor and rider payouts, customer refunds, fabric damage invoices and pricing rules.',
@@ -57,7 +63,8 @@ export function AdminLayout() {
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
 
-  const heading = HEADINGS[location.pathname] ?? HEADINGS['/overview'];
+  const section = `/${location.pathname.split('/')[1] ?? ''}`;
+  const heading = HEADINGS[section] ?? HEADINGS['/overview'];
 
   const handleSignOut = async () => {
     setSigningOut(true);

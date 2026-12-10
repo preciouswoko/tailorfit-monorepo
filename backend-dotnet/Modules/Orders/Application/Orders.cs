@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Orders.Domain;
@@ -177,15 +178,27 @@ public static class OrderNotices
     }
 }
 
-/// <summary>A signed-in customer, tailor, rider or admin moves an order.</summary>
-public sealed class TransitionOrder(OrderStateMachine machine)
+/// <summary>
+/// A signed-in customer, tailor, rider or admin moves an order. An admin's move is an override (resolving a dispute,
+/// recording a handover by hand, cancelling), so it is also written to the audit log (T26).
+/// </summary>
+public sealed class TransitionOrder(OrderStateMachine machine, IAuditLog audit)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(
         string userId, string role, string orderId, OrderTransitionRequest request, CancellationToken ct = default)
     {
         var actor = OrderActors.FromRole(role);
         if (actor is null) return Error.NotFound();
-        return await machine.MoveAsync(orderId, request.To, actor.Value, userId, request.Reason, request.CompletionDate, ct);
+        var result = await machine.MoveAsync(orderId, request.To, actor.Value, userId, request.Reason, request.CompletionDate, ct);
+
+        if (result.IsSuccess && actor == OrderActor.Admin)
+        {
+            var latest = result.Value!.Events[^1];
+            await audit.RecordAsync(
+                userId, AuditActions.OrderMovedByAdmin, AuditSubjectTypes.Order, orderId,
+                $"{latest.FromStatus} -> {latest.ToStatus}: {latest.Reason}", ct);
+        }
+        return result;
     }
 }
 

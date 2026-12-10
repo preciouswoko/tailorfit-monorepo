@@ -49,6 +49,7 @@ export function ReasonAction({
   maxLength,
   danger = false,
   placeholder,
+  fieldLabel = 'Reason (required)',
   onConfirm,
 }: {
   label: string;
@@ -56,6 +57,7 @@ export function ReasonAction({
   maxLength: number;
   danger?: boolean;
   placeholder?: string;
+  fieldLabel?: string;
   onConfirm: (reason: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState('');
@@ -100,7 +102,7 @@ export function ReasonAction({
       ) : (
         <>
           <label className="tf-field">
-            <span>Reason (required)</span>
+            <span>{fieldLabel}</span>
             <textarea
               className="tf-textarea"
               maxLength={maxLength}

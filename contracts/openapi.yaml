@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -579,8 +579,57 @@ components:
       properties:
         action:
           type: string
+          description: What support did (case-insensitive). Kept at the start of the resolution note.
           enum: [ApproveFreeRemake, IssueRefund, ReleaseEscrow, ReassignTailor, ReassignRider, UnlockScanQuota, GeneralResolve]
-        resolutionNote: { type: string }
+        resolutionNote: { type: string, minLength: 1, maxLength: 2000, description: Sent to the requester in-app and by email }
+    TicketStatus:
+      type: string
+      enum: [Open, Resolved]
+    Ticket:
+      type: object
+      required: [id, userId, role, subject, description, status, createdAtUtc]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        role: { type: string }
+        orderId: { type: string, nullable: true }
+        subject: { type: string }
+        description: { type: string }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        resolutionNote: { type: string, nullable: true, description: '"{action}: {note}" once resolved' }
+        createdAtUtc: { type: string, format: date-time }
+    TicketRequester:
+      type: object
+      required: [userId, role]
+      properties:
+        userId: { type: string }
+        role: { type: string }
+        fullName: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        phoneNumber: { type: string, nullable: true }
+    AdminTicket:
+      type: object
+      description: A ticket on the admin support desk (T26).
+      required: [id, requester, subject, description, status, createdAtUtc]
+      properties:
+        id: { type: string }
+        requester: { $ref: '#/components/schemas/TicketRequester' }
+        orderId: { type: string, nullable: true }
+        subject: { type: string }
+        description: { type: string }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        resolutionNote: { type: string, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        resolvedAtUtc: { type: string, format: date-time, nullable: true, description: Null while open and for tickets resolved before T26 }
+        resolvedByUserId: { type: string, nullable: true }
+    AdminTicketPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminTicket' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     PriceBand:
       type: string
       enum: [Budget, Standard, Premium]
@@ -1015,6 +1064,57 @@ components:
         amountMinor: { type: integer, format: int64, description: 'Debit positive, credit negative; each transaction sums to zero' }
         description: { type: string }
         createdAtUtc: { type: string, format: date-time }
+    AdminOrderParty:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+        fullName: { type: string, nullable: true }
+    AdminOrderContact:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+        fullName: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        phoneNumber: { type: string, nullable: true }
+    AdminOrderSummary:
+      type: object
+      description: One row of the admin orders table (T26).
+      required: [orderId, title, status, group, customer, tailor, riders, priceMinor, totalMinor, currency, deliveryMethod, placedAtUtc, updatedAtUtc]
+      properties:
+        orderId: { type: string }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        group: { $ref: '#/components/schemas/OrderGroup' }
+        statusBeforeDispute: { allOf: [{ $ref: '#/components/schemas/OrderStatus' }], nullable: true, description: Where a disputed order stopped }
+        customer: { $ref: '#/components/schemas/AdminOrderParty' }
+        tailor: { $ref: '#/components/schemas/AdminOrderParty' }
+        riders: { type: array, items: { $ref: '#/components/schemas/AdminOrderParty' } }
+        priceMinor: { type: integer, format: int64 }
+        totalMinor: { type: integer, format: int64, description: What the customer pays; 0 for orders from before checkout snapshots }
+        currency: { type: string }
+        deliveryMethod: { type: string, enum: [Delivery, SelfPickup] }
+        placedAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    AdminOrderPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminOrderSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    AdminOrderDetail:
+      type: object
+      description: The admin view of one order plus the contact details of everyone on it (T26).
+      required: [order, customer, tailor, riders]
+      properties:
+        order: { $ref: '#/components/schemas/OrderDetail' }
+        statusBeforeDispute: { allOf: [{ $ref: '#/components/schemas/OrderStatus' }], nullable: true }
+        customer: { $ref: '#/components/schemas/AdminOrderContact' }
+        tailor: { $ref: '#/components/schemas/AdminOrderContact' }
+        riders: { type: array, items: { $ref: '#/components/schemas/AdminOrderContact' } }
     OrderMoney:
       type: object
       required: [orderId, orderStatus, priceMinor, totalMinor, taxMinor, escrowBalanceMinor, payments, ledger]
@@ -2363,6 +2463,7 @@ paths:
   /api/support/tickets/{ticketId}/resolve:
     post:
       summary: Admin-only ticket resolution
+      description: Tells the requester in-app and by email, and writes a support.ticket_resolved audit entry. A ticket is resolved once.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: ticketId, in: path, required: true, schema: { type: string } }
@@ -2372,8 +2473,50 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ResolveTicketRequest' }
       responses:
-        '200': { description: Resolved }
+        '200':
+          description: Resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '400': { description: Unknown action, or the note is empty or too long }
         '403': { description: Admin role required }
+        '404': { description: No such ticket }
+        '409': { description: Already resolved }
+  /api/admin/support/tickets:
+    get:
+      summary: The support desk across customers, tailors and riders, open tickets first then newest (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TicketStatus' } }
+        - { name: role, in: query, schema: { type: string, enum: [Customer, Tailor, Rider, Admin] } }
+        - { name: orderId, in: query, schema: { type: string }, description: Tickets linked to this order }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: 'Part of the ticket id, subject or description, or of the requester''s name, email or phone, or their user id' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTicketPage' }
+        '400': { description: Unknown status or role, or search too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/support/tickets/{ticketId}:
+    get:
+      summary: One ticket with the requester's contact details (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTicket' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such ticket }
   /api/admin/stats:
     get:
       summary: Admin overview counters composed from Identity, Support and Tailors
@@ -3489,6 +3632,41 @@ paths:
         '400': { description: Unknown status }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor or Rider role required }
+  /api/admin/orders:
+    get:
+      summary: Every order, most recently changed first (Admin only)
+      description: Admins move orders with POST /api/orders/{orderId}/transitions; each admin move writes an order.moved_by_admin audit entry.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' }, description: One stage; not with group }
+        - { name: group, in: query, schema: { $ref: '#/components/schemas/OrderGroup' }, description: InProgress, Completed or Cancelled; not with status }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: 'Part of the order id, or part of the name, email or phone of anyone on the order, or their user id' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminOrderPage' }
+        '400': { description: Unknown status or group, both given, or search too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/orders/{orderId}:
+    get:
+      summary: One order with everyone's contact details (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminOrderDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
   /api/admin/orders/{orderId}/fabric-custody:
     get:
       summary: Who held an order's fabric, from the handover records, and its fabric invoices (Admin only)
@@ -4111,6 +4289,7 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/TripStatus' }, description: Leave out for all }
+        - { name: orderId, in: query, schema: { type: string }, description: Only this order's trips }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
       responses:

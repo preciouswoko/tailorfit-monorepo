@@ -173,3 +173,40 @@ public record OrderPaymentInfo(
 public record OrderMoneySplit(
     long GarmentMinor, long GarmentTaxMinor, long DeliveryFeeMinor, long DeliveryTaxMinor, long ServiceFeeMinor, long ServiceFeeTaxMinor,
     long DeliveryExtrasMinor, int TailorShareBps);
+
+/// <summary>A person on an order, as the admin orders table shows them.</summary>
+public record AdminOrderParty(string UserId, string? FullName);
+
+/// <summary>A person on an order with the details support needs to reach them. Admin only.</summary>
+public record AdminOrderContact(string UserId, string? FullName, string? Email, string? PhoneNumber);
+
+/// <summary>
+/// One row of the admin orders table: stage, the people on the order and what the customer pays.
+/// <paramref name="TotalMinor"/> is 0 for orders placed before checkout snapshots.
+/// </summary>
+public record AdminOrderSummaryResponse(
+    string OrderId,
+    string Title,
+    string Status,
+    string Group,
+    string? StatusBeforeDispute,
+    AdminOrderParty Customer,
+    AdminOrderParty Tailor,
+    IReadOnlyList<AdminOrderParty> Riders,
+    long PriceMinor,
+    long TotalMinor,
+    string Currency,
+    string DeliveryMethod,
+    DateTimeOffset PlacedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// Everything operations need on one order: the full detail an admin may see (measurements, addresses, charges,
+/// timeline and the moves an admin can make now) plus who is on it and how to reach them.
+/// </summary>
+public record AdminOrderDetailResponse(
+    OrderDetailResponse Order,
+    string? StatusBeforeDispute,
+    AdminOrderContact Customer,
+    AdminOrderContact Tailor,
+    IReadOnlyList<AdminOrderContact> Riders);

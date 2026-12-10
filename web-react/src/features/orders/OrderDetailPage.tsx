@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { RingTLoader } from '../../components/RingTLoader';
+import { fetchAdminOrder, type AdminOrderDetail, type OrderAddress } from '../../shared/api/orders';
+import { fetchTickets, type AdminTicket } from '../../shared/api/support';
+import { errorText, formatDate, formatMinor } from '../payouts/format';
+import { OrderActions } from './OrderActions';
+import { OrderMoneyCard } from './OrderMoneyCard';
+import { OrderTripsCard } from './OrderTripsCard';
+import { orderChipClass, statusLabel } from './orderFormat';
+
+/** One order for operations: who is on it, its timeline, trips, money and support tickets, and the admin moves. */
+export function OrderDetailPage() {
+  const { orderId = '' } = useParams();
+  const [detail, setDetail] = useState<AdminOrderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setDetail(await fetchAdminOrder(orderId));
+    } catch (err) {
+      setError(errorText(err, 'Could not load this order.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const changed = () => {
+    setVersion((v) => v + 1);
+    void load();
+  };
+
+  if (loading && !detail) {
+    return (
+      <div className="tf-card tf-inline-state" aria-live="polite">
+        <RingTLoader size={48} />
+        <p>Loading order…</p>
+      </div>
+    );
+  }
+
+  if (error || !detail) {
+    return (
+      <div className="tf-card tf-inline-state" role="alert">
+        <p>{error ?? 'This order could not be found.'}</p>
+        <div className="tf-inline-row">
+          <button className="tf-button tf-button-inline" type="button" onClick={() => void load()}>
+            Retry
+          </button>
+          <Link className="tf-table-link" to="/orders">
+            Back to orders
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { order } = detail;
+
+  return (
+    <section className="tf-stack">
+      <div className="tf-card">
+        <div className="tf-section-head">
+          <Link className="tf-table-link" to="/orders">
+            ← All orders
+          </Link>
+          <span className="tf-mono">{order.orderId}</span>
+        </div>
+        <div className="tf-detail-title">
+          <h3>{order.title}</h3>
+          <span className={orderChipClass(order.status)}>{statusLabel(order.status)}</span>
+          {detail.statusBeforeDispute && (
+            <span className="tf-muted">stopped at {statusLabel(detail.statusBeforeDispute)}</span>
+          )}
+        </div>
+        <div className="tf-mini-grid">
+          <Mini label="Customer pays" value={formatMinor(order.charges?.totalMinor ?? order.priceMinor, order.currency)} />
+          <Mini label="Garment price" value={formatMinor(order.priceMinor, order.currency)} />
+          <Mini label="Delivery" value={order.deliveryMethod === 'SelfPickup' ? 'Customer collects' : 'TailorFit rider'} />
+          <Mini label="Fabric to collect" value={order.requiresMaterialPickup ? 'Yes' : 'No'} />
+          <Mini label="Ready by" value={order.completionDate ?? '—'} />
+          <Mini label="Placed" value={formatDate(order.placedAtUtc)} />
+        </div>
+      </div>
+
+      <div className="tf-overview-grid">
+        <div className="tf-card">
+          <h3 className="tf-panel-heading">People on this order</h3>
+          <dl className="tf-detail-list">
+            <Contact label="Customer" contact={detail.customer} />
+            <Contact label="Tailor" contact={detail.tailor} />
+            {detail.riders.length === 0 ? (
+              <>
+                <dt>Rider</dt>
+                <dd>{order.deliveryMethod === 'SelfPickup' ? 'None (self pickup)' : 'Not assigned yet'}</dd>
+              </>
+            ) : (
+              detail.riders.map((rider) => <Contact key={rider.userId} label="Rider" contact={rider} />)
+            )}
+          </dl>
+          <h3 className="tf-panel-heading">Addresses</h3>
+          <dl className="tf-detail-list">
+            <dt>Delivery</dt>
+            <dd>{addressText(order.deliveryAddress)}</dd>
+            {order.requiresMaterialPickup && (
+              <>
+                <dt>Fabric pickup</dt>
+                <dd>{addressText(order.materialPickupAddress)}</dd>
+              </>
+            )}
+            {order.notes && (
+              <>
+                <dt>Note to tailor</dt>
+                <dd>{order.notes}</dd>
+              </>
+            )}
+          </dl>
+        </div>
+
+        <OrderActions detail={detail} onMoved={changed} />
+      </div>
+
+      <div className="tf-overview-grid">
+        <div className="tf-card">
+          <h3 className="tf-panel-heading">Timeline</h3>
+          <ol className="tf-plain-list">
+            {[...order.events].reverse().map((event) => (
+              <li key={event.sequence} className="tf-event-row">
+                <div className="tf-inline-row">
+                  <span className={orderChipClass(event.toStatus)}>{statusLabel(event.toStatus)}</span>
+                  <span className="tf-muted">
+                    by {event.actor} · {formatDate(event.occurredAtUtc)}
+                  </span>
+                </div>
+                {event.reason && <div>{event.reason}</div>}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <OrderTicketsCard orderId={order.orderId} />
+      </div>
+
+      {order.deliveryMethod === 'Delivery' && <OrderTripsCard key={`trips-${version}`} orderId={order.orderId} onChanged={changed} />}
+      <OrderMoneyCard key={`money-${version}`} orderId={order.orderId} orderStatus={order.status} />
+    </section>
+  );
+}
+
+function Mini({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="tf-mini">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function Contact({ label, contact }: { label: string; contact: AdminOrderDetail['customer'] }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>
+        <div>{contact.fullName ?? 'Unknown user'}</div>
+        <div className="tf-muted">{[contact.email, contact.phoneNumber].filter(Boolean).join(' · ') || '—'}</div>
+        <div className="tf-muted tf-mono">{contact.userId}</div>
+      </dd>
+    </>
+  );
+}
+
+function addressText(address: OrderAddress | null): string {
+  if (!address) return '—';
+  const parts = [address.line, address.city, address.region, address.countryCode].filter(Boolean).join(', ');
+  return [parts, address.phoneNumber, address.directions].filter(Boolean).join(' · ') || '—';
+}
+
+/** Support tickets raised about this order by any of its people. */
+function OrderTicketsCard({ orderId }: { orderId: string }) {
+  const [tickets, setTickets] = useState<AdminTicket[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetchTickets({ orderId, pageSize: 20 })
+      .then((page) => live && setTickets(page.items))
+      .catch((err) => live && setError(errorText(err, 'Could not load tickets.')));
+    return () => {
+      live = false;
+    };
+  }, [orderId]);
+
+  return (
+    <div className="tf-card">
+      <h3 className="tf-panel-heading">Support tickets</h3>
+      {error ? (
+        <p className="tf-form-error">{error}</p>
+      ) : !tickets ? (
+        <div className="tf-inline-state">
+          <RingTLoader size={32} />
+        </div>
+      ) : tickets.length === 0 ? (
+        <p className="tf-empty">Nobody has raised a ticket about this order.</p>
+      ) : (
+        <ul className="tf-plain-list">
+          {tickets.map((ticket) => (
+            <li key={ticket.id} className="tf-event-row">
+              <div className="tf-inline-row">
+                <Link className="tf-table-link" to={`/support?ticket=${encodeURIComponent(ticket.id)}`}>
+                  {ticket.subject}
+                </Link>
+                <span className={ticket.status === 'Open' ? 'tf-chip tf-chip-warning' : 'tf-chip tf-chip-verified'}>
+                  {ticket.status}
+                </span>
+              </div>
+              <div className="tf-muted">
+                {ticket.requester.role} {ticket.requester.fullName ?? ticket.requester.userId} · {formatDate(ticket.createdAtUtc)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

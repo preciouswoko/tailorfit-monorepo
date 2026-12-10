@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TailorFit.Modules.Support.Application;
 using TailorFit.Modules.Support.Contracts;
 using TailorFit.Modules.Support.Infrastructure.Persistence;
@@ -14,6 +15,9 @@ public static class SupportModule
         services.AddScoped<ListTickets>();
         services.AddScoped<OpenTicket>();
         services.AddScoped<ResolveTicket>();
+        services.AddScoped<SearchTickets>();
+        services.AddScoped<GetAdminTicket>();
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 }
