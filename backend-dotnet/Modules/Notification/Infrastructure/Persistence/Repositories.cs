@@ -55,6 +55,33 @@ internal sealed class NotificationRepository(TailorFitDbContext db) : INotificat
             db.Entry(read).State = EntityState.Detached;
         }
     }
+
+    public async Task<IReadOnlyList<string>> ListUnreadVisibleIdsAsync(
+        string userId, string role, CancellationToken ct = default) =>
+        await db.Set<NotificationRecord>().AsNoTracking()
+            .Where(n => (n.UserId == userId || (n.UserId == null && (n.TargetRole == TargetRoles.All || n.TargetRole == role)))
+                && !db.Set<NotificationRead>().Any(r => r.NotificationId == n.Id && r.UserId == userId))
+            .Select(n => n.Id)
+            .ToListAsync(ct);
+
+    public async Task<int> AddReadsAsync(
+        IReadOnlyCollection<NotificationRead> reads, CancellationToken ct = default)
+    {
+        if (reads.Count == 0) return 0;
+
+        db.Set<NotificationRead>().AddRange(reads);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return reads.Count;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A concurrent request wrote some of these first. Nothing from this batch was saved.
+            foreach (var read in reads) db.Entry(read).State = EntityState.Detached;
+            return 0;
+        }
+    }
 }
 
 internal sealed class DeviceTokenRepository(TailorFitDbContext db) : IDeviceTokenRepository

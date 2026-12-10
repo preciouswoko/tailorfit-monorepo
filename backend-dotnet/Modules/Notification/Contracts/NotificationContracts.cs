@@ -18,3 +18,6 @@ public record NotificationResponse(
     string Body,
     bool Read,
     DateTimeOffset CreatedAtUtc);
+
+/// <summary>Result of <c>POST /api/notifications/me/read-all</c>: new read rows written.</summary>
+public record NotificationsMarkedRead(int Marked);

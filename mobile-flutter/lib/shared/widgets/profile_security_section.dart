@@ -142,6 +142,26 @@ class ProfileSecuritySection extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 20),
+              Text(
+                'Privacy & Data',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.privacy_tip_outlined,
+                    color: AppColors.oxblood,
+                  ),
+                  title: const Text('Privacy & Data'),
+                  subtitle: const Text(
+                    'Consents, scan data and your NDPA rights',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/privacy'),
+                ),
+              ),
               if (footer != null) ...[
                 const SizedBox(height: 20),
                 footer!,

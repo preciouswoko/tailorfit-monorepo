@@ -8,6 +8,7 @@ import '../../../browse/presentation/pages/customer_home_page.dart';
 import '../../../browse/presentation/pages/market_page.dart';
 import '../../../measure/presentation/pages/measure_tab_page.dart';
 import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
+import '../../../notifications/presentation/widgets/notification_bell_button.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
   const CustomerShellPage({super.key});
@@ -36,6 +37,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
       appBar: AppBar(
         title: Text('TailorFit — ${current.$1}'),
         actions: [
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout, color: AppColors.champagne),

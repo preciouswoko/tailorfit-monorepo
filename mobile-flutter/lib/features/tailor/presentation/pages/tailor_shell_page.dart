@@ -4,6 +4,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../notifications/presentation/widgets/notification_bell_button.dart';
 
 class TailorShellPage extends ConsumerStatefulWidget {
   const TailorShellPage({super.key});
@@ -32,6 +33,7 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage> {
       appBar: AppBar(
         title: Text('TailorFit Atelier — ${current.$1}'),
         actions: [
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout, color: AppColors.champagne),

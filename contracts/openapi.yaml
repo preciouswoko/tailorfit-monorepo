@@ -548,6 +548,13 @@ components:
         body: { type: string }
         read: { type: boolean, description: Read state of this notification for the authenticated user. }
         createdAtUtc: { type: string, format: date-time }
+    NotificationsMarkedRead:
+      type: object
+      required: [marked]
+      properties:
+        marked:
+          type: integer
+          description: New read rows written; 0 when every visible notification was already read.
     CreateTicketRequest:
       type: object
       required: [subject, description]
@@ -2185,6 +2192,17 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Notification' }
+        '401': { description: Missing or invalid bearer token }
+  /api/notifications/me/read-all:
+    post:
+      summary: Mark every notification visible to the authenticated user as read (idempotent)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: How many new read rows were written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationsMarkedRead' }
         '401': { description: Missing or invalid bearer token }
   /api/notifications/{notificationId}/read:
     post:

@@ -22,8 +22,10 @@ import '../../features/measure/domain/entities/measurement_entities.dart';
 import '../../features/measure/presentation/pages/manual_measurement_page.dart';
 import '../../features/measure/presentation/pages/measurement_history_page.dart';
 import '../../features/measure/presentation/pages/quick_scan_page.dart';
+import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
+import '../../features/privacy/presentation/pages/privacy_page.dart';
 import '../../features/rider/presentation/pages/rider_shell_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
@@ -68,7 +70,8 @@ String? resolveAppRedirect({
       if (targetShell == null) return '/login';
       if (location == targetShell ||
           location.startsWith('$targetShell/') ||
-          location.startsWith('/profile/')) {
+          location.startsWith('/profile/') ||
+          location == '/notifications') {
         return null;
       }
       return targetShell;
@@ -180,6 +183,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/devices',
         builder: (_, __) => const DevicesPage(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, __) => const NotificationsPage(),
+      ),
+      GoRoute(
+        path: '/profile/privacy',
+        builder: (_, __) => const PrivacyPage(),
       ),
       GoRoute(
         path: '/profile/security',
