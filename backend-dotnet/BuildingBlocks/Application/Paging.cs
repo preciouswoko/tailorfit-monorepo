@@ -9,7 +9,8 @@ public sealed record PageRequest
     public PageRequest(int? page, int? pageSize)
     {
         PageSize = Math.Clamp(pageSize ?? DefaultPageSize, 1, MaxPageSize);
-        var maxPage = (int.MaxValue / PageSize) + 1;
+        // Largest page whose Skip, (Page - 1) * PageSize, still fits in an int. Adding 1 here overflowed when PageSize was 1.
+        var maxPage = int.MaxValue / PageSize;
         Page = Math.Clamp(page ?? 1, 1, maxPage);
     }
 

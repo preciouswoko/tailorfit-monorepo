@@ -20,6 +20,20 @@ public class AuditFixesTests
         Assert.True(max.Skip >= 0);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(PageRequest.MaxPageSize)]
+    public void PageRequest_accepts_every_page_size_including_one(int pageSize)
+    {
+        var first = new PageRequest(1, pageSize);
+        Assert.Equal(0, first.Skip);
+        Assert.Equal(pageSize, first.PageSize);
+
+        var huge = new PageRequest(int.MaxValue, pageSize);
+        Assert.True(huge.Skip >= 0);
+    }
+
     [Fact]
     public void BlacklistEntry_accepts_valid_emails_up_to_254_characters()
     {
