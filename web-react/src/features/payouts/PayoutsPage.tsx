@@ -6,16 +6,18 @@ import { errorText } from './format';
 import { MoneySummaryCards } from './MoneySummaryCards';
 import { PayoutQueue } from './PayoutQueue';
 import { PayoutSettings } from './PayoutSettings';
+import { PremiumSettingsPanel } from './PremiumSettingsPanel';
 import { PricingRules } from './PricingRules';
 import { RefundQueue } from './RefundQueue';
 
-type Tab = 'payouts' | 'refunds' | 'fabric' | 'pricing' | 'settings';
+type Tab = 'payouts' | 'refunds' | 'fabric' | 'pricing' | 'premium' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'payouts', label: 'Payout queue' },
   { id: 'refunds', label: 'Refunds' },
   { id: 'fabric', label: 'Fabric invoices' },
   { id: 'pricing', label: 'Pricing rules' },
+  { id: 'premium', label: 'Premium' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -78,6 +80,7 @@ export function PayoutsPage() {
       {tab === 'refunds' && <RefundQueue onChanged={changed} />}
       {tab === 'fabric' && <FabricInvoiceQueue />}
       {tab === 'pricing' && <PricingRules />}
+      {tab === 'premium' && <PremiumSettingsPanel />}
       {tab === 'settings' && <PayoutSettings onChanged={changed} />}
     </section>
   );
