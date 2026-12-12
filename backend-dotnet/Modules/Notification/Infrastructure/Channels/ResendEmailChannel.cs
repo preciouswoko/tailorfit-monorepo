@@ -16,12 +16,19 @@ internal sealed class ResendEmailChannel(IHttpClientFactory httpFactory, IConfig
 
     public async Task SendAsync(string to, string subject, string text, CancellationToken ct = default)
     {
-        var client = httpFactory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-        var json = JsonSerializer.Serialize(new { from = _from, to = new[] { to }, subject, text });
+        try
+        {
+            var client = httpFactory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            var json = JsonSerializer.Serialize(new { from = _from, to = new[] { to }, subject, text });
 
-        using var response = await client.PostAsync(Endpoint, new StringContent(json, Encoding.UTF8, "application/json"), ct);
-        if (!response.IsSuccessStatusCode)
-            logger.LogWarning("Resend email failed with status {Status}", response.StatusCode);
+            using var response = await client.PostAsync(Endpoint, new StringContent(json, Encoding.UTF8, "application/json"), ct);
+            if (!response.IsSuccessStatusCode)
+                logger.LogWarning("Resend email failed with status {Status}", response.StatusCode);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Resend email delivery failed");
+        }
     }
 }

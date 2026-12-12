@@ -19,4 +19,11 @@ public sealed class DeviceToken
         Platform = platform;
         UpdatedAtUtc = DateTimeOffset.UtcNow;
     }
+
+    public void Reassign(string userId, string platform)
+    {
+        UserId = userId;
+        Platform = platform;
+        UpdatedAtUtc = DateTimeOffset.UtcNow;
+    }
 }

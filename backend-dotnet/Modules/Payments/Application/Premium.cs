@@ -159,6 +159,11 @@ public sealed class SettlePremiumCharge(
         var transaction = await payments.VerifyAsync(reference, ct);
         if (transaction is null)
         {
+            // Transient provider outage/timeout: always return 503 so webhooks retry and never drop a renewal.
+            return Error.Unavailable("Couldn't confirm the payment with the provider.");
+        }
+        if (transaction.IsNotFound)
+        {
             // A checkout nobody finished is forgotten after a day; otherwise ask again later.
             if (pending is not null && pending.PendingCheckoutExpired(clock.GetUtcNow()))
             {
@@ -166,7 +171,7 @@ public sealed class SettlePremiumCharge(
                 await premium.TrySaveChangesAsync(ct);
                 return true;
             }
-            // Not one of our checkouts and the provider can't confirm it: treat it as not ours.
+            // Not one of our checkouts and the provider doesn't know it: treat it as not ours.
             return pending is null ? Error.NotFound() : Error.Unavailable("Couldn't confirm the payment with the provider.");
         }
 

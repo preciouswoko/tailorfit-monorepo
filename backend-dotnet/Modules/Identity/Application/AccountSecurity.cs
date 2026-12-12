@@ -193,6 +193,7 @@ public sealed class VerifyLogin(
     IRefreshTokenRepository unitOfWork,
     AccountActivity activity,
     SessionIssuer sessions,
+    TailorFit.Modules.Compliance.Contracts.IBlacklist blacklist,
     TimeProvider clock)
 {
     public async Task<Result<AuthResponse>> HandleAsync(VerifyLoginRequest request, ClientOrigin origin, CancellationToken ct = default)
@@ -212,6 +213,9 @@ public sealed class VerifyLogin(
 
         var user = await users.FindByIdAsync(challenge.UserId, ct);
         if (user is null) return Error.Unauthorized(invalid);
+
+        if (await blacklist.IsBlacklistedAsync(new TailorFit.Modules.Compliance.Contracts.BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
+            return Error.Forbidden(Messages.Blacklisted);
 
         // The code proves the owner approved the device the challenge was issued for.
         var assessment = await activity.AssessAsync(user, origin, ct) with { DeviceKey = challenge.DeviceKey };
@@ -246,11 +250,10 @@ public sealed class RemoveMyDevice(
         if (device is null || !device.IsActive) return Error.NotFound();
 
         var now = clock.GetUtcNow();
+        await refreshTokens.RevokeForUserDeviceAsync(userId, device.DeviceKey, now, ct);
         device.Remove(now);
-        foreach (var token in (await refreshTokens.ListActiveForUserAsync(userId, ct)).Where(t => t.DeviceKey == device.DeviceKey))
-            token.Revoke(now);
         events.Add(SecurityEvent.Record(userId, SecurityEventTypes.DeviceRemoved, origin, null, now, device.Label));
-        await refreshTokens.TrySaveChangesAsync(ct);
+        await refreshTokens.SaveChangesAsync(ct);
         return true;
     }
 }
@@ -261,10 +264,9 @@ public sealed class SignOutEverywhere(IRefreshTokenRepository refreshTokens, ISe
     public async Task HandleAsync(string userId, ClientOrigin origin, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        foreach (var token in await refreshTokens.ListActiveForUserAsync(userId, ct))
-            token.Revoke(now);
+        await refreshTokens.RevokeAllForUserAsync(userId, now, ct);
         events.Add(SecurityEvent.Record(userId, SecurityEventTypes.SignedOutEverywhere, origin, null, now));
-        await refreshTokens.TrySaveChangesAsync(ct);
+        await refreshTokens.SaveChangesAsync(ct);
     }
 }
 

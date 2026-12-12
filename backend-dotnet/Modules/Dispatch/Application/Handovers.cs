@@ -104,9 +104,12 @@ public sealed class ConfirmHandover(
             return Error.Conflict(stage == HandoverStage.Dropoff ? HandoverMessages.CollectFirst : HandoverMessages.AlreadyDone);
 
         var photoKey = string.IsNullOrWhiteSpace(request.PhotoKey) ? null : request.PhotoKey.Trim();
-        if (photoKey is not null
-            && (!photoKey.StartsWith(leg.PhotoFolder(stage), StringComparison.Ordinal) || !await storage.ExistsAsync(photoKey, ct)))
-            return Error.Validation(HandoverMessages.PhotoMissing);
+        if (photoKey is not null)
+        {
+            if (!storage.IsConfigured) return Error.Unavailable("Photo storage is not configured.");
+            if (!photoKey.StartsWith(leg.PhotoFolder(stage), StringComparison.Ordinal) || !await storage.ExistsAsync(photoKey, ct))
+                return Error.Validation(HandoverMessages.PhotoMissing);
+        }
 
         var (allowedIn, movesTo) = HandoverOrderRules.For(leg.Kind, stage);
         var order = await orders.FindForDispatchAsync(leg.OrderId, ct);
@@ -182,7 +185,8 @@ public sealed class ConfirmHandover(
 /// <see cref="DispatchSweep"/> tries again; it is dropped only when the order has already moved, ended, or moved on
 /// some other way (an admin recorded it), and is kept while the order is disputed so it resumes once settled.
 /// </summary>
-public sealed class HandoverFollowUp(IOrderWorkflow orders, IDeliveryLegRepository legs, ILogger<HandoverFollowUp> logger)
+public sealed class HandoverFollowUp(
+    IOrderWorkflow orders, IDeliveryLegRepository legs, TripCompletedPublisher completed, TimeProvider clock, ILogger<HandoverFollowUp> logger)
 {
     private static readonly string[] Ended = ["Completed", "Cancelled"];
 
@@ -207,8 +211,20 @@ public sealed class HandoverFollowUp(IOrderWorkflow orders, IDeliveryLegReposito
 
         // The order move ran its own handlers (dispatch may have completed this trip) and may have reloaded the trip.
         var current = await legs.FindAsync(leg.Id, ct);
-        if (current?.OrderMoveDue is null) return;
+        if (current is null) return;
+        var shouldPublish = false;
+        if (current.IsOpen && current.DroppedOffAtUtc is not null && current.Status == LegStatus.Assigned)
+        {
+            var latestOrder = await orders.FindForDispatchAsync(leg.OrderId, ct);
+            if (latestOrder is not null && (latestOrder.Status == to || Ended.Contains(latestOrder.Status)))
+            {
+                current.Complete(clock.GetUtcNow());
+                shouldPublish = true;
+            }
+        }
+        if (current.OrderMoveDue is null && !shouldPublish) return;
         current.OrderMoveDone();
-        await legs.TrySaveChangesAsync(ct);
+        if (await legs.TrySaveChangesAsync(ct) && shouldPublish)
+            await completed.PublishAsync(current, ct);
     }
 }

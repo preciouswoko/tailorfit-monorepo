@@ -133,7 +133,7 @@ public interface IOrderWorkflow
     /// Rider-delivery orders at a point where a trip is due or under way (Paid with fabric to collect, MaterialPickup,
     /// ReadyForPickup, OutForDelivery), oldest first, so dispatch can repair a trip it missed.
     /// </summary>
-    Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default);
 }
 
 /// <summary>

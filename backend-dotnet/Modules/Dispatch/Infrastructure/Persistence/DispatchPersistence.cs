@@ -24,8 +24,8 @@ internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(l => l.RiderId).HasMaxLength(64);
         builder.Property(l => l.RiderUserId).HasMaxLength(64);
 
-        // One live or finished trip of each kind per order; a cancelled one can be planned again.
-        builder.HasIndex(l => new { l.OrderId, l.Kind }).IsUnique().HasFilter("\"Status\" <> 'Cancelled'");
+        // One open trip of each kind per order; cancelled or completed trips allow a new trip (for example after rework).
+        builder.HasIndex(l => new { l.OrderId, l.Kind }).IsUnique().HasFilter("\"Status\" NOT IN ('Cancelled', 'Completed')");
         builder.HasIndex(l => new { l.Status, l.NextSearchAtUtc });
         builder.HasIndex(l => new { l.RiderUserId, l.Status });
 
@@ -196,6 +196,16 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
 
     public async Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default) =>
         await WithOffers.Where(l => l.OrderMoveDue != null).OrderBy(l => l.UpdatedAtUtc).ThenBy(l => l.Id).Take(limit).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListOpenOrderIdsAsync(int limit, int skip = 0, CancellationToken ct = default) =>
+        await Legs.AsNoTracking()
+            .Where(l => l.Status == LegStatus.Searching || l.Status == LegStatus.Offered || l.Status == LegStatus.Assigned)
+            .GroupBy(l => l.OrderId)
+            .OrderBy(g => g.Min(l => l.CreatedAtUtc))
+            .Skip(skip)
+            .Take(limit)
+            .Select(g => g.Key)
+            .ToListAsync(ct);
 
     public void Add(DeliveryLeg leg) => Legs.Add(leg);
 

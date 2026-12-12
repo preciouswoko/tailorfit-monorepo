@@ -165,9 +165,10 @@ public sealed class Payout
     }
 
     /// <summary>True when this changed the payout; the caller then posts the reversal for this attempt.</summary>
-    public bool MarkFailed(string reason, DateTimeOffset now)
+    public bool MarkFailed(string reason, DateTimeOffset now, bool allowFromPaid = false)
     {
-        if (Status is not (PayoutStatus.Sending or PayoutStatus.Sent)) return false;
+        if (Status is not (PayoutStatus.Sending or PayoutStatus.Sent) && !(allowFromPaid && Status == PayoutStatus.Paid))
+            return false;
         Status = PayoutStatus.Failed;
         FailureReason = Trim(reason);
         UpdatedAtUtc = now;

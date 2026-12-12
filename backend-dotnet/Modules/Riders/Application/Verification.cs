@@ -96,11 +96,16 @@ public sealed class VerifyRider(
         if (profile is null) return Error.NotFound();
         if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be verified; this one is {profile.Status}.");
 
+        var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (profile.IsLicenceExpired(today))
+            return Error.Conflict("This rider's licence has expired and can't be verified.");
+
         var owner = await users.GetContactAsync(profile.UserId, ct);
         if (owner is not null && await blacklist.IsBlacklistedAsync(new BlacklistCheck(owner.Email, owner.PhoneNumber), ct))
             return Error.Forbidden("This rider is blacklisted and can't be verified.");
 
-        profile.Verify(clock.GetUtcNow());
+        profile.Verify(now);
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
         await audit.RecordAsync(

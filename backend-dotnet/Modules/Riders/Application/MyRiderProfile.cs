@@ -54,6 +54,8 @@ public sealed class SaveMyRiderProfile(
         }
         else
         {
+            if (profile.Status == RiderVerificationStatus.Pending)
+                return Error.Conflict("Your profile is under KYC review and can't be edited until the review finishes.");
             sentForReview = profile.UpdateDetails(details, now);
         }
 

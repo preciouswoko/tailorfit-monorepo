@@ -11,13 +11,20 @@ public sealed class RegisterDeviceToken(IDeviceTokenRepository deviceTokens)
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(request.FcmToken))
             return Error.Validation();
 
-        var existing = await deviceTokens.FindAsync(userId, request.FcmToken, ct);
-        if (existing is null)
-            deviceTokens.Add(DeviceToken.Register(userId, request.FcmToken, request.Platform));
-        else
-            existing.Refresh(request.Platform);
+        var token = request.FcmToken.Trim();
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var existing = await deviceTokens.FindByTokenAsync(token, ct);
+            if (existing is null)
+                deviceTokens.Add(DeviceToken.Register(userId, token, request.Platform));
+            else if (existing.UserId == userId)
+                existing.Refresh(request.Platform);
+            else
+                existing.Reassign(userId, request.Platform);
 
-        await deviceTokens.SaveChangesAsync(ct);
+            if (await deviceTokens.TrySaveChangesAsync(ct))
+                return true;
+        }
         return true;
     }
 }

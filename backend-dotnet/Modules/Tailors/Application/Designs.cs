@@ -240,8 +240,8 @@ public sealed class RemoveDesignPhoto(MyDesigns mine, IDesignRepository designs,
         var photo = design.RemovePhoto(photoId, clock.GetUtcNow());
         if (photo is null) return Error.NotFound();
 
-        await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
         if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
         return true;
     }
 }

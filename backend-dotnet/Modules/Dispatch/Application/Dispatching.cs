@@ -21,7 +21,8 @@ public sealed class RiderMatcher(
     IDueDiligence dueDiligence,
     IUserDirectory users,
     IBlacklist blacklist,
-    IDeliveryLegRepository legs)
+    IDeliveryLegRepository legs,
+    TimeProvider clock)
 {
     public const double SearchRadiusKm = 15;
     private const int Candidates = 20;
@@ -59,6 +60,8 @@ public sealed class RiderMatcher(
     {
         var rider = await riders.FindAsync(riderId, ct);
         if (rider is not { IsVerified: true, IsOnline: true }) return null;
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (rider.LicenceExpiry is { } expiry && expiry < today) return null;
         if (!await dueDiligence.CanRiderGoOnlineAsync(rider.UserId, ct)) return null;
 
         var contact = await users.GetContactAsync(rider.UserId, ct);
@@ -117,7 +120,7 @@ public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispat
     public async Task EnsureAsync(OrderDispatchInfo order, LegKind kind, CancellationToken ct = default)
     {
         var existing = await legs.ListForOrderAsync(order.OrderId, ct);
-        if (existing.Any(l => l.Kind == kind && l.Status != LegStatus.Cancelled)) return;
+        if (existing.Any(l => l.Kind == kind && l.IsOpen)) return;
 
         var plan = Plan(order, kind);
         if (plan is null)
@@ -174,8 +177,42 @@ public sealed class OrderDispatchListener(
             case "Delivered":
                 await FinishAsync(change.OrderId, LegKind.Delivery, ct);
                 break;
+            case "Completed":
+            case "Rework":
+                await CloseOpenLegsAsync(change.OrderId, ct);
+                break;
             case "Cancelled":
                 await CancelAllAsync(change.OrderId, ct);
+                break;
+        }
+    }
+
+    /// <summary>Reconciles any open legs whose order has moved past the leg's stage or ended.</summary>
+    public async Task ReconcileOrderAsync(string orderId, CancellationToken ct = default)
+    {
+        var order = await orders.FindForDispatchAsync(orderId, ct);
+        if (order is null) return;
+        switch (order.Status)
+        {
+            case "Cancelled":
+                await CancelAllAsync(orderId, ct);
+                break;
+            case "Completed":
+            case "Rework":
+                await CloseOpenLegsAsync(orderId, ct);
+                break;
+            case "Delivered":
+                await FinishAsync(orderId, LegKind.MaterialPickup, ct);
+                await FinishAsync(orderId, LegKind.Delivery, ct);
+                break;
+            case "MaterialReceived":
+            case "TimelineIssued":
+            case "Cutting":
+            case "Sewing":
+            case "FittingQC":
+            case "ReadyForPickup":
+            case "OutForDelivery":
+                await FinishAsync(orderId, LegKind.MaterialPickup, ct);
                 break;
         }
     }
@@ -215,6 +252,30 @@ public sealed class OrderDispatchListener(
                 finished.Add(leg);
             }
             else leg.Cancel(now);
+        }
+        if (!await legs.TrySaveChangesAsync(ct)) return;
+        foreach (var leg in finished) await completed.PublishAsync(leg, ct);
+    }
+
+    /// <summary>Closes any open legs on Completed/Rework: dropped-off assigned legs complete (and pay the rider), others cancel.</summary>
+    private async Task CloseOpenLegsAsync(string orderId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var open = (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.IsOpen).ToList();
+        if (open.Count == 0) return;
+
+        var finished = new List<DeliveryLeg>();
+        foreach (var leg in open)
+        {
+            if (leg.Status == LegStatus.Assigned && leg.DroppedOffAtUtc is not null)
+            {
+                leg.Complete(now);
+                finished.Add(leg);
+            }
+            else
+            {
+                leg.Cancel(now);
+            }
         }
         if (!await legs.TrySaveChangesAsync(ct)) return;
         foreach (var leg in finished) await completed.PublishAsync(leg, ct);
@@ -306,16 +367,22 @@ public sealed class DispatchSweep(
             await dispatcher.TryOfferAsync(leg, now, ct: ct);
         }
 
-        foreach (var orderId in await orders.ListAwaitingRidersAsync(BatchSize, ct))
+        for (var skip = 0; ; skip += BatchSize)
         {
-            try
+            var awaiting = await orders.ListAwaitingRidersAsync(BatchSize, skip, ct);
+            if (awaiting.Count == 0) break;
+            foreach (var orderId in awaiting)
             {
-                await listener.PlanAsync(orderId, ct);
+                try
+                {
+                    await listener.PlanAsync(orderId, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Could not plan the trips for order {OrderId}; will retry next run.", orderId);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex, "Could not plan the trips for order {OrderId}; will retry next run.", orderId);
-            }
+            if (awaiting.Count < BatchSize) break;
         }
 
         foreach (var leg in await legs.ListOrderMovesDueAsync(BatchSize, ct))
@@ -328,6 +395,24 @@ public sealed class DispatchSweep(
             {
                 logger.LogError(ex, "Could not move order {OrderId} after trip {LegId}'s handover; will retry next run.", leg.OrderId, leg.Id);
             }
+        }
+
+        for (var skip = 0; ; skip += BatchSize)
+        {
+            var openOrderIds = await legs.ListOpenOrderIdsAsync(BatchSize, skip, ct);
+            if (openOrderIds.Count == 0) break;
+            foreach (var orderId in openOrderIds)
+            {
+                try
+                {
+                    await listener.ReconcileOrderAsync(orderId, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Could not reconcile open trips for order {OrderId}; will retry next run.", orderId);
+                }
+            }
+            if (openOrderIds.Count < BatchSize) break;
         }
     }
 }

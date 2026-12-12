@@ -14,9 +14,11 @@ public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quo
 
         if (!worker.IsConfigured)
             return Error.Unavailable("MODAL_SCAN_ENDPOINT is not configured.");
+        if (!storage.IsConfigured)
+            return Error.Unavailable("Cloudflare R2 storage is not configured.");
 
         scan.MarkProcessing();
-        await scans.SaveChangesAsync(ct);
+        if (!await scans.TrySaveChangesAsync(ct)) return Error.Conflict("Scan changed meanwhile. Try again.");
 
         var failedStatus = await worker.DispatchAsync(new ScanWorkRequest(
             scan.Id,
@@ -28,11 +30,17 @@ public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quo
 
         if (failedStatus is not null)
         {
-            scan.FailDispatch($"Worker dispatch returned {failedStatus}");
-            // A failed scan doesn't count against the monthly allowance.
-            (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
-            await scans.SaveChangesAsync(ct);
-            return Error.UpstreamFailure(scan.ErrorMessage);
+            // Reload so a scan already finalized by the callback cannot be overwritten back to Failed.
+            var current = await scans.FindOwnedAsync(scanId, userId, ct);
+            if (current is null || current.IsFinalized) return Error.UpstreamFailure($"Worker dispatch returned {failedStatus}");
+
+            if (current.FailDispatch($"Worker dispatch returned {failedStatus}"))
+            {
+                // A failed scan doesn't count against the monthly allowance.
+                (await quota.FindHeldForScanAsync(current.Id, ct))?.Release(clock.GetUtcNow());
+                await scans.TrySaveChangesAsync(ct);
+            }
+            return Error.UpstreamFailure(current.ErrorMessage);
         }
 
         return new ScanDispatchedResponse(scan.Id, scan.Status);

@@ -176,10 +176,17 @@ public sealed class PayoutSender(
     public async Task SendQueuedAsync(CancellationToken ct = default)
     {
         if (!provider.IsConfigured || (await payouts.GetControlAsync(ct)).IsFrozen) return;
-        foreach (var id in await payouts.ListPayoutIdsAsync([PayoutStatus.Queued], clock.GetUtcNow(), BatchSize, ct))
+        var now = clock.GetUtcNow();
+        for (var skip = 0; ; skip += BatchSize)
         {
-            var payout = await payouts.FindPayoutAsync(id, ct);
-            if (payout is { Status: PayoutStatus.Queued }) await TrySendAsync(payout, ct);
+            var ids = await payouts.ListPayoutIdsAsync([PayoutStatus.Queued], now, BatchSize, skip, ct);
+            if (ids.Count == 0) break;
+            foreach (var id in ids)
+            {
+                var payout = await payouts.FindPayoutAsync(id, ct);
+                if (payout is { Status: PayoutStatus.Queued }) await TrySendAsync(payout, ct);
+            }
+            if (ids.Count < BatchSize) break;
         }
     }
 
@@ -188,10 +195,16 @@ public sealed class PayoutSender(
     {
         if (!provider.IsConfigured) return;
         var before = clock.GetUtcNow() - CheckAfter;
-        foreach (var id in await payouts.ListPayoutIdsAsync([PayoutStatus.Sending, PayoutStatus.Sent], before, BatchSize, ct))
+        for (var skip = 0; ; skip += BatchSize)
         {
-            var payout = await payouts.FindPayoutAsync(id, ct);
-            if (payout is not null) await CheckAsync(payout, ct);
+            var ids = await payouts.ListPayoutIdsAsync([PayoutStatus.Sending, PayoutStatus.Sent], before, BatchSize, skip, ct);
+            if (ids.Count == 0) break;
+            foreach (var id in ids)
+            {
+                var payout = await payouts.FindPayoutAsync(id, ct);
+                if (payout is not null) await CheckAsync(payout, ct);
+            }
+            if (ids.Count < BatchSize) break;
         }
     }
 
@@ -199,7 +212,7 @@ public sealed class PayoutSender(
     public async Task CheckByReferenceAsync(string reference, CancellationToken ct = default)
     {
         var payout = await payouts.FindPayoutByReferenceAsync(reference, ct);
-        if (payout is { Status: PayoutStatus.Sending or PayoutStatus.Sent }) await CheckAsync(payout, ct);
+        if (payout is { Status: PayoutStatus.Sending or PayoutStatus.Sent or PayoutStatus.Paid }) await CheckAsync(payout, ct);
     }
 
     private async Task TrySendAsync(Payout payout, CancellationToken ct)
@@ -259,6 +272,8 @@ public sealed class PayoutSender(
         var result = await provider.VerifyTransferAsync(payout.Reference, ct);
         if (result.Outcome == ProviderOutcome.NotFound && payout.Status == PayoutStatus.Sending)
         {
+            // Never initiate a brand-new transfer while payouts are frozen; wait until unfrozen.
+            if ((await payouts.GetControlAsync(ct)).IsFrozen) return;
             // We posted the ledger but the provider never got the transfer: send it again with the same reference.
             await TransferAsync(payout, payout.RecipientCode!, ct);
             return;
@@ -285,7 +300,9 @@ public sealed class PayoutSender(
             case ProviderOutcome.Failed:
             case ProviderOutcome.NotFound:
                 var reason = result.Detail ?? "The transfer failed.";
-                if (!payout.MarkFailed(reason, now)) break;
+                var allowFromPaid = result.Outcome == ProviderOutcome.Failed &&
+                    reason.Contains("reversed", StringComparison.OrdinalIgnoreCase);
+                if (!payout.MarkFailed(reason, now, allowFromPaid)) break;
                 payouts.Add(LedgerPostings.PayoutReversed(payout, provider.Name, now));
                 if (!await payouts.TrySaveChangesAsync(ct)) break;
                 logger.LogWarning("Payout {PayoutId} failed: {Reason}", payout.Id, reason);
@@ -318,30 +335,51 @@ public sealed class RefundSender(
     public async Task SendQueuedAsync(CancellationToken ct = default)
     {
         if (!provider.IsConfigured || (await payouts.GetControlAsync(ct)).IsFrozen) return;
-        foreach (var id in await payouts.ListRefundIdsAsync([RefundStatus.Queued], clock.GetUtcNow(), BatchSize, ct))
+        var now = clock.GetUtcNow();
+        for (var skip = 0; ; skip += BatchSize)
         {
-            var refund = await payouts.FindRefundAsync(id, ct);
-            if (refund is { Status: RefundStatus.Queued }) await SendAsync(refund, ct);
+            var ids = await payouts.ListRefundIdsAsync([RefundStatus.Queued], now, BatchSize, skip, ct);
+            if (ids.Count == 0) break;
+            foreach (var id in ids)
+            {
+                var refund = await payouts.FindRefundAsync(id, ct);
+                if (refund is { Status: RefundStatus.Queued }) await SendAsync(refund, ct);
+            }
+            if (ids.Count < BatchSize) break;
         }
     }
 
     public async Task CheckOutstandingAsync(CancellationToken ct = default)
     {
         if (!provider.IsConfigured) return;
-        foreach (var id in await payouts.ListRefundIdsAsync([RefundStatus.Pending], clock.GetUtcNow() - CheckAfter, BatchSize, ct))
+        var before = clock.GetUtcNow() - CheckAfter;
+        for (var skip = 0; ; skip += BatchSize)
         {
-            var refund = await payouts.FindRefundAsync(id, ct);
-            if (refund is not null) await CheckAsync(refund, ct);
+            var ids = await payouts.ListRefundIdsAsync([RefundStatus.Pending], before, BatchSize, skip, ct);
+            if (ids.Count == 0) break;
+            foreach (var id in ids)
+            {
+                var refund = await payouts.FindRefundAsync(id, ct);
+                if (refund is not null) await CheckAsync(refund, ct);
+            }
+            if (ids.Count < BatchSize) break;
         }
     }
 
     /// <summary>A refund webhook arrived for this payment: check its open refunds with the provider.</summary>
-    public async Task CheckForPaymentAsync(string paymentReference, CancellationToken ct = default)
+    public async Task CheckForPaymentAsync(string paymentReference, string? providerRefundId = null, CancellationToken ct = default)
     {
-        foreach (var id in await payouts.ListOpenRefundIdsForPaymentAsync(paymentReference, ct))
+        var openIds = await payouts.ListOpenRefundIdsForPaymentAsync(paymentReference, ct);
+        foreach (var id in openIds)
         {
             var refund = await payouts.FindRefundAsync(id, ct);
-            if (refund is not null) await CheckAsync(refund, ct);
+            if (refund is null) continue;
+            if (refund.Status == RefundStatus.Sending && refund.ProviderRefundId is null && openIds.Count == 1 && !string.IsNullOrWhiteSpace(providerRefundId))
+            {
+                refund.AttachProviderRefundId(providerRefundId, clock.GetUtcNow());
+                await payouts.TrySaveChangesAsync(ct);
+            }
+            await CheckAsync(refund, ct);
         }
     }
 
@@ -436,12 +474,17 @@ public sealed class PayoutSweep(
 
     private async Task RepairOrdersAsync(CancellationToken ct)
     {
-        var holding = await ledger.OrdersHoldingEscrowAsync(BatchSize, ct);
-        foreach (var order in await orders.FindManyForPaymentAsync(holding, ct))
+        for (var skip = 0; ; skip += BatchSize)
         {
-            if (order.Status == "Completed") await escrow.ReleaseAsync(order.OrderId, ct);
-            else if (order.Status == "Cancelled") await escrow.RefundCancelledAsync(order.OrderId, ct);
-            else if (OrderEscrow.AdvanceDueStatuses.Contains(order.Status)) await escrow.PayAdvanceAsync(order.OrderId, ct);
+            var holding = await ledger.OrdersHoldingEscrowAsync(BatchSize, skip, ct);
+            if (holding.Count == 0) break;
+            foreach (var order in await orders.FindManyForPaymentAsync(holding, ct))
+            {
+                if (order.Status == "Completed") await escrow.ReleaseAsync(order.OrderId, ct);
+                else if (order.Status == "Cancelled") await escrow.RefundCancelledAsync(order.OrderId, ct);
+                else if (OrderEscrow.AdvanceDueStatuses.Contains(order.Status)) await escrow.PayAdvanceAsync(order.OrderId, ct);
+            }
+            if (holding.Count < BatchSize) break;
         }
     }
 

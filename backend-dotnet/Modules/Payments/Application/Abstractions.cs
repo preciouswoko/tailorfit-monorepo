@@ -95,7 +95,11 @@ public sealed record ProviderCheckout(string AuthorizationUrl, string? AccessCod
 public sealed record ProviderTransaction(
     string Reference, bool Succeeded, bool Failed, string Status, long AmountMinor, string Currency, string? ProviderTransactionId,
     DateTimeOffset? PaidAtUtc, string? PlanCode = null, string? CustomerCode = null, string? CustomerId = null,
-    string? PremiumUserId = null);
+    string? PremiumUserId = null, bool IsNotFound = false)
+{
+    public static ProviderTransaction NotFound(string reference) =>
+        new(reference, false, false, "not_found", 0, string.Empty, null, null, IsNotFound: true);
+}
 
 /// <summary>
 /// <see cref="IsChargeSucceeded"/> marks payments worth settling. For transfer events <see cref="Reference"/> is the
@@ -103,7 +107,8 @@ public sealed record ProviderTransaction(
 /// API before anything changes; the rest are acknowledged and ignored.
 /// </summary>
 public sealed record ProviderWebhookEvent(
-    string Type, string? Reference, bool IsChargeSucceeded, bool IsTransfer = false, bool IsRefund = false, string? SubscriptionCode = null)
+    string Type, string? Reference, bool IsChargeSucceeded, bool IsTransfer = false, bool IsRefund = false,
+    string? SubscriptionCode = null, string? ProviderRefundId = null)
 {
     /// <summary>A subscription or invoice event: only prompts a reload of <see cref="SubscriptionCode"/> from the provider.</summary>
     public bool IsSubscription => SubscriptionCode is not null;
@@ -170,7 +175,7 @@ public interface ILedgerQueries
     Task<IReadOnlySet<string>> ExistingKeysAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default);
 
     /// <summary>Orders whose escrow still holds money, oldest posting first.</summary>
-    Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, int skip = 0, CancellationToken ct = default);
     Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForOrderAsync(string orderId, CancellationToken ct = default);
 
     /// <summary>What every order's escrow holds together, and how many orders hold some.</summary>
@@ -204,7 +209,7 @@ public interface IPayoutRepository
 
     /// <summary>Ids of payouts in these states not touched since <paramref name="before"/>, oldest first.</summary>
     Task<IReadOnlyList<string>> ListPayoutIdsAsync(
-        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default);
+        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, int skip = 0, CancellationToken ct = default);
 
     Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default);
 
@@ -221,7 +226,7 @@ public interface IPayoutRepository
 
     /// <summary>Ids of refunds in these states not touched since <paramref name="before"/>, oldest first.</summary>
     Task<IReadOnlyList<string>> ListRefundIdsAsync(
-        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default);
+        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, int skip = 0, CancellationToken ct = default);
 
     /// <summary>Refunds of this payment the provider hasn't finished yet.</summary>
     Task<IReadOnlyList<string>> ListOpenRefundIdsForPaymentAsync(string paymentReference, CancellationToken ct = default);
@@ -229,10 +234,16 @@ public interface IPayoutRepository
     /// <summary>Escrow reserved by refunds that are queued but not yet posted to the ledger.</summary>
     Task<long> QueuedRefundEscrowAsync(string orderId, CancellationToken ct = default);
 
+    /// <summary>Escrow already refunded (or queued for refund) against this specific payment.</summary>
+    Task<long> RefundedEscrowForPaymentAsync(string paymentId, CancellationToken ct = default);
+
     Task<bool> RefundExistsAsync(string idempotencyKey, CancellationToken ct = default);
 
     /// <summary>Tax already returned (or on its way back) on this payment.</summary>
     Task<long> RefundedTaxAsync(string paymentId, CancellationToken ct = default);
+
+    /// <summary>Serializes escrow-spending work for one order inside a database transaction.</summary>
+    Task<T> WithOrderLockAsync<T>(string orderId, Func<CancellationToken, Task<T>> action, CancellationToken ct = default);
 
     void Add(PayoutAccount account);
     void Add(Payout payout);

@@ -11,6 +11,7 @@ public interface IScanRepository
     void Add(ScanJob scan);
     void RemoveRange(IEnumerable<ScanJob> scans);
     Task SaveChangesAsync(CancellationToken ct = default);
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
 /// <summary>Sends a scan to the processing worker (Modal).</summary>

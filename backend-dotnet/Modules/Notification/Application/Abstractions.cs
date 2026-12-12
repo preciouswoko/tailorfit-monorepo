@@ -18,9 +18,11 @@ public interface INotificationRepository
 public interface IDeviceTokenRepository
 {
     Task<DeviceToken?> FindAsync(string userId, string fcmToken, CancellationToken ct = default);
+    Task<DeviceToken?> FindByTokenAsync(string fcmToken, CancellationToken ct = default);
     Task<IReadOnlyList<string>> ListTokensAsync(string userId, CancellationToken ct = default);
     void Add(DeviceToken token);
     Task SaveChangesAsync(CancellationToken ct = default);
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
 /// <summary>In-app real-time delivery to connected clients.</summary>

@@ -76,10 +76,10 @@ public sealed class ResetPassword(
 
         reset.MarkUsed(now);
         user.SetPasswordHash(hasher.Hash(user, request.NewPassword!));
-        foreach (var session in await refreshTokens.ListActiveForUserAsync(user.Id, ct))
-            session.Revoke(now);
+        if (!await refreshTokens.TrySaveChangesAsync(ct))
+            return Error.Validation(Messages.InvalidResetLink);
 
-        await users.SaveChangesAsync(ct);
+        await refreshTokens.RevokeAllForUserAsync(user.Id, now, ct);
         return true;
     }
 }

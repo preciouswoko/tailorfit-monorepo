@@ -45,10 +45,12 @@ public sealed class ScanJob
         Status = ScanStatus.Processing;
     }
 
-    public void FailDispatch(string reason)
+    public bool FailDispatch(string reason)
     {
+        if (IsFinalized) return false;
         Status = ScanStatus.Failed;
         ErrorMessage = reason;
+        return true;
     }
 
     /// <summary>Records the worker's result. Replays of a finalized scan are rejected.</summary>

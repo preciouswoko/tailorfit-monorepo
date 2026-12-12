@@ -40,23 +40,30 @@ public sealed class OrderEscrow(
     public async Task BookRiderEarningAsync(CompletedTrip trip, CancellationToken ct = default)
     {
         if (trip.RiderPayMinor <= 0) return;
-        if ((await ledger.ExistingKeysAsync([$"rider:{trip.TripId}"], ct)).Count > 0) return;
 
-        var order = await orders.FindForPaymentAsync(trip.OrderId, ct);
-        if (order is null) return;
+        var booked = await payouts.WithOrderLockAsync(trip.OrderId, async token =>
+        {
+            if ((await ledger.ExistingKeysAsync([$"rider:{trip.TripId}"], token)).Count > 0) return false;
 
-        var deliveryNet = order.Split is { } s ? s.DeliveryFeeMinor - s.DeliveryTaxMinor : 0;
-        var taken = await ledger.EscrowDebitsAsync(order.OrderId, LedgerTransactionKind.RiderEarned, ct);
-        var available = await AvailableAsync(order.OrderId, ct);
-        var fromEscrow = EscrowRelease.RiderPayFromEscrow(trip.RiderPayMinor, deliveryNet, taken, available);
+            var order = await orders.FindForPaymentAsync(trip.OrderId, token);
+            if (order is null) return false;
 
-        var now = clock.GetUtcNow();
-        payouts.Add(LedgerPostings.RiderEarned(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, fromEscrow, trip.Currency, now));
-        payouts.Add(Payout.ForRider(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, trip.Currency, now));
-        if (!await payouts.TrySaveChangesAsync(ct)) return;
+            var deliveryNet = order.Split is { } s ? s.DeliveryFeeMinor - s.DeliveryTaxMinor : 0;
+            var taken = await ledger.EscrowDebitsAsync(order.OrderId, LedgerTransactionKind.RiderEarned, token);
+            var available = await AvailableAsync(order.OrderId, token);
+            var fromEscrow = EscrowRelease.RiderPayFromEscrow(trip.RiderPayMinor, deliveryNet, taken, available);
 
-        await notifications.NotifyUserAsync(trip.RiderUserId, "Rider", "Trip pay earned",
-            $"You earned {Naira.Format(trip.RiderPayMinor)} for your trip on order {order.OrderId}. We'll send it to your bank account.", ct: ct);
+            var now = clock.GetUtcNow();
+            payouts.Add(LedgerPostings.RiderEarned(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, fromEscrow, trip.Currency, now));
+            payouts.Add(Payout.ForRider(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, trip.Currency, now));
+            return await payouts.TrySaveChangesAsync(token);
+        }, ct);
+
+        if (booked)
+        {
+            await notifications.NotifyUserAsync(trip.RiderUserId, "Rider", "Trip pay earned",
+                $"You earned {Naira.Format(trip.RiderPayMinor)} for your trip on order {trip.OrderId}. We'll send it to your bank account.", ct: ct);
+        }
     }
 
     /// <summary>
@@ -74,67 +81,79 @@ public sealed class OrderEscrow(
     /// </summary>
     public async Task PayAdvanceAsync(string orderId, CancellationToken ct = default)
     {
-        if ((await ledger.ExistingKeysAsync([$"advance:{orderId}", $"release:{orderId}"], ct)).Count > 0) return;
-        var order = await orders.FindForPaymentAsync(orderId, ct);
-        if (order is not { Split: { } split } || !AdvanceDueStatuses.Contains(order.Status)) return;
+        var paid = await payouts.WithOrderLockAsync(orderId, async token =>
+        {
+            if ((await ledger.ExistingKeysAsync([$"advance:{orderId}", $"release:{orderId}"], token)).Count > 0)
+                return ((OrderPaymentInfo Order, long Amount)?)null;
+            var order = await orders.FindForPaymentAsync(orderId, token);
+            if (order is not { Split: { } split } || !AdvanceDueStatuses.Contains(order.Status)) return null;
 
-        var advanceBps = (await payouts.GetControlAsync(ct)).TailorAdvanceBps;
-        if (advanceBps <= 0) return;
-        if (await SinglePaymentAsync(order, ct) is null) return;
+            var advanceBps = (await payouts.GetControlAsync(token)).TailorAdvanceBps;
+            if (advanceBps <= 0) return null;
+            if (await SinglePaymentAsync(order, token) is null) return null;
 
-        var amount = EscrowRelease.TailorAdvance(
-            split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, advanceBps, await AvailableAsync(orderId, ct), split.DeliveryExtrasMinor);
-        if (amount <= 0) return;
+            var amount = EscrowRelease.TailorAdvance(
+                split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, advanceBps, await AvailableAsync(orderId, token), split.DeliveryExtrasMinor);
+            if (amount <= 0) return null;
 
-        var now = clock.GetUtcNow();
-        payouts.Add(LedgerPostings.TailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
-        payouts.Add(Payout.ForTailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
-        if (!await payouts.TrySaveChangesAsync(ct)) return;
+            var now = clock.GetUtcNow();
+            payouts.Add(LedgerPostings.TailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
+            payouts.Add(Payout.ForTailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
+            return await payouts.TrySaveChangesAsync(token) ? (order, amount) : null;
+        }, ct);
 
-        await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Part payment released",
-            $"The fabric for \"{order.Title}\" is with you, so {Naira.Format(amount)} of your pay is on its way to your bank account. " +
-            "The rest follows when the customer has the finished garment.", ct: ct);
+        if (paid is { } p)
+        {
+            await notifications.NotifyUserAsync(p.Order.TailorUserId, "Tailor", "Part payment released",
+                $"The fabric for \"{p.Order.Title}\" is with you, so {Naira.Format(p.Amount)} of your pay is on its way to your bank account. " +
+                "The rest follows when the customer has the finished garment.", ct: ct);
+        }
     }
 
     /// <summary>A completed order: pays the rest of the tailor's share, returns the unused extras buffer and books TailorFit's revenue.</summary>
     public async Task ReleaseAsync(string orderId, CancellationToken ct = default)
     {
-        if ((await ledger.ExistingKeysAsync([$"release:{orderId}"], ct)).Count > 0) return;
-        var order = await orders.FindForPaymentAsync(orderId, ct);
-        if (order is not { Status: "Completed", Split: { } split }) return;
-
         await BookFinishedTripsAsync(orderId, ct);
 
-        var payment = await SinglePaymentAsync(order, ct);
-        if (payment is null) return;
-
-        var available = await AvailableAsync(orderId, ct);
-        var advance = await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.TailorAdvance, ct);
-        var (extras, tailor, revenue) = EscrowRelease.Split(
-            available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor, advance);
-        if (extras + tailor + revenue == 0) return;
-
-        var now = clock.GetUtcNow();
-        if (LedgerPostings.EscrowReleased(orderId, order.TailorUserId, tailor, revenue, order.Currency, now) is { } release)
-            payouts.Add(release);
-        if (tailor > 0) payouts.Add(Payout.ForTailor(orderId, order.TailorUserId, tailor, order.Currency, now));
-        if (extras > 0)
+        var released = await payouts.WithOrderLockAsync(orderId, async token =>
         {
-            payouts.Add(Refund.Create(payment, RefundKind.ExtrasBuffer, $"extras:{orderId}", extras, 0,
-                "Unused delivery extras buffer, returned when the order completed.", null, now));
+            if ((await ledger.ExistingKeysAsync([$"release:{orderId}"], token)).Count > 0)
+                return ((OrderPaymentInfo Order, long Tailor, long Advance, long Extras)?)null;
+            var order = await orders.FindForPaymentAsync(orderId, token);
+            if (order is not { Status: "Completed", Split: { } split }) return null;
+
+            var payment = await SinglePaymentAsync(order, token);
+            if (payment is null) return null;
+
+            var available = await AvailableAsync(orderId, token);
+            var advance = await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.TailorAdvance, token);
+            var (extras, tailor, revenue) = EscrowRelease.Split(
+                available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor, advance);
+            if (extras + tailor + revenue == 0) return null;
+
+            var now = clock.GetUtcNow();
+            if (LedgerPostings.EscrowReleased(orderId, order.TailorUserId, tailor, revenue, order.Currency, now) is { } release)
+                payouts.Add(release);
+            if (tailor > 0) payouts.Add(Payout.ForTailor(orderId, order.TailorUserId, tailor, order.Currency, now));
+            if (extras > 0)
+            {
+                payouts.Add(Refund.Create(payment, RefundKind.ExtrasBuffer, $"extras:{orderId}", extras, 0,
+                    "Unused delivery extras buffer, returned when the order completed.", null, now));
+            }
+            return await payouts.TrySaveChangesAsync(token) ? (order, tailor, advance, extras) : null;
+        }, ct);
+
+        if (released is not { } r) return;
+        if (r.Tailor > 0)
+        {
+            var what = r.Advance > 0 ? $"The balance of your pay, {Naira.Format(r.Tailor)}," : Naira.Format(r.Tailor);
+            await notifications.NotifyUserAsync(r.Order.TailorUserId, "Tailor", "Payment released",
+                $"The customer has their \"{r.Order.Title}\". {what} is released to you and on its way to your bank account.", ct: ct);
         }
-        if (!await payouts.TrySaveChangesAsync(ct)) return;
-
-        if (tailor > 0)
+        if (r.Extras > 0)
         {
-            var what = advance > 0 ? $"The balance of your pay, {Naira.Format(tailor)}," : Naira.Format(tailor);
-            await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Payment released",
-                $"The customer has their \"{order.Title}\". {what} is released to you and on its way to your bank account.", ct: ct);
-        }
-        if (extras > 0)
-        {
-            await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Refund on the way",
-                $"We're returning the {Naira.Format(extras)} held for delivery extras on \"{order.Title}\"; it wasn't needed.", ct: ct);
+            await notifications.NotifyUserAsync(r.Order.CustomerUserId, "Customer", "Refund on the way",
+                $"We're returning the {Naira.Format(r.Extras)} held for delivery extras on \"{r.Order.Title}\"; it wasn't needed.", ct: ct);
         }
     }
 
@@ -146,22 +165,53 @@ public sealed class OrderEscrow(
 
         await BookFinishedTripsAsync(orderId, ct);
 
-        var refunded = 0L;
-        foreach (var payment in (await payments.ListForOrderAsync(orderId, ct)).Where(p => p.Status == PaymentStatus.Succeeded))
+        var refunded = await payouts.WithOrderLockAsync(orderId, async token =>
         {
-            var available = await AvailableAsync(orderId, ct);
-            if (available <= 0) break;
-            var refund = await RefundFromEscrowAsync(payment, RefundKind.Cancellation, $"cancel:{payment.Id}", available,
-                "Your order was cancelled.", null, ct);
-            if (refund is null) continue;
-            payouts.Add(refund);
-            if (await payouts.TrySaveChangesAsync(ct)) refunded += refund.AmountMinor;
-        }
+            var total = 0L;
+            foreach (var payment in (await payments.ListForOrderAsync(orderId, token)).Where(p => p.Status == PaymentStatus.Succeeded))
+            {
+                var available = await AvailableAsync(orderId, token);
+                if (available <= 0) break;
+                var refund = await RefundFromEscrowAsync(payment, RefundKind.Cancellation, $"cancel:{payment.Id}", available,
+                    "Your order was cancelled.", null, token);
+                if (refund is null) continue;
+                payouts.Add(refund);
+                if (await payouts.TrySaveChangesAsync(token)) total += refund.AmountMinor;
+            }
+            return total;
+        }, ct);
 
         if (refunded > 0)
         {
             await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Refund on the way",
                 $"\"{order.Title}\" was cancelled, so we're refunding {Naira.Format(refunded)} to the card or account you paid with.", ct: ct);
+        }
+    }
+
+    /// <summary>Queues an automatic full refund when a second payment succeeds for an order that was already paid.</summary>
+    public async Task RefundDuplicatePaymentAsync(OrderPaymentInfo order, Payment duplicatePayment, CancellationToken ct = default)
+    {
+        var refund = await payouts.WithOrderLockAsync(order.OrderId, async token =>
+        {
+            var available = await AvailableAsync(order.OrderId, token);
+            var net = duplicatePayment.AmountMinor - duplicatePayment.TaxMinor;
+            var toRefund = Math.Min(available, net);
+            if (toRefund <= 0) return null;
+
+            var candidate = await RefundFromEscrowAsync(
+                duplicatePayment, RefundKind.Cancellation, $"duplicate:{duplicatePayment.Id}", toRefund,
+                "Duplicate payment refunded automatically.", null, token);
+            if (candidate is null) return null;
+            payouts.Add(candidate);
+            return await payouts.TrySaveChangesAsync(token) ? candidate : null;
+        }, ct);
+
+        if (refund is not null)
+        {
+            await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Duplicate payment refunded",
+                $"We received an extra payment for \"{order.Title}\", so we're automatically refunding {Naira.Format(refund.AmountMinor)} to you.", ct: ct);
+            await notifications.NotifyRoleAsync("Admin", "Duplicate payment auto-refunded",
+                $"Order {order.OrderId} received duplicate payment {duplicatePayment.Reference}; queued refund {refund.Id} ({Naira.Format(refund.AmountMinor)}).", ct: ct);
         }
     }
 
@@ -173,7 +223,7 @@ public sealed class OrderEscrow(
         Payment payment, RefundKind kind, string key, long escrowMinor, string reason, string? adminUserId, CancellationToken ct)
     {
         if (await payouts.RefundExistsAsync(key, ct)) return null;
-        var net = payment.AmountMinor - payment.TaxMinor;
+        var net = payment.AmountMinor - payment.TaxMinor - await payouts.RefundedEscrowForPaymentAsync(payment.Id, ct);
         escrowMinor = Math.Min(escrowMinor, net);
         if (escrowMinor <= 0) return null;
 
@@ -186,16 +236,37 @@ public sealed class OrderEscrow(
     internal async Task<long> AvailableAsync(string orderId, CancellationToken ct) =>
         await ledger.EscrowBalanceAsync(orderId, ct) - await payouts.QueuedRefundEscrowAsync(orderId, ct);
 
-    /// <summary>The order's one succeeded payment. Two succeeded payments for one order need a person: nothing is released.</summary>
+    /// <summary>The first succeeded payment on this order that still has unrefunded escrow.</summary>
+    internal async Task<Payment?> RefundablePaymentAsync(string orderId, CancellationToken ct)
+    {
+        var succeeded = (await payments.ListForOrderAsync(orderId, ct))
+            .Where(p => p.Status == PaymentStatus.Succeeded)
+            .OrderByDescending(p => p.PaidAtUtc ?? p.CreatedAtUtc)
+            .ToList();
+        foreach (var payment in succeeded)
+        {
+            var net = payment.AmountMinor - payment.TaxMinor;
+            if (net - await payouts.RefundedEscrowForPaymentAsync(payment.Id, ct) > 0) return payment;
+        }
+        return null;
+    }
+
+    /// <summary>The order's one unrefunded succeeded payment. Multiple unrefunded payments need a person: nothing is released.</summary>
     internal async Task<Payment?> SinglePaymentAsync(OrderPaymentInfo order, CancellationToken ct)
     {
         var succeeded = (await payments.ListForOrderAsync(order.OrderId, ct)).Where(p => p.Status == PaymentStatus.Succeeded).ToList();
-        if (succeeded.Count == 1) return succeeded[0];
-        if (succeeded.Count > 1)
+        var active = new List<Payment>(succeeded.Count);
+        foreach (var payment in succeeded)
         {
-            logger.LogWarning("Order {OrderId} has {Count} succeeded payments; escrow not released", order.OrderId, succeeded.Count);
+            var net = payment.AmountMinor - payment.TaxMinor;
+            if (net - await payouts.RefundedEscrowForPaymentAsync(payment.Id, ct) > 0) active.Add(payment);
+        }
+        if (active.Count == 1) return active[0];
+        if (active.Count > 1)
+        {
+            logger.LogWarning("Order {OrderId} has {Count} unrefunded succeeded payments; escrow not released", order.OrderId, active.Count);
             await notifications.NotifyRoleAsync("Admin", "Escrow needs a review",
-                $"Order {order.OrderId} was paid {succeeded.Count} times. Its escrow is held until you refund the extra payment.", ct: ct);
+                $"Order {order.OrderId} was paid {active.Count} times. Its escrow is held until you refund the extra payment.", ct: ct);
         }
         return null;
     }

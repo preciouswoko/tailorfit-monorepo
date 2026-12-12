@@ -74,7 +74,9 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Paystack verify returned {Status} for {Reference}", (int)response.StatusCode, reference);
-                return null;
+                return response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
+                    ? ProviderTransaction.NotFound(reference)
+                    : null;
             }
 
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
@@ -100,7 +102,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 PlanCode(data),
                 Text(customer, "customer_code"),
                 customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null,
-                PremiumUserId(data));
+                PremiumUserId(data),
+                IsNotFound: false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -144,7 +147,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             {
                 var paymentReference = Text(data, "transaction_reference")
                     ?? (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("transaction", out var t) ? Text(t, "reference") : null);
-                return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true);
+                var refundId = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var rid) ? rid.ToString() : null;
+                return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true, ProviderRefundId: refundId);
             }
             if (type.StartsWith("subscription.", StringComparison.Ordinal) || type.StartsWith("invoice.", StringComparison.Ordinal))
             {
@@ -326,7 +330,7 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
 
     public async Task<string?> ManageLinkAsync(string subscriptionCode, CancellationToken ct = default)
     {
-        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}/manage/link/", null, ct);
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}/manage/link", null, ct);
         return status == HttpStatusCode.OK ? Text(data, "link") : null;
     }
 

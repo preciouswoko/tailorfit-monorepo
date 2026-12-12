@@ -36,6 +36,8 @@ public sealed class SaveMyTailorProfile(
         }
         else
         {
+            if (profile.Status == VerificationStatus.Pending && profile.ChangesIdentityDetails(details.Value!))
+                return Error.Conflict("Business name and address can't be changed while verification is pending.");
             sentForReview = profile.UpdateDetails(details.Value!, now);
         }
 

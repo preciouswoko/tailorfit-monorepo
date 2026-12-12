@@ -324,6 +324,7 @@ public sealed class DeliveryLeg
     public string? Reassign(string? riderId, string? riderUserId, DateTimeOffset now)
     {
         if (!IsOpen) throw new InvalidOperationException($"A {Status} trip can't be reassigned.");
+        if (DroppedOffAtUtc is not null) throw new InvalidOperationException("A trip whose drop-off is already recorded can't be reassigned.");
         if ((riderId is null) != (riderUserId is null)) throw new ArgumentException("Give both the rider id and user id, or neither.");
 
         var previous = RiderUserId;

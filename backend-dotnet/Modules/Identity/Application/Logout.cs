@@ -13,8 +13,6 @@ public sealed class Logout(IRefreshTokenRepository refreshTokens, TimeProvider c
         if (token is null || token.UserId != userId) return;
 
         var now = clock.GetUtcNow();
-        foreach (var sibling in await refreshTokens.ListActiveInFamilyAsync(token.FamilyId, ct))
-            sibling.Revoke(now);
-        await refreshTokens.TrySaveChangesAsync(ct); // a racing refresh or logout may have revoked them already
+        await refreshTokens.RevokeFamilyAsync(token.FamilyId, now, ct);
     }
 }
