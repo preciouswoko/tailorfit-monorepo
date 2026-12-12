@@ -4,7 +4,8 @@ using TailorFit.Modules.Measurement.Domain;
 
 namespace TailorFit.Modules.Measurement.Application;
 
-public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quota, IObjectStorage storage, IScanWorkerClient worker, TimeProvider clock)
+public sealed class DispatchScan(
+    IScanRepository scans, IScanQuotaRepository quota, IObjectStorage storage, IScanWorkerClient worker, ScanTimeouts timeouts, TimeProvider clock)
 {
     public async Task<Result<ScanDispatchedResponse>> HandleAsync(string userId, string scanId, CancellationToken ct = default)
     {
@@ -17,7 +18,7 @@ public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quo
         if (!storage.IsConfigured)
             return Error.Unavailable("Cloudflare R2 storage is not configured.");
 
-        scan.MarkProcessing();
+        scan.MarkProcessing(clock.GetUtcNow());
         if (!await scans.TrySaveChangesAsync(ct)) return Error.Conflict("Scan changed meanwhile. Try again.");
 
         var failedStatus = await worker.DispatchAsync(new ScanWorkRequest(
@@ -25,8 +26,9 @@ public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quo
             scan.UserId,
             scan.HeightCm,
             scan.WeightKg,
-            storage.CreatePresignedGetUrl(scan.FrontObjectKey),
-            storage.CreatePresignedGetUrl(scan.SideObjectKey)), ct);
+            // The links last as long as the worker has to answer, so a slow worker start doesn't fail on expired photos.
+            storage.CreatePresignedGetUrl(scan.FrontObjectKey, timeouts.ProcessingMinutes),
+            storage.CreatePresignedGetUrl(scan.SideObjectKey, timeouts.ProcessingMinutes)), ct);
 
         if (failedStatus is not null)
         {

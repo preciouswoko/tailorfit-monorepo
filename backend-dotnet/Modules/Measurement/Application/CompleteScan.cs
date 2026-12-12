@@ -96,7 +96,7 @@ public sealed class CompleteScan(
 
         return payload.IsEstimate
             ? ("Estimated Measurements Ready",
-                $"Height-based measurement estimates for scan {scanId} are ready. Please verify or adjust before ordering.")
+                $"Estimated measurements from your scan {scanId} are ready. Please check or adjust them before ordering.")
             : ("Your TailorFit 3D Body Scan is Ready", $"Scan {scanId} completed with 3D measurements.");
     }
 }

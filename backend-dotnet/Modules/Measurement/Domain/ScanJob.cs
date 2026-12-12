@@ -26,6 +26,9 @@ public sealed class ScanJob
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CompletedAtUtc { get; private set; }
 
+    /// <summary>When the scan was handed to the worker. The stale-scan sweep times out scans that stay processing too long.</summary>
+    public DateTimeOffset? ProcessingStartedAtUtc { get; private set; }
+
     public bool IsFinalized => Status is ScanStatus.Completed or ScanStatus.Failed;
 
     public static bool IsValidHeight(double heightCm) => heightCm is >= MinHeightCm and <= MaxHeightCm;
@@ -38,11 +41,25 @@ public sealed class ScanJob
         return scan;
     }
 
-    public void MarkProcessing()
+    public void MarkProcessing(DateTimeOffset now)
     {
         if (Status != ScanStatus.AwaitingUpload)
             throw new InvalidOperationException($"Scan is already {Status}.");
         Status = ScanStatus.Processing;
+        ProcessingStartedAtUtc = now;
+    }
+
+    /// <summary>
+    /// Fails a scan the worker never answered for, or whose photos were never uploaded. Returns false when the scan was
+    /// already finalized, for example by a callback that arrived first.
+    /// </summary>
+    public bool Expire(string reason, DateTimeOffset now)
+    {
+        if (IsFinalized) return false;
+        Status = ScanStatus.Failed;
+        ErrorMessage = reason;
+        CompletedAtUtc = now;
+        return true;
     }
 
     public bool FailDispatch(string reason)

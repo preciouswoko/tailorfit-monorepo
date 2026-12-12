@@ -1156,6 +1156,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Method")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ProcessingStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SideObjectKey")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1180,6 +1183,8 @@ namespace TailorFit.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
 
                     b.ToTable("ScanJobs", (string)null);
                 });

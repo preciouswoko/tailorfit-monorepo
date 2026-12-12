@@ -64,7 +64,7 @@ public class ScanResultsTests
     private static ScanJob CompletedScan(string userId, bool isEstimate)
     {
         var scan = ScanJob.Start(userId, 175, 70);
-        scan.MarkProcessing();
+        scan.MarkProcessing(DateTimeOffset.UtcNow);
         scan.Complete(
             ScanStatus.Completed,
             isEstimate,
@@ -95,6 +95,10 @@ public class ScanResultsTests
             Task.FromResult<IReadOnlyList<ScanJob>>(scans
                 .Where(s => s.UserId == userId)
                 .ToList());
+
+        public Task<IReadOnlyList<ScanJob>> ListStaleAsync(
+            DateTimeOffset processingBefore, DateTimeOffset uploadBefore, int limit, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ScanJob>>([]);
 
         public void Add(ScanJob scan) => throw new NotSupportedException();
 

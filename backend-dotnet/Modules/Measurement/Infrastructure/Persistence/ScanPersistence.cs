@@ -13,6 +13,7 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.ToTable("ScanJobs");
         builder.HasKey(s => s.Id);
         builder.HasIndex(s => s.UserId);
+        builder.HasIndex(s => new { s.Status, s.CreatedAtUtc });
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.IsFinalized);
     }
@@ -38,6 +39,16 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
     public async Task<IReadOnlyList<ScanJob>> ListAllOwnedAsync(string userId, CancellationToken ct = default) =>
         await Scans
             .Where(s => s.UserId == userId)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ScanJob>> ListStaleAsync(
+        DateTimeOffset processingBefore, DateTimeOffset uploadBefore, int limit, CancellationToken ct = default) =>
+        await Scans.AsNoTracking()
+            .Where(s =>
+                (s.Status == ScanStatus.Processing && (s.ProcessingStartedAtUtc ?? s.CreatedAtUtc) < processingBefore)
+                || (s.Status == ScanStatus.AwaitingUpload && s.CreatedAtUtc < uploadBefore))
+            .OrderBy(s => s.CreatedAtUtc)
+            .Take(limit)
             .ToListAsync(ct);
 
     public void Add(ScanJob scan) => Scans.Add(scan);
