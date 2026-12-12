@@ -133,6 +133,7 @@ class TailorOrdersQueueController
   static const int newOrdersPageSize = 50;
 
   final TailorOrdersRepository _repository;
+  bool _isLoadingNewOrders = false;
 
   TailorOrdersQueueController(this._repository)
       : super(const TailorOrdersQueueState()) {
@@ -168,6 +169,8 @@ class TailorOrdersQueueController
   }
 
   Future<void> loadNewOrders({bool silent = false}) async {
+    if (_isLoadingNewOrders) return;
+    _isLoadingNewOrders = true;
     final current = state.newOrdersBucket;
     if (!silent) {
       state = state.copyWith(
@@ -224,6 +227,8 @@ class TailorOrdersQueueController
           newOrdersBucket: current.copyWith(isLoading: false, error: error),
         );
       }
+    } finally {
+      _isLoadingNewOrders = false;
     }
   }
 
@@ -507,7 +512,13 @@ class TailorOrderDetailController
   bool get _shouldPollTracking {
     if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return false;
     if (_isTerminalOrder) return false;
-    return state.tracking?.hasActiveTrip ?? false;
+    final tracking = state.tracking;
+    if (tracking?.hasActiveTrip == true) return true;
+    final effectiveStatus =
+        OrderStatus.tryFromApi(tracking?.orderStatus) ?? state.detail?.status;
+    return effectiveStatus == OrderStatus.materialPickup ||
+        effectiveStatus == OrderStatus.readyForPickup ||
+        effectiveStatus == OrderStatus.outForDelivery;
   }
 
   void _ensureRealtimeBound() {
@@ -520,12 +531,18 @@ class TailorOrderDetailController
         unawaited(refreshTracking());
         return;
       }
+      var foundTrip = false;
       TripStage? previousStage;
       for (final trip in currentTracking.trips) {
         if (trip.tripId == event.tripId) {
+          foundTrip = true;
           previousStage = trip.stage;
           break;
         }
+      }
+      if (!foundTrip) {
+        unawaited(refreshTracking());
+        return;
       }
       final updated = currentTracking.applyLocationEvent(event);
       state = state.copyWith(tracking: updated);

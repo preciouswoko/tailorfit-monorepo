@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -606,6 +607,47 @@ void main() {
 
       controller.dispose();
     });
+
+    test('loadNewOrders ignores concurrent calls while a drain is in flight',
+        () async {
+      final firstPageGate = Completer<OrderPage>();
+      var requestCount = 0;
+      final repo = _PagedOrdersRepo((group, page, pageSize) {
+        requestCount++;
+        if (requestCount == 1) return firstPageGate.future;
+        return Future.value(
+          OrderPage(
+            items: [summary('placed-1', OrderStatus.placed)],
+            page: 1,
+            pageSize: 50,
+            total: 1,
+          ),
+        );
+      });
+
+      final controller = TailorOrdersQueueController(repo);
+      // Constructor starts initial loadNewOrders(); trigger overlapping silent refresh
+      final overlapping = controller.loadNewOrders(silent: true);
+      await overlapping;
+      expect(requestCount, 1);
+
+      firstPageGate.complete(
+        OrderPage(
+          items: [summary('placed-1', OrderStatus.placed)],
+          page: 1,
+          pageSize: 50,
+          total: 1,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      // Once initial drain finishes, a subsequent refresh runs normally
+      await controller.loadNewOrders(silent: true);
+      expect(requestCount, 2);
+
+      controller.dispose();
+    });
   });
 
   group('OrderTracking & TailorOrderDetailController live tracking fixes', () {
@@ -859,6 +901,83 @@ void main() {
       expect(activeTrackingCalls, callsAfterFinish);
 
       activeController.dispose();
+    });
+
+    test('re-fetches tracking when TripLocation arrives for an unknown tripId',
+        () async {
+      var trackingCalls = 0;
+      var currentTracking = const OrderTracking(
+        orderId: 'ord-1',
+        orderStatus: 'ReadyForPickup',
+        trips: [
+          TripTracking(
+            tripId: 'trip-fab',
+            kind: TripKind.materialPickup,
+            status: 'Completed',
+            stage: TripStage.completed,
+            handovers: [],
+          ),
+        ],
+      );
+      final repo = _TrackingTestRepo(
+        detail: detailFor(OrderStatus.readyForPickup),
+        timeline: timelineFor(OrderStatus.readyForPickup),
+        onGetTracking: () async {
+          trackingCalls++;
+          return currentTracking;
+        },
+      );
+      final realtime = RealtimeNotificationService();
+      addTearDown(realtime.dispose);
+
+      final controller = TailorOrderDetailController(
+        orderId: 'ord-1',
+        repository: repo,
+        realtime: realtime,
+        pollInterval: const Duration(hours: 1),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(trackingCalls, 1);
+
+      currentTracking = const OrderTracking(
+        orderId: 'ord-1',
+        orderStatus: 'OutForDelivery',
+        trips: [
+          TripTracking(
+            tripId: 'trip-fab',
+            kind: TripKind.materialPickup,
+            status: 'Completed',
+            stage: TripStage.completed,
+            handovers: [],
+          ),
+          TripTracking(
+            tripId: 'trip-del',
+            kind: TripKind.delivery,
+            status: 'Assigned',
+            stage: TripStage.headingToPickup,
+            handoverCode: '7741',
+            handovers: [],
+          ),
+        ],
+      );
+      realtime.emitTestEvent('TripLocation', {
+        'orderId': 'ord-1',
+        'tripId': 'trip-del',
+        'kind': 'Delivery',
+        'stage': 'HeadingToPickup',
+        'recordedAtUtc': '2026-12-12T12:00:00Z',
+      });
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(trackingCalls, 2);
+      expect(
+        controller.state.tracking?.trips.any((t) => t.tripId == 'trip-del'),
+        isTrue,
+      );
+
+      controller.dispose();
     });
   });
 }
