@@ -7,6 +7,10 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../premium/domain/entities/premium_entities.dart';
+import '../../../premium/presentation/state/premium_providers.dart';
+import '../../../premium/presentation/widgets/scan_quota_banner.dart';
+import '../../../premium/presentation/widgets/scan_quota_limit_sheet.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../../domain/services/scan_photo_capture_service.dart';
 import '../state/measure_providers.dart';
@@ -198,10 +202,66 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     }
   }
 
+  Future<void> _openManualEntryFromLimit() async {
+    await context.push('/customer/measure/manual');
+    if (mounted) context.pop(true);
+  }
+
+  Future<void> _openPremiumFromLimit() async {
+    await context.push('/customer/premium');
+    if (!mounted) return;
+    await Future.wait([
+      ref.read(premiumStatusProvider.notifier).refresh(silent: true),
+      ref.read(scanQuotaProvider.notifier).refresh(silent: true),
+    ]);
+  }
+
+  void _showQuotaLimitSheet({
+    required DateTime? resetsAtUtc,
+    required bool premiumAvailable,
+  }) {
+    ScanQuotaLimitSheet.show(
+      context,
+      resetsAtUtc: resetsAtUtc,
+      premiumAvailable: premiumAvailable,
+      onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
+      onEnterManually: _openManualEntryFromLimit,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(quickScanControllerProvider);
     final unit = ref.watch(measurementUnitProvider);
+    final quota = ref.watch(scanQuotaProvider).valueOrNull;
+    final premiumAvailable =
+        ref.watch(premiumStatusProvider).valueOrNull?.available ?? false;
+
+    ref.listen<QuickScanState>(quickScanControllerProvider, (prev, next) {
+      final becameFailed =
+          prev?.step != QuickScanStep.failed && next.step == QuickScanStep.failed;
+      final becameCompleted = prev?.step != QuickScanStep.completed &&
+          next.step == QuickScanStep.completed;
+
+      if (becameFailed || becameCompleted) {
+        // Failed scans give their slot back; completed scans consume one.
+        ref.read(scanQuotaProvider.notifier).refresh(silent: true);
+      }
+
+      if (becameFailed && next.error is PaymentRequiredFailure) {
+        ref.read(premiumStatusProvider.notifier).refresh(silent: true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final currentQuota = ref.read(scanQuotaProvider).valueOrNull;
+          final available =
+              ref.read(premiumStatusProvider).valueOrNull?.available ?? false;
+          _showQuotaLimitSheet(
+            resetsAtUtc: currentQuota?.resetsAtUtc,
+            premiumAvailable: available,
+          );
+        });
+      }
+    });
 
     // Only request camera access once current NDPA consent is verified and capture begins.
     if (state.step == QuickScanStep.detailsAndCapture && !_cameraAttempted) {
@@ -259,6 +319,10 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         QuickScanStep.detailsAndCapture => _CaptureBody(
             state: state,
             unit: unit,
+            quota: quota,
+            premiumAvailable: premiumAvailable,
+            onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
+            onEnterManually: _openManualEntryFromLimit,
             heightController: _heightController,
             weightController: _weightController,
             cameraController: _cameraController,
@@ -306,16 +370,17 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               if (context.mounted) context.pop(true);
             },
           ),
-        QuickScanStep.failed => state.error is QuotaExceededFailure
-            ? EmptyStateView(
-                icon: Icons.camera_alt_outlined,
-                title: 'Monthly scan limit reached',
-                message: state.error!.message,
-                actionLabel: 'Enter manually',
-                onAction: () async {
-                  await context.push('/customer/measure/manual');
-                  if (context.mounted) context.pop(true);
-                },
+        QuickScanStep.failed => state.error is PaymentRequiredFailure
+            ? ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  ScanQuotaLimitCard(
+                    resetsAtUtc: quota?.resetsAtUtc,
+                    premiumAvailable: premiumAvailable,
+                    onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
+                    onEnterManually: _openManualEntryFromLimit,
+                  ),
+                ],
               )
             : ErrorStateView(
                 error: state.error ??
@@ -334,6 +399,10 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
 class _CaptureBody extends StatelessWidget {
   final QuickScanState state;
   final MeasurementUnit unit;
+  final ScanQuota? quota;
+  final bool premiumAvailable;
+  final VoidCallback? onUpgrade;
+  final VoidCallback onEnterManually;
   final TextEditingController heightController;
   final TextEditingController weightController;
   final CameraController? cameraController;
@@ -353,6 +422,10 @@ class _CaptureBody extends StatelessWidget {
   const _CaptureBody({
     required this.state,
     required this.unit,
+    this.quota,
+    required this.premiumAvailable,
+    required this.onUpgrade,
+    required this.onEnterManually,
     required this.heightController,
     required this.weightController,
     required this.cameraController,
@@ -375,10 +448,24 @@ class _CaptureBody extends StatelessWidget {
     final nextPose = !state.hasFrontPhoto
         ? ScanPhotoPose.front
         : (!state.hasSidePhoto ? ScanPhotoPose.side : null);
+    final quotaExhausted = quota?.isExhausted ?? false;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        if (quota != null) ...[
+          ScanQuotaLine(quota: quota!),
+          const SizedBox(height: 12),
+        ],
+        if (quotaExhausted) ...[
+          ScanQuotaLimitCard(
+            resetsAtUtc: quota!.resetsAtUtc,
+            premiumAvailable: premiumAvailable,
+            onUpgrade: onUpgrade,
+            onEnterManually: onEnterManually,
+          ),
+          const SizedBox(height: 12),
+        ],
         const EstimateDisclaimerBanner(),
         const SizedBox(height: 16),
         Card(
@@ -657,7 +744,7 @@ class _CaptureBody extends StatelessWidget {
         const SizedBox(height: 20),
         ElevatedButton(
           key: const Key('submit_quick_scan_button'),
-          onPressed: state.canSubmitScan ? onSubmit : null,
+          onPressed: (!quotaExhausted && state.canSubmitScan) ? onSubmit : null,
           child: const Text('Upload & Estimate Measurements'),
         ),
       ],

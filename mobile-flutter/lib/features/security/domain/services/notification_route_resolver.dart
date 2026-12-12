@@ -34,6 +34,7 @@ abstract final class NotificationRouteResolver {
   static const String securityAlertsRoute = '/profile/security';
   static const String measurementsRoute = '/customer/measure';
   static const String customerOrdersRoute = '/customer?tab=orders';
+  static const String customerPremiumRoute = '/customer/premium';
   static String customerOrderDetailRoute(String orderId) =>
       '/customer/orders/$orderId';
   static const String tailorOrdersNewRoute = '/tailor?tab=orders&segment=new';
@@ -51,6 +52,7 @@ abstract final class NotificationRouteResolver {
   static const String newOrderTitle = 'New order';
   static const String riderNewJobTitle = 'New delivery job';
   static const String riderTripReassignedTitle = 'Trip reassigned';
+  static const String welcomePremiumTitle = 'Welcome to TailorFit Premium';
 
   static const Set<String> securityAlertTitles = {
     'New device signed in',
@@ -131,6 +133,11 @@ abstract final class NotificationRouteResolver {
     return customerOrderRefreshTitles.contains(title.trim());
   }
 
+  static bool isCustomerPremiumRefreshTitle(String? title, UserRole? role) {
+    if (role != UserRole.customer || title == null) return false;
+    return title.trim().toLowerCase() == welcomePremiumTitle.toLowerCase();
+  }
+
   static bool isRiderOfferNotification(String? title, UserRole? role) {
     if (role != UserRole.rider || title == null) return false;
     return title.trim().toLowerCase() == riderNewJobTitle.toLowerCase();
@@ -175,6 +182,10 @@ abstract final class NotificationRouteResolver {
     }
 
     if (role == UserRole.customer) {
+      if (normalized != null &&
+          normalized.toLowerCase() == welcomePremiumTitle.toLowerCase()) {
+        return customerPremiumRoute;
+      }
       final trimmedOrderId = orderId?.trim();
       if (trimmedOrderId != null && trimmedOrderId.isNotEmpty) {
         return customerOrderDetailRoute(trimmedOrderId);

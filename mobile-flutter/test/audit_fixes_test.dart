@@ -163,7 +163,7 @@ void main() {
   });
 
   group('DioErrorMapper', () {
-    test('maps HTTP 402 to QuotaExceededFailure', () {
+    test('maps HTTP 402 to PaymentRequiredFailure', () {
       final err = DioException(
         requestOptions: RequestOptions(path: '/api/scans'),
         response: Response<Map<String, dynamic>>(
@@ -174,7 +174,7 @@ void main() {
         type: DioExceptionType.badResponse,
       );
       final mapped = DioErrorMapper.map(err);
-      expect(mapped, isA<QuotaExceededFailure>());
+      expect(mapped, isA<PaymentRequiredFailure>());
       expect(mapped.statusCode, 402);
       expect(mapped.message, 'Monthly free scan quota reached.');
     });

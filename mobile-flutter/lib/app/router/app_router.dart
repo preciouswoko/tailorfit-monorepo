@@ -29,6 +29,7 @@ import '../../features/measure/presentation/pages/quick_scan_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
+import '../../features/premium/presentation/pages/premium_page.dart';
 import '../../features/privacy/presentation/pages/privacy_page.dart';
 import '../../features/rider/domain/entities/rider_entities.dart';
 import '../../features/rider/presentation/pages/rider_handover_page.dart';
@@ -149,6 +150,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/delivery-code',
         builder: (_, __) => const DeliveryCodeSettingPage(),
+      ),
+      GoRoute(
+        path: '/customer/premium',
+        builder: (_, __) => const PremiumPage(),
       ),
       GoRoute(
         path: '/customer/designs/:designId',

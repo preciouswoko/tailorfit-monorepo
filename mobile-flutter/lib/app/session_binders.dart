@@ -10,6 +10,7 @@ import '../features/auth/presentation/state/auth_controller.dart';
 import '../features/customer_orders/presentation/state/customer_orders_list_provider.dart';
 import '../features/earnings/presentation/state/earnings_providers.dart';
 import '../features/notifications/presentation/state/notifications_provider.dart';
+import '../features/premium/presentation/state/premium_providers.dart';
 import '../features/rider/presentation/state/rider_offers_provider.dart';
 import '../features/rider/presentation/state/rider_profile_provider.dart';
 import '../features/rider/presentation/state/rider_trips_provider.dart';
@@ -29,6 +30,8 @@ final authSessionCleanupBinderProvider = Provider<void>((ref) {
     ref.invalidate(riderOffersControllerProvider);
     ref.invalidate(riderTripsListControllerProvider);
     ref.invalidate(notificationsControllerProvider);
+    ref.invalidate(premiumStatusProvider);
+    ref.invalidate(scanQuotaProvider);
   }
 
   ref.listen<AuthState>(authControllerProvider, (_, next) {

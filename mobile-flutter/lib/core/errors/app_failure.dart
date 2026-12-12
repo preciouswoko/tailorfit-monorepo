@@ -32,10 +32,10 @@ final class UnauthorizedFailure extends AppFailure {
   ]) : super(statusCode: 401);
 }
 
-final class QuotaExceededFailure extends AppFailure {
-  const QuotaExceededFailure([
+final class PaymentRequiredFailure extends AppFailure {
+  const PaymentRequiredFailure([
     super.message =
-        'You have used all of your free scans for this month. Enter your measurements manually or try again next month.',
+        'You have used all of your free scans for this month. Upgrade to Premium or enter your measurements manually.',
   ]) : super(statusCode: 402);
 }
 

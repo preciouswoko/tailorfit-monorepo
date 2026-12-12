@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../../../../shared/widgets/loading_overlay.dart';
+import 'loading_overlay.dart';
 
 /// Pure URL predicate so Paystack close/callback detection can be unit tested.
 bool shouldClosePaystackWebView({
@@ -29,7 +29,8 @@ bool shouldClosePaystackWebView({
 }
 
 /// In-app WebView for Paystack hosted checkout. Never trusts the redirect —
-/// closing returns control to the caller, which polls `GET /api/payments/{ref}`.
+/// closing returns control to the caller, which polls the backend to confirm
+/// the charge with Paystack.
 class PaystackWebViewPage extends StatefulWidget {
   final String authorizationUrl;
   final String callbackUrl;
