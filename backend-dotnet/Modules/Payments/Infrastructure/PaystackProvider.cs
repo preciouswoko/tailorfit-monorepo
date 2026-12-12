@@ -99,7 +99,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 paidAt,
                 PlanCode(data),
                 Text(customer, "customer_code"),
-                customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null);
+                customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null,
+                PremiumUserId(data));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -345,6 +346,25 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             Text(customer, "customer_code"),
             customer is { } cu && cu.TryGetProperty("id", out var id) ? id.ToString() : null,
             Date(Text(d, "createdAt")));
+    }
+
+    /// <summary>The user id in our Premium checkout metadata (sent as a JSON string or echoed as an object), or null.</summary>
+    private static string? PremiumUserId(JsonElement data)
+    {
+        if (!data.TryGetProperty("metadata", out var metadata)) return null;
+        try
+        {
+            if (metadata.ValueKind == JsonValueKind.String && metadata.GetString() is { Length: > 0 } text)
+            {
+                using var parsed = JsonDocument.Parse(text);
+                return Text(parsed.RootElement, "purpose") == "premium" ? Text(parsed.RootElement, "user_id") : null;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        return metadata.ValueKind == JsonValueKind.Object && Text(metadata, "purpose") == "premium" ? Text(metadata, "user_id") : null;
     }
 
     /// <summary>The plan code, whether "plan" is a code, a plan object, or empty with "plan_object" beside it.</summary>

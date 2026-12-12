@@ -13,7 +13,11 @@ namespace TailorFit.Modules.Measurement.Api;
 public sealed class AdminScanQuotaController(GetUserScanQuota get, GrantScanQuota grant) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get(string userId, CancellationToken ct) => Ok(await get.HandleAsync(userId, ct));
+    public async Task<IActionResult> Get(string userId, CancellationToken ct)
+    {
+        var result = await get.HandleAsync(userId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
 
     [HttpPost("grants")]
     public async Task<IActionResult> Grant(string userId, [FromBody] GrantScanQuotaRequest request, CancellationToken ct)

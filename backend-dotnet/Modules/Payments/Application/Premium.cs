@@ -90,10 +90,16 @@ public sealed class SyncPremiumSubscription(IPremiumRepository premium, ISubscri
             ?? await premium.FindByProviderCustomerAsync(remote.CustomerCode, remote.CustomerId, ct);
         if (local is null) return false;
 
+        // An event about an older subscription of this customer (for example the one they cancelled before
+        // subscribing again) must not replace the one we follow, unless it is the one that renews.
+        if (local.ProviderSubscriptionCode is { } current && current != remote.Code && !IsRenewing(remote)) return false;
+
         Apply(local, remote);
-        await premium.TrySaveChangesAsync(ct);
-        return true;
+        // Lost to another save: answer with an error so the provider sends the event again.
+        return await premium.TrySaveChangesAsync(ct) ? true : Error.Conflict("Try again.");
     }
+
+    private static bool IsRenewing(ProviderSubscription s) => s.Status is "active" or "attention";
 
     /// <summary>Finds and applies the provider's subscription for this user. Returns false when the provider couldn't be reached.</summary>
     public async Task<bool> RefreshAsync(PremiumSubscription local, CancellationToken ct = default)
@@ -105,11 +111,18 @@ public sealed class SyncPremiumSubscription(IPremiumRepository premium, ISubscri
             if (lookup.Outcome == ProviderOutcome.Unreachable) return false;
             remote = lookup.Subscription;
         }
-        if (remote is null && local.ProviderCustomerId is { } customerId)
+        // No code yet, or the one we follow no longer renews (the customer cancelled and subscribed again): look for the
+        // customer's renewing subscription, preferring the plan of their latest checkout.
+        if ((remote is null || !IsRenewing(remote)) && local.ProviderCustomerId is { } customerId)
         {
             var list = await provider.ListCustomerSubscriptionsAsync(customerId, ct);
             if (list is null) return false;
-            remote = list.FirstOrDefault(s => s.PlanCode is not null && s.PlanCode == local.PlanCode) ?? list.FirstOrDefault();
+            var renewing = list.Where(IsRenewing).ToList();
+            remote = renewing.FirstOrDefault(s => s.PlanCode is not null && s.PlanCode == local.PlanCode)
+                ?? renewing.FirstOrDefault()
+                ?? remote
+                ?? list.FirstOrDefault(s => s.PlanCode is not null && s.PlanCode == local.PlanCode)
+                ?? list.FirstOrDefault();
         }
 
         if (remote is not null) Apply(local, remote);
@@ -157,7 +170,11 @@ public sealed class SettlePremiumCharge(
             return pending is null ? Error.NotFound() : Error.Unavailable("Couldn't confirm the payment with the provider.");
         }
 
-        var subscription = pending ?? await premium.FindByProviderCustomerAsync(transaction.CustomerCode, transaction.CustomerId, ct);
+        // Our checkout reference first; then the provider's customer (renewals); then the user id we put in the checkout's
+        // metadata, so a paid checkout that was replaced by a newer one before it settled is never lost.
+        var subscription = pending
+            ?? await premium.FindByProviderCustomerAsync(transaction.CustomerCode, transaction.CustomerId, ct)
+            ?? (transaction.PremiumUserId is { Length: > 0 } premiumUserId ? await premium.FindByUserAsync(premiumUserId, ct) : null);
         if (subscription is null || (pending is null && transaction.PlanCode is null)) return Error.NotFound();
 
         var now = clock.GetUtcNow();
@@ -172,9 +189,11 @@ public sealed class SettlePremiumCharge(
         }
 
         var settings = await premium.ReadSettingsAsync(ct);
-        if (transaction.PlanCode is null || transaction.AmountMinor <= 0 || transaction.Currency != settings.Currency)
+        // Only our Premium plans count: the plan of this customer's checkout or subscription, or the current plan.
+        var knownPlan = transaction.PlanCode is { } plan && (plan == subscription.PlanCode || plan == settings.ProviderPlanCode);
+        if (!knownPlan || transaction.AmountMinor <= 0 || transaction.Currency != settings.Currency)
         {
-            logger.LogWarning("Premium charge {Reference} for subscription {SubscriptionId} isn't a plan charge in {Currency}", reference, subscription.Id, settings.Currency);
+            logger.LogWarning("Premium charge {Reference} for subscription {SubscriptionId} isn't a Premium plan charge in {Currency}", reference, subscription.Id, settings.Currency);
             await notifications.NotifyRoleAsync("Admin", "Premium charge needs checking",
                 $"Charge {reference} for user {subscription.UserId} was paid but isn't a {settings.Currency} Premium plan charge. Check it in Paystack and refund it if needed.",
                 ct: ct);
@@ -226,16 +245,28 @@ public sealed class GetMyPremium(IPremiumRepository premium, ISubscriptionProvid
 }
 
 /// <summary>A customer starts paying for Premium on the current plan; the plan is made at the provider on first use.</summary>
-public sealed class StartPremiumCheckout(IPremiumRepository premium, ISubscriptionProvider provider, IUserDirectory users, TimeProvider clock)
+public sealed class StartPremiumCheckout(
+    IPremiumRepository premium, ISubscriptionProvider provider, SettlePremiumCharge settle, IUserDirectory users, TimeProvider clock)
 {
     public async Task<Result<PremiumCheckoutResponse>> HandleAsync(string userId, CancellationToken ct = default)
     {
         if (!provider.IsConfigured) return Error.Unavailable("Payments are not available right now.");
+
+        // A checkout already started may have been paid: settle it before starting another, so it is never replaced
+        // unconfirmed and the customer isn't subscribed twice.
+        var subscription = await premium.FindByUserAsync(userId, ct);
+        if (subscription?.PendingCheckoutReference is { } previous)
+        {
+            var settled = await settle.HandleAsync(previous, ct);
+            if (!settled.IsSuccess && settled.Error!.Kind == ErrorKind.Unavailable)
+                return Error.UpstreamFailure("Couldn't confirm your last payment with the provider. Try again.");
+        }
+
         var settings = await premium.GetSettingsAsync(ct);
         if (!settings.Enabled) return Error.Conflict("Premium isn't available yet.");
 
         var now = clock.GetUtcNow();
-        var subscription = await premium.FindByUserAsync(userId, ct);
+        subscription = await premium.FindByUserAsync(userId, ct);
         if (subscription is not null && subscription.IsPremium(now) && subscription.RenewsAutomatically)
             return Error.Conflict("You already have Premium, and it renews automatically.");
 
