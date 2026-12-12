@@ -36,6 +36,7 @@ public static class DispatchModule
         services.AddScoped<SetMyHandoverPin>();
         services.AddScoped<RequestHandoverPhotoUpload>();
         services.AddScoped<ConfirmHandover>();
+        services.AddScoped<TripStops>();
         services.AddScoped<GetMyTrip>();
         services.AddScoped<GetOrderTracking>();
         services.AddScoped<IRiderLocationListener, RiderLocationBroadcaster>();

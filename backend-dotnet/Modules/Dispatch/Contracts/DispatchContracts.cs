@@ -22,7 +22,8 @@ public record RiderTripOfferResponse(
 /// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs the other person's 4-digit code,
 /// unless it is the customer's and they turned their PIN off. A photo of the goods is optional. <paramref name="NextHandoverNeedsPin"/>
 /// says which (given by the single-trip and handover endpoints). <paramref name="HandoverLockedUntilUtc"/> is set after
-/// too many wrong codes.
+/// too many wrong codes. <paramref name="Stops"/> are the pickup and drop-off, in that order, given only while the trip
+/// is active (Assigned) and only by the single-trip, accept and handover endpoints; null otherwise.
 /// </summary>
 public record RiderTripResponse(
     string TripId,
@@ -41,7 +42,29 @@ public record RiderTripResponse(
     DateTimeOffset? PickedUpAtUtc = null,
     DateTimeOffset? DroppedOffAtUtc = null,
     DateTimeOffset? HandoverLockedUntilUtc = null,
-    bool? NextHandoverNeedsPin = null);
+    bool? NextHandoverNeedsPin = null,
+    IReadOnlyList<RiderTripStopResponse>? Stops = null);
+
+/// <summary>
+/// One stop on an active trip, for the rider to find and call the person there. <paramref name="Stage"/> is Pickup or
+/// Dropoff; <paramref name="Party"/> is Customer or Tailor. A customer stop is the address the customer gave for this
+/// order (with its phone number and directions), named after the customer; a tailor stop is their workshop, under their
+/// business name, with the tailor's account phone number (null when they gave none). Latitude and longitude are the
+/// trip's own pin for the stop, the same point the distance and arrival times use.
+/// </summary>
+public record RiderTripStopResponse(
+    string Stage,
+    string Party,
+    string Name,
+    string AddressLine,
+    string City,
+    string? Region,
+    string CountryCode,
+    string? PostalCode,
+    string? Directions,
+    string? PhoneNumber,
+    double Latitude,
+    double Longitude);
 
 /// <summary>
 /// The customer's PIN setting for their own handovers (fabric pickup, garment drop-off). On by default; when off, the

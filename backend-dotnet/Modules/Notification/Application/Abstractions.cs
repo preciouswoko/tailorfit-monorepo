@@ -30,12 +30,14 @@ public interface IRealtimeChannel
     Task SendToUserAsync(string userId, NotificationPayload payload, CancellationToken ct = default);
 }
 
-/// <summary>Mobile push delivery.</summary>
+/// <summary>Mobile push delivery. <c>data</c> travels as the FCM data payload (orderId, tripId) for deep links.</summary>
 public interface IPushChannel
 {
     bool IsConfigured { get; }
     Task SendToRoleTopicAsync(string targetRole, string title, string body, CancellationToken ct = default);
-    Task SendToDeviceAsync(string userId, string deviceToken, string title, string body, CancellationToken ct = default);
+    Task SendToDeviceAsync(
+        string userId, string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data = null,
+        CancellationToken ct = default);
 }
 
 /// <summary>Transactional email delivery.</summary>
