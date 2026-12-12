@@ -97,7 +97,10 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           if (widget.showTotalsSummary) ...[
-            _EarningsTotalsSummaryCard(payouts: feed.payouts),
+            _EarningsTotalsSummaryCard(
+              payouts: feed.payouts,
+              hasMorePayouts: feed.hasMorePayouts,
+            ),
             const SizedBox(height: 20),
           ],
           Text('Payout account', style: AppTextStyles.heading(fontSize: 20)),
@@ -246,8 +249,12 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
 
 class _EarningsTotalsSummaryCard extends StatelessWidget {
   final List<PayoutItem> payouts;
+  final bool hasMorePayouts;
 
-  const _EarningsTotalsSummaryCard({required this.payouts});
+  const _EarningsTotalsSummaryCard({
+    required this.payouts,
+    required this.hasMorePayouts,
+  });
 
   static bool _countsTowardTotal(PayoutStatus status) => switch (status) {
         PayoutStatus.paid ||
@@ -319,7 +326,7 @@ class _EarningsTotalsSummaryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'All time',
+                      hasMorePayouts ? 'Loaded total' : 'All time',
                       style: AppTextStyles.label(
                         fontSize: 12,
                         color: AppColors.champagne,
@@ -341,7 +348,9 @@ class _EarningsTotalsSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'Totals are from loaded paid and pending payouts.',
+            hasMorePayouts
+                ? 'Totals are from the ${payouts.length} loaded paid and pending payouts (scroll to load more).'
+                : 'Totals are from loaded paid and pending payouts.',
             style: AppTextStyles.body(
               fontSize: 12,
               color: AppColors.champagne,

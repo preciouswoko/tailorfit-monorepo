@@ -10,6 +10,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/datasources/rider_remote_datasource.dart';
 import '../../data/repositories/rider_repository_impl.dart';
+import '../../data/services/geolocator_rider_location_service.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/repositories/rider_repository.dart';
 import '../../domain/services/rider_location_service.dart';

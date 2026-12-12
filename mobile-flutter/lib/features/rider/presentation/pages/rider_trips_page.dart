@@ -55,6 +55,33 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
     final profileController = ref.read(riderProfileControllerProvider.notifier);
 
     if (!nextOnline) {
+      if (ref.read(riderTripsListControllerProvider).hasActiveTrip) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(
+              'Active trip in progress',
+              style: AppTextStyles.heading(fontSize: 20),
+            ),
+            content: Text(
+              'Finish your active trip before going offline so live tracking and handovers stay active.',
+              style: AppTextStyles.body(fontSize: 14),
+            ),
+            actions: [
+              FilledButton(
+                key: const Key('rider_active_trip_offline_ok_button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.oxblood,
+                  foregroundColor: AppColors.champagne,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       try {
         await profileController.goOffline();
       } on AppFailure catch (failure) {

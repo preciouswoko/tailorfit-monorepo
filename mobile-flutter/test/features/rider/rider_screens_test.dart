@@ -83,8 +83,11 @@ class _FakeRiderRepo implements RiderRepository {
   _FakeRiderRepo({
     this.profile,
     this.offers = const [],
+    this.tripsByGroup = const {},
     this.singleTrip,
-  }) : tripsByGroup = const {};
+  });
+
+  bool goOfflineCalled = false;
 
   @override
   Future<RiderProfile?> getMyProfile() async => profile;
@@ -184,6 +187,7 @@ class _FakeRiderRepo implements RiderRepository {
 
   @override
   Future<RiderProfile> goOffline() async {
+    goOfflineCalled = true;
     profile = profile!.copyWith(isOnline: false);
     return profile!;
   }
@@ -329,8 +333,9 @@ class _FakeLegalRepo implements LegalRepository {
 
 class _FakeEarningsRepo implements EarningsRepository {
   final List<PayoutItem> payouts;
+  final int? totalOverride;
 
-  _FakeEarningsRepo(this.payouts);
+  _FakeEarningsRepo(this.payouts, {this.totalOverride});
 
   @override
   Future<PayoutAccount?> getPayoutAccount() async => null;
@@ -352,7 +357,12 @@ class _FakeEarningsRepo implements EarningsRepository {
     int page = 1,
     int pageSize = 20,
   }) async =>
-      PayoutPage(items: payouts, page: 1, pageSize: 20, total: payouts.length);
+      PayoutPage(
+        items: payouts,
+        page: 1,
+        pageSize: 20,
+        total: totalOverride ?? payouts.length,
+      );
 
   @override
   Future<FabricInvoicePage> listFabricInvoices({
@@ -662,6 +672,44 @@ void main() {
         findsAtLeastNWidgets(1),
       );
     });
+
+    testWidgets('blocks going offline while an active trip is in progress',
+        (tester) async {
+      final repo = _FakeRiderRepo(
+        profile: _profile(isOnline: true),
+        tripsByGroup: {
+          RiderTripGroup.active: [_activeTrip()],
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            riderRepositoryProvider.overrideWithValue(repo),
+            riderLocationServiceProvider
+                .overrideWithValue(_FakeLocationService()),
+            riderOfferPollIntervalProvider
+                .overrideWithValue(const Duration(hours: 1)),
+            riderOfferAlertCallbackProvider.overrideWithValue(() async {}),
+          ],
+          child: const MaterialApp(home: Scaffold(body: RiderTripsPage())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('rider_online_switch')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Finish your active trip before going offline'),
+        findsOneWidget,
+      );
+      expect(repo.goOfflineCalled, isFalse);
+      await tester.tap(
+        find.byKey(const Key('rider_active_trip_offline_ok_button')),
+      );
+      await tester.pumpAndSettle();
+    });
   });
 
   group('RiderTripDetailPage widget tests', () {
@@ -960,8 +1008,51 @@ void main() {
 
       expect(find.text('₦1,800'), findsAtLeastNWidgets(1));
       expect(find.text('₦4,000'), findsOneWidget);
+      expect(find.text('All time'), findsOneWidget);
       expect(
         find.text('Totals are from loaded paid and pending payouts.'),
+        findsOneWidget,
+      );
+
+      // When more pages exist, label makes clear the total covers loaded pages only
+      final pagedRepo = _FakeEarningsRepo(
+        [
+          PayoutItem(
+            payoutId: 'p-1',
+            userId: 'u-1',
+            kind: 'Rider',
+            purpose: PayoutPurpose.tripPay,
+            orderId: 'ord-1',
+            tripId: 'trip-1',
+            amountMinor: 180000,
+            currency: 'NGN',
+            status: PayoutStatus.paid,
+            attempts: 1,
+            createdAtUtc: now,
+          ),
+        ],
+        totalOverride: 25,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            earningsRepositoryProvider.overrideWithValue(pagedRepo),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: EarningsPage(
+                showTotalsSummary: true,
+                onOpenOrder: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Loaded total'), findsOneWidget);
+      expect(
+        find.textContaining('scroll to load more'),
         findsOneWidget,
       );
     });

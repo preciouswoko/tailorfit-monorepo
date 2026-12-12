@@ -2,14 +2,23 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/auth_session.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
+import 'package:tailorfit_mobile/features/auth/presentation/state/auth_controller.dart';
 import 'package:tailorfit_mobile/features/rider/data/datasources/rider_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/rider/data/repositories/rider_repository_impl.dart';
+import 'package:tailorfit_mobile/features/rider/data/services/geolocator_rider_location_service.dart';
 import 'package:tailorfit_mobile/features/rider/domain/entities/rider_entities.dart';
+import 'package:tailorfit_mobile/features/rider/domain/repositories/rider_repository.dart';
 import 'package:tailorfit_mobile/features/rider/domain/services/rider_location_ping_scheduler.dart';
+import 'package:tailorfit_mobile/features/rider/domain/services/rider_location_service.dart';
 import 'package:tailorfit_mobile/features/rider/domain/services/rider_trip_stepper.dart';
+import 'package:tailorfit_mobile/features/rider/presentation/state/rider_location_ping_provider.dart';
+import 'package:tailorfit_mobile/features/rider/presentation/state/rider_profile_provider.dart';
+import 'package:tailorfit_mobile/features/rider/presentation/state/rider_trips_provider.dart';
 import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 
@@ -599,4 +608,289 @@ void main() {
       );
     });
   });
+
+  group('RiderLocationPingBinder & stale location cache', () {
+    test(
+        'does not ping when offline with an active trip, and sends at most 1 ping on server-offline 409 without looping',
+        () async {
+      var pingCount = 0;
+      var serverIsOnline = false;
+
+      final repo = _BinderTestRiderRepo(
+        onGetProfile: () async => _binderProfile(isOnline: serverIsOnline),
+        onSendPing: () async {
+          pingCount++;
+          serverIsOnline = false;
+          throw const ConflictFailure('The rider is offline; go online first.');
+        },
+        activeTrips: [_binderActiveTrip()],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          authControllerProvider.overrideWith(_RiderAuthController.new),
+          riderRepositoryProvider.overrideWithValue(repo),
+          riderLocationServiceProvider.overrideWithValue(
+            _FixedCoordsLocationService(),
+          ),
+          riderPingIntervalProvider
+              .overrideWithValue(const Duration(milliseconds: 25)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Load trips and profile while offline with an active trip
+      container.read(riderLocationPingBinderProvider);
+      await container.read(riderTripsListControllerProvider.notifier).refresh();
+      await container.read(riderProfileControllerProvider.notifier).load();
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+
+      expect(container.read(riderTripsListControllerProvider).hasActiveTrip,
+          isTrue);
+      expect(container.read(riderProfileControllerProvider).isOnline, isFalse);
+      expect(
+        pingCount,
+        0,
+        reason: 'Offline rider with an active trip must never ping',
+      );
+
+      // Now rider goes online, then server rejects the first ping with 409 and marks offline
+      serverIsOnline = true;
+      await container.read(riderProfileControllerProvider.notifier).goOnline();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(
+        pingCount,
+        1,
+        reason: '409 offline must stop immediately without a tight retry loop',
+      );
+      expect(container.read(riderProfileControllerProvider).isOnline, isFalse);
+      expect(
+        container.read(riderProfileControllerProvider).forcedOfflineMessage,
+        'The rider is offline; go online first.',
+      );
+    });
+
+    test(
+        'concurrent-write 409 when profile is still online does not show forced offline and backs off',
+        () async {
+      var pingCount = 0;
+      final repo = _BinderTestRiderRepo(
+        onGetProfile: () async => _binderProfile(isOnline: true),
+        onSendPing: () async {
+          pingCount++;
+          if (pingCount == 1) {
+            throw const ConflictFailure('Changed concurrently.');
+          }
+          return RiderLocationPingResult(
+            riderId: 'r-1',
+            acceptedAtUtc: DateTime.now().toUtc(),
+            nextPingAfterUtc: DateTime.now().toUtc(),
+          );
+        },
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          authControllerProvider.overrideWith(_RiderAuthController.new),
+          riderRepositoryProvider.overrideWithValue(repo),
+          riderLocationServiceProvider.overrideWithValue(
+            _FixedCoordsLocationService(),
+          ),
+          riderPingIntervalProvider
+              .overrideWithValue(const Duration(milliseconds: 45)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(riderLocationPingBinderProvider);
+      await container.read(riderProfileControllerProvider.notifier).load();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(
+        container.read(riderProfileControllerProvider).forcedOfflineMessage,
+        isNull,
+      );
+      expect(container.read(riderProfileControllerProvider).isOnline, isTrue);
+      expect(pingCount, greaterThanOrEqualTo(2));
+    });
+
+    test('GeolocatorRiderLocationService expires cached stream fix after 30s',
+        () {
+      var clock = DateTime.utc(2026, 12, 12, 10, 0, 0);
+      final service = GeolocatorRiderLocationService(nowUtc: () => clock);
+
+      service.recordStreamFixForTesting(
+        const RiderCoords(latitude: 6.45, longitude: 3.40),
+        clock,
+      );
+      clock = clock.add(const Duration(seconds: 25));
+      expect(service.freshCachedFix()?.latitude, 6.45);
+
+      clock = clock.add(const Duration(seconds: 10));
+      expect(service.freshCachedFix(), isNull);
+    });
+  });
+}
+
+class _RiderAuthController extends AuthController {
+  @override
+  AuthState build() => AuthState(
+        status: AuthStatus.authenticated,
+        session: AuthSession(
+          userId: 'u-rider',
+          email: 'rider@tailorfit.ng',
+          role: UserRole.rider,
+          accessToken: 'test-access',
+          refreshToken: 'test-refresh',
+          accessTokenExpiresAtUtc: DateTime.utc(2027, 1, 1),
+        ),
+      );
+}
+
+class _FixedCoordsLocationService implements RiderLocationService {
+  @override
+  Future<RiderLocationPermissionState> checkPermission() async =>
+      RiderLocationPermissionState.granted;
+
+  @override
+  Future<RiderLocationPermissionState> requestPermission() async =>
+      RiderLocationPermissionState.granted;
+
+  @override
+  Future<RiderCoords?> getCurrentCoordinates() async =>
+      const RiderCoords(latitude: 6.45, longitude: 3.40);
+
+  @override
+  Future<void> startForegroundSession() async {}
+
+  @override
+  Future<void> stopForegroundSession() async {}
+}
+
+RiderProfile _binderProfile({required bool isOnline}) => RiderProfile(
+      riderId: 'r-1',
+      userId: 'u-rider',
+      vehicleType: VehicleType.motorcycle,
+      plateNumber: 'LSD-123-AA',
+      licenceNumber: 'LIC-9988',
+      licenceExpiry: DateTime(2028, 6, 30),
+      city: 'Lagos',
+      countryCode: 'NG',
+      status: RiderVerificationStatus.verified,
+      isOnline: isOnline,
+      documents: const [],
+      missingDocuments: const [],
+      createdAtUtc: DateTime.utc(2026, 12, 10),
+      updatedAtUtc: DateTime.utc(2026, 12, 12),
+    );
+
+RiderTrip _binderActiveTrip() => RiderTrip(
+      tripId: 'trip-1',
+      orderId: 'ord-1',
+      kind: TripKind.delivery,
+      status: RiderTripStatus.assigned,
+      fromArea: 'VI',
+      toArea: 'Lekki',
+      distanceMeters: 4200,
+      riderPayMinor: 180000,
+      currency: 'NGN',
+      assignedAtUtc: DateTime.utc(2026, 12, 12, 10),
+      nextHandover: HandoverStage.pickup,
+    );
+
+class _BinderTestRiderRepo implements RiderRepository {
+  final Future<RiderProfile?> Function() onGetProfile;
+  final Future<RiderLocationPingResult> Function() onSendPing;
+  final List<RiderTrip> activeTrips;
+
+  _BinderTestRiderRepo({
+    required this.onGetProfile,
+    required this.onSendPing,
+    this.activeTrips = const [],
+  });
+
+  @override
+  Future<RiderProfile?> getMyProfile() => onGetProfile();
+
+  @override
+  Future<RiderProfile> goOnline() async => _binderProfile(isOnline: true);
+
+  @override
+  Future<RiderProfile> goOffline() async => _binderProfile(isOnline: false);
+
+  @override
+  Future<RiderLocationPingResult> sendLocationPing({
+    required double latitude,
+    required double longitude,
+  }) =>
+      onSendPing();
+
+  @override
+  Future<RiderTripPage> listTrips({
+    RiderTripGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      RiderTripPage(
+        items: group == RiderTripGroup.active ? activeTrips : const [],
+        page: page,
+        pageSize: pageSize,
+        total: group == RiderTripGroup.active ? activeTrips.length : 0,
+      );
+
+  @override
+  Future<RiderProfile> saveMyProfile(SaveRiderProfileInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> uploadDocument({
+    required RiderDocumentType type,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {}
+
+  @override
+  Future<void> deleteDocument(String documentId) async {}
+
+  @override
+  Future<RiderProfile> submitKyc() => throw UnimplementedError();
+
+  @override
+  Future<List<RiderTripOffer>> listOffers() async => const [];
+
+  @override
+  Future<TripOfferAnswer> acceptOffer(String offerId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TripOfferAnswer> declineOffer(String offerId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RiderTrip> getTrip(String tripId) => throw UnimplementedError();
+
+  @override
+  Future<String> uploadHandoverPhoto({
+    required String tripId,
+    required HandoverStage stage,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RiderTrip> confirmHandover({
+    required String tripId,
+    required HandoverStage stage,
+    required ConfirmHandoverInput input,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {}
 }
