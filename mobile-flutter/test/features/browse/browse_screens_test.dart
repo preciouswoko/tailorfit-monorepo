@@ -8,10 +8,17 @@ import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entit
 import 'package:tailorfit_mobile/features/browse/domain/repositories/catalogue_repository.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/pages/customer_home_page.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/pages/market_page.dart';
-import 'package:tailorfit_mobile/features/browse/presentation/pages/new_order_placeholder_page.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/pages/product_detail_page.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/pages/tailor_profile_page.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/state/catalogue_providers.dart';
+import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
+import 'package:tailorfit_mobile/features/checkout/domain/repositories/checkout_repository.dart';
+import 'package:tailorfit_mobile/features/checkout/domain/services/last_addresses_store.dart';
+import 'package:tailorfit_mobile/features/checkout/presentation/pages/new_order_page.dart';
+import 'package:tailorfit_mobile/features/checkout/presentation/state/checkout_providers.dart';
+import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
+import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
+import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 
 DesignSummary _sampleDesign({
   String id = 'des-1',
@@ -265,7 +272,7 @@ void main() {
   });
 
   testWidgets(
-      'ProductDetailPage displays design details and Order now opens placeholder',
+      'ProductDetailPage displays design details and Order now opens NewOrderPage',
       (tester) async {
     final repo = _FakeCatalogueRepository();
     final router = GoRouter(
@@ -279,7 +286,7 @@ void main() {
         ),
         GoRoute(
           path: '/customer/orders/new',
-          builder: (_, state) => NewOrderPlaceholderPage(
+          builder: (_, state) => NewOrderPage(
             design: state.extra as DesignDetail?,
           ),
         ),
@@ -288,7 +295,15 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [catalogueRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          catalogueRepositoryProvider.overrideWithValue(repo),
+          measurementRepositoryProvider.overrideWithValue(
+            _StubMeasurementRepo(),
+          ),
+          checkoutRepositoryProvider.overrideWithValue(_StubCheckoutRepo()),
+          lastAddressesStoreProvider.overrideWithValue(_StubAddressesStore()),
+          defaultCountryCodeProvider.overrideWithValue('NG'),
+        ],
         child: MaterialApp.router(routerConfig: router),
       ),
     );
@@ -302,7 +317,8 @@ void main() {
     await tester.tap(find.text('Order now'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Order Checkout Coming Soon'), findsOneWidget);
+    expect(find.byType(NewOrderPage), findsOneWidget);
+    expect(find.text('1. Measurements'), findsOneWidget);
   });
 
   testWidgets('TailorProfilePage renders profile info and designs list',
@@ -323,4 +339,43 @@ void main() {
     expect(find.text('Ceremonial Gown'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
   });
+}
+
+class _StubMeasurementRepo implements MeasurementRepository {
+  @override
+  Future<List<MeasurementSetSummary>> getSets() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubCheckoutRepo implements CheckoutRepository {
+  @override
+  Future<FreeTripsBalance> getFreeTrips() async => const FreeTripsBalance(
+        monthlyAllowance: 0,
+        monthlyUsed: 0,
+        monthlyLeft: 0,
+        grantedLeft: 0,
+        totalLeft: 0,
+        grants: [],
+      );
+
+  @override
+  Future<OrderCharges> quoteOrder(
+    PlaceOrderRequest request, {
+    CheckoutCancelToken? cancelToken,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CustomerOrderDetail> placeOrder(PlaceOrderRequest request) =>
+      throw UnimplementedError();
+}
+
+class _StubAddressesStore implements LastAddressesStore {
+  @override
+  Future<SavedCheckoutAddresses> load() async => const SavedCheckoutAddresses();
+
+  @override
+  Future<void> save(SavedCheckoutAddresses addresses) async {}
 }

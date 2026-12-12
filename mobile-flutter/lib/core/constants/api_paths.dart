@@ -80,6 +80,8 @@ abstract final class ApiPaths {
   static String notificationRead(String notificationId) =>
       '/api/notifications/$notificationId/read';
 
+  static const String orders = '/api/orders';
+  static const String ordersQuote = '/api/orders/quote';
   static const String ordersMe = '/api/orders/me';
   static String order(String orderId) => '/api/orders/$orderId';
   static String orderTimeline(String orderId) =>
@@ -88,6 +90,10 @@ abstract final class ApiPaths {
       '/api/orders/$orderId/transitions';
   static String orderTracking(String orderId) =>
       '/api/orders/$orderId/tracking';
+  static String orderPayments(String orderId) =>
+      '/api/orders/$orderId/payments';
+  static String payment(String reference) => '/api/payments/$reference';
+  static const String pricingMeFreeTrips = '/api/pricing/me/free-trips';
 
   static const String payoutBanks = '/api/payouts/banks';
   static const String payoutAccount = '/api/payouts/account';

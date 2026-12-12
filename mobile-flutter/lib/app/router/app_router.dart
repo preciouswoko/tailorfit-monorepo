@@ -9,14 +9,15 @@ import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/auth/presentation/pages/verify_login_page.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/browse/domain/entities/catalogue_entities.dart';
-import '../../features/browse/presentation/pages/new_order_placeholder_page.dart';
 import '../../features/browse/presentation/pages/product_detail_page.dart';
 import '../../features/browse/presentation/pages/tailor_profile_page.dart';
+import '../../features/checkout/presentation/pages/new_order_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
+import '../../features/customer_orders/presentation/pages/customer_order_detail_page.dart';
 import '../../features/earnings/presentation/pages/payout_account_form_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/measure/domain/entities/measurement_entities.dart';
@@ -149,9 +150,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/customer/orders/new',
-        builder: (_, state) => NewOrderPlaceholderPage(
+        builder: (_, state) => NewOrderPage(
           design:
               state.extra is DesignDetail ? state.extra as DesignDetail : null,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/orders/:orderId',
+        builder: (_, state) => CustomerOrderDetailPage(
+          orderId: state.pathParameters['orderId']!,
         ),
       ),
       GoRoute(
