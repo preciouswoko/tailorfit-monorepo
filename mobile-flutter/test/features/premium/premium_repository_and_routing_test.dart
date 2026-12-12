@@ -228,6 +228,35 @@ void main() {
       expect(premiumQuota.isExhausted, isFalse);
     });
 
+    test('GET /api/scans/me/quota surfaces failure when resetsAtUtc is missing',
+        () async {
+      final dio = Dio()
+        ..httpClientAdapter = _StubAdapter(
+          (_) async => _jsonResponse({
+            'isPremium': false,
+            'freeScansPerMonth': 3,
+            'extraScansThisMonth': 0,
+            'usedThisMonth': 1,
+            'remaining': 2,
+          }),
+        );
+
+      final repo = PremiumRepositoryImpl(PremiumRemoteDatasource(dio));
+      await expectLater(repo.getMyScanQuota(), throwsA(isA<UnknownFailure>()));
+
+      dio.httpClientAdapter = _StubAdapter(
+        (_) async => _jsonResponse({
+          'isPremium': false,
+          'freeScansPerMonth': 3,
+          'extraScansThisMonth': 0,
+          'usedThisMonth': 1,
+          'remaining': 2,
+          'resetsAtUtc': 'not-a-date',
+        }),
+      );
+      await expectLater(repo.getMyScanQuota(), throwsA(isA<UnknownFailure>()));
+    });
+
     test('DioErrorMapper maps 402 from POST /api/scans to PaymentRequiredFailure',
         () {
       final err = DioException(

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../domain/entities/premium_entities.dart';
 import '../../domain/repositories/premium_repository.dart';
@@ -61,14 +62,19 @@ class PremiumRepositoryImpl implements PremiumRepository {
     try {
       final json = await _datasource.getMyScanQuota();
       final rawRemaining = json['remaining'];
+      final resetsAtUtc = _parseDate(json['resetsAtUtc']);
+      if (resetsAtUtc == null) {
+        throw const UnknownFailure(
+          'Invalid scan quota response: missing or invalid resetsAtUtc.',
+        );
+      }
       return ScanQuota(
         isPremium: json['isPremium'] == true,
         freeScansPerMonth: _toInt(json['freeScansPerMonth']),
         extraScansThisMonth: _toInt(json['extraScansThisMonth']),
         usedThisMonth: _toInt(json['usedThisMonth']),
         remaining: rawRemaining == null ? null : _toInt(rawRemaining),
-        resetsAtUtc: _parseDate(json['resetsAtUtc']) ??
-            DateTime.now().toUtc().add(const Duration(days: 30)),
+        resetsAtUtc: resetsAtUtc,
       );
     } on DioException catch (e) {
       throw DioErrorMapper.map(e);

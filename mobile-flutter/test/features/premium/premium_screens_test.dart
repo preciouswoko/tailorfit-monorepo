@@ -603,6 +603,55 @@ void main() {
       );
       expect(find.text('Try again'), findsOneWidget);
     });
+
+    testWidgets(
+        "polling offers Didn't finish paying? early and exits cleanly when tapped",
+        (tester) async {
+      final repo = _FakePremiumRepo(
+        subscriptions: [
+          _sub(isPremium: false, status: PremiumStatus.none, available: true),
+          _sub(
+            isPremium: false,
+            status: PremiumStatus.pending,
+            hasPendingCheckout: true,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            premiumRepositoryProvider.overrideWithValue(repo),
+            premiumPollIntervalProvider
+                .overrideWithValue(const Duration(seconds: 2)),
+            premiumPollMaxAttemptsProvider.overrideWithValue(30),
+            premiumPollBailoutAfterAttemptsProvider.overrideWithValue(1),
+            premiumCheckoutLauncherProvider.overrideWithValue(
+              (_, __, ___) async {},
+            ),
+          ],
+          child: MaterialApp(theme: AppTheme.light, home: const PremiumPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('premium_upgrade_button')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Confirming your payment'), findsOneWidget);
+      final bailoutBtn = find.byKey(const Key('premium_poll_bailout_button'));
+      expect(bailoutBtn, findsOneWidget);
+      expect(find.text("Didn't finish paying?"), findsOneWidget);
+
+      await tester.tap(bailoutBtn);
+      await tester.pump();
+      // Advance past the pending delay so no test timer remains.
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(find.text('Confirming your payment'), findsNothing);
+      expect(find.byKey(const Key('premium_upgrade_button')), findsOneWidget);
+    });
   });
 
   group('Measure tab quota & Quick Scan 402', () {
@@ -713,7 +762,8 @@ void main() {
       expect(find.text('Unlimited scans with Premium'), findsOneWidget);
     });
 
-    testWidgets('402 from Quick Scan opens the upgrade sheet', (tester) async {
+    testWidgets('402 from Quick Scan shows the upgrade limit card once',
+        (tester) async {
       tester.view.physicalSize = const Size(430, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -787,11 +837,15 @@ void main() {
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('scan_quota_limit_sheet')), findsOneWidget);
-      expect(find.byKey(const Key('quota_sheet_upgrade_button')), findsOneWidget);
+      expect(find.byKey(const Key('scan_quota_limit_card')), findsOneWidget);
+      expect(find.byKey(const Key('quota_limit_upgrade_button')), findsOneWidget);
+      expect(
+        find.text("You've used this month's free scans."),
+        findsOneWidget,
+      );
       expect(
         find.text('You can still enter measurements by hand.'),
-        findsWidgets,
+        findsOneWidget,
       );
     });
 

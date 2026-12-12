@@ -46,6 +46,11 @@ final premiumPollMaxAttemptsProvider = Provider<int>((ref) {
   return 30;
 });
 
+/// Poll attempts before showing a "Didn't finish paying?" exit button (~10s).
+final premiumPollBailoutAfterAttemptsProvider = Provider<int>((ref) {
+  return 5;
+});
+
 /// Opens the Paystack checkout WebView; overridable in widget tests.
 typedef PremiumCheckoutLauncher = Future<void> Function(
   BuildContext context,

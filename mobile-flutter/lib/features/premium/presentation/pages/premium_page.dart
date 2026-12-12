@@ -38,6 +38,8 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
   bool _disposed = false;
   bool _pollWasNonRenewing = false;
   DateTime? _pollBaselineUntilUtc;
+  int _pollToken = 0;
+  bool _showPollBailout = false;
 
   @override
   void dispose() {
@@ -114,29 +116,44 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
     return !latest.hasPendingCheckout;
   }
 
+  void _cancelPolling() {
+    _pollToken++;
+    _autoPollStarted = true;
+    setState(() {
+      _showPollBailout = false;
+      _overlayState = _CheckoutOverlayState.none;
+    });
+  }
+
   Future<void> _pollConfirmation() async {
     if (_disposed || !mounted) return;
+    final token = ++_pollToken;
     setState(() {
       _overlayState = _CheckoutOverlayState.confirming;
+      _showPollBailout = false;
       _bannerError = null;
     });
 
     final repo = ref.read(premiumRepositoryProvider);
     final interval = ref.read(premiumPollIntervalProvider);
     final maxAttempts = ref.read(premiumPollMaxAttemptsProvider);
+    final bailoutAfter = ref.read(premiumPollBailoutAfterAttemptsProvider);
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      if (_disposed || !mounted) return;
+      if (_disposed || !mounted || token != _pollToken) return;
       try {
         final latest = await repo.getMySubscription();
-        if (_disposed || !mounted) return;
+        if (_disposed || !mounted || token != _pollToken) return;
         ref.read(premiumStatusProvider.notifier).setSubscription(latest);
 
         if (_isConfirmationSuccess(latest)) {
           unawaited(
             ref.read(scanQuotaProvider.notifier).refresh(silent: true),
           );
-          setState(() => _overlayState = _CheckoutOverlayState.succeeded);
+          setState(() {
+            _showPollBailout = false;
+            _overlayState = _CheckoutOverlayState.succeeded;
+          });
           return;
         }
 
@@ -144,7 +161,10 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
             (latest.status == PremiumStatus.none ||
                 latest.status == PremiumStatus.ended);
         if (abandonedOrFailed) {
-          setState(() => _overlayState = _CheckoutOverlayState.failed);
+          setState(() {
+            _showPollBailout = false;
+            _overlayState = _CheckoutOverlayState.failed;
+          });
           return;
         }
       } on AppFailure {
@@ -154,12 +174,18 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
       }
 
       if (attempt + 1 < maxAttempts) {
+        if (!_showPollBailout && attempt + 1 >= bailoutAfter && mounted) {
+          setState(() => _showPollBailout = true);
+        }
         await Future<void>.delayed(interval);
       }
     }
 
-    if (_disposed || !mounted) return;
-    setState(() => _overlayState = _CheckoutOverlayState.timedOut);
+    if (_disposed || !mounted || token != _pollToken) return;
+    setState(() {
+      _showPollBailout = false;
+      _overlayState = _CheckoutOverlayState.timedOut;
+    });
   }
 
   Future<void> _openManageCardLink() async {
@@ -284,8 +310,29 @@ class _PremiumPageState extends ConsumerState<PremiumPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('TailorFit Premium')),
       body: switch (_overlayState) {
-        _CheckoutOverlayState.confirming => const RingTLoadingView(
-            message: 'Confirming your payment',
+        _CheckoutOverlayState.confirming => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const RingTLoadingView(
+                  message: 'Confirming your payment',
+                ),
+                if (_showPollBailout) ...[
+                  const SizedBox(height: 16),
+                  TextButton(
+                    key: const Key('premium_poll_bailout_button'),
+                    onPressed: _cancelPolling,
+                    child: Text(
+                      "Didn't finish paying?",
+                      style: AppTextStyles.label(
+                        fontSize: 14,
+                        color: AppColors.oxblood,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         _CheckoutOverlayState.succeeded => _CheckoutOutcomeView(
             key: const Key('premium_welcome_view'),

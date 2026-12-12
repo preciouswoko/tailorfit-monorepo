@@ -216,19 +216,6 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     ]);
   }
 
-  void _showQuotaLimitSheet({
-    required DateTime? resetsAtUtc,
-    required bool premiumAvailable,
-  }) {
-    ScanQuotaLimitSheet.show(
-      context,
-      resetsAtUtc: resetsAtUtc,
-      premiumAvailable: premiumAvailable,
-      onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
-      onEnterManually: _openManualEntryFromLimit,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(quickScanControllerProvider);
@@ -250,16 +237,6 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
 
       if (becameFailed && next.error is PaymentRequiredFailure) {
         ref.read(premiumStatusProvider.notifier).refresh(silent: true);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          final currentQuota = ref.read(scanQuotaProvider).valueOrNull;
-          final available =
-              ref.read(premiumStatusProvider).valueOrNull?.available ?? false;
-          _showQuotaLimitSheet(
-            resetsAtUtc: currentQuota?.resetsAtUtc,
-            premiumAvailable: available,
-          );
-        });
       }
     });
 
