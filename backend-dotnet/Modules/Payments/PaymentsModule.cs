@@ -48,6 +48,8 @@ public static class PaymentsModule
         services.AddScoped<GetMyPayoutAccount>();
         services.AddScoped<SetMyPayoutAccount>();
         services.AddScoped<ListMyPayouts>();
+        services.AddScoped<GetTailorDebt>();
+        services.AddScoped<WaiveTailorDebt>();
         services.AddScoped<ListPayouts>();
         services.AddScoped<ListRefunds>();
         services.AddScoped<GetMoneySummary>();

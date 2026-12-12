@@ -14,6 +14,7 @@ public static class SupportModule
         services.AddScoped<ISupportStats>(sp => sp.GetRequiredService<TicketRepository>());
         services.AddScoped<ListTickets>();
         services.AddScoped<OpenTicket>();
+        services.AddScoped<ISupportDesk, SupportDesk>();
         services.AddScoped<ResolveTicket>();
         services.AddScoped<SearchTickets>();
         services.AddScoped<GetAdminTicket>();

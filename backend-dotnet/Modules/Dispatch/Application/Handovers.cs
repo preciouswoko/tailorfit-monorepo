@@ -13,13 +13,20 @@ namespace TailorFit.Modules.Dispatch.Application;
 /// </summary>
 internal static class HandoverOrderRules
 {
-    public static (IReadOnlyCollection<string> AllowedIn, string? MovesTo) For(LegKind kind, HandoverStage stage) => (kind, stage) switch
+    public static (IReadOnlyCollection<string> AllowedIn, string? MovesTo) For(DeliveryLeg leg, HandoverStage stage) => (leg.Kind, stage) switch
     {
         (LegKind.MaterialPickup, HandoverStage.Pickup) => (["MaterialPickup"], null),
         (LegKind.MaterialPickup, HandoverStage.Dropoff) => (["MaterialPickup"], "MaterialReceived"),
         // An admin may already have moved the order out for delivery; the pickup is still recorded.
         (LegKind.Delivery, HandoverStage.Pickup) => (["ReadyForPickup", "OutForDelivery"], "OutForDelivery"),
-        _ => (["OutForDelivery"], "Delivered")
+        // The customer wasn't there: the garment is back at the workshop and waits for a new time (T29).
+        (LegKind.Delivery, HandoverStage.Dropoff) when leg.ReturningToTailor => (["OutForDelivery"], "ReadyForPickup"),
+        (LegKind.Delivery, HandoverStage.Dropoff) => (["OutForDelivery"], "Delivered"),
+        // A remake (T29): the garment reaching the tailor restarts the sewing.
+        (LegKind.Return, HandoverStage.Pickup) => (["Rework"], null),
+        (LegKind.Return, HandoverStage.Dropoff) => (["Rework"], "Sewing"),
+        // The fabric going home after a cancellation doesn't move the order; the trip simply ends at drop-off.
+        _ => (["Cancelled"], null)
     };
 
     public static bool TryParseStage(string? value, out HandoverStage stage) => WireEnum.TryParse(value, out stage);
@@ -85,6 +92,8 @@ public sealed class ConfirmHandover(
     IObjectStorage storage,
     IOrderWorkflow orders,
     HandoverFollowUp followUp,
+    TripCompletedPublisher completed,
+    OrderDispatchListener listener,
     HandoverPinPolicy pins,
     INotificationPublisher notifications,
     TripStops stops,
@@ -111,7 +120,7 @@ public sealed class ConfirmHandover(
                 return Error.Validation(HandoverMessages.PhotoMissing);
         }
 
-        var (allowedIn, movesTo) = HandoverOrderRules.For(leg.Kind, stage);
+        var (allowedIn, movesTo) = HandoverOrderRules.For(leg, stage);
         var order = await orders.FindForDispatchAsync(leg.OrderId, ct);
         if (order is null) return Error.NotFound();
         if (!allowedIn.Contains(order.Status)) return Error.Conflict(HandoverMessages.OnHold(order.Status));
@@ -143,12 +152,30 @@ public sealed class ConfirmHandover(
         }
 
         await followUp.ApplyAsync(leg, ct);
+        if (leg.Kind == LegKind.FabricReturn && stage == HandoverStage.Dropoff) await FinishFabricReturnAsync(leg, order, ct);
         if (leg.Kind == LegKind.MaterialPickup && stage == HandoverStage.Pickup) await TellFabricOnTheWayAsync(order, ct);
         var trip = await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct);
         return leg.NextHandover is { } next ? trip with { NextHandoverNeedsPin = await pins.IsRequiredAsync(leg, next, order.CustomerUserId, ct) } : trip;
     }
 
-    private static bool ValidPosition(double? latitude, double? longitude) =>
+    /// <summary>
+    /// The fabric is home (or, when the customer wasn't there, back at the workshop and waiting for a new time): the trip
+    /// ends and the rider is paid.
+    /// </summary>
+    private async Task FinishFabricReturnAsync(DeliveryLeg leg, OrderDispatchInfo order, CancellationToken ct)
+    {
+        leg.Complete(clock.GetUtcNow());
+        if (!await legs.TrySaveChangesAsync(ct)) return;
+        await completed.PublishAsync(leg, ct);
+        if (leg.ReturningToTailor) await listener.ReturnFabricAsync(leg.OrderId, ct);
+        else
+        {
+            await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Fabric returned",
+                $"Your fabric for \"{order.Title}\" is back with you.", link: new NotificationLink(order.OrderId), ct: ct);
+        }
+    }
+
+    internal static bool ValidPosition(double? latitude, double? longitude) =>
         (latitude, longitude) switch
         {
             (null, null) => true,
@@ -186,7 +213,8 @@ public sealed class ConfirmHandover(
 /// some other way (an admin recorded it), and is kept while the order is disputed so it resumes once settled.
 /// </summary>
 public sealed class HandoverFollowUp(
-    IOrderWorkflow orders, IDeliveryLegRepository legs, TripCompletedPublisher completed, TimeProvider clock, ILogger<HandoverFollowUp> logger)
+    IOrderWorkflow orders, IDeliveryLegRepository legs, TripCompletedPublisher completed, LegPlanner planner, TimeProvider clock,
+    ILogger<HandoverFollowUp> logger)
 {
     private static readonly string[] Ended = ["Completed", "Cancelled"];
 
@@ -225,6 +253,11 @@ public sealed class HandoverFollowUp(
         if (current.OrderMoveDue is null && !shouldPublish) return;
         current.OrderMoveDone();
         if (await legs.TrySaveChangesAsync(ct) && shouldPublish)
+        {
             await completed.PublishAsync(current, ct);
+            // A garment the customer couldn't take is back at the workshop: its next trip waits for them (T29).
+            if (current.ReturningToTailor && await orders.FindForDispatchAsync(current.OrderId, ct) is { Status: "ReadyForPickup" } back)
+                await planner.EnsureAsync(back, current.Kind, ct);
+        }
     }
 }

@@ -115,7 +115,20 @@ public record TripTrackingResponse(
     TripEtaResponse? Eta,
     DateTimeOffset? PickedUpAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<HandoverResponse> Handovers);
+    IReadOnlyList<HandoverResponse> Handovers,
+    bool AwaitingCustomer = false,
+    DateTimeOffset? SearchStartsAtUtc = null,
+    DateTimeOffset? CustomerUnavailableAtUtc = null,
+    bool ReturningToTailor = false);
+
+/// <summary>
+/// The customer chooses when the rider should come after a missed handover (T29). Null or a past time means now; at most
+/// 14 days ahead.
+/// </summary>
+public record RescheduleTripRequest(DateTimeOffset? StartAtUtc);
+
+/// <summary>The rider reports that the customer isn't there (T29). Their position proves they are at the stop.</summary>
+public record CustomerUnavailableRequest(double? Latitude, double? Longitude, string? Note);
 
 /// <summary>
 /// Live tracking for one order: its trips, oldest first. Live updates arrive over SignalR as TripLocation.
@@ -170,7 +183,8 @@ public record ReassignTripRequest(string? RiderId, string? Reason);
 /// they earned, fixed when they accepted the trip.
 /// </summary>
 public record CompletedTrip(
-    string TripId, string OrderId, string Kind, string RiderUserId, long RiderPayMinor, string Currency, DateTimeOffset CompletedAtUtc);
+    string TripId, string OrderId, string Kind, string RiderUserId, long RiderPayMinor, string Currency, DateTimeOffset CompletedAtUtc,
+    bool ChargedToTailor = false);
 
 /// <summary>Completed trips, for payments to pay riders (T24). Only trips with a rider and a fixed pay are listed.</summary>
 public interface ICompletedTrips

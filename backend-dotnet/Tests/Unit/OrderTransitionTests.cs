@@ -43,6 +43,7 @@ public class OrderTransitionTests
             case (OrderStatus.Paid, OrderStatus.MaterialPickup): return pickup ? [S, A] : [];
             case (OrderStatus.Paid, OrderStatus.TimelineIssued): return pickup ? [] : [T];
             case (OrderStatus.MaterialPickup, OrderStatus.MaterialReceived): return riderTrips ? [S, A] : [T, S, A];
+            case (OrderStatus.MaterialPickup, OrderStatus.Cancelled): return [S, A]; // System: the customer missed 3 pickups (T29)
             case (OrderStatus.MaterialReceived, OrderStatus.TimelineIssued): return [T];
             case (OrderStatus.TimelineIssued, OrderStatus.Cutting): return [T];
             case (OrderStatus.Cutting, OrderStatus.Sewing): return [T];
@@ -51,14 +52,16 @@ public class OrderTransitionTests
             case (OrderStatus.FittingQC, OrderStatus.ReadyForPickup): return [T];
             case (OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery): return riderTrips ? [S, A] : [R, S, A];
             case (OrderStatus.OutForDelivery, OrderStatus.Delivered): return riderTrips ? [S, A] : [R, S, A];
+            case (OrderStatus.OutForDelivery, OrderStatus.ReadyForPickup): return [S, A]; // the customer wasn't there (T29)
             case (OrderStatus.Delivered, OrderStatus.Completed): return [C, S];
             case (OrderStatus.Delivered, OrderStatus.Rework): return [C, A];
-            case (OrderStatus.Rework, OrderStatus.Sewing): return [T];
+            case (OrderStatus.Rework, OrderStatus.Sewing): return riderTrips ? [S, A] : [T, S, A]; // with riders, the return handover (T29)
             case (OrderStatus.Disputed, OrderStatus.Completed or OrderStatus.Rework): return [A];
             case (OrderStatus.Disputed, OrderStatus.Cancelled): return []; // disputed at Sewing: the tailor has the fabric
             case (OrderStatus.Disputed, OrderStatus.Sewing): return [A]; // resumes where it stopped
         }
-        if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, A];
+        // System: a lost or damaged item claim (T29). A late order's customer cancel is covered by its own test.
+        if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, A, S];
         if (Funded.Contains(from) && to == OrderStatus.Cancelled && !OrderStatuses.TailorHasFabric(from)) return [A];
         return [];
     }

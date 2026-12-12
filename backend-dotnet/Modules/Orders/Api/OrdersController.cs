@@ -13,7 +13,8 @@ namespace TailorFit.Modules.Orders.Api;
 [Route("api/orders")]
 public sealed class OrdersController(
     PlaceOrder place, ListMyOrders listMine, GetOrder getOrder, GetOrderTimeline timeline, TransitionOrder transition,
-    ConfirmReceipt confirmReceipt) : ControllerBase
+    ConfirmReceipt confirmReceipt, RequestCompletionExtension requestExtension, AnswerCompletionExtension answerExtension,
+    FileItemClaim fileClaim) : ControllerBase
 {
     [HttpPost]
     [Authorize(Roles = "Customer")]
@@ -70,5 +71,32 @@ public sealed class OrdersController(
     {
         var result = await confirmReceipt.HandleAsync(User.UserId()!, orderId, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>The tailor asks once, before the completion date, for a later date (T29). The customer must accept it.</summary>
+    [HttpPost("{orderId}/extension")]
+    [Authorize(Roles = "Tailor")]
+    public async Task<IActionResult> RequestExtension(string orderId, [FromBody] RequestExtensionRequest request, CancellationToken ct)
+    {
+        var result = await requestExtension.HandleAsync(User.UserId()!, orderId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>The customer accepts or rejects the tailor's request for a later date (T29).</summary>
+    [HttpPost("{orderId}/extension/answer")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> AnswerExtension(string orderId, [FromBody] AnswerExtensionRequest request, CancellationToken ct)
+    {
+        var result = await answerExtension.HandleAsync(User.UserId()!, orderId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Reports the fabric or garment lost or damaged (T29): opens a support ticket and puts the order on hold.</summary>
+    [HttpPost("{orderId}/claims")]
+    [Authorize(Roles = "Customer,Tailor,Rider")]
+    public async Task<IActionResult> FileClaim(string orderId, [FromBody] FileClaimRequest request, CancellationToken ct)
+    {
+        var result = await fileClaim.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
     }
 }

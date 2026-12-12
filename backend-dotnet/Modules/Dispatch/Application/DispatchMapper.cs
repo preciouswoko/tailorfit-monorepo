@@ -18,6 +18,7 @@ public static class DispatchMapper
     /// <summary>FindingRider, HeadingToPickup, HeadingToDropoff, HandedOver (waiting for the order to catch up), Completed or Cancelled.</summary>
     public static string StageOf(DeliveryLeg leg) => leg.Status switch
     {
+        LegStatus.Searching when leg.AwaitingCustomer => "AwaitingCustomer",
         LegStatus.Searching or LegStatus.Offered => "FindingRider",
         LegStatus.Assigned when leg.PickedUpAtUtc is null => "HeadingToPickup",
         LegStatus.Assigned when leg.DroppedOffAtUtc is null => "HeadingToDropoff",

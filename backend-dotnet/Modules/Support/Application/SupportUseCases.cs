@@ -153,3 +153,20 @@ public sealed class ResolveTicket(ITicketRepository tickets, INotificationPublis
         return ticket.ToResponse();
     }
 }
+
+/// <summary>Tickets opened by another module for a user (T29 claims). Admins are told like for any new ticket.</summary>
+public sealed class SupportDesk(ITicketRepository tickets, INotificationPublisher notifications) : ISupportDesk
+{
+    public async Task<string> OpenAsync(
+        string userId, string role, string? orderId, string subject, string description, CancellationToken ct = default)
+    {
+        var ticket = SupportTicket.Open(
+            userId, role, orderId, Cut(subject.Trim(), SupportTicket.MaxSubjectLength), Cut(description.Trim(), SupportTicket.MaxDescriptionLength));
+        tickets.Add(ticket);
+        await tickets.SaveChangesAsync(ct);
+        await notifications.NotifyRoleAsync("Admin", $"New {role} Ticket ({ticket.Id})", ticket.Subject, ct: ct);
+        return ticket.Id;
+    }
+
+    private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;
+}

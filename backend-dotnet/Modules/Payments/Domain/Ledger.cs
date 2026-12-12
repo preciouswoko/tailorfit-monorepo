@@ -25,6 +25,14 @@ public static class LedgerAccounts
     public const string PayablePrefix = "payable:";
 
     /// <summary>
+    /// What a tailor owes TailorFit (asset, T29): an advance for an order they were too late to finish, or rider trips
+    /// they are responsible for. Taken from their next payouts, or written off by an admin.
+    /// </summary>
+    public static string Receivable(string userId) => $"{ReceivablePrefix}{userId}";
+
+    public const string ReceivablePrefix = "receivable:";
+
+    /// <summary>
     /// TailorFit's own income: commission and service fees at release, less what it pays riders above a trip's fee
     /// (free or discounted trips). Credit-normal.
     /// </summary>
@@ -64,7 +72,19 @@ public enum LedgerTransactionKind
     TailorAdvance,
 
     /// <summary>A verified Premium charge: the provider's clearing account is debited and subscription revenue credited.</summary>
-    SubscriptionCharged
+    SubscriptionCharged,
+
+    /// <summary>
+    /// A cost charged to the tailor responsible (T29): what a late tailor's cancelled order already paid out is put back in
+    /// escrow for the customer's full refund, or a remake trip's rider pay. The tailor owes it (receivable).
+    /// </summary>
+    TailorCharged,
+
+    /// <summary>Part of a tailor payout kept back to settle what they owe (T29).</summary>
+    DebtRecovered,
+
+    /// <summary>An admin wrote off what a tailor owes, with a reason (T29). TailorFit bears it.</summary>
+    DebtWaived
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -232,6 +252,55 @@ public static class LedgerPostings
             (LedgerAccounts.Escrow(refund.OrderId), -refund.EscrowMinor),
             (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), -refund.TaxMinor)),
         now);
+
+    /// <summary>
+    /// The customer cancelled because the tailor was late (T29): what the order already paid out (the tailor's advance
+    /// and riders' trips) goes back into escrow, so the customer is refunded in full, and the tailor owes it.
+    /// </summary>
+    public static LedgerTransaction LateTailorCharged(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A charge must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.TailorCharged, $"charge:late:{orderId}", orderId, null, currency,
+            $"Late tailor: order {orderId} refunded in full, charged to the tailor",
+            [(LedgerAccounts.Receivable(tailorUserId), amountMinor), (LedgerAccounts.Escrow(orderId), -amountMinor)],
+            now);
+    }
+
+    /// <summary>A rider trip the tailor is responsible for (T29): TailorFit pays the rider, the tailor owes it.</summary>
+    public static LedgerTransaction TripChargedToTailor(
+        string tripId, string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A charge must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.TailorCharged, $"charge:trip:{tripId}", orderId, null, currency,
+            $"Trip {tripId} on order {orderId} charged to the tailor",
+            [(LedgerAccounts.Receivable(tailorUserId), amountMinor), (LedgerAccounts.PlatformRevenue, -amountMinor)],
+            now);
+    }
+
+    /// <summary>Keeps part of a tailor's earning to settle what they owe (T29); one per earning.</summary>
+    public static LedgerTransaction DebtRecovered(
+        string earningKey, string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A recovery must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.DebtRecovered, $"recover:{earningKey}", orderId, null, currency,
+            $"Kept from {earningKey} towards what the tailor owes",
+            [(LedgerAccounts.Payable(tailorUserId), amountMinor), (LedgerAccounts.Receivable(tailorUserId), -amountMinor)],
+            now);
+    }
+
+    /// <summary>An admin writes off part or all of what a tailor owes (T29).</summary>
+    public static LedgerTransaction DebtWaived(string waiverId, string tailorUserId, long amountMinor, string currency, string reason, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A waiver must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.DebtWaived, $"waive:{waiverId}", null, null, currency,
+            $"Written off for tailor {tailorUserId}: {(reason.Length > 200 ? reason[..200] : reason)}",
+            [(LedgerAccounts.PlatformRevenue, amountMinor), (LedgerAccounts.Receivable(tailorUserId), -amountMinor)],
+            now);
+    }
 
     private static List<(string, long)> NonZero(params (string Account, long AmountMinor)[] lines) =>
         lines.Where(l => l.AmountMinor != 0).ToList();

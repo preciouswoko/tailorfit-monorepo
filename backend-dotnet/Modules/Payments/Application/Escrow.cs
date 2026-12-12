@@ -43,24 +43,33 @@ public sealed class OrderEscrow(
 
         var booked = await payouts.WithOrderLockAsync(trip.OrderId, async token =>
         {
-            if ((await ledger.ExistingKeysAsync([$"rider:{trip.TripId}"], token)).Count > 0) return false;
+            if ((await ledger.ExistingKeysAsync([$"rider:{trip.TripId}"], token)).Count > 0) return null;
 
             var order = await orders.FindForPaymentAsync(trip.OrderId, token);
-            if (order is null) return false;
+            if (order is null) return null;
 
             var deliveryNet = order.Split is { } s ? s.DeliveryFeeMinor - s.DeliveryTaxMinor : 0;
             var taken = await ledger.EscrowDebitsAsync(order.OrderId, LedgerTransactionKind.RiderEarned, token);
             var available = await AvailableAsync(order.OrderId, token);
-            var fromEscrow = EscrowRelease.RiderPayFromEscrow(trip.RiderPayMinor, deliveryNet, taken, available);
+            // A trip the tailor is responsible for (T29) never uses the customer's money: TailorFit pays and the tailor owes it.
+            var fromEscrow = trip.ChargedToTailor ? 0 : EscrowRelease.RiderPayFromEscrow(trip.RiderPayMinor, deliveryNet, taken, available);
 
             var now = clock.GetUtcNow();
             payouts.Add(LedgerPostings.RiderEarned(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, fromEscrow, trip.Currency, now));
             payouts.Add(Payout.ForRider(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, trip.Currency, now));
-            return await payouts.TrySaveChangesAsync(token);
+            if (trip.ChargedToTailor)
+                payouts.Add(LedgerPostings.TripChargedToTailor(trip.TripId, order.OrderId, order.TailorUserId, trip.RiderPayMinor, trip.Currency, now));
+            return await payouts.TrySaveChangesAsync(token) ? order : null;
         }, ct);
 
-        if (booked)
+        if (booked is not null)
         {
+            if (trip.ChargedToTailor)
+            {
+                await notifications.NotifyUserAsync(booked.TailorUserId, "Tailor", "Rider trip charged to you",
+                    $"The {Naira.Format(trip.RiderPayMinor)} rider trip on \"{booked.Title}\" is your cost, because it was for a remake or for returning the fabric after a late order. " +
+                    "We paid the rider and will take it from your next payout.", ct: ct);
+            }
             await notifications.NotifyUserAsync(trip.RiderUserId, "Rider", "Trip pay earned",
                 $"You earned {Naira.Format(trip.RiderPayMinor)} for your trip on order {trip.OrderId}. We'll send it to your bank account.", ct: ct);
         }
@@ -84,7 +93,7 @@ public sealed class OrderEscrow(
         var paid = await payouts.WithOrderLockAsync(orderId, async token =>
         {
             if ((await ledger.ExistingKeysAsync([$"advance:{orderId}", $"release:{orderId}"], token)).Count > 0)
-                return ((OrderPaymentInfo Order, long Amount)?)null;
+                return ((OrderPaymentInfo Order, long Amount, long Kept)?)null;
             var order = await orders.FindForPaymentAsync(orderId, token);
             if (order is not { Split: { } split } || !AdvanceDueStatuses.Contains(order.Status)) return null;
 
@@ -98,14 +107,19 @@ public sealed class OrderEscrow(
 
             var now = clock.GetUtcNow();
             payouts.Add(LedgerPostings.TailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
-            payouts.Add(Payout.ForTailorAdvance(orderId, order.TailorUserId, amount, order.Currency, now));
-            return await payouts.TrySaveChangesAsync(token) ? (order, amount) : null;
+            var kept = await KeepForDebtAsync(order.TailorUserId, orderId, $"advance:{orderId}", amount, order.Currency, token);
+            if (amount > kept) payouts.Add(Payout.ForTailorAdvance(orderId, order.TailorUserId, amount - kept, order.Currency, now));
+            return await payouts.TrySaveChangesAsync(token) ? (order, amount, kept) : null;
         }, ct);
 
         if (paid is { } p)
         {
+            var sent = p.Kept == 0
+                ? $"{Naira.Format(p.Amount)} of your pay is on its way to your bank account."
+                : $"{Naira.Format(p.Amount)} of your pay is released. We kept {Naira.Format(p.Kept)} towards what you owe TailorFit" +
+                  (p.Amount > p.Kept ? $" and are sending {Naira.Format(p.Amount - p.Kept)} to your bank account." : ".");
             await notifications.NotifyUserAsync(p.Order.TailorUserId, "Tailor", "Part payment released",
-                $"The fabric for \"{p.Order.Title}\" is with you, so {Naira.Format(p.Amount)} of your pay is on its way to your bank account. " +
+                $"The fabric for \"{p.Order.Title}\" is with you, so {sent} " +
                 "The rest follows when the customer has the finished garment.", ct: ct);
         }
     }
@@ -118,7 +132,7 @@ public sealed class OrderEscrow(
         var released = await payouts.WithOrderLockAsync(orderId, async token =>
         {
             if ((await ledger.ExistingKeysAsync([$"release:{orderId}"], token)).Count > 0)
-                return ((OrderPaymentInfo Order, long Tailor, long Advance, long Extras)?)null;
+                return ((OrderPaymentInfo Order, long Tailor, long Advance, long Extras, long Kept)?)null;
             var order = await orders.FindForPaymentAsync(orderId, token);
             if (order is not { Status: "Completed", Split: { } split }) return null;
 
@@ -134,21 +148,26 @@ public sealed class OrderEscrow(
             var now = clock.GetUtcNow();
             if (LedgerPostings.EscrowReleased(orderId, order.TailorUserId, tailor, revenue, order.Currency, now) is { } release)
                 payouts.Add(release);
-            if (tailor > 0) payouts.Add(Payout.ForTailor(orderId, order.TailorUserId, tailor, order.Currency, now));
+            var kept = tailor > 0 ? await KeepForDebtAsync(order.TailorUserId, orderId, $"tailor:{orderId}", tailor, order.Currency, token) : 0;
+            if (tailor > kept) payouts.Add(Payout.ForTailor(orderId, order.TailorUserId, tailor - kept, order.Currency, now));
             if (extras > 0)
             {
                 payouts.Add(Refund.Create(payment, RefundKind.ExtrasBuffer, $"extras:{orderId}", extras, 0,
                     "Unused delivery extras buffer, returned when the order completed.", null, now));
             }
-            return await payouts.TrySaveChangesAsync(token) ? (order, tailor, advance, extras) : null;
+            return await payouts.TrySaveChangesAsync(token) ? (order, tailor, advance, extras, kept) : null;
         }, ct);
 
         if (released is not { } r) return;
         if (r.Tailor > 0)
         {
             var what = r.Advance > 0 ? $"The balance of your pay, {Naira.Format(r.Tailor)}," : Naira.Format(r.Tailor);
+            var where = r.Kept == 0
+                ? "is released to you and on its way to your bank account."
+                : $"is released to you. We kept {Naira.Format(r.Kept)} towards what you owe TailorFit" +
+                  (r.Tailor > r.Kept ? $" and are sending {Naira.Format(r.Tailor - r.Kept)} to your bank account." : ".");
             await notifications.NotifyUserAsync(r.Order.TailorUserId, "Tailor", "Payment released",
-                $"The customer has their \"{r.Order.Title}\". {what} is released to you and on its way to your bank account.", ct: ct);
+                $"The customer has their \"{r.Order.Title}\". {what} {where}", ct: ct);
         }
         if (r.Extras > 0)
         {
@@ -165,8 +184,23 @@ public sealed class OrderEscrow(
 
         await BookFinishedTripsAsync(orderId, ct);
 
-        var refunded = await payouts.WithOrderLockAsync(orderId, async token =>
+        var (refunded, charged) = await payouts.WithOrderLockAsync(orderId, async token =>
         {
+            var lateCharge = 0L;
+            if (order.CancelledForLateTailor && (await ledger.ExistingKeysAsync([$"charge:late:{orderId}"], token)).Count == 0)
+            {
+                // The tailor was late (T29): what the order paid out goes back into escrow so the refund is in full, and the
+                // tailor owes it. Riders keep their pay.
+                var paidOut = await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.TailorAdvance, token)
+                    + await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.RiderEarned, token);
+                if (paidOut > 0)
+                {
+                    payouts.Add(LedgerPostings.LateTailorCharged(orderId, order.TailorUserId, paidOut, order.Currency, clock.GetUtcNow()));
+                    if (!await payouts.TrySaveChangesAsync(token)) return (0L, 0L);
+                    lateCharge = paidOut;
+                }
+            }
+
             var total = 0L;
             foreach (var payment in (await payments.ListForOrderAsync(orderId, token)).Where(p => p.Status == PaymentStatus.Succeeded))
             {
@@ -178,8 +212,19 @@ public sealed class OrderEscrow(
                 payouts.Add(refund);
                 if (await payouts.TrySaveChangesAsync(token)) total += refund.AmountMinor;
             }
-            return total;
+            return (total, lateCharge);
         }, ct);
+
+        if (charged > 0)
+        {
+            await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Order cancelled: you owe TailorFit",
+                $"\"{order.Title}\" was cancelled because it wasn't ready by the agreed date, so the customer was refunded in full. " +
+                $"The {Naira.Format(charged)} already paid out for it will be taken from your next payouts. Contact support if the delay wasn't your fault.",
+                ct: ct);
+            await notifications.NotifyRoleAsync("Admin", "Late tailor charged",
+                $"Order {orderId} was cancelled for a late tailor. {Naira.Format(charged)} is now owed by tailor {order.TailorUserId} " +
+                "and will be taken from their payouts. Hold any of their queued payouts for this order if needed.", ct: ct);
+        }
 
         if (refunded > 0)
         {
@@ -269,6 +314,20 @@ public sealed class OrderEscrow(
                 $"Order {order.OrderId} was paid {active.Count} times. Its escrow is held until you refund the extra payment.", ct: ct);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Inside the order lock: how much of a tailor's earning is kept back for what they owe (T29), posted against the
+    /// earning's own key so it happens once. Serialized per tailor so two payouts can't both settle the same debt.
+    /// </summary>
+    private async Task<long> KeepForDebtAsync(string tailorUserId, string orderId, string earningKey, long amount, string currency, CancellationToken ct)
+    {
+        await payouts.LockTailorDebtAsync(tailorUserId, ct);
+        var owed = await ledger.AccountBalanceAsync(LedgerAccounts.Receivable(tailorUserId), ct);
+        var kept = Math.Min(owed, amount);
+        if (kept <= 0) return 0;
+        payouts.Add(LedgerPostings.DebtRecovered(earningKey, orderId, tailorUserId, kept, currency, clock.GetUtcNow()));
+        return kept;
     }
 
     private async Task BookFinishedTripsAsync(string orderId, CancellationToken ct)

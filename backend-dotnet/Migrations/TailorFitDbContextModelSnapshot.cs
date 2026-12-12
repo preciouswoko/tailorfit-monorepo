@@ -306,8 +306,14 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset?>("AssignedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("AwaitingCustomer")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("CancelledAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ChargeTailor")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -319,6 +325,9 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<DateTimeOffset?>("CustomerUnavailableAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("DistanceMeters")
                         .HasColumnType("bigint");
@@ -383,6 +392,9 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<int>("PickupCodeFailures")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("ReturningToTailor")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("RiderId")
                         .HasMaxLength(64)
@@ -1363,6 +1375,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset?>("CancellationTermsAcceptedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("CancelledForLateTailor")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");
 
@@ -1376,12 +1391,18 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("DeliveredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DesignId")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
                     b.Property<int>("LastSequence")
                         .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LateSinceUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MeasurementSetId")
                         .HasMaxLength(64)
@@ -1395,11 +1416,17 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateOnly?>("OriginalCompletionDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset>("PlacedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("PriceMinor")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("RemakeCount")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("RequiresMaterialPickup")
                         .HasColumnType("boolean");
@@ -1442,6 +1469,8 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("DesignId");
 
                     b.HasIndex("CustomerUserId", "Status");
+
+                    b.HasIndex("Status", "CompletionDate");
 
                     b.HasIndex("Status", "UpdatedAtUtc");
 
@@ -3231,6 +3260,47 @@ namespace TailorFit.Api.Migrations
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.CompletionExtension", "Extension", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<DateTimeOffset?>("AnsweredAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("ExtensionAnsweredAtUtc");
+
+                            b1.Property<DateOnly>("PreviousDate")
+                                .HasColumnType("date")
+                                .HasColumnName("ExtensionPreviousDate");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)")
+                                .HasColumnName("ExtensionReason");
+
+                            b1.Property<DateTimeOffset>("RequestedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("ExtensionRequestedAtUtc");
+
+                            b1.Property<DateOnly>("RequestedDate")
+                                .HasColumnType("date")
+                                .HasColumnName("ExtensionRequestedDate");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)")
+                                .HasColumnName("ExtensionStatus");
+
+                            b1.HasKey("OrderId");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
                     b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderAddress", "DeliveryAddress", b1 =>
                         {
                             b1.Property<string>("OrderId")
@@ -3608,6 +3678,8 @@ namespace TailorFit.Api.Migrations
                     b.Navigation("Delivery");
 
                     b.Navigation("DeliveryAddress");
+
+                    b.Navigation("Extension");
 
                     b.Navigation("MaterialPickupAddress");
 

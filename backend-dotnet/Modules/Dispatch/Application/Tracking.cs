@@ -151,7 +151,11 @@ public sealed class GetOrderTracking(
             leg.Handovers.OrderBy(h => h.RecordedAtUtc)
                 .Select(h => new HandoverResponse(h.Stage.ToString(), h.RecordedAtUtc,
                     h.PhotoObjectKey is { } key && storage.IsConfigured && viewer.MaySeePhoto(leg, h.Stage) ? storage.CreatePresignedGetUrl(key) : null))
-                .ToList());
+                .ToList(),
+            leg.AwaitingCustomer,
+            leg.Status == LegStatus.Searching && !leg.AwaitingCustomer ? leg.NextSearchAtUtc : null,
+            leg.CustomerUnavailableAtUtc,
+            leg.ReturningToTailor);
     }
 }
 

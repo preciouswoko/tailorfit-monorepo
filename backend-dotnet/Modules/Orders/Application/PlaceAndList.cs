@@ -27,6 +27,12 @@ public interface IOrderQueries
     /// <summary>Ids of orders in <paramref name="status"/> that haven't changed since before <paramref name="before"/>, oldest first.</summary>
     Task<IReadOnlyList<string>> ListInStatusSinceBeforeAsync(OrderStatus status, DateTimeOffset before, int limit, CancellationToken ct = default);
 
+    /// <summary>
+    /// Ids of orders still being made whose completion date is before <paramref name="before"/>, not yet marked late and
+    /// with no extension request waiting for the customer (T29), earliest date first.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListPastCompletionDateAsync(DateOnly before, int limit, CancellationToken ct = default);
+
     /// <summary>Every order matching the admin filters, most recently changed first, with its riders, untracked.</summary>
     Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default);
 }

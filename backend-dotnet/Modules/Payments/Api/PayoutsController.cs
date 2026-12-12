@@ -13,7 +13,7 @@ namespace TailorFit.Modules.Payments.Api;
 [Route("api/payouts")]
 public sealed class PayoutsController(
     ListPayoutBanks banks, GetMyPayoutAccount getAccount, SetMyPayoutAccount setAccount, ListMyPayouts listMine,
-    ListMyFabricInvoices listMyInvoices) : ControllerBase
+    ListMyFabricInvoices listMyInvoices, GetTailorDebt getDebt) : ControllerBase
 {
     [HttpGet("banks")]
     public async Task<IActionResult> Banks(CancellationToken ct)
@@ -43,6 +43,10 @@ public sealed class PayoutsController(
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 
+    /// <summary>What the caller owes TailorFit (T29): late orders and rider trips they were responsible for. Riders owe nothing here.</summary>
+    [HttpGet("me/owed")]
+    public async Task<IActionResult> MyDebt(CancellationToken ct) => Ok(await getDebt.HandleAsync(User.UserId()!, ct));
+
     /// <summary>Invoices for fabric damaged or lost through the caller's fault, and what is still owed.</summary>
     [HttpGet("fabric-invoices")]
     public async Task<IActionResult> MyFabricInvoices(
@@ -59,9 +63,22 @@ public sealed class PayoutsController(
 [Route("api/admin")]
 public sealed class AdminPayoutsController(
     ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, GetTailorAdvance getAdvance,
-    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund)
+    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund, GetTailorDebt getDebt, WaiveTailorDebt waiveDebt)
     : ControllerBase
 {
+    /// <summary>What a tailor owes TailorFit (T29), by their user id.</summary>
+    [HttpGet("tailor-debts/{tailorUserId}")]
+    public async Task<IActionResult> TailorDebt(string tailorUserId, CancellationToken ct) =>
+        Ok(await getDebt.HandleAsync(tailorUserId, ct));
+
+    /// <summary>Writes off part or all of what a tailor owes, with a reason (T29). Audit-logged.</summary>
+    [HttpPost("tailor-debts/{tailorUserId}/waive")]
+    public async Task<IActionResult> WaiveTailorDebt(string tailorUserId, [FromBody] WaiveTailorDebtRequest request, CancellationToken ct)
+    {
+        var result = await waiveDebt.HandleAsync(User.UserId()!, tailorUserId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
     [HttpGet("payouts")]
     public async Task<IActionResult> List(
         [FromQuery] string? status, [FromQuery] string? userId, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)

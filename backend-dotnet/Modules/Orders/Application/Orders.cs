@@ -42,7 +42,7 @@ public static class OrderActors
 
 public static class OrderTimelineMapper
 {
-    public static OrderTimelineResponse ToResponse(Order order, OrderActor viewer) => new(
+    public static OrderTimelineResponse ToResponse(Order order, OrderActor viewer, DateTimeOffset? now = null) => new(
         order.Id,
         order.Title,
         order.Status.ToString(),
@@ -54,18 +54,32 @@ public static class OrderTimelineMapper
         order.Events.OrderBy(e => e.Sequence)
             .Select(e => new OrderEventResponse(
                 e.Sequence, e.FromStatus?.ToString(), e.ToStatus.ToString(), e.Actor.ToString(), e.Reason, e.OccurredAtUtc))
-            .ToList());
+            .ToList(),
+        Exceptions(order, viewer, now ?? DateTimeOffset.UtcNow));
+
+    private static OrderExceptionsResponse Exceptions(Order order, OrderActor viewer, DateTimeOffset now) => new(
+        order.OriginalCompletionDate,
+        order.Extension is { } e
+            ? new CompletionExtensionResponse(e.PreviousDate, e.RequestedDate, e.Reason, e.RequestedAtUtc, e.Status.ToString(), e.AnsweredAtUtc)
+            : null,
+        viewer == OrderActor.Tailor && order.Extension is null && Order.IsBeingMade(order.Status)
+            && order.CompletionDate is { } date && DateOnly.FromDateTime(now.UtcDateTime) <= date,
+        order.LateSinceUtc,
+        order.RemakeCount,
+        Math.Max(0, Order.MaxRemakes - order.RemakeCount),
+        order.Status == OrderStatus.Delivered && order.DeliveredAtUtc is { } delivered ? delivered + Order.RemakeWindow : null,
+        order.CancelledForLateTailor);
 }
 
 /// <summary>Read an order's timeline. Anyone who isn't on the order gets 404, so order ids leak nothing.</summary>
-public sealed class GetOrderTimeline(IOrderRepository orders)
+public sealed class GetOrderTimeline(IOrderRepository orders, TimeProvider clock)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(string userId, string role, string orderId, CancellationToken ct = default)
     {
         var actor = OrderActors.FromRole(role);
         var order = await orders.FindAsync(orderId, ct);
         if (actor is null || order is null || !order.IsParticipant(userId, actor.Value)) return Error.NotFound();
-        return OrderTimelineMapper.ToResponse(order, actor.Value);
+        return OrderTimelineMapper.ToResponse(order, actor.Value, clock.GetUtcNow());
     }
 }
 
@@ -108,7 +122,7 @@ public sealed class OrderStateMachine(
         await NotifyAsync(order, actor, actorUserId, ct);
         var latest = order.Events[^1];
         await PublishAsync(new OrderStatusChanged(order.Id, latest.FromStatus!.Value.ToString(), latest.ToStatus.ToString(), actor.ToString()), ct);
-        return OrderTimelineMapper.ToResponse(order, actor);
+        return OrderTimelineMapper.ToResponse(order, actor, clock.GetUtcNow());
     }
 
     // Handlers are resolved when needed, not injected: dispatch's handler itself moves orders through this class.
@@ -159,6 +173,8 @@ public static class OrderNotices
             OrderStatus.Cutting => ("Cutting started", $"Work has begun! Your tailor has started cutting {name}."),
             OrderStatus.Sewing => ("Sewing", $"{name} is being sewn now."),
             OrderStatus.FittingQC => ("Fitting and quality check", $"Almost there! {name} is having its fitting and quality check."),
+            OrderStatus.ReadyForPickup when change.FromStatus == OrderStatus.OutForDelivery =>
+                ("Back at the workshop", $"We couldn't hand over {name}, so it's safe back at the tailor's workshop. Choose a new delivery time in the app."),
             OrderStatus.ReadyForPickup when order.IsSelfPickup =>
                 ("Ready to collect", $"{name} is ready! You can collect it from your tailor."),
             OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready, and a rider will bring it to you soon."),
@@ -169,9 +185,13 @@ public static class OrderNotices
             OrderStatus.Completed => ("Order completed", $"{name} is complete. Thank you for choosing TailorFit!"),
             OrderStatus.Cancelled when change is { FromStatus: OrderStatus.Placed, Actor: OrderActor.Tailor } =>
                 ("Order declined", $"Sorry, the tailor can't take on {name} right now. You haven't been charged."),
+            OrderStatus.Cancelled when order.CancelledForLateTailor =>
+                ("Order cancelled", $"{name} was cancelled because the tailor missed the agreed completion date. The customer gets a full refund."),
             OrderStatus.Cancelled => ("Order cancelled", $"{name} has been cancelled."),
             OrderStatus.Disputed => ("Order disputed", $"{name} is on hold while our team looks into it. We'll keep you posted."),
-            OrderStatus.Rework => ("Changes requested", $"{name} is going back to the tailor for the changes requested."),
+            OrderStatus.Rework when order.HasRiderTrips =>
+                ("Remake requested", $"{name} is going back to the tailor for a fit remake. A rider will collect it from you."),
+            OrderStatus.Rework => ("Remake requested", $"{name} is going back to the tailor for a fit remake."),
             _ => ("Order updated", $"{name} is now {change.ToStatus}.")
         };
         return change.Reason is null ? (title, body) : (title, $"{body} Reason: {change.Reason}");
@@ -230,7 +250,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
             ? new OrderMoneySplit(
                 m.GarmentMinor, m.GarmentTaxMinor, m.DeliveryFeeMinor, m.DeliveryTaxMinor, m.ServiceFeeMinor, m.ServiceFeeTaxMinor,
                 m.DeliveryExtrasMinor, p.TailorShareBps)
-            : null);
+            : null,
+        o.CancelledForLateTailor);
 
     public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
@@ -280,7 +301,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
             Point(o.DeliveryAddress), Point(o.MaterialPickupAddress),
             riderDelivery ? d!.PickupTripMinor : 0, riderDelivery ? d!.PickupDistanceMeters : 0,
             riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0,
-            riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0);
+            riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0,
+            o.RemakeCount);
     }
 
     private static DispatchPoint? Point(OrderAddress? a) =>
