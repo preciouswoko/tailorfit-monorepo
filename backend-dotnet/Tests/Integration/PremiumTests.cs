@@ -109,6 +109,71 @@ public class PremiumTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Subscribing_again_after_cancelling_follows_the_new_Paystack_subscription()
+    {
+        await WithSettingsAsync(true, Price, 3, async () =>
+        {
+            var customer = await PremiumCustomerAsync();
+            var email = await EmailAsync(customer);
+            var oldCode = api.Paystack.SubscriptionFor(email)!.Code;
+            Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync("/api/subscriptions/me/cancel", null)).StatusCode);
+            Assert.Equal("NonRenewing", (await MineAsync(customer)).Status);
+
+            // Still Premium until the end of the month, but renewal is off: they may subscribe again.
+            var again = await CheckoutAsync(customer);
+            api.Paystack.Complete(again.Reference);
+            Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(again.Reference))).StatusCode);
+
+            var renewed = await MineAsync(customer);
+            Assert.Equal("Active", renewed.Status);
+            Assert.True(renewed.CanCancel);
+            var admin = await api.CreateClientAsync(TestRoles.Admin);
+            var view = (await admin.Http.GetFromJsonAsync<AdminPremiumSubscriptionResponse>($"/api/admin/subscriptions/{customer.UserId}"))!;
+            Assert.NotEqual(oldCode, view.ProviderSubscriptionCode);
+            Assert.Equal("active", view.ProviderStatus);
+            Assert.Equal(2, view.Charges.Count);
+
+            // A late event about the old, cancelled subscription doesn't replace the new one.
+            api.Paystack.SetSubscriptionStatus(oldCode, "cancelled");
+            Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.SubscriptionEvent("subscription.disable", oldCode))).StatusCode);
+            Assert.True((await MineAsync(customer)).CanCancel);
+            Assert.Equal(HttpStatusCode.Conflict, (await customer.Http.PostAsync("/api/subscriptions/me/checkout", null)).StatusCode);
+        });
+    }
+
+    [Fact]
+    public async Task A_paid_checkout_is_never_lost_to_a_newer_one()
+    {
+        await WithSettingsAsync(true, Price, 3, async () =>
+        {
+            // Paid, then "Upgrade" pressed again before any webhook: the first payment is confirmed instead of replaced.
+            var first = await api.CreateClientAsync(TestRoles.Customer);
+            var paid = await CheckoutAsync(first);
+            api.Paystack.Complete(paid.Reference);
+            Assert.Equal(HttpStatusCode.Conflict, (await first.Http.PostAsync("/api/subscriptions/me/checkout", null)).StatusCode);
+            Assert.True((await MineAsync(first)).IsPremium);
+
+            // Two checkouts open, the older one paid last: its charge still finds the customer.
+            var second = await api.CreateClientAsync(TestRoles.Customer);
+            var older = await CheckoutAsync(second);
+            await CheckoutAsync(second);
+            api.Paystack.Complete(older.Reference);
+            Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(older.Reference))).StatusCode);
+            Assert.True((await MineAsync(second)).IsPremium);
+            Assert.Equal(Price, await RevenueForAsync(older.Reference));
+        });
+    }
+
+    [Fact]
+    public async Task Admins_get_404_for_the_scan_quota_of_an_unknown_user()
+    {
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.Http.GetAsync("/api/admin/scan-quota/no-such-user")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await admin.Http.PostAsJsonAsync("/api/admin/scan-quota/no-such-user/grants", new GrantScanQuotaRequest(1, "x"))).StatusCode);
+    }
+
+    [Fact]
     public async Task A_missed_webhook_is_caught_by_the_customers_status_check_or_an_admin_sync()
     {
         await WithSettingsAsync(true, Price, 3, async () =>

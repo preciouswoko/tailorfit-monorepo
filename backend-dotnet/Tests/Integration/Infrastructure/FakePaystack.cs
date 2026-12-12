@@ -49,7 +49,7 @@ public sealed class FakePaystack
 
     public static byte[] Event(string type, object data) => JsonSerializer.SerializeToUtf8Bytes(new { @event = type, data });
 
-    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status, string? Plan = null);
+    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status, string? Plan = null, string? Metadata = null);
 
     // Premium (T25): plans, customers by email, and subscriptions made when a plan charge succeeds.
     private readonly ConcurrentDictionary<string, (long AmountMinor, string Currency)> _plans = new();
@@ -137,7 +137,8 @@ public sealed class FakePaystack
             _transactions[reference] = new Transaction(
                 reference, root.GetProperty("email").GetString()!,
                 plan is null ? long.Parse(root.GetProperty("amount").GetString()!) : _plans[plan].AmountMinor,
-                root.GetProperty("currency").GetString()!, "abandoned", plan);
+                root.GetProperty("currency").GetString()!, "abandoned", plan,
+                root.TryGetProperty("metadata", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null);
             return Json(HttpStatusCode.OK, new
             {
                 status = true,
@@ -162,6 +163,7 @@ public sealed class FakePaystack
                     currency = t.Currency,
                     paid_at = t.Status == "success" ? (t.Plan is null ? "2026-12-05T10:00:00.000Z" : DateTimeOffset.UtcNow.ToString("O")) : null,
                     plan = t.Plan,
+                    metadata = t.Metadata,
                     customer = new { id = CustomerIdFor(t.Email), customer_code = CustomerCodeFor(t.Email), email = t.Email }
                 }
             });
