@@ -9,6 +9,7 @@
   - Gold `#A47E3B` (gold CTAs on ivory/white surfaces)
   - Fonts: `Bodoni Moda` (headings) + `Inter` (UI body)
   - Loading indicator: rotating measuring-tape ring around stationary needle **T**.
+- **Colour and type tokens in code:** Flutter `mobile-flutter/lib/shared/themes/` (`AppColors`, `AppTextStyles`, `AppTheme`); admin portal `web-react/src/styles/brand.css` (`--tf-*` variables). Never hard-code a hex colour or font in a widget or component; add a token instead. The full palette, including status colours, is in `.agents/rules/design-tokens.md`.
 - **Admin, Tailor, Rider Blueprint:** `assets/brand/tailorfit-ecosystem-design.html`.
 
 ## Stack & Folder Map
@@ -37,7 +38,8 @@
 - Tasks come from the TailorFit build planner and are done in order (T01, T02, ...).
 - Branch name `task/TNN-short-name`; one PR per task; PR title starts with `TNN:`.
 - If a task changes an API payload, update `contracts/openapi.yaml` in the same PR first.
-- Every PR is reviewed by a different agent before Precious merges: Claude Code reviews Devin and OpenCode PRs; Devin reviews Claude Code PRs.
-- Who does what: Claude Code for security, payments and cross-stack design; Devin for long UI and integration builds; OpenCode for small, well-scoped CRUD, config and screen tasks.
+- Every PR is reviewed by a different agent before Precious merges: Claude Code reviews Antigravity and OpenCode PRs; Antigravity reviews Claude Code PRs.
+- Who does what: Claude Code for security, payments and cross-stack design; Google Antigravity for long UI and integration builds (it replaced Devin in December 2026); OpenCode for small, well-scoped CRUD, config and screen tasks.
+- Antigravity also loads the scoped rules in `.agents/rules/` (Flutter, admin portal, design tokens). Keep them in step with this file.
 - CI must be green before review.
 - No AI tool credited anywhere in commits, PR titles or PR descriptions (keep the existing rule).

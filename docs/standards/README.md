@@ -1,6 +1,6 @@
 # TailorFit engineering standards
 
-Every change in this repo, by any person or coding agent (Claude Code, Devin, OpenCode), follows these documents. Read this page and the standard for the stack you are touching **before** writing or reviewing code. For work that crosses stacks, read 04 as well.
+Every change in this repo, by any person or coding agent (Claude Code, Google Antigravity, OpenCode), follows these documents. Read this page and the standard for the stack you are touching **before** writing or reviewing code. For work that crosses stacks, read 04 as well.
 
 | Doc | Applies to |
 |-----|-----------|
