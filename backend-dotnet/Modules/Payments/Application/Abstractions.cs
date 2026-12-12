@@ -87,17 +87,63 @@ public sealed record ProviderCheckoutRequest(string Reference, string Email, lon
 
 public sealed record ProviderCheckout(string AuthorizationUrl, string? AccessCode);
 
-/// <summary>What the provider says about a reference. Only <see cref="Succeeded"/> means the money arrived.</summary>
+/// <summary>
+/// What the provider says about a reference. Only <see cref="Succeeded"/> means the money arrived. A charge on a
+/// subscription plan (Premium, T25) also names the plan and the provider's customer.
+/// </summary>
 public sealed record ProviderTransaction(
     string Reference, bool Succeeded, bool Failed, string Status, long AmountMinor, string Currency, string? ProviderTransactionId,
-    DateTimeOffset? PaidAtUtc);
+    DateTimeOffset? PaidAtUtc, string? PlanCode = null, string? CustomerCode = null, string? CustomerId = null);
 
 /// <summary>
 /// <see cref="IsChargeSucceeded"/> marks payments worth settling. For transfer events <see cref="Reference"/> is the
 /// payout's reference; for refund events it is the refunded payment's reference. Each is re-checked with the provider's
 /// API before anything changes; the rest are acknowledged and ignored.
 /// </summary>
-public sealed record ProviderWebhookEvent(string Type, string? Reference, bool IsChargeSucceeded, bool IsTransfer = false, bool IsRefund = false);
+public sealed record ProviderWebhookEvent(
+    string Type, string? Reference, bool IsChargeSucceeded, bool IsTransfer = false, bool IsRefund = false, string? SubscriptionCode = null)
+{
+    /// <summary>A subscription or invoice event: only prompts a reload of <see cref="SubscriptionCode"/> from the provider.</summary>
+    public bool IsSubscription => SubscriptionCode is not null;
+}
+
+/// <summary>
+/// Recurring billing for TailorFit Premium (T25): Paystack plans and subscriptions today. Charges themselves are
+/// confirmed with <see cref="IPaymentProvider.VerifyAsync"/> like any other payment.
+/// </summary>
+public interface ISubscriptionProvider
+{
+    string Name { get; }
+
+    bool IsConfigured { get; }
+
+    /// <summary>Makes a monthly plan at this price and returns its code, or null when refused or unreachable.</summary>
+    Task<string?> CreateMonthlyPlanAsync(string name, long amountMinor, string currency, CancellationToken ct = default);
+
+    /// <summary>Starts a hosted checkout that charges now and subscribes the customer to the plan.</summary>
+    Task<ProviderCheckout?> StartSubscriptionCheckoutAsync(ProviderSubscriptionCheckoutRequest request, CancellationToken ct = default);
+
+    /// <summary>The subscription with this code. Outcome NotFound when the provider doesn't know it, Unreachable when we can't tell.</summary>
+    Task<ProviderSubscriptionLookup> FindSubscriptionAsync(string subscriptionCode, CancellationToken ct = default);
+
+    /// <summary>The customer's subscriptions, newest first, or null when the provider couldn't be reached.</summary>
+    Task<IReadOnlyList<ProviderSubscription>?> ListCustomerSubscriptionsAsync(string customerId, CancellationToken ct = default);
+
+    /// <summary>Turns renewal off. Succeeded, Failed (refused) or Unreachable.</summary>
+    Task<ProviderOutcome> DisableSubscriptionAsync(string subscriptionCode, string emailToken, CancellationToken ct = default);
+
+    /// <summary>A page where the customer changes the card used for renewals, or null.</summary>
+    Task<string?> ManageLinkAsync(string subscriptionCode, CancellationToken ct = default);
+}
+
+public sealed record ProviderSubscriptionCheckoutRequest(string Reference, string Email, string PlanCode, long AmountMinor, string Currency, string UserId);
+
+/// <summary>A provider subscription. <see cref="Status"/> is the provider's own word, for example "active" or "attention".</summary>
+public sealed record ProviderSubscription(
+    string Code, string Status, string? PlanCode, string? EmailToken, DateTimeOffset? NextPaymentAtUtc, string? CustomerCode, string? CustomerId,
+    DateTimeOffset? CreatedAtUtc);
+
+public sealed record ProviderSubscriptionLookup(ProviderOutcome Outcome, ProviderSubscription? Subscription);
 
 public interface IPaymentRepository
 {

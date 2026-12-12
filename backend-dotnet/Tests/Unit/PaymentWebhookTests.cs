@@ -31,7 +31,7 @@ public class PaymentWebhookTests
     public async Task Webhooks_fail_closed_without_a_secret_or_a_valid_signature(bool configured, bool valid, ErrorKind expected)
     {
         var provider = new Provider(configured, valid);
-        var handler = new HandlePaymentWebhook(provider, null!, null!, null!, NullLogger<HandlePaymentWebhook>.Instance);
+        var handler = new HandlePaymentWebhook(provider, null!, null!, null!, null!, null!, NullLogger<HandlePaymentWebhook>.Instance);
 
         var result = await handler.HandleAsync("{}"u8.ToArray(), "sig");
 

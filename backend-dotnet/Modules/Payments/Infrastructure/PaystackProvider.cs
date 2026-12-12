@@ -15,10 +15,12 @@ namespace TailorFit.Modules.Payments.Infrastructure;
 /// /transaction/verify/:reference, and webhooks signed with HMAC-SHA512 of the raw body using the secret key
 /// (x-paystack-signature). Payouts use Transfers: /bank, /bank/resolve, /transferrecipient, /transfer and
 /// /transfer/verify/:reference (Transfer OTP must be off in the dashboard for automatic payouts). Refunds use /refund.
+/// Premium (T25) uses Plans and Subscriptions: /plan, /transaction/initialize with a plan, /subscription,
+/// /subscription/:code, /subscription/disable and /subscription/:code/manage/link.
 /// The secret key never leaves the server.
 /// </summary>
 internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfiguration config, ILogger<PaystackProvider> logger)
-    : IPaymentProvider, IPayoutProvider
+    : IPaymentProvider, IPayoutProvider, ISubscriptionProvider
 {
     public const string HttpClientName = "paystack";
     public const string SignatureHeader = "x-paystack-signature";
@@ -84,6 +86,7 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             var paidAt = DateTimeOffset.TryParse(Text(data, "paid_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var p)
                 ? p : (DateTimeOffset?)null;
             var id = data.TryGetProperty("id", out var idElement) ? idElement.ToString() : null;
+            var customer = data.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.Object ? c : (JsonElement?)null;
 
             return new ProviderTransaction(
                 reference,
@@ -93,7 +96,10 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 amount,
                 (Text(data, "currency") ?? string.Empty).ToUpperInvariant(),
                 id,
-                paidAt);
+                paidAt,
+                PlanCode(data),
+                Text(customer, "customer_code"),
+                customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -138,6 +144,12 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 var paymentReference = Text(data, "transaction_reference")
                     ?? (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("transaction", out var t) ? Text(t, "reference") : null);
                 return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true);
+            }
+            if (type.StartsWith("subscription.", StringComparison.Ordinal) || type.StartsWith("invoice.", StringComparison.Ordinal))
+            {
+                var code = Text(data, "subscription_code")
+                    ?? (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("subscription", out var sub) ? Text(sub, "subscription_code") : null);
+                return string.IsNullOrWhiteSpace(code) ? new ProviderWebhookEvent(type, null, false) : new ProviderWebhookEvent(type, null, false, SubscriptionCode: code);
             }
             return new ProviderWebhookEvent(type, reference, type == "charge.success");
         }
@@ -245,6 +257,109 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             _ => new ProviderRefundResult(ProviderOutcome.Unreachable, providerRefundId, null)
         };
     }
+
+    public async Task<string?> CreateMonthlyPlanAsync(string name, long amountMinor, string currency, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Post, "/plan", new Dictionary<string, object?>
+        {
+            ["name"] = name,
+            ["amount"] = amountMinor,
+            ["interval"] = "monthly",
+            ["currency"] = currency
+        }, ct);
+        return status is HttpStatusCode.OK or HttpStatusCode.Created ? Text(data, "plan_code") : null;
+    }
+
+    public async Task<ProviderCheckout?> StartSubscriptionCheckoutAsync(ProviderSubscriptionCheckoutRequest request, CancellationToken ct = default)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["email"] = request.Email,
+            ["amount"] = request.AmountMinor.ToString(CultureInfo.InvariantCulture),
+            ["currency"] = request.Currency,
+            ["reference"] = request.Reference,
+            ["plan"] = request.PlanCode,
+            ["metadata"] = JsonSerializer.Serialize(new { purpose = "premium", user_id = request.UserId })
+        };
+        if (!string.IsNullOrWhiteSpace(_callbackUrl)) body["callback_url"] = _callbackUrl;
+
+        var (status, data) = await SendAsync(HttpMethod.Post, "/transaction/initialize", body, ct);
+        if (status != HttpStatusCode.OK) return null;
+        var url = Text(data, "authorization_url");
+        return string.IsNullOrWhiteSpace(url) ? null : new ProviderCheckout(url, Text(data, "access_code"));
+    }
+
+    public async Task<ProviderSubscriptionLookup> FindSubscriptionAsync(string subscriptionCode, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}", null, ct);
+        return status switch
+        {
+            HttpStatusCode.OK when Subscription(data) is { } s && s.Code == subscriptionCode => new ProviderSubscriptionLookup(ProviderOutcome.Succeeded, s),
+            HttpStatusCode.NotFound or HttpStatusCode.BadRequest => new ProviderSubscriptionLookup(ProviderOutcome.NotFound, null),
+            _ => new ProviderSubscriptionLookup(ProviderOutcome.Unreachable, null)
+        };
+    }
+
+    public async Task<IReadOnlyList<ProviderSubscription>?> ListCustomerSubscriptionsAsync(string customerId, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription?customer={Uri.EscapeDataString(customerId)}&perPage=50", null, ct);
+        if (status != HttpStatusCode.OK || data is not { ValueKind: JsonValueKind.Array } items) return null;
+        return items.EnumerateArray().Select(i => Subscription(i)).OfType<ProviderSubscription>()
+            .OrderByDescending(s => s.CreatedAtUtc ?? DateTimeOffset.MinValue).ToList();
+    }
+
+    public async Task<ProviderOutcome> DisableSubscriptionAsync(string subscriptionCode, string emailToken, CancellationToken ct = default)
+    {
+        var (status, _) = await SendAsync(HttpMethod.Post, "/subscription/disable", new Dictionary<string, object?>
+        {
+            ["code"] = subscriptionCode,
+            ["token"] = emailToken
+        }, ct);
+        return status switch
+        {
+            HttpStatusCode.OK or HttpStatusCode.Created => ProviderOutcome.Succeeded,
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity => ProviderOutcome.Failed,
+            _ => ProviderOutcome.Unreachable
+        };
+    }
+
+    public async Task<string?> ManageLinkAsync(string subscriptionCode, CancellationToken ct = default)
+    {
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}/manage/link/", null, ct);
+        return status == HttpStatusCode.OK ? Text(data, "link") : null;
+    }
+
+    private static ProviderSubscription? Subscription(JsonElement? data)
+    {
+        if (data is not { ValueKind: JsonValueKind.Object } d) return null;
+        var code = Text(d, "subscription_code");
+        var status = Text(d, "status");
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(status)) return null;
+        var customer = d.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.Object ? c : (JsonElement?)null;
+        return new ProviderSubscription(
+            code,
+            status,
+            PlanCode(d),
+            Text(d, "email_token"),
+            Date(Text(d, "next_payment_date")),
+            Text(customer, "customer_code"),
+            customer is { } cu && cu.TryGetProperty("id", out var id) ? id.ToString() : null,
+            Date(Text(d, "createdAt")));
+    }
+
+    /// <summary>The plan code, whether "plan" is a code, a plan object, or empty with "plan_object" beside it.</summary>
+    private static string? PlanCode(JsonElement data)
+    {
+        if (data.TryGetProperty("plan", out var plan))
+        {
+            if (plan.ValueKind == JsonValueKind.String && plan.GetString() is { Length: > 0 } code) return code;
+            if (plan.ValueKind == JsonValueKind.Object && Text(plan, "plan_code") is { Length: > 0 } inner) return inner;
+        }
+        return data.TryGetProperty("plan_object", out var obj) && obj.ValueKind == JsonValueKind.Object ? Text(obj, "plan_code") : null;
+    }
+
+    private static DateTimeOffset? Date(string? value) =>
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;
 
     private static ProviderTransferResult TransferResult(JsonElement? data)
     {

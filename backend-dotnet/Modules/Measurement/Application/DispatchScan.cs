@@ -4,7 +4,7 @@ using TailorFit.Modules.Measurement.Domain;
 
 namespace TailorFit.Modules.Measurement.Application;
 
-public sealed class DispatchScan(IScanRepository scans, IObjectStorage storage, IScanWorkerClient worker)
+public sealed class DispatchScan(IScanRepository scans, IScanQuotaRepository quota, IObjectStorage storage, IScanWorkerClient worker, TimeProvider clock)
 {
     public async Task<Result<ScanDispatchedResponse>> HandleAsync(string userId, string scanId, CancellationToken ct = default)
     {
@@ -29,6 +29,8 @@ public sealed class DispatchScan(IScanRepository scans, IObjectStorage storage, 
         if (failedStatus is not null)
         {
             scan.FailDispatch($"Worker dispatch returned {failedStatus}");
+            // A failed scan doesn't count against the monthly allowance.
+            (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
             await scans.SaveChangesAsync(ct);
             return Error.UpstreamFailure(scan.ErrorMessage);
         }

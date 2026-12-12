@@ -12,6 +12,7 @@ namespace TailorFit.Modules.Measurement.Application;
 /// </summary>
 public sealed class CompleteScan(
     IScanRepository scans,
+    IScanQuotaRepository quota,
     IMeasurementSetRepository sets,
     IWebhookSignatureVerifier verifier,
     INotificationPublisher notifications,
@@ -46,6 +47,8 @@ public sealed class CompleteScan(
             payload.ErrorMessage);
         if (scan.Status == ScanStatus.Completed && payload.Measurements is { } measured)
             await RecordAsSetVersionAsync(scan, measured, ct);
+        if (scan.Status == ScanStatus.Failed)
+            (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
 
         // One unit of work: the scan result and its measurement version are saved together.
         await scans.SaveChangesAsync(ct);

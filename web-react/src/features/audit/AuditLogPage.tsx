@@ -18,6 +18,9 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'Refund',
   'FabricInvoice',
   'MeasurementReminder',
+  'PremiumSettings',
+  'PremiumSubscription',
+  'ScanQuota',
   'PricingRule',
   'TaxRule',
   'DeliveryTariff',
@@ -50,6 +53,9 @@ const ACTIONS = [
   'guarantor.rejected',
   'blacklist.added',
   'blacklist.removed',
+  'premium.settings_changed',
+  'premium.subscription_synced',
+  'scans.quota_granted',
 ];
 const PAGE_SIZE = 20;
 const FILTER_DEBOUNCE_MS = 300;

@@ -1,0 +1,24 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using TailorFit.BuildingBlocks.Api;
+using TailorFit.Modules.Measurement.Application;
+using TailorFit.Modules.Measurement.Contracts;
+
+namespace TailorFit.Modules.Measurement.Api;
+
+/// <summary>Support reads a user's scans this month and gives extra scans (T25).</summary>
+[ApiController]
+[Authorize(Roles = "Admin")]
+[Route("api/admin/scan-quota/{userId}")]
+public sealed class AdminScanQuotaController(GetUserScanQuota get, GrantScanQuota grant) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> Get(string userId, CancellationToken ct) => Ok(await get.HandleAsync(userId, ct));
+
+    [HttpPost("grants")]
+    public async Task<IActionResult> Grant(string userId, [FromBody] GrantScanQuotaRequest request, CancellationToken ct)
+    {
+        var result = await grant.HandleAsync(User.UserId()!, userId, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+}

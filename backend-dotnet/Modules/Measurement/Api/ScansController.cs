@@ -15,7 +15,8 @@ public sealed class ScansController(
     CompleteScan completeScan,
     GetScan getScan,
     ListMyScans listMyScans,
-    DeleteMyScanData deleteMyScanData) : ControllerBase
+    DeleteMyScanData deleteMyScanData,
+    GetMyScanQuota getMyQuota) : ControllerBase
 {
     [Authorize]
     [HttpPost]
@@ -61,6 +62,10 @@ public sealed class ScansController(
         var scans = await listMyScans.HandleAsync(User.UserId()!, ct);
         return Ok(scans);
     }
+
+    [Authorize]
+    [HttpGet("me/quota")]
+    public async Task<IActionResult> MyQuota(CancellationToken ct) => Ok(await getMyQuota.HandleAsync(User.UserId()!, ct));
 
     [Authorize]
     [HttpDelete("me")]

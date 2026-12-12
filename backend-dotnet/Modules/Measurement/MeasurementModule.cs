@@ -21,6 +21,13 @@ public static class MeasurementModule
         services.AddScoped<ListMyScans>();
         services.AddScoped<DeleteMyScanData>();
 
+        // Scan allowance (T25): free scans per month plus support grants; Premium (from Payments) is unlimited.
+        services.AddScoped<IScanQuotaRepository, ScanQuotaRepository>();
+        services.AddScoped<ScanQuotaCalculator>();
+        services.AddScoped<GetMyScanQuota>();
+        services.AddScoped<GetUserScanQuota>();
+        services.AddScoped<GrantScanQuota>();
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IMeasurementSetRepository, MeasurementSetRepository>();
         services.AddScoped<IMeasurementSets, MeasurementSetsForOrders>();

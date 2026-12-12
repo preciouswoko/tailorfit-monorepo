@@ -19,11 +19,14 @@ public static class AuditSubjectTypes
     public const string Order = "Order";
     public const string SupportTicket = "SupportTicket";
     public const string MeasurementReminder = "MeasurementReminder";
+    public const string PremiumSettings = "PremiumSettings";
+    public const string PremiumSubscription = "PremiumSubscription";
+    public const string ScanQuota = "ScanQuota";
 
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -66,6 +69,9 @@ public static class AuditActions
     public const string OrderMovedByAdmin = "order.moved_by_admin";
     public const string SupportTicketResolved = "support.ticket_resolved";
     public const string MeasurementReminderSettingsChanged = "measurement.reminder_settings_changed";
+    public const string PremiumSettingsChanged = "premium.settings_changed";
+    public const string PremiumSubscriptionSynced = "premium.subscription_synced";
+    public const string ScanQuotaGranted = "scans.quota_granted";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -101,6 +107,9 @@ public static class AuditActions
         FabricInvoiceWaived,
         OrderMovedByAdmin,
         SupportTicketResolved,
+        PremiumSettingsChanged,
+        PremiumSubscriptionSynced,
+        ScanQuotaGranted,
     ];
 }
 
