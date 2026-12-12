@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TailorFit.BuildingBlocks.Application;
 using Microsoft.Extensions.Logging;
 using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Riders.Domain;
@@ -15,6 +16,8 @@ namespace TailorFit.Modules.Riders.Application;
 public sealed class GoOnline(
     IRiderProfileRepository profiles,
     IDueDiligence dueDiligence,
+    IUserDirectory users,
+    IBlacklist blacklist,
     RiderMapper mapper,
     TimeProvider clock)
 {
@@ -27,6 +30,11 @@ public sealed class GoOnline(
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (profile.Status != RiderVerificationStatus.Verified) return Error.Conflict(Messages.NotVerified);
         if (profile.IsLicenceExpired(today)) return Error.Conflict(Messages.LicenceExpired);
+
+        var contact = await users.GetContactAsync(userId, ct);
+        if (contact is not null && await blacklist.IsBlacklistedAsync(new BlacklistCheck(contact.Email, contact.PhoneNumber), ct))
+            return Error.Forbidden("This account is blacklisted and can't go online.");
+
         if (!await dueDiligence.CanRiderGoOnlineAsync(userId, ct)) return Error.Conflict(Messages.DueDiligenceIncomplete);
 
         profile.GoOnline(now, today);
@@ -87,13 +95,22 @@ public sealed class PingRiderLocation(
         if (profile is null) return Error.NotFound(Messages.NoProfile);
         if (!profile.IsOnline) return Error.Conflict(Messages.NotOnline);
 
-        if (!double.IsFinite(request.Latitude) || request.Latitude is < -90 or > 90
+        const double maxRedisGeoLatitude = 85.05112878;
+        if (!double.IsFinite(request.Latitude) || request.Latitude is < -maxRedisGeoLatitude or > maxRedisGeoLatitude
             || !double.IsFinite(request.Longitude) || request.Longitude is < -180 or > 180)
-            return Error.Validation("latitude must be between -90 and 90 and longitude between -180 and 180.");
+            return Error.Validation("latitude must be between -85.05112878 and 85.05112878 and longitude between -180 and 180.");
 
         if (!locations.IsAvailable) return Error.Unavailable(Messages.LocationUnavailable);
 
         var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (profile.IsLicenceExpired(today))
+        {
+            profile.GoOffline(now);
+            await profiles.TrySaveChangesAsync(ct);
+            try { await locations.RemoveAsync(profile.Id, ct); } catch (RiderLocationUnavailableException) { }
+            return Error.Conflict(Messages.LicenceExpired);
+        }
         if (!profile.CanPingLocation(now))
             return Error.TooManyRequests(
                 $"Location updates are limited to once every 10 seconds. Try again after {profile.NextPingAfterUtc!.Value:O}.");

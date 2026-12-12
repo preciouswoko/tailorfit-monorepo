@@ -17,10 +17,10 @@ public sealed class SupportController(ListTickets listTickets, OpenTicket openTi
         Ok(await listTickets.HandleAsync(User.UserId()!, User.IsInRole("Admin"), role, ct));
 
     [HttpPost]
-    public async Task<ActionResult<TicketResponse>> Create([FromBody] CreateTicketRequest request, CancellationToken ct)
+    public async Task<IActionResult> Create([FromBody] CreateTicketRequest request, CancellationToken ct)
     {
-        var ticket = await openTicket.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, ct);
-        return Created($"/api/support/tickets/{ticket.Id}", ticket);
+        var result = await openTicket.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, ct);
+        return result.IsSuccess ? Created($"/api/support/tickets/{result.Value!.Id}", result.Value) : result.Error!.ToActionResult();
     }
 
     [Authorize(Roles = "Admin")]

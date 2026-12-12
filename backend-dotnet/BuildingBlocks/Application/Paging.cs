@@ -8,8 +8,9 @@ public sealed record PageRequest
 
     public PageRequest(int? page, int? pageSize)
     {
-        Page = Math.Max(page ?? 1, 1);
         PageSize = Math.Clamp(pageSize ?? DefaultPageSize, 1, MaxPageSize);
+        var maxPage = (int.MaxValue / PageSize) + 1;
+        Page = Math.Clamp(page ?? 1, 1, maxPage);
     }
 
     public int Page { get; }

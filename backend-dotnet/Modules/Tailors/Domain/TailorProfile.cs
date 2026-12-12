@@ -94,6 +94,8 @@ public sealed class TailorProfile
         return needsReview;
     }
 
+    public bool ChangesIdentityDetails(TailorDetails d) => ChangesIdentity(d);
+
     private bool ChangesIdentity(TailorDetails d) =>
         d.BusinessName != BusinessName
         || d.Address.Line != AddressLine

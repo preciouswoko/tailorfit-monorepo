@@ -24,6 +24,7 @@ public interface ITicketRepository
     Task<SupportTicket?> FindAsync(string ticketId, CancellationToken ct = default);
     void Add(SupportTicket ticket);
     Task SaveChangesAsync(CancellationToken ct = default);
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
 internal static class TicketMapping
@@ -105,13 +106,24 @@ public sealed class GetAdminTicket(ITicketRepository tickets, IUserDirectory use
 
 public sealed class OpenTicket(ITicketRepository tickets, INotificationPublisher notifications)
 {
-    public async Task<TicketResponse> HandleAsync(string userId, string userRole, CreateTicketRequest request, CancellationToken ct = default)
+    public async Task<Result<TicketResponse>> HandleAsync(string userId, string userRole, CreateTicketRequest request, CancellationToken ct = default)
     {
-        var ticket = SupportTicket.Open(userId, userRole, request.OrderId, request.Subject, request.Description);
+        var subject = request.Subject?.Trim() ?? string.Empty;
+        var description = request.Description?.Trim() ?? string.Empty;
+        var orderId = string.IsNullOrWhiteSpace(request.OrderId) ? null : request.OrderId.Trim();
+
+        if (subject.Length is 0 or > SupportTicket.MaxSubjectLength)
+            return Error.Validation($"subject is required and at most {SupportTicket.MaxSubjectLength} characters.");
+        if (description.Length is 0 or > SupportTicket.MaxDescriptionLength)
+            return Error.Validation($"description is required and at most {SupportTicket.MaxDescriptionLength} characters.");
+        if (orderId is { Length: > SupportTicket.MaxOrderIdLength })
+            return Error.Validation($"orderId is too long (max {SupportTicket.MaxOrderIdLength} characters).");
+
+        var ticket = SupportTicket.Open(userId, userRole, orderId, subject, description);
         tickets.Add(ticket);
         await tickets.SaveChangesAsync(ct);
 
-        await notifications.NotifyRoleAsync("Admin", $"New {userRole} Ticket ({ticket.Id})", request.Subject, ct: ct);
+        await notifications.NotifyRoleAsync("Admin", $"New {userRole} Ticket ({ticket.Id})", subject, ct: ct);
         return ticket.ToResponse();
     }
 }
@@ -131,7 +143,8 @@ public sealed class ResolveTicket(ITicketRepository tickets, INotificationPublis
         var refusal = ticket.Resolve(request.Action, request.ResolutionNote, adminUserId, clock.GetUtcNow());
         if (refusal is not null)
             return refusal.Kind == TicketRefusalKind.AlreadyResolved ? Error.Conflict(refusal.Message) : Error.Validation(refusal.Message);
-        await tickets.SaveChangesAsync(ct);
+        if (!await tickets.TrySaveChangesAsync(ct))
+            return Error.Conflict("This ticket was changed by another request. Reload and try again.");
 
         await audit.RecordAsync(
             adminUserId, AuditActions.SupportTicketResolved, AuditSubjectTypes.SupportTicket, ticket.Id, ticket.ResolutionNote, ct);

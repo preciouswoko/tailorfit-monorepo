@@ -68,7 +68,7 @@ public sealed class SettlePayment(
         if (payment.Status == PaymentStatus.Pending)
         {
             var transaction = await provider.VerifyAsync(reference, ct);
-            if (transaction is null) return Error.Unavailable("Couldn't confirm the payment with the provider.");
+            if (transaction is null || transaction.IsNotFound) return Error.Unavailable("Couldn't confirm the payment with the provider.");
 
             if (transaction.Succeeded && (transaction.AmountMinor != payment.AmountMinor || transaction.Currency != payment.Currency))
             {
@@ -106,7 +106,21 @@ public sealed class SettlePayment(
     private async Task MarkOrderPaidAsync(Payment payment, CancellationToken ct)
     {
         var order = await orders.FindForPaymentAsync(payment.OrderId, ct);
-        if (order is null || order.IsFunded) return;
+        if (order is null) return;
+
+        var succeeded = (await payments.ListForOrderAsync(payment.OrderId, ct))
+            .Where(p => p.Status == PaymentStatus.Succeeded)
+            .OrderBy(p => p.PaidAtUtc ?? p.CreatedAtUtc)
+            .ThenBy(p => p.Id)
+            .ToList();
+        if (succeeded.Count > 1 && succeeded[0].Id != payment.Id)
+        {
+            logger.LogWarning("Duplicate payment {PaymentId} succeeded for order {OrderId}; queueing automatic refund", payment.Id, order.OrderId);
+            await escrow.RefundDuplicatePaymentAsync(order, payment, ct);
+            return;
+        }
+
+        if (order.IsFunded) return;
 
         if (order.Status == "Accepted")
         {
@@ -157,7 +171,7 @@ public sealed class HandlePaymentWebhook(
         }
         if (webhook is { IsRefund: true, Reference: { Length: > 0 } refunded })
         {
-            await refunds.CheckForPaymentAsync(refunded, ct);
+            await refunds.CheckForPaymentAsync(refunded, webhook.ProviderRefundId, ct);
             return true;
         }
         if (webhook is { IsSubscription: true, SubscriptionCode: { } code })

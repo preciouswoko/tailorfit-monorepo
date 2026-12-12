@@ -17,6 +17,7 @@ internal sealed class SupportTicketConfiguration : IEntityTypeConfiguration<Supp
         builder.HasIndex(t => t.OrderId);
         builder.HasIndex(t => new { t.Status, t.CreatedAtUtc });
         builder.Property(t => t.ResolvedByUserId).HasMaxLength(64);
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }
 
@@ -69,4 +70,18 @@ internal sealed class TicketRepository(TailorFitDbContext db) : ITicketRepositor
     public void Add(SupportTicket ticket) => Tickets.Add(ticket);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 }

@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
 
@@ -16,12 +17,15 @@ public sealed class GetMyProfile(IUserRepository users, IConsentRepository conse
     }
 }
 
-public sealed class UpdateMyProfile(IUserRepository users, IConsentRepository consents)
+public sealed class UpdateMyProfile(IUserRepository users, IConsentRepository consents, IBlacklist blacklist)
 {
     public async Task<Result<UserProfileResponse>> HandleAsync(string userId, UpdateProfileRequest request, CancellationToken ct = default)
     {
         var user = await users.FindByIdAsync(userId, ct);
         if (user is null) return Error.NotFound();
+
+        if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber), ct))
+            return Error.Forbidden(Messages.Blacklisted);
 
         if (request.FullName is not null)
         {
@@ -40,6 +44,8 @@ public sealed class UpdateMyProfile(IUserRepository users, IConsentRepository co
             {
                 var phone = PhoneNumber.Normalize(request.PhoneNumber);
                 if (phone is null) return Error.Validation(Messages.InvalidPhone);
+                if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(PhoneNumber: phone), ct))
+                    return Error.Forbidden(Messages.Blacklisted);
                 if (await users.PhoneExistsAsync(phone, exceptUserId: user.Id, ct)) return Error.Conflict(Messages.PhoneTaken);
                 user.ChangePhoneNumber(phone);
             }

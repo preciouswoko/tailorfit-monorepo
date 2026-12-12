@@ -37,8 +37,8 @@ public sealed class RemoveTailorPhoto(ITailorProfileRepository profiles, IObject
         var photo = profile.RemovePhoto(photoId, clock.GetUtcNow());
         if (photo is null) return Error.NotFound();
 
-        await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+        await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
         return true;
     }
 }
@@ -80,8 +80,8 @@ public sealed class RemoveKycDocument(ITailorProfileRepository profiles, IObject
         var document = profile.RemoveKycDocument(documentId, clock.GetUtcNow());
         if (document is null) return Error.NotFound();
 
-        await storage.DeleteObjectsAsync([document.ObjectKey], ct);
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
+        await storage.DeleteObjectsAsync([document.ObjectKey], ct);
         return true;
     }
 }

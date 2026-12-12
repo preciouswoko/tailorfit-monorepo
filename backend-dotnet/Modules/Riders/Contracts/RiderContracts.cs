@@ -128,4 +128,4 @@ public interface IRiderDirectory
     Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default);
 }
 
-public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType);
+public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType, DateOnly? LicenceExpiry = null);

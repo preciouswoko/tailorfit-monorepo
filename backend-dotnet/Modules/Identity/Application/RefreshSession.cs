@@ -52,10 +52,6 @@ public sealed class RefreshSession(
         return sessions.Respond(user, token);
     }
 
-    private async Task RevokeFamilyAsync(string familyId, DateTimeOffset now, CancellationToken ct)
-    {
-        foreach (var token in await refreshTokens.ListActiveInFamilyAsync(familyId, ct))
-            token.Revoke(now);
-        await refreshTokens.TrySaveChangesAsync(ct); // a racing request may have revoked them already
-    }
+    private Task RevokeFamilyAsync(string familyId, DateTimeOffset now, CancellationToken ct) =>
+        refreshTokens.RevokeFamilyAsync(familyId, now, ct);
 }

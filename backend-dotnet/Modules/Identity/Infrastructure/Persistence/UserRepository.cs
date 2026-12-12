@@ -133,6 +133,18 @@ internal sealed class RefreshTokenRepository(TailorFitDbContext db) : IRefreshTo
     public async Task<IReadOnlyList<RefreshToken>> ListActiveForUserAsync(string userId, CancellationToken ct = default) =>
         await Tokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null).ToListAsync(ct);
 
+    public Task RevokeFamilyAsync(string familyId, DateTimeOffset now, CancellationToken ct = default) =>
+        Tokens.Where(t => t.FamilyId == familyId && t.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAtUtc, now), ct);
+
+    public Task RevokeAllForUserAsync(string userId, DateTimeOffset now, CancellationToken ct = default) =>
+        Tokens.Where(t => t.UserId == userId && t.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAtUtc, now), ct);
+
+    public Task RevokeForUserDeviceAsync(string userId, string deviceKey, DateTimeOffset now, CancellationToken ct = default) =>
+        Tokens.Where(t => t.UserId == userId && t.DeviceKey == deviceKey && t.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAtUtc, now), ct);
+
     public void Add(RefreshToken token) => Tokens.Add(token);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);

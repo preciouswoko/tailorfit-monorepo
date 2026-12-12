@@ -126,6 +126,12 @@ public class DeleteMyScanDataTests
             SaveChangesCalls++;
             return Task.CompletedTask;
         }
+
+        public Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+        {
+            SaveChangesCalls++;
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class FakeObjectStorage(bool isConfigured = true, bool throwOnDelete = false) : IObjectStorage

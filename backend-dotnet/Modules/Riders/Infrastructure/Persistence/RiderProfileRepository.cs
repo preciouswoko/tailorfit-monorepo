@@ -74,14 +74,14 @@ internal sealed class RiderDirectory(TailorFitDbContext db, IRiderLocations loca
         db.Set<RiderProfile>().AsNoTracking()
             .Where(p => p.UserId == userId)
             .Select(p => new RiderReference(
-                p.Id, p.UserId, p.Status == RiderVerificationStatus.Verified, p.IsOnline, p.VehicleType.ToString()))
+                p.Id, p.UserId, p.Status == RiderVerificationStatus.Verified, p.IsOnline, p.VehicleType.ToString(), p.LicenceExpiry))
             .FirstOrDefaultAsync(ct);
 
     public Task<RiderReference?> FindAsync(string riderId, CancellationToken ct = default) =>
         db.Set<RiderProfile>().AsNoTracking()
             .Where(p => p.Id == riderId)
             .Select(p => new RiderReference(
-                p.Id, p.UserId, p.Status == RiderVerificationStatus.Verified, p.IsOnline, p.VehicleType.ToString()))
+                p.Id, p.UserId, p.Status == RiderVerificationStatus.Verified, p.IsOnline, p.VehicleType.ToString(), p.LicenceExpiry))
             .FirstOrDefaultAsync(ct);
 
     public async Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default)

@@ -2,6 +2,9 @@ namespace TailorFit.Modules.Support.Domain;
 
 public sealed class SupportTicket
 {
+    public const int MaxSubjectLength = 200;
+    public const int MaxDescriptionLength = 4000;
+    public const int MaxOrderIdLength = 64;
     public const int MaxResolutionNoteLength = 2000;
 
     private SupportTicket() { }

@@ -74,7 +74,9 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Paystack verify returned {Status} for {Reference}", (int)response.StatusCode, reference);
-                return null;
+                return response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound
+                    ? ProviderTransaction.NotFound(reference)
+                    : null;
             }
 
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
@@ -87,6 +89,7 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 ? p : (DateTimeOffset?)null;
             var id = data.TryGetProperty("id", out var idElement) ? idElement.ToString() : null;
             var customer = data.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.Object ? c : (JsonElement?)null;
+            var metadataUserId = PremiumMetadataUserId(data);
 
             return new ProviderTransaction(
                 reference,
@@ -99,7 +102,9 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 paidAt,
                 PlanCode(data),
                 Text(customer, "customer_code"),
-                customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null);
+                customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null,
+                IsNotFound: false,
+                MetadataUserId: metadataUserId);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -143,7 +148,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             {
                 var paymentReference = Text(data, "transaction_reference")
                     ?? (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("transaction", out var t) ? Text(t, "reference") : null);
-                return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true);
+                var refundId = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var rid) ? rid.ToString() : null;
+                return new ProviderWebhookEvent(type, paymentReference, false, IsRefund: true, ProviderRefundId: refundId);
             }
             if (type.StartsWith("subscription.", StringComparison.Ordinal) || type.StartsWith("invoice.", StringComparison.Ordinal))
             {
@@ -325,7 +331,7 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
 
     public async Task<string?> ManageLinkAsync(string subscriptionCode, CancellationToken ct = default)
     {
-        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}/manage/link/", null, ct);
+        var (status, data) = await SendAsync(HttpMethod.Get, $"/subscription/{Uri.EscapeDataString(subscriptionCode)}/manage/link", null, ct);
         return status == HttpStatusCode.OK ? Text(data, "link") : null;
     }
 
@@ -356,6 +362,27 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             if (plan.ValueKind == JsonValueKind.Object && Text(plan, "plan_code") is { Length: > 0 } inner) return inner;
         }
         return data.TryGetProperty("plan_object", out var obj) && obj.ValueKind == JsonValueKind.Object ? Text(obj, "plan_code") : null;
+    }
+
+    /// <summary>Extracts user_id from Premium checkout metadata when Paystack returns metadata as an object or JSON string.</summary>
+    private static string? PremiumMetadataUserId(JsonElement data)
+    {
+        if (!data.TryGetProperty("metadata", out var meta)) return null;
+        if (meta.ValueKind == JsonValueKind.Object)
+            return Text(meta, "purpose") == "premium" ? Text(meta, "user_id") : null;
+        if (meta.ValueKind == JsonValueKind.String && meta.GetString() is { Length: > 0 } raw)
+        {
+            try
+            {
+                using var parsed = JsonDocument.Parse(raw);
+                return Text(parsed.RootElement, "purpose") == "premium" ? Text(parsed.RootElement, "user_id") : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static DateTimeOffset? Date(string? value) =>

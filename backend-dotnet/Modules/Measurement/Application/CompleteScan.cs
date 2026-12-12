@@ -33,31 +33,42 @@ public sealed class CompleteScan(
         if (payload is null) return Error.Validation("Invalid JSON payload.");
         if (!string.Equals(payload.ScanId, scanId, StringComparison.Ordinal))
             return Error.Validation("URL scanId does not match body scanId.");
+        if (payload.Status is not (ScanStatus.Completed or ScanStatus.Failed))
+            return Error.Validation($"status must be {ScanStatus.Completed} or {ScanStatus.Failed}.");
 
-        var scan = await scans.FindAsync(scanId, ct);
-        if (scan is null) return Error.NotFound();
-        if (scan.IsFinalized) return Error.Conflict("Scan already finalized (replay rejected).");
+        ScanJob? finalized = null;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var scan = await scans.FindAsync(scanId, ct);
+            if (scan is null) return Error.NotFound();
+            if (scan.IsFinalized) return Error.Conflict("Scan already finalized (replay rejected).");
 
-        scan.Complete(
-            payload.Status,
-            payload.IsEstimate,
-            payload.Method,
-            payload.AvatarGlbUrl,
-            payload.Measurements is null ? null : JsonSerializer.Serialize(payload.Measurements),
-            payload.ErrorMessage);
-        if (scan.Status == ScanStatus.Completed && payload.Measurements is { } measured)
-            await RecordAsSetVersionAsync(scan, measured, ct);
-        if (scan.Status == ScanStatus.Failed)
-            (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
+            scan.Complete(
+                payload.Status,
+                payload.IsEstimate,
+                payload.Method,
+                payload.AvatarGlbUrl,
+                payload.Measurements is null ? null : JsonSerializer.Serialize(payload.Measurements),
+                payload.ErrorMessage);
+            if (scan.Status == ScanStatus.Completed && payload.Measurements is { } measured)
+                await RecordAsSetVersionAsync(scan, measured, ct);
+            if (scan.Status == ScanStatus.Failed)
+                (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
 
-        // One unit of work: the scan result and its measurement version are saved together.
-        await scans.SaveChangesAsync(ct);
+            // One unit of work: the scan result and its measurement version are saved together.
+            if (await scans.TrySaveChangesAsync(ct))
+            {
+                finalized = scan;
+                break;
+            }
+        }
+        if (finalized is null) return Error.Conflict("Scan changed meanwhile. Try again.");
 
         var (title, message) = DescribeOutcome(scanId, payload);
-        await notifications.NotifyUserAsync(scan.UserId, "Customer", title, message, sendEmail: true, ct);
-        await notifications.NotifyRoleAsync("Admin", $"Scan {scanId} {payload.Status}", $"User {scan.UserId} scan finished.", ct: ct);
+        await notifications.NotifyUserAsync(finalized.UserId, "Customer", title, message, sendEmail: true, ct);
+        await notifications.NotifyRoleAsync("Admin", $"Scan {scanId} {payload.Status}", $"User {finalized.UserId} scan finished.", ct: ct);
 
-        return new ScanCompletedResponse(scanId, scan.Status, scan.IsEstimate);
+        return new ScanCompletedResponse(scanId, finalized.Status, finalized.IsEstimate);
     }
 
     private async Task RecordAsSetVersionAsync(ScanJob scan, BodyMeasurements measured, CancellationToken ct)

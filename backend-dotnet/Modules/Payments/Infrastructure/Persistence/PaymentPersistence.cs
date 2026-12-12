@@ -227,11 +227,11 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
     }
 
     public async Task<IReadOnlyList<string>> ListPayoutIdsAsync(
-        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default) =>
+        IReadOnlyCollection<PayoutStatus> statuses, DateTimeOffset before, int limit, int skip = 0, CancellationToken ct = default) =>
         await db.Set<Payout>().AsNoTracking()
             .Where(p => statuses.Contains(p.Status) && p.UpdatedAtUtc <= before)
             .OrderBy(p => p.UpdatedAtUtc).ThenBy(p => p.Id)
-            .Take(limit).Select(p => p.Id).ToListAsync(ct);
+            .Skip(skip).Take(limit).Select(p => p.Id).ToListAsync(ct);
 
     public Task<Refund?> FindRefundAsync(string refundId, CancellationToken ct = default) =>
         db.Set<Refund>().FirstOrDefaultAsync(r => r.Id == refundId, ct);
@@ -274,11 +274,11 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
         await db.Set<Payout>().AsNoTracking().Where(p => p.OrderId == orderId).OrderBy(p => p.CreatedAtUtc).ToListAsync(ct);
 
     public async Task<IReadOnlyList<string>> ListRefundIdsAsync(
-        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, CancellationToken ct = default) =>
+        IReadOnlyCollection<RefundStatus> statuses, DateTimeOffset before, int limit, int skip = 0, CancellationToken ct = default) =>
         await db.Set<Refund>().AsNoTracking()
             .Where(r => statuses.Contains(r.Status) && r.UpdatedAtUtc <= before)
             .OrderBy(r => r.UpdatedAtUtc).ThenBy(r => r.Id)
-            .Take(limit).Select(r => r.Id).ToListAsync(ct);
+            .Skip(skip).Take(limit).Select(r => r.Id).ToListAsync(ct);
 
     public async Task<IReadOnlyList<string>> ListOpenRefundIdsForPaymentAsync(string paymentReference, CancellationToken ct = default) =>
         await db.Set<Refund>().AsNoTracking()
@@ -288,11 +288,26 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
     public async Task<long> QueuedRefundEscrowAsync(string orderId, CancellationToken ct = default) =>
         await db.Set<Refund>().Where(r => r.OrderId == orderId && r.Status == RefundStatus.Queued).SumAsync(r => r.EscrowMinor, ct);
 
+    public async Task<long> RefundedEscrowForPaymentAsync(string paymentId, CancellationToken ct = default) =>
+        await db.Set<Refund>().Where(r => r.PaymentId == paymentId && r.Status != RefundStatus.Failed).SumAsync(r => r.EscrowMinor, ct);
+
     public Task<bool> RefundExistsAsync(string idempotencyKey, CancellationToken ct = default) =>
         db.Set<Refund>().AnyAsync(r => r.IdempotencyKey == idempotencyKey, ct);
 
     public async Task<long> RefundedTaxAsync(string paymentId, CancellationToken ct = default) =>
         await db.Set<Refund>().Where(r => r.PaymentId == paymentId && r.Status != RefundStatus.Failed).SumAsync(r => r.TaxMinor, ct);
+
+    public async Task<T> WithOrderLockAsync<T>(string orderId, Func<CancellationToken, Task<T>> action, CancellationToken ct = default)
+    {
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null)
+            return await action(ct);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({orderId}))", ct);
+        var result = await action(ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
 
     public void Add(PayoutAccount account) => db.Set<PayoutAccount>().Add(account);
     public void Add(Payout payout) => db.Set<Payout>().Add(payout);
@@ -334,13 +349,14 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
             .ToHashSet();
     }
 
-    public async Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> OrdersHoldingEscrowAsync(int limit, int skip = 0, CancellationToken ct = default)
     {
         var accounts = await db.Set<LedgerEntry>()
             .Where(e => e.Account.StartsWith(LedgerAccounts.EscrowPrefix))
             .GroupBy(e => e.Account)
             .Where(g => g.Sum(e => e.AmountMinor) < 0)
             .OrderBy(g => g.Min(e => e.Id))
+            .Skip(skip)
             .Take(limit)
             .Select(g => g.Key)
             .ToListAsync(ct);

@@ -15,7 +15,7 @@ public enum BlacklistKind
 /// </summary>
 public sealed class BlacklistEntry
 {
-    public const int MaxValueLength = 120;
+    public const int MaxValueLength = 254;
     public const int MaxReasonLength = 500;
     public const int MaxEvidenceLength = 2000;
 

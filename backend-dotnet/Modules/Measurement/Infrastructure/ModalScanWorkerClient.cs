@@ -30,7 +30,14 @@ internal sealed class ModalScanWorkerClient(IHttpClientFactory httpFactory, ICon
             callback_url = $"{_apiPublicUrl.TrimEnd('/')}/api/scans/{request.ScanId}/complete"
         });
 
-        using var response = await client.PostAsync(_endpoint, new StringContent(body, Encoding.UTF8, "application/json"), ct);
-        return response.IsSuccessStatusCode ? null : (int)response.StatusCode;
+        try
+        {
+            using var response = await client.PostAsync(_endpoint, new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            return response.IsSuccessStatusCode ? null : (int)response.StatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            return 503;
+        }
     }
 }

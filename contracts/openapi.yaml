@@ -1627,7 +1627,7 @@ components:
       type: object
       required: [latitude, longitude]
       properties:
-        latitude: { type: number, minimum: -90, maximum: 90 }
+        latitude: { type: number, minimum: -85.05112878, maximum: 85.05112878 }
         longitude: { type: number, minimum: -180, maximum: 180 }
     TripKind:
       type: string
@@ -3669,6 +3669,7 @@ paths:
         '400': { description: Invalid values }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+        '404': { description: No such user }
   /api/admin/payments/orders/{orderId}:
     get:
       summary: An order's payments, ledger entries, escrow balance, payouts and refunds (Admin only)

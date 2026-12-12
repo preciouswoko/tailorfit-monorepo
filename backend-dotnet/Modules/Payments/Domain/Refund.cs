@@ -133,6 +133,15 @@ public sealed class Refund
         return true;
     }
 
+    public void AttachProviderRefundId(string providerRefundId, DateTimeOffset now)
+    {
+        if (Status == RefundStatus.Sending && ProviderRefundId is null && !string.IsNullOrWhiteSpace(providerRefundId))
+        {
+            ProviderRefundId = providerRefundId;
+            UpdatedAtUtc = now;
+        }
+    }
+
     public string? Retry(DateTimeOffset now)
     {
         if (Status != RefundStatus.Failed) return $"Only a failed refund can be retried; this one is {Status}.";

@@ -24,6 +24,9 @@ public interface IRefreshTokenRepository
     Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken ct = default);
     Task<IReadOnlyList<RefreshToken>> ListActiveInFamilyAsync(string familyId, CancellationToken ct = default);
     Task<IReadOnlyList<RefreshToken>> ListActiveForUserAsync(string userId, CancellationToken ct = default);
+    Task RevokeFamilyAsync(string familyId, DateTimeOffset now, CancellationToken ct = default);
+    Task RevokeAllForUserAsync(string userId, DateTimeOffset now, CancellationToken ct = default);
+    Task RevokeForUserDeviceAsync(string userId, string deviceKey, DateTimeOffset now, CancellationToken ct = default);
     void Add(RefreshToken token);
     Task SaveChangesAsync(CancellationToken ct = default);
 

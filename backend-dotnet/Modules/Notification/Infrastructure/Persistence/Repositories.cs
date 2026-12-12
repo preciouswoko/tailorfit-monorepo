@@ -105,10 +105,27 @@ internal sealed class DeviceTokenRepository(TailorFitDbContext db) : IDeviceToke
     public Task<DeviceToken?> FindAsync(string userId, string fcmToken, CancellationToken ct = default) =>
         Tokens.FirstOrDefaultAsync(d => d.UserId == userId && d.FcmToken == fcmToken, ct);
 
+    public Task<DeviceToken?> FindByTokenAsync(string fcmToken, CancellationToken ct = default) =>
+        Tokens.FirstOrDefaultAsync(d => d.FcmToken == fcmToken, ct);
+
     public async Task<IReadOnlyList<string>> ListTokensAsync(string userId, CancellationToken ct = default) =>
         await Tokens.AsNoTracking().Where(d => d.UserId == userId).Select(d => d.FcmToken).ToListAsync(ct);
 
     public void Add(DeviceToken token) => Tokens.Add(token);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 }

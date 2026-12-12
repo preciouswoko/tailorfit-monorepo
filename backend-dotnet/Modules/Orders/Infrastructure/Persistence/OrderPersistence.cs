@@ -205,11 +205,12 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
     private static readonly OrderStatus[] RiderStages =
         [OrderStatus.MaterialPickup, OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery];
 
-    public async Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default) =>
         await db.Set<Order>().AsNoTracking()
             .Where(o => o.Delivery != null && o.Delivery.Method == DeliveryMethod.Delivery)
             .Where(o => RiderStages.Contains(o.Status) || (o.Status == OrderStatus.Paid && o.RequiresMaterialPickup))
             .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Skip(skip)
             .Take(limit)
             .Select(o => o.Id)
             .ToListAsync(ct);

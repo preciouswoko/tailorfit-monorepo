@@ -101,5 +101,7 @@ public class ScanResultsTests
         public void RemoveRange(IEnumerable<ScanJob> scansToRemove) => throw new NotSupportedException();
 
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<bool> TrySaveChangesAsync(CancellationToken ct = default) => Task.FromResult(true);
     }
 }

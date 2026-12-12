@@ -109,8 +109,8 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<string>("Value")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
 
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
@@ -430,7 +430,7 @@ namespace TailorFit.Api.Migrations
 
                     b.HasIndex("OrderId", "Kind")
                         .IsUnique()
-                        .HasFilter("\"Status\" <> 'Cancelled'");
+                        .HasFilter("\"Status\" NOT IN ('Cancelled', 'Completed')");
 
                     b.HasIndex("RiderUserId", "Status");
 
@@ -1168,6 +1168,12 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<double?>("WeightKg")
                         .HasColumnType("double precision");
 
@@ -1281,8 +1287,10 @@ namespace TailorFit.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "FcmToken")
+                    b.HasIndex("FcmToken")
                         .IsUnique();
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("DeviceTokens", (string)null);
                 });
@@ -2806,6 +2814,12 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 

@@ -13,6 +13,7 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.ToTable("ScanJobs");
         builder.HasKey(s => s.Id);
         builder.HasIndex(s => s.UserId);
+        builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.IsFinalized);
     }
 }
@@ -44,4 +45,19 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
     public void RemoveRange(IEnumerable<ScanJob> scans) => Scans.RemoveRange(scans);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex is DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 }

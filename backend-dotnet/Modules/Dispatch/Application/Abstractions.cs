@@ -40,6 +40,9 @@ public interface IDeliveryLegRepository
     /// <summary>Trips whose verified handover hasn't reached the order yet, oldest first, tracked.</summary>
     Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default);
 
+    /// <summary>Distinct order ids that currently have an open trip (Searching, Offered or Assigned), oldest first.</summary>
+    Task<IReadOnlyList<string>> ListOpenOrderIdsAsync(int limit, int skip = 0, CancellationToken ct = default);
+
     void Add(DeliveryLeg leg);
 
     /// <summary>Saves, or returns false when another request changed the trip, or planned the same trip, first.</summary>

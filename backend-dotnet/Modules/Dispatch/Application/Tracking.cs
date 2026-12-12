@@ -150,7 +150,7 @@ public sealed class GetOrderTracking(
             location, arrival, leg.PickedUpAtUtc, leg.CompletedAtUtc,
             leg.Handovers.OrderBy(h => h.RecordedAtUtc)
                 .Select(h => new HandoverResponse(h.Stage.ToString(), h.RecordedAtUtc,
-                    h.PhotoObjectKey is { } key && viewer.MaySeePhoto(leg, h.Stage) ? storage.CreatePresignedGetUrl(key) : null))
+                    h.PhotoObjectKey is { } key && storage.IsConfigured && viewer.MaySeePhoto(leg, h.Stage) ? storage.CreatePresignedGetUrl(key) : null))
                 .ToList());
     }
 }

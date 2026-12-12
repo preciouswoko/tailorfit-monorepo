@@ -59,6 +59,7 @@ public sealed class ReassignTrip(
         var leg = await legs.FindAsync(tripId, ct);
         if (leg is null) return Error.NotFound();
         if (!leg.IsOpen) return Error.Conflict($"A {leg.Status} trip can't be reassigned.");
+        if (leg.DroppedOffAtUtc is not null) return Error.Conflict("This trip's drop-off has already been recorded and can't be reassigned.");
 
         var riderId = string.IsNullOrWhiteSpace(request.RiderId) ? null : request.RiderId.Trim();
         string? riderUserId = null;

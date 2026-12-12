@@ -193,10 +193,11 @@ public sealed class TransitionOrder(OrderStateMachine machine, IAuditLog audit)
 
         if (result.IsSuccess && actor == OrderActor.Admin)
         {
-            var latest = result.Value!.Events[^1];
+            // Pick the admin's own transition event (downstream handlers such as Paid -> MaterialPickup may append System events).
+            var adminEvent = result.Value!.Events.LastOrDefault(e => e.Actor == nameof(OrderActor.Admin)) ?? result.Value!.Events[^1];
             await audit.RecordAsync(
                 userId, AuditActions.OrderMovedByAdmin, AuditSubjectTypes.Order, orderId,
-                $"{latest.FromStatus} -> {latest.ToStatus}: {latest.Reason}", ct);
+                $"{adminEvent.FromStatus} -> {adminEvent.ToStatus}: {adminEvent.Reason}", ct);
         }
         return result;
     }
@@ -262,8 +263,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
     private static OrderStopAddress? Stop(OrderAddress? a) =>
         a is null ? null : new OrderStopAddress(a.Line, a.City, a.Region, a.CountryCode, a.PostalCode, a.PhoneNumber, a.Directions);
 
-    public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
-        queries.ListAwaitingRidersAsync(limit, ct);
+    public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default) =>
+        queries.ListAwaitingRidersAsync(limit, skip, ct);
 
     public Task<IReadOnlyList<string>> ListDeliveredBeforeAsync(DateTimeOffset deliveredBefore, int limit, CancellationToken ct = default) =>
         queries.ListInStatusSinceBeforeAsync(OrderStatus.Delivered, deliveredBefore, limit, ct);
