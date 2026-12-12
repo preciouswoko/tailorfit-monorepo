@@ -10,7 +10,7 @@ namespace TailorFit.Modules.Payments;
 
 /// <summary>
 /// Payments: provider checkout, verified webhooks, the double-entry ledger and escrow per order, and (T24) escrow
-/// release, payouts to tailors and riders, refunds and the payout freeze switch.
+/// release, payouts to tailors and riders, refunds and the payout freeze switch, and (T25) TailorFit Premium.
 /// </summary>
 public static class PaymentsModule
 {
@@ -25,6 +25,7 @@ public static class PaymentsModule
         services.AddSingleton<PaystackProvider>();
         services.AddSingleton<IPaymentProvider>(sp => sp.GetRequiredService<PaystackProvider>());
         services.AddSingleton<IPayoutProvider>(sp => sp.GetRequiredService<PaystackProvider>());
+        services.AddSingleton<ISubscriptionProvider>(sp => sp.GetRequiredService<PaystackProvider>());
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IPayoutRepository, PayoutRepository>();
         services.AddScoped<ILedgerQueries, LedgerQueries>();
@@ -67,6 +68,20 @@ public static class PaymentsModule
         services.AddScoped<WaiveFabricInvoice>();
         services.AddScoped<ListFabricInvoices>();
         services.AddScoped<ListMyFabricInvoices>();
+
+        // TailorFit Premium (T25): monthly subscriptions on Paystack plans, and what they give users.
+        services.AddScoped<IPremiumRepository, PremiumRepository>();
+        services.AddScoped<IPremiumAccess, PremiumAccessReader>();
+        services.AddScoped<SyncPremiumSubscription>();
+        services.AddScoped<SettlePremiumCharge>();
+        services.AddScoped<GetMyPremium>();
+        services.AddScoped<StartPremiumCheckout>();
+        services.AddScoped<CancelMyPremium>();
+        services.AddScoped<GetMyPremiumManageLink>();
+        services.AddScoped<GetPremiumSettings>();
+        services.AddScoped<SavePremiumSettings>();
+        services.AddScoped<GetUserPremium>();
+        services.AddScoped<SyncUserPremium>();
         services.AddHostedService<PayoutWorker>();
         return services;
     }

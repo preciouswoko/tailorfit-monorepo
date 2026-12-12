@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.21.0
+  version: 1.22.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, User]
+      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -1040,6 +1040,119 @@ components:
         amountMinor: { type: integer, format: int64, description: 'The order''s checkout total in kobo, tax included' }
         currency: { type: string, enum: [NGN] }
         taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
+    PremiumStatus:
+      type: string
+      description: >-
+        None: never subscribed. Pending: checkout started, not paid yet. Active: renews automatically. NonRenewing:
+        cancelled, Premium lasts until premiumUntilUtc. PastDue: the last renewal charge failed (Paystack "attention");
+        Premium lasts a short grace period while Paystack retries. Ended: no longer Premium.
+      enum: [None, Pending, Active, NonRenewing, PastDue, Ended]
+    PremiumSubscription:
+      type: object
+      description: >-
+        The caller's TailorFit Premium. isPremium is worked out from money actually received: each verified charge
+        pays for one month from when it arrived.
+      required: [isPremium, status, available, priceMinor, currency, freeScansPerMonth, canCancel, hasPendingCheckout]
+      properties:
+        isPremium: { type: boolean, description: Show the Premium badge and lift the scan limit when true }
+        status: { $ref: '#/components/schemas/PremiumStatus' }
+        premiumUntilUtc: { type: string, format: date-time, nullable: true, description: 'Premium is paid up to here (plus a short grace period while a renewal is retried)' }
+        renewsAtUtc: { type: string, format: date-time, nullable: true, description: 'Next automatic charge; null unless Active' }
+        available: { type: boolean, description: 'False when Premium is not on sale (switched off by an admin, or payments not configured): hide the upgrade button' }
+        priceMinor: { type: integer, format: int64, description: Monthly price in the currency's minor unit (kobo) }
+        currency: { type: string, example: NGN }
+        freeScansPerMonth: { type: integer, description: Scans a free user gets each calendar month (UTC) }
+        canCancel: { type: boolean, description: True while automatic renewal is on }
+        hasPendingCheckout: { type: boolean, description: 'A checkout was started and not confirmed yet; GET this again after the checkout page closes' }
+    PremiumCheckout:
+      type: object
+      description: Open authorizationUrl (or use accessCode with Paystack's mobile SDK). Premium starts only once Paystack confirms the charge to the API.
+      required: [reference, authorizationUrl, amountMinor, currency]
+      properties:
+        reference: { type: string }
+        authorizationUrl: { type: string, format: uri }
+        accessCode: { type: string, nullable: true }
+        amountMinor: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+    PremiumManageLink:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: Paystack page where the customer changes the card used for renewals }
+    ScanQuota:
+      type: object
+      description: How many scans the caller has left this calendar month (UTC). Failed scans don't count.
+      required: [isPremium, freeScansPerMonth, extraScansThisMonth, usedThisMonth, resetsAtUtc]
+      properties:
+        isPremium: { type: boolean }
+        freeScansPerMonth: { type: integer }
+        extraScansThisMonth: { type: integer, description: Extra scans support granted for this month }
+        usedThisMonth: { type: integer }
+        remaining: { type: integer, nullable: true, description: 'Scans left this month; null means unlimited (Premium)' }
+        resetsAtUtc: { type: string, format: date-time }
+    PremiumSettings:
+      type: object
+      required: [enabled, priceMinor, currency, freeScansPerMonth, updatedAtUtc]
+      properties:
+        enabled: { type: boolean, description: Premium is on sale }
+        priceMinor: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+        freeScansPerMonth: { type: integer }
+        providerPlanCode: { type: string, nullable: true, readOnly: true, description: 'The Paystack plan new subscribers join; a new plan is made when the price changes. Existing subscribers keep their plan.' }
+        updatedAtUtc: { type: string, format: date-time }
+        updatedByUserId: { type: string, nullable: true }
+    SavePremiumSettingsRequest:
+      type: object
+      required: [enabled, priceMinor, currency, freeScansPerMonth]
+      properties:
+        enabled: { type: boolean }
+        priceMinor: { type: integer, format: int64, minimum: 10000, maximum: 100000000, description: 'Monthly price in minor units (10000 kobo = NGN 100)' }
+        currency: { type: string, enum: [NGN] }
+        freeScansPerMonth: { type: integer, minimum: 0, maximum: 100 }
+    SubscriptionCharge:
+      type: object
+      required: [reference, amountMinor, currency, paidAtUtc, paidThroughUtc]
+      properties:
+        reference: { type: string }
+        amountMinor: { type: integer, format: int64 }
+        currency: { type: string }
+        paidAtUtc: { type: string, format: date-time }
+        paidThroughUtc: { type: string, format: date-time, description: The month this charge paid for ends here }
+    AdminPremiumSubscription:
+      type: object
+      required: [userId, subscription, charges]
+      properties:
+        userId: { type: string }
+        subscription: { $ref: '#/components/schemas/PremiumSubscription' }
+        providerSubscriptionCode: { type: string, nullable: true }
+        providerCustomerCode: { type: string, nullable: true }
+        providerStatus: { type: string, nullable: true, description: 'Paystack''s own status at the last sync (active, non-renewing, attention, completed, cancelled)' }
+        lastSyncedAtUtc: { type: string, format: date-time, nullable: true }
+        charges: { type: array, items: { $ref: '#/components/schemas/SubscriptionCharge' }, description: Newest first }
+    GrantScanQuotaRequest:
+      type: object
+      required: [extraScans, reason]
+      properties:
+        extraScans: { type: integer, minimum: 1, maximum: 50 }
+        reason: { type: string, maxLength: 300, description: 'For example the support ticket this resolves' }
+    ScanQuotaGrant:
+      type: object
+      required: [id, userId, month, extraScans, reason, grantedByUserId, createdAtUtc]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        month: { type: string, example: 2026-12, description: The calendar month (UTC) the extra scans are for }
+        extraScans: { type: integer }
+        reason: { type: string }
+        grantedByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+    AdminScanQuota:
+      type: object
+      required: [userId, quota, grants]
+      properties:
+        userId: { type: string }
+        quota: { $ref: '#/components/schemas/ScanQuota' }
+        grants: { type: array, items: { $ref: '#/components/schemas/ScanQuotaGrant' }, description: This month's grants }
     PaymentStatus:
       type: string
       enum: [Pending, Succeeded, Failed]
@@ -2385,8 +2498,21 @@ paths:
               schema: { $ref: '#/components/schemas/CreateScanResponse' }
         '400': { description: Height out of range }
         '401': { description: Missing or invalid bearer token }
+        '402': { description: 'The free scans for this month are used up (see GET /api/scans/me/quota). Upgrade to Premium or wait for resetsAtUtc.' }
         '428': { description: 'Consent to BodyScanProcessing under the current policy version is required first (POST /api/users/me/consents)' }
         '503': { description: Photo storage is not configured }
+  /api/scans/me/quota:
+    get:
+      summary: The caller's scans left this month
+      description: Free users get freeScansPerMonth scans each calendar month (UTC), plus any extra scans support grants. Premium is unlimited. Failed scans are given back.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Quota
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanQuota' }
+        '401': { description: Missing or invalid bearer token }
   /api/scans/me:
     get:
       summary: List the authenticated user's scans, newest first (maximum 50)
@@ -3371,8 +3497,10 @@ paths:
         x-paystack-signature must be the hex HMAC-SHA512 of the raw body with the Paystack secret key, or nothing is
         read. charge.success is acted on only after the API confirms the reference, amount and currency with
         Paystack's verify API. transfer.* and refund.* events only prompt the API to ask Paystack about that payout or
-        refund; the event body never decides anything. Delivering the same event again changes nothing. Unknown
-        references and other events are acknowledged and ignored.
+        refund; the event body never decides anything. A charge.success that isn't for an order is checked as a
+        Premium charge (first payment or renewal). subscription.* and invoice.* events only prompt the API to reload
+        that subscription from Paystack. Delivering the same event again changes nothing. Unknown references and other
+        events are acknowledged and ignored.
       parameters:
         - { name: x-paystack-signature, in: header, required: true, schema: { type: string } }
       requestBody:
@@ -3385,6 +3513,162 @@ paths:
         '400': { description: Unreadable event }
         '401': { description: Missing or wrong signature }
         '503': { description: 'Payments are not configured, or Paystack couldn''t confirm the payment yet (Paystack retries)' }
+  /api/subscriptions/me:
+    get:
+      summary: The caller's TailorFit Premium (Customer only)
+      description: A pending checkout is first confirmed with Paystack, so call this when the checkout page closes.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Premium status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumSubscription' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/subscriptions/me/checkout:
+    post:
+      summary: Start paying for Premium (Customer only)
+      description: >-
+        Starts a Paystack checkout on the current monthly plan. Paystack charges the card now and every month after
+        until the subscription is cancelled. Each call starts a new attempt with a new reference.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Checkout started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumCheckout' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: 'Already Premium with renewal on, or Premium is not on sale' }
+        '502': { description: 'Paystack didn''t respond' }
+        '503': { description: Payments are not configured }
+  /api/subscriptions/me/cancel:
+    post:
+      summary: Turn off automatic renewal (Customer only)
+      description: Premium stays until premiumUntilUtc. There is no refund for the current month.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Renewal turned off
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumSubscription' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Renewal is not on }
+        '502': { description: 'Paystack didn''t respond' }
+  /api/subscriptions/me/manage-link:
+    get:
+      summary: A Paystack link to change the card used for renewals (Customer only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumManageLink' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: No Paystack subscription yet }
+        '502': { description: 'Paystack didn''t respond' }
+  /api/admin/premium/settings:
+    get:
+      summary: Premium price and the free scan allowance (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumSettings' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Change the Premium price, switch it on or off, or change the free scans per month (Admin only, audit-logged)
+      description: A new price applies to new subscribers; existing subscribers keep the plan they joined.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavePremiumSettingsRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PremiumSettings' }
+        '400': { description: Invalid values }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/subscriptions/{userId}:
+    get:
+      summary: One user's Premium, with every charge (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPremiumSubscription' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user }
+  /api/admin/subscriptions/{userId}/sync:
+    post:
+      summary: Re-check one user's Premium with Paystack (Admin only, audit-logged)
+      description: Confirms a pending checkout and reloads the Paystack subscription's status and renewal date. Use it when a customer paid but isn't Premium yet.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Re-synced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPremiumSubscription' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user, or they never started a checkout }
+        '502': { description: 'Paystack didn''t respond' }
+  /api/admin/scan-quota/{userId}:
+    get:
+      summary: One user's scans this month and the extra scans granted (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Quota
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminScanQuota' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/scan-quota/{userId}/grants:
+    post:
+      summary: Give a user extra scans for this month (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantScanQuotaRequest' }
+      responses:
+        '201':
+          description: Granted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminScanQuota' }
+        '400': { description: Invalid values }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
   /api/admin/payments/orders/{orderId}:
     get:
       summary: An order's payments, ledger entries, escrow balance, payouts and refunds (Admin only)

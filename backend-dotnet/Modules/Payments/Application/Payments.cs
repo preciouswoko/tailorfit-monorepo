@@ -135,7 +135,13 @@ public sealed class SettlePayment(
 /// events only prompt a check with the provider's own API; the body never decides anything.
 /// </summary>
 public sealed class HandlePaymentWebhook(
-    IPaymentProvider provider, SettlePayment settle, PayoutSender payouts, RefundSender refunds, ILogger<HandlePaymentWebhook> logger)
+    IPaymentProvider provider,
+    SettlePayment settle,
+    PayoutSender payouts,
+    RefundSender refunds,
+    SettlePremiumCharge premiumCharges,
+    SyncPremiumSubscription premiumSync,
+    ILogger<HandlePaymentWebhook> logger)
 {
     public async Task<Result<bool>> HandleAsync(byte[] rawBody, string? signature, CancellationToken ct = default)
     {
@@ -154,12 +160,21 @@ public sealed class HandlePaymentWebhook(
             await refunds.CheckForPaymentAsync(refunded, ct);
             return true;
         }
+        if (webhook is { IsSubscription: true, SubscriptionCode: { } code })
+        {
+            var synced = await premiumSync.HandleCodeAsync(code, ct);
+            return synced.IsSuccess ? true : synced.Error!;
+        }
         if (!webhook.IsChargeSucceeded || string.IsNullOrWhiteSpace(webhook.Reference)) return true;
 
         var settled = await settle.HandleAsync(webhook.Reference, ct);
         if (settled.IsSuccess) return true;
         if (settled.Error!.Kind == ErrorKind.NotFound)
         {
+            // Not an order payment: perhaps a Premium charge (first payment or a monthly renewal).
+            var premium = await premiumCharges.HandleAsync(webhook.Reference, ct);
+            if (premium.IsSuccess) return true;
+            if (premium.Error!.Kind != ErrorKind.NotFound) return premium.Error;
             logger.LogWarning("{Provider} webhook for unknown reference {Reference}", provider.Name, webhook.Reference);
             return true;
         }

@@ -19,6 +19,7 @@ public static class ApiResults
             ErrorKind.UpstreamFailure => StatusCodes.Status502BadGateway,
             ErrorKind.TooManyRequests => StatusCodes.Status429TooManyRequests,
             ErrorKind.PreconditionRequired => StatusCodes.Status428PreconditionRequired,
+            ErrorKind.PaymentRequired => StatusCodes.Status402PaymentRequired,
             _ => StatusCodes.Status500InternalServerError
         };
 

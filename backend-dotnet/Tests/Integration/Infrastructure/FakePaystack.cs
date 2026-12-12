@@ -49,7 +49,61 @@ public sealed class FakePaystack
 
     public static byte[] Event(string type, object data) => JsonSerializer.SerializeToUtf8Bytes(new { @event = type, data });
 
-    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status);
+    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status, string? Plan = null);
+
+    // Premium (T25): plans, customers by email, and subscriptions made when a plan charge succeeds.
+    private readonly ConcurrentDictionary<string, (long AmountMinor, string Currency)> _plans = new();
+    private readonly ConcurrentDictionary<string, Subscription> _subscriptions = new();
+    private int _ids = 5000;
+
+    public sealed record Subscription(string Code, string Email, string Plan, string Status, string EmailToken, DateTimeOffset NextPaymentDate);
+
+    public int PlansCreated => _plans.Count;
+
+    public static string CustomerCodeFor(string email) => $"CUS_{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(email)))[..12].ToLowerInvariant()}";
+
+    public static long CustomerIdFor(string email) => BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(email)), 0) % 100_000_000;
+
+    public Subscription? SubscriptionFor(string email) => _subscriptions.Values.FirstOrDefault(s => s.Email == email);
+
+    public (long AmountMinor, string Currency)? Plan(string code) => _plans.TryGetValue(code, out var p) ? p : null;
+
+    public void SetSubscriptionStatus(string code, string status) => _subscriptions[code] = _subscriptions[code] with { Status = status };
+
+    /// <summary>Paystack charges the card for the next month: a new successful transaction on the subscription's plan.</summary>
+    public string Renew(string subscriptionCode)
+    {
+        var sub = _subscriptions[subscriptionCode];
+        var reference = $"renew{Interlocked.Increment(ref _ids)}";
+        _transactions[reference] = new Transaction(reference, sub.Email, _plans[sub.Plan].AmountMinor, _plans[sub.Plan].Currency, "success", sub.Plan);
+        _subscriptions[subscriptionCode] = sub with { NextPaymentDate = sub.NextPaymentDate.AddMonths(1) };
+        return reference;
+    }
+
+    private void SubscribeIfPlanCharge(Transaction t)
+    {
+        if (t.Plan is null || t.Status != "success") return;
+        if (_subscriptions.Values.Any(s => s.Email == t.Email && s.Plan == t.Plan && s.Status is "active" or "attention")) return;
+        var n = Interlocked.Increment(ref _ids);
+        var code = $"SUB_{n}";
+        _subscriptions[code] = new Subscription(code, t.Email, t.Plan, "active", $"tok_{n}", DateTimeOffset.UtcNow.AddMonths(1));
+    }
+
+    private static object SubscriptionData(Subscription s) => new
+    {
+        subscription_code = s.Code,
+        status = s.Status,
+        email_token = s.EmailToken,
+        next_payment_date = s.NextPaymentDate.ToString("O"),
+        createdAt = "2026-12-12T10:00:00.000Z",
+        plan = new { plan_code = s.Plan },
+        customer = new { id = CustomerIdFor(s.Email), customer_code = CustomerCodeFor(s.Email), email = s.Email }
+    };
+
+    /// <summary>A Paystack subscription or invoice event; the API only reloads the subscription from Paystack.</summary>
+    public static byte[] SubscriptionEvent(string type, string subscriptionCode) => type.StartsWith("invoice.", StringComparison.Ordinal)
+        ? JsonSerializer.SerializeToUtf8Bytes(new { @event = type, data = new { subscription = new { subscription_code = subscriptionCode } } })
+        : JsonSerializer.SerializeToUtf8Bytes(new { @event = type, data = new { subscription_code = subscriptionCode } });
 
     public Transaction? Find(string reference) => _transactions.GetValueOrDefault(reference);
 
@@ -57,7 +111,8 @@ public sealed class FakePaystack
     public void Complete(string reference, string status = "success", long? amountMinor = null, string? currency = null)
     {
         var t = _transactions[reference];
-        _transactions[reference] = t with { Status = status, AmountMinor = amountMinor ?? t.AmountMinor, Currency = currency ?? t.Currency };
+        _transactions[reference] = t = t with { Status = status, AmountMinor = amountMinor ?? t.AmountMinor, Currency = currency ?? t.Currency };
+        SubscribeIfPlanCharge(t);
     }
 
     public static string Sign(byte[] body) =>
@@ -77,9 +132,12 @@ public sealed class FakePaystack
             using var json = JsonDocument.Parse(body!);
             var root = json.RootElement;
             var reference = root.GetProperty("reference").GetString()!;
+            var plan = root.TryGetProperty("plan", out var p) ? p.GetString() : null;
+            if (plan is not null && !_plans.ContainsKey(plan)) return Json(HttpStatusCode.BadRequest, new { status = false, message = "Plan not found" });
             _transactions[reference] = new Transaction(
-                reference, root.GetProperty("email").GetString()!, long.Parse(root.GetProperty("amount").GetString()!),
-                root.GetProperty("currency").GetString()!, "abandoned");
+                reference, root.GetProperty("email").GetString()!,
+                plan is null ? long.Parse(root.GetProperty("amount").GetString()!) : _plans[plan].AmountMinor,
+                root.GetProperty("currency").GetString()!, "abandoned", plan);
             return Json(HttpStatusCode.OK, new
             {
                 status = true,
@@ -102,12 +160,61 @@ public sealed class FakePaystack
                     reference = t.Reference,
                     amount = t.AmountMinor,
                     currency = t.Currency,
-                    paid_at = t.Status == "success" ? "2026-12-05T10:00:00.000Z" : null
+                    paid_at = t.Status == "success" ? (t.Plan is null ? "2026-12-05T10:00:00.000Z" : DateTimeOffset.UtcNow.ToString("O")) : null,
+                    plan = t.Plan,
+                    customer = new { id = CustomerIdFor(t.Email), customer_code = CustomerCodeFor(t.Email), email = t.Email }
                 }
             });
         }
 
-        return HandlePayouts(request, path, body) ?? Json(HttpStatusCode.NotFound, new { status = false });
+        return HandleSubscriptions(request, path, body) ?? HandlePayouts(request, path, body) ?? Json(HttpStatusCode.NotFound, new { status = false });
+    }
+
+    private HttpResponseMessage? HandleSubscriptions(HttpRequestMessage request, string path, string? body)
+    {
+        if (request.Method == HttpMethod.Post && path == "/plan")
+        {
+            using var json = JsonDocument.Parse(body!);
+            var root = json.RootElement;
+            if (root.GetProperty("interval").GetString() != "monthly") return Json(HttpStatusCode.BadRequest, new { status = false });
+            var code = $"PLN_{Interlocked.Increment(ref _ids)}";
+            _plans[code] = (root.GetProperty("amount").GetInt64(), root.GetProperty("currency").GetString()!);
+            return Json(HttpStatusCode.Created, new { status = true, data = new { plan_code = code } });
+        }
+
+        if (request.Method == HttpMethod.Post && path == "/subscription/disable")
+        {
+            using var json = JsonDocument.Parse(body!);
+            var code = json.RootElement.GetProperty("code").GetString()!;
+            if (!_subscriptions.TryGetValue(code, out var sub) || sub.EmailToken != json.RootElement.GetProperty("token").GetString())
+                return Json(HttpStatusCode.BadRequest, new { status = false, message = "Subscription with code not found or already inactive" });
+            _subscriptions[code] = sub with { Status = "non-renewing" };
+            return Json(HttpStatusCode.OK, new { status = true, message = "Subscription disabled successfully" });
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/subscription")
+        {
+            var customer = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["customer"];
+            var items = _subscriptions.Values.Where(s => CustomerIdFor(s.Email).ToString() == customer).Select(SubscriptionData).ToList();
+            return Json(HttpStatusCode.OK, new { status = true, data = items });
+        }
+
+        if (request.Method == HttpMethod.Get && path.StartsWith("/subscription/", StringComparison.Ordinal))
+        {
+            var rest = path["/subscription/".Length..].TrimEnd('/');
+            if (rest.EndsWith("/manage/link", StringComparison.Ordinal))
+            {
+                var code = rest[..^"/manage/link".Length];
+                return _subscriptions.ContainsKey(code)
+                    ? Json(HttpStatusCode.OK, new { status = true, data = new { link = $"https://paystack.test/manage/{code}" } })
+                    : Json(HttpStatusCode.NotFound, new { status = false });
+            }
+            return _subscriptions.TryGetValue(rest, out var sub)
+                ? Json(HttpStatusCode.OK, new { status = true, data = SubscriptionData(sub) })
+                : Json(HttpStatusCode.NotFound, new { status = false, message = "Subscription not found" });
+        }
+
+        return null;
     }
 
     private HttpResponseMessage? HandlePayouts(HttpRequestMessage request, string path, string? body)

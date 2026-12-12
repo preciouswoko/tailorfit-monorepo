@@ -30,6 +30,9 @@ public static class LedgerAccounts
     /// </summary>
     public const string PlatformRevenue = "revenue:platform";
 
+    /// <summary>TailorFit Premium charges (T25). Credit-normal; no order or escrow is involved.</summary>
+    public const string SubscriptionRevenue = "revenue:subscriptions";
+
     public static string? OrderIdOfEscrow(string account) =>
         account.StartsWith(EscrowPrefix, StringComparison.Ordinal) ? account[EscrowPrefix.Length..] : null;
 }
@@ -58,7 +61,10 @@ public enum LedgerTransactionKind
     RefundReversed,
 
     /// <summary>The fabric is with the tailor: their advance (part of their share) moves from escrow to what we owe them.</summary>
-    TailorAdvance
+    TailorAdvance,
+
+    /// <summary>A verified Premium charge: the provider's clearing account is debited and subscription revenue credited.</summary>
+    SubscriptionCharged
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -131,6 +137,21 @@ public sealed class LedgerTransaction
             lines,
             now);
     }
+}
+
+/// <summary>Premium (T25) postings.</summary>
+public static class SubscriptionPostings
+{
+    public static LedgerTransaction Charged(SubscriptionCharge charge, DateTimeOffset now) =>
+        LedgerTransaction.Post(
+            LedgerTransactionKind.SubscriptionCharged,
+            $"subscription:{charge.Id}",
+            null,
+            null,
+            charge.Currency,
+            $"Premium charge {charge.Reference} for user {charge.UserId}",
+            [(LedgerAccounts.ProviderClearing(charge.Provider), charge.AmountMinor), (LedgerAccounts.SubscriptionRevenue, -charge.AmountMinor)],
+            now);
 }
 
 /// <summary>The T24 postings. Each has a unique idempotency key, so posting the same event twice is refused.</summary>

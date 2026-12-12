@@ -5,9 +5,16 @@ using TailorFit.Modules.Measurement.Domain;
 
 namespace TailorFit.Modules.Measurement.Application;
 
-/// <summary>Starts a body scan. Requires the user's current consent to body-scan processing (NDPA).</summary>
-public sealed class CreateScan(IScanRepository scans, IObjectStorage storage, IConsentRegistry consents)
+/// <summary>
+/// Starts a body scan. Requires the user's current consent to body-scan processing (NDPA), and (T25) a scan left this
+/// month: free users have a monthly allowance plus any extra scans support granted; Premium is unlimited.
+/// </summary>
+public sealed class CreateScan(
+    IScanRepository scans, IScanQuotaRepository quota, ScanQuotaCalculator allowances, IObjectStorage storage, IConsentRegistry consents,
+    TimeProvider clock)
 {
+    public const string QuotaUsedMessage = "You've used this month's free scans. Upgrade to Premium for unlimited scans, or scan again next month.";
+
     private const string PhotoContentType = "image/jpeg";
 
     public async Task<Result<CreateScanResponse>> HandleAsync(string userId, CreateScanRequest request, CancellationToken ct = default)
@@ -21,9 +28,25 @@ public sealed class CreateScan(IScanRepository scans, IObjectStorage storage, IC
         if (!storage.IsConfigured)
             return Error.Unavailable("Cloudflare R2 storage is not configured.");
 
-        var scan = ScanJob.Start(userId, request.HeightCm, request.WeightKg);
-        scans.Add(scan);
-        await scans.SaveChangesAsync(ct);
+        // Two scans started at once can't both take the last free slot: the second save fails and is re-checked.
+        ScanJob? scan = null;
+        for (var attempt = 0; attempt < 3 && scan is null; attempt++)
+        {
+            var now = clock.GetUtcNow();
+            var allowance = await allowances.GetAsync(userId, now, ct);
+            int? slot = null;
+            if (!allowance.IsPremium)
+            {
+                slot = allowance.NextSlot();
+                if (slot is null) return Error.PaymentRequired(QuotaUsedMessage);
+            }
+
+            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg);
+            scans.Add(started);
+            quota.Add(ScanQuotaUse.Take(userId, started.Id, slot, now));
+            if (await quota.TrySaveChangesAsync(ct)) scan = started;
+        }
+        if (scan is null) return Error.Conflict("Your scans changed meanwhile. Try again.");
 
         return new CreateScanResponse(
             scan.Id,

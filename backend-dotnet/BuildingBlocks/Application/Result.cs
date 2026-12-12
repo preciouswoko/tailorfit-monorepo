@@ -17,7 +17,10 @@ public enum ErrorKind
     TooManyRequests,
 
     /// <summary>The caller must do something first, such as give consent (HTTP 428).</summary>
-    PreconditionRequired
+    PreconditionRequired,
+
+    /// <summary>The caller has used up what their plan includes, such as this month's free scans (HTTP 402).</summary>
+    PaymentRequired
 }
 
 /// <summary>A use-case failure. <see cref="Message"/> is safe to show to the caller; null means no body.</summary>
@@ -32,6 +35,7 @@ public sealed record Error(ErrorKind Kind, string? Message = null)
     public static Error UpstreamFailure(string? message = null) => new(ErrorKind.UpstreamFailure, message);
     public static Error TooManyRequests(string? message = null) => new(ErrorKind.TooManyRequests, message);
     public static Error PreconditionRequired(string? message = null) => new(ErrorKind.PreconditionRequired, message);
+    public static Error PaymentRequired(string? message = null) => new(ErrorKind.PaymentRequired, message);
 }
 
 /// <summary>Outcome of a use case: a value or an <see cref="Error"/>.</summary>
