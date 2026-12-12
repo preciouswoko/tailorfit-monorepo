@@ -1,24 +1,41 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../browse/presentation/pages/customer_home_page.dart';
 import '../../../browse/presentation/pages/market_page.dart';
+import '../../../customer_orders/presentation/pages/customer_orders_page.dart';
+import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
 import '../../../measure/presentation/pages/measure_tab_page.dart';
 import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
+import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../security/domain/services/notification_route_resolver.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
-  const CustomerShellPage({super.key});
+  final String? initialTab;
+
+  const CustomerShellPage({
+    super.key,
+    this.initialTab,
+  });
 
   @override
   ConsumerState<CustomerShellPage> createState() => _CustomerShellPageState();
 }
 
-class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
-  int _tabIndex = 0;
+class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
+    with WidgetsBindingObserver {
+  late int _tabIndex;
+  StreamSubscription<RemoteMessage>? _fcmMessageSub;
+  final Set<String> _seenNotificationIds = <String>{};
 
   static const _tabs = [
     ('Home', Icons.home_outlined),
@@ -28,9 +45,103 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
     ('Profile', Icons.person_outline),
   ];
 
+  static int _tabIndexFromQuery(String? tab) => switch (tab?.toLowerCase()) {
+        'measure' => 1,
+        'market' => 2,
+        'orders' => 3,
+        'profile' => 4,
+        _ => 0,
+      };
+
+  @override
+  void initState() {
+    super.initState();
+    _tabIndex = _tabIndexFromQuery(widget.initialTab);
+    WidgetsBinding.instance.addObserver(this);
+    final existing = ref.read(notificationsControllerProvider).items;
+    for (final item in existing) {
+      _seenNotificationIds.add(item.id);
+    }
+    _attachPushListener();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerShellPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTab != oldWidget.initialTab &&
+        widget.initialTab != null) {
+      setState(() => _tabIndex = _tabIndexFromQuery(widget.initialTab));
+    }
+  }
+
+  void _attachPushListener() {
+    try {
+      _fcmMessageSub = FirebaseMessaging.onMessage.listen((message) {
+        if (!mounted) return;
+        final title =
+            message.notification?.title ?? message.data['title']?.toString();
+        final notificationOrderId =
+            (message.data['orderId'] ?? message.data['OrderId'])?.toString();
+        final role = ref.read(authControllerProvider).session?.role;
+        if (shouldRefreshCustomerOrderForNotification(
+          role: role,
+          title: title,
+          notificationOrderId: notificationOrderId,
+        )) {
+          ref
+              .read(customerOrdersListControllerProvider.notifier)
+              .refresh(silent: true);
+        }
+      });
+    } catch (_) {
+      // Firebase is optional in local/widget-test environments.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref
+          .read(customerOrdersListControllerProvider.notifier)
+          .refresh(silent: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _fcmMessageSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleNotificationsUpdate(NotificationsState next) {
+    final role = ref.read(authControllerProvider).session?.role;
+    var shouldRefreshOrders = false;
+    for (final item in next.items) {
+      final isNew = _seenNotificationIds.add(item.id);
+      if (!isNew) continue;
+      if (shouldRefreshCustomerOrderForNotification(
+        role: role,
+        title: item.title,
+        notificationOrderId: item.orderId,
+      )) {
+        shouldRefreshOrders = true;
+      }
+    }
+    if (shouldRefreshOrders) {
+      ref
+          .read(customerOrdersListControllerProvider.notifier)
+          .refresh(silent: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final email = ref.watch(authControllerProvider).session?.email ?? '';
+    ref.listen<NotificationsState>(
+      notificationsControllerProvider,
+      (_, next) => _handleNotificationsUpdate(next),
+    );
+
     final current = _tabs[_tabIndex];
 
     return Scaffold(
@@ -64,16 +175,12 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
           ),
           ExcludeFocus(
             excluding: _tabIndex != 3,
-            child: _PlaceholderTab(
-              icon: Icons.receipt_long_outlined,
-              title: 'Customer Orders',
-              email: email,
-            ),
+            child: const CustomerOrdersPage(),
           ),
           ExcludeFocus(
             excluding: _tabIndex != 4,
             child: const ProfileSecuritySection(
-              footer: ScanPrivacyControlsCard(),
+              footer: _CustomerProfileFooter(),
             ),
           ),
         ],
@@ -97,39 +204,33 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage> {
   }
 }
 
-class _PlaceholderTab extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String email;
-
-  const _PlaceholderTab({
-    required this.icon,
-    required this.title,
-    required this.email,
-  });
+class _CustomerProfileFooter extends StatelessWidget {
+  const _CustomerProfileFooter();
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 52, color: AppColors.oxblood),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: AppTextStyles.heading(fontSize: 24),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: ListTile(
+            key: const Key('profile_delivery_code_tile'),
+            leading: const Icon(Icons.pin_outlined, color: AppColors.oxblood),
+            title: Text(
+              'Delivery code',
+              style: AppTextStyles.label(fontSize: 15),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Signed in as $email',
-              style: AppTextStyles.body(color: AppColors.muted),
+            subtitle: Text(
+              'Choose whether riders need your 4-digit code at handover.',
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
             ),
-          ],
+            trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+            onTap: () => context.push('/customer/delivery-code'),
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        const ScanPrivacyControlsCard(),
+      ],
     );
   }
 }

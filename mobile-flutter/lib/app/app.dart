@@ -37,11 +37,15 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
       if (initial != null) {
         _openNotificationRoute(
           initial.notification?.title ?? initial.data['title']?.toString(),
+          orderId:
+              (initial.data['orderId'] ?? initial.data['OrderId'])?.toString(),
         );
       }
       _fcmTapSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
         _openNotificationRoute(
           message.notification?.title ?? message.data['title']?.toString(),
+          orderId:
+              (message.data['orderId'] ?? message.data['OrderId'])?.toString(),
         );
       });
     } catch (_) {
@@ -49,13 +53,17 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
     }
   }
 
-  void _openNotificationRoute(String? title) {
+  void _openNotificationRoute(String? title, {String? orderId}) {
     final auth = ref.read(authControllerProvider);
     final role = auth.session?.role;
     if (auth.status != AuthStatus.authenticated || role == null) return;
-    final route = NotificationRouteResolver.routeForTitle(title, role);
+    final route = NotificationRouteResolver.routeForTitle(
+      title,
+      role,
+      orderId: orderId,
+    );
     if (route == null) return;
-    if (route.startsWith('/tailor?')) {
+    if (route.startsWith('/tailor?') || route.startsWith('/customer?')) {
       ref.read(appRouterProvider).go(route);
     } else {
       ref.read(appRouterProvider).push(route);

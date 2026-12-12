@@ -11,37 +11,24 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
-import '../../../auth/domain/entities/user_role.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../domain/services/customer_order_stepper.dart';
 import '../state/customer_order_providers.dart';
+import '../widgets/live_tracking_section.dart';
+import '../widgets/order_stepper_card.dart';
+import '../widgets/order_timeline_card.dart';
 
-/// Decides whether an incoming notification should trigger a reload of
-/// [CustomerOrderDetailPage] for [currentOrderId].
-///
-/// Only applies to [UserRole.customer]. When [notificationOrderId] is present
-/// (T22a+), refreshes only for that exact order; otherwise falls back to
-/// customer order title matching.
-bool shouldRefreshCustomerOrderForNotification({
-  required String currentOrderId,
-  required UserRole? role,
-  required String? title,
-  required String? notificationOrderId,
-}) {
-  if (role != UserRole.customer) return false;
-  final trimmedOrderId = notificationOrderId?.trim();
-  if (trimmedOrderId != null && trimmedOrderId.isNotEmpty) {
-    return trimmedOrderId == currentOrderId;
-  }
-  return NotificationRouteResolver.isCustomerOrderRefreshTitle(title, role);
-}
+/// Feature flag for the upcoming order rating flow (backend reviews API pending).
+const bool kEnableOrderRatings = false;
 
-/// Minimal customer order detail page (`/customer/orders/:orderId`).
-/// Task T23 extends this page with live delivery tracking.
+/// Customer order detail page (`/customer/orders/:orderId`) with progress
+/// stepper, live rider tracking, handover code, Paystack checkout,
+/// post-delivery actions, charges breakdown, and full timeline.
 class CustomerOrderDetailPage extends ConsumerStatefulWidget {
   final String orderId;
 
@@ -56,13 +43,14 @@ class CustomerOrderDetailPage extends ConsumerStatefulWidget {
 }
 
 class _CustomerOrderDetailPageState
-    extends ConsumerState<CustomerOrderDetailPage> {
+    extends ConsumerState<CustomerOrderDetailPage> with WidgetsBindingObserver {
   StreamSubscription<RemoteMessage>? _fcmSub;
   final Set<String> _seenNotificationIds = <String>{};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final existing = ref.read(notificationsControllerProvider).items;
     for (final item in existing) {
       _seenNotificationIds.add(item.id);
@@ -78,18 +66,22 @@ class _CustomerOrderDetailPageState
         final notificationOrderId =
             (message.data['orderId'] ?? message.data['OrderId'])?.toString();
         final role = ref.read(authControllerProvider).session?.role;
+        if (!mounted) return;
+        final controller = ref.read(
+          customerOrderDetailControllerProvider(widget.orderId).notifier,
+        );
         if (shouldRefreshCustomerOrderForNotification(
-              currentOrderId: widget.orderId,
-              role: role,
-              title: title,
-              notificationOrderId: notificationOrderId,
-            ) &&
-            mounted) {
-          ref
-              .read(
-                customerOrderDetailControllerProvider(widget.orderId).notifier,
-              )
-              .load(silent: true);
+          currentOrderId: widget.orderId,
+          role: role,
+          title: title,
+          notificationOrderId: notificationOrderId,
+        )) {
+          controller.load(silent: true);
+        } else if (NotificationRouteResolver.isCustomerTrackingRefreshTitle(
+          title,
+          role,
+        )) {
+          controller.refreshTracking();
         }
       });
     } catch (_) {
@@ -98,7 +90,17 @@ class _CustomerOrderDetailPageState
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref
+          .read(customerOrderDetailControllerProvider(widget.orderId).notifier)
+          .load(silent: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fcmSub?.cancel();
     super.dispose();
   }
@@ -120,60 +122,15 @@ class _CustomerOrderDetailPageState
   }
 
   Future<void> _cancelOrder(CustomerOrderDetailController controller) async {
-    final reasonController = TextEditingController();
-    String? errorText;
-
-    final reason = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Cancel order'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Tell us why you want to cancel this order.'),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('cancel_order_reason_field'),
-                controller: reasonController,
-                maxLines: 3,
-                maxLength: 500,
-                decoration: InputDecoration(
-                  labelText: 'Reason',
-                  errorText: errorText,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Keep order'),
-            ),
-            FilledButton(
-              key: const Key('confirm_cancel_order_button'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: AppColors.ivory,
-              ),
-              onPressed: () {
-                final trimmed = reasonController.text.trim();
-                if (trimmed.isEmpty) {
-                  setDialogState(() => errorText = 'Please provide a reason.');
-                  return;
-                }
-                Navigator.of(ctx).pop(trimmed);
-              },
-              child: const Text('Cancel order'),
-            ),
-          ],
-        ),
-      ),
+    final reason = await _promptReasonDialog(
+      title: 'Cancel order',
+      subtitle: 'Tell us why you want to cancel this order.',
+      fieldKey: const Key('cancel_order_reason_field'),
+      confirmKey: const Key('confirm_cancel_order_button'),
+      confirmLabel: 'Cancel order',
+      cancelLabel: 'Keep order',
+      destructive: true,
     );
-    reasonController.dispose();
-
     if (reason == null || !mounted) return;
     try {
       await controller.cancelOrder(reason);
@@ -189,11 +146,158 @@ class _CustomerOrderDetailPageState
     }
   }
 
+  Future<void> _confirmReceipt(CustomerOrderDetailController controller) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Confirm receipt?',
+          style: AppTextStyles.heading(fontSize: 20),
+        ),
+        content: Text(
+          'This releases payment to your tailor.',
+          style: AppTextStyles.body(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not yet'),
+          ),
+          FilledButton(
+            key: const Key('confirm_receipt_dialog_button'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.oxblood,
+              foregroundColor: AppColors.champagne,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Confirm receipt'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await controller.confirmReceipt();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Receipt confirmed. Order completed.')),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _askForChanges(CustomerOrderDetailController controller) async {
+    final reason = await _promptReasonDialog(
+      title: 'Ask for changes',
+      subtitle:
+          'Describe the adjustments needed so your tailor can rework the garment.',
+      fieldKey: const Key('rework_reason_field'),
+      confirmKey: const Key('confirm_rework_button'),
+      confirmLabel: 'Request changes',
+      cancelLabel: 'Cancel',
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await controller.requestRework(reason);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Change request sent to your tailor.')),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _reportProblem(CustomerOrderDetailController controller) async {
+    final reason = await _promptReasonDialog(
+      title: 'Report a problem',
+      subtitle:
+          'Your order pauses while our support team looks into it. Tell us what went wrong.',
+      fieldKey: const Key('dispute_reason_field'),
+      confirmKey: const Key('confirm_dispute_button'),
+      confirmLabel: 'Report problem',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await controller.reportProblem(reason);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Problem reported. Our support team will follow up.'),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _getHelp(CustomerOrderDetailController controller) async {
+    final result = await showDialog<({String subject, String description})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _SupportTicketDialog(),
+    );
+
+    if (result == null || !mounted) return;
+    try {
+      await controller.createSupportTicket(
+        subject: result.subject,
+        description: result.description,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Support request sent.')),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<String?> _promptReasonDialog({
+    required String title,
+    required String subtitle,
+    required Key fieldKey,
+    required Key confirmKey,
+    required String confirmLabel,
+    required String cancelLabel,
+    bool destructive = false,
+  }) {
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ReasonInputDialog(
+        title: title,
+        subtitle: subtitle,
+        fieldKey: fieldKey,
+        confirmKey: confirmKey,
+        confirmLabel: confirmLabel,
+        cancelLabel: cancelLabel,
+        destructive: destructive,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<NotificationsState>(notificationsControllerProvider, (_, next) {
       final role = ref.read(authControllerProvider).session?.role;
       var shouldReload = false;
+      var shouldRefreshTracking = false;
       for (final item in next.items) {
         final isNew = _seenNotificationIds.add(item.id);
         if (!isNew) continue;
@@ -205,13 +309,25 @@ class _CustomerOrderDetailPageState
         )) {
           shouldReload = true;
         }
+        if (NotificationRouteResolver.isCustomerTrackingRefreshTitle(
+          item.title,
+          role,
+        )) {
+          final matchesThisOrder = item.orderId == null ||
+              item.orderId!.trim().isEmpty ||
+              item.orderId!.trim() == widget.orderId;
+          if (matchesThisOrder) {
+            shouldRefreshTracking = true;
+          }
+        }
       }
+      final controller = ref.read(
+        customerOrderDetailControllerProvider(widget.orderId).notifier,
+      );
       if (shouldReload) {
-        ref
-            .read(
-              customerOrderDetailControllerProvider(widget.orderId).notifier,
-            )
-            .load(silent: true);
+        controller.load(silent: true);
+      } else if (shouldRefreshTracking) {
+        controller.refreshTracking();
       }
     });
 
@@ -220,14 +336,16 @@ class _CustomerOrderDetailPageState
     final controller = ref
         .read(customerOrderDetailControllerProvider(widget.orderId).notifier);
 
-    final overlayLoading = state.isSubmittingCancel ||
+    final overlayLoading = state.isActionBusy ||
         state.paymentPhase == PaymentUiPhase.starting ||
         state.paymentPhase == PaymentUiPhase.confirming;
     final overlayMessage = state.paymentPhase == PaymentUiPhase.confirming
         ? 'Confirming your payment'
         : state.paymentPhase == PaymentUiPhase.starting
             ? 'Starting Paystack checkout...'
-            : 'Cancelling order...';
+            : state.isSubmittingCancel
+                ? 'Cancelling order...'
+                : 'Updating order...';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Order details')),
@@ -265,6 +383,12 @@ class _CustomerOrderDetailPageState
 
     final status = timeline.status;
     final canCancel = timeline.nextActions.contains(OrderStatus.cancelled);
+    final canRequestRework = timeline.nextActions.contains(OrderStatus.rework);
+    final canDispute = timeline.nextActions.contains(OrderStatus.disputed);
+    final showNoCancelNotice = !canCancel &&
+        timeline.tailorHasFabric &&
+        status != OrderStatus.completed &&
+        status != OrderStatus.cancelled;
     final trimmedNote = detail.notes?.trim() ?? '';
 
     return RefreshIndicator(
@@ -354,8 +478,29 @@ class _CustomerOrderDetailPageState
               onPressed: state.isPaymentBusy ? null : () => _pay(controller),
             ),
           ],
+          if (status == OrderStatus.delivered) ...[
+            const SizedBox(height: 14),
+            _AfterDeliveryCard(
+              canRequestRework: canRequestRework,
+              isBusy: state.isActionBusy,
+              onConfirmReceipt: () => _confirmReceipt(controller),
+              onAskForChanges: () => _askForChanges(controller),
+            ),
+          ],
+          if (detail.deliveryMethod == DeliveryMethod.delivery &&
+              state.tracking != null &&
+              state.tracking!.trips.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            LiveTrackingSection(detail: detail, tracking: state.tracking!),
+          ],
+          const SizedBox(height: 14),
+          OrderStepperCard(detail: detail),
+          if (status == OrderStatus.completed && kEnableOrderRatings) ...[
+            const SizedBox(height: 14),
+            const _RateOrderSlotCard(),
+          ],
           if (canCancel) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             OutlinedButton(
               key: const Key('cancel_order_button'),
               style: OutlinedButton.styleFrom(
@@ -363,10 +508,28 @@ class _CustomerOrderDetailPageState
                 side: const BorderSide(color: AppColors.error),
                 minimumSize: const Size(double.infinity, 48),
               ),
-              onPressed: state.isSubmittingCancel || state.isPaymentBusy
+              onPressed: state.isActionBusy || state.isPaymentBusy
                   ? null
                   : () => _cancelOrder(controller),
               child: const Text('Cancel order'),
+            ),
+          ] else if (showNoCancelNotice) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('order_cannot_cancel_notice'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.ivory,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(
+                "This order can't be cancelled any more (you agreed to this at checkout)",
+                style: AppTextStyles.body(
+                  fontSize: 12.5,
+                  color: AppColors.muted,
+                ),
+              ),
             ),
           ],
           if (detail.charges != null) ...[
@@ -427,7 +590,142 @@ class _CustomerOrderDetailPageState
               ),
             ),
           ],
+          const SizedBox(height: 14),
+          OrderTimelineCard(
+            events: timeline.events,
+            deliveryMethod: detail.deliveryMethod,
+          ),
+          const SizedBox(height: 14),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Need help?',
+                    style: AppTextStyles.heading(fontSize: 17),
+                  ),
+                  const SizedBox(height: 10),
+                  if (canDispute) ...[
+                    OutlinedButton.icon(
+                      key: const Key('report_problem_button'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                        side: const BorderSide(color: AppColors.error),
+                        minimumSize: const Size(double.infinity, 46),
+                      ),
+                      onPressed: state.isActionBusy
+                          ? null
+                          : () => _reportProblem(controller),
+                      icon: const Icon(Icons.flag_outlined, size: 18),
+                      label: const Text('Report a problem'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  OutlinedButton.icon(
+                    key: const Key('get_help_button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.oxblood,
+                      side: const BorderSide(color: AppColors.border),
+                      minimumSize: const Size(double.infinity, 46),
+                    ),
+                    onPressed:
+                        state.isActionBusy ? null : () => _getHelp(controller),
+                    icon: const Icon(Icons.support_agent_outlined, size: 18),
+                    label: const Text('Get help'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _AfterDeliveryCard extends StatelessWidget {
+  final bool canRequestRework;
+  final bool isBusy;
+  final VoidCallback onConfirmReceipt;
+  final VoidCallback onAskForChanges;
+
+  const _AfterDeliveryCard({
+    required this.canRequestRework,
+    required this.isBusy,
+    required this.onConfirmReceipt,
+    required this.onAskForChanges,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('after_delivery_card'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Check your garment',
+              style: AppTextStyles.heading(fontSize: 18),
+            ),
+            const SizedBox(height: 10),
+            TailorFitPrimaryButton(
+              key: const Key('confirm_receipt_button'),
+              label: "I've got it, all good",
+              isLoading: isBusy,
+              onPressed: isBusy ? null : onConfirmReceipt,
+            ),
+            if (canRequestRework) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(
+                key: const Key('ask_for_changes_button'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.oxblood,
+                  side: const BorderSide(color: AppColors.oxblood),
+                  minimumSize: const Size(double.infinity, 48),
+                ),
+                onPressed: isBusy ? null : onAskForChanges,
+                child: const Text('Ask for changes'),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              "If you don't respond, the order completes by itself after 3 days.",
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RateOrderSlotCard extends StatelessWidget {
+  const _RateOrderSlotCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('rate_order_slot'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Rate your order', style: AppTextStyles.heading(fontSize: 17)),
+            const SizedBox(height: 6),
+            Text(
+              'Share feedback on the fit and your tailor.',
+              style: AppTextStyles.body(fontSize: 13.5, color: AppColors.muted),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -445,8 +743,10 @@ class _OrderStatusHeader extends StatelessWidget {
   String _customerStatusLabel(OrderStatus status) => switch (status) {
         OrderStatus.placed => 'Waiting for tailor',
         OrderStatus.accepted => 'Accepted — ready to pay',
-        OrderStatus.paid => 'Paid',
-        _ => status.plainLabel,
+        _ => customerOrderStatusLabel(
+            status,
+            deliveryMethod: detail.deliveryMethod,
+          ),
       };
 
   @override
@@ -648,6 +948,175 @@ class _PaymentResultBanner extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _ReasonInputDialog extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final Key fieldKey;
+  final Key confirmKey;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+
+  const _ReasonInputDialog({
+    required this.title,
+    required this.subtitle,
+    required this.fieldKey,
+    required this.confirmKey,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    required this.destructive,
+  });
+
+  @override
+  State<_ReasonInputDialog> createState() => _ReasonInputDialogState();
+}
+
+class _ReasonInputDialogState extends State<_ReasonInputDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.subtitle),
+          const SizedBox(height: 12),
+          TextField(
+            key: widget.fieldKey,
+            controller: _controller,
+            maxLines: 3,
+            maxLength: 500,
+            decoration: InputDecoration(
+              labelText: 'Reason',
+              errorText: _errorText,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          key: widget.confirmKey,
+          style: FilledButton.styleFrom(
+            backgroundColor:
+                widget.destructive ? AppColors.error : AppColors.oxblood,
+            foregroundColor:
+                widget.destructive ? AppColors.ivory : AppColors.champagne,
+          ),
+          onPressed: () {
+            final trimmed = _controller.text.trim();
+            if (trimmed.isEmpty) {
+              setState(() => _errorText = 'Please provide a reason.');
+              return;
+            }
+            Navigator.of(context).pop(trimmed);
+          },
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}
+
+class _SupportTicketDialog extends StatefulWidget {
+  const _SupportTicketDialog();
+
+  @override
+  State<_SupportTicketDialog> createState() => _SupportTicketDialogState();
+}
+
+class _SupportTicketDialogState extends State<_SupportTicketDialog> {
+  final TextEditingController _subjectController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _subjectController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Get help'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Send a message to TailorFit Support about this order.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('support_subject_field'),
+              controller: _subjectController,
+              maxLength: 200,
+              decoration: const InputDecoration(
+                labelText: 'Subject',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('support_description_field'),
+              controller: _descriptionController,
+              maxLines: 3,
+              maxLength: 2000,
+              decoration: InputDecoration(
+                labelText: 'How can we help?',
+                errorText: _errorText,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('confirm_support_ticket_button'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.oxblood,
+            foregroundColor: AppColors.champagne,
+          ),
+          onPressed: () {
+            final subject = _subjectController.text.trim();
+            final description = _descriptionController.text.trim();
+            if (subject.isEmpty || description.isEmpty) {
+              setState(
+                () => _errorText = 'Please enter a subject and details.',
+              );
+              return;
+            }
+            Navigator.of(context).pop((
+              subject: subject,
+              description: description,
+            ));
+          },
+          child: const Text('Send'),
+        ),
+      ],
     );
   }
 }

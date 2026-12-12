@@ -76,7 +76,7 @@ void main() {
         'Payment received',
         UserRole.customer,
       ),
-      isNull,
+      NotificationRouteResolver.customerOrdersRoute,
     );
     expect(
       NotificationRouteResolver.routeForTitle(
@@ -100,9 +100,11 @@ void main() {
         NotificationRouteResolver.tailorOrdersInProgressRoute,
         reason: 'Title "$title" should route tailor to Orders In progress',
       );
+      final customerRoute =
+          NotificationRouteResolver.routeForTitle(title, UserRole.customer);
       expect(
-        NotificationRouteResolver.routeForTitle(title, UserRole.customer),
-        isNull,
+        customerRoute,
+        isNot(startsWith('/tailor')),
         reason: 'Customer must not be routed to tailor shell for "$title"',
       );
       expect(

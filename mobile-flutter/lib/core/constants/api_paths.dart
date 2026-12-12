@@ -90,10 +90,13 @@ abstract final class ApiPaths {
       '/api/orders/$orderId/transitions';
   static String orderTracking(String orderId) =>
       '/api/orders/$orderId/tracking';
+  static String orderConfirmReceipt(String orderId) =>
+      '/api/orders/$orderId/confirm-receipt';
   static String orderPayments(String orderId) =>
       '/api/orders/$orderId/payments';
   static String payment(String reference) => '/api/payments/$reference';
   static const String pricingMeFreeTrips = '/api/pricing/me/free-trips';
+  static const String customerHandoverPin = '/api/customers/me/handover-pin';
 
   static const String payoutBanks = '/api/payouts/banks';
   static const String payoutAccount = '/api/payouts/account';

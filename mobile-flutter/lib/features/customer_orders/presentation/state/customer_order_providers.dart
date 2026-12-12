@@ -6,7 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/realtime_notification_service.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
+import '../../../notifications/presentation/state/notifications_realtime.dart';
+import '../../../tailor_orders/data/models/tailor_order_models.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../data/datasources/customer_orders_remote_datasource.dart';
 import '../../data/repositories/customer_orders_repository_impl.dart';
@@ -27,6 +30,10 @@ final paymentPollIntervalProvider = Provider<Duration>((ref) {
 
 final paymentPollMaxDurationProvider = Provider<Duration>((ref) {
   return const Duration(seconds: 60);
+});
+
+final customerTrackingPollIntervalProvider = Provider<Duration>((ref) {
+  return const Duration(seconds: 30);
 });
 
 typedef PaystackCheckoutLauncher = Future<void> Function(
@@ -66,8 +73,10 @@ enum PaymentUiPhase {
 class CustomerOrderDetailState {
   final CustomerOrderDetail? detail;
   final OrderTimeline? timeline;
+  final OrderTracking? tracking;
   final bool isLoading;
   final bool isSubmittingCancel;
+  final bool isSubmittingAction;
   final Object? error;
 
   final PaymentUiPhase paymentPhase;
@@ -77,8 +86,10 @@ class CustomerOrderDetailState {
   const CustomerOrderDetailState({
     this.detail,
     this.timeline,
+    this.tracking,
     this.isLoading = true,
     this.isSubmittingCancel = false,
+    this.isSubmittingAction = false,
     this.error,
     this.paymentPhase = PaymentUiPhase.idle,
     this.activePaymentReference,
@@ -89,11 +100,15 @@ class CustomerOrderDetailState {
       paymentPhase == PaymentUiPhase.starting ||
       paymentPhase == PaymentUiPhase.confirming;
 
+  bool get isActionBusy => isSubmittingCancel || isSubmittingAction;
+
   CustomerOrderDetailState copyWith({
     CustomerOrderDetail? detail,
     OrderTimeline? timeline,
+    OrderTracking? tracking,
     bool? isLoading,
     bool? isSubmittingCancel,
+    bool? isSubmittingAction,
     Object? error,
     bool clearError = false,
     PaymentUiPhase? paymentPhase,
@@ -105,8 +120,10 @@ class CustomerOrderDetailState {
     return CustomerOrderDetailState(
       detail: detail ?? this.detail,
       timeline: timeline ?? this.timeline,
+      tracking: tracking ?? this.tracking,
       isLoading: isLoading ?? this.isLoading,
       isSubmittingCancel: isSubmittingCancel ?? this.isSubmittingCancel,
+      isSubmittingAction: isSubmittingAction ?? this.isSubmittingAction,
       error: clearError ? null : (error ?? this.error),
       paymentPhase: paymentPhase ?? this.paymentPhase,
       activePaymentReference: clearPaymentReference
@@ -124,30 +141,50 @@ class CustomerOrderDetailController
       "Payment received. We're holding it safely until you have your garment.";
   static const String paymentTimedOutMessage =
       "We're still waiting for Paystack. We'll notify you when it's confirmed.";
+  static const Duration defaultTrackingPollInterval = Duration(seconds: 30);
 
   final String orderId;
   final CustomerOrdersRepository _repository;
+  final RealtimeNotificationService _realtime;
   final Duration _pollInterval;
   final Duration _pollMaxDuration;
+  final Duration _trackingPollInterval;
   final AppConfig _appConfig;
 
+  StreamSubscription<Map<String, dynamic>>? _tripLocationSub;
+  Timer? _trackingTimer;
   bool _disposed = false;
 
   CustomerOrderDetailController({
     required this.orderId,
     required CustomerOrdersRepository repository,
+    required RealtimeNotificationService realtime,
     required Duration pollInterval,
     required Duration pollMaxDuration,
+    Duration trackingPollInterval = defaultTrackingPollInterval,
     required AppConfig appConfig,
   })  : _repository = repository,
+        _realtime = realtime,
         _pollInterval = pollInterval,
         _pollMaxDuration = pollMaxDuration,
+        _trackingPollInterval = trackingPollInterval,
         _appConfig = appConfig,
         super(const CustomerOrderDetailState()) {
     unawaited(load());
   }
 
   String get paymentCallbackUrl => _appConfig.paymentCallbackUrl;
+
+  bool get _isTerminalOrder {
+    final status = state.detail?.status;
+    return status == OrderStatus.completed || status == OrderStatus.cancelled;
+  }
+
+  bool get _shouldPollTracking {
+    if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return false;
+    if (_isTerminalOrder) return false;
+    return state.tracking?.hasActiveTrip ?? false;
+  }
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {
@@ -167,9 +204,91 @@ class CustomerOrderDetailController
         isLoading: false,
         clearError: true,
       );
+
+      if (detail.deliveryMethod == DeliveryMethod.delivery &&
+          !_isTerminalOrder) {
+        _ensureRealtimeBound();
+        await refreshTracking();
+      } else {
+        _stopLiveTracking();
+      }
     } catch (error) {
       if (_disposed || !mounted) return;
       state = state.copyWith(isLoading: false, error: error);
+    }
+  }
+
+  void _ensureRealtimeBound() {
+    _tripLocationSub ??= _realtime.onEvent('TripLocation').listen((payload) {
+      if (_disposed || !mounted) return;
+      final event = TailorOrderModels.parseTripLocationEvent(payload);
+      if (event == null || event.orderId != orderId) return;
+      final currentTracking = state.tracking;
+      if (currentTracking == null) {
+        unawaited(refreshTracking());
+        return;
+      }
+      var foundTrip = false;
+      TripStage? previousStage;
+      for (final trip in currentTracking.trips) {
+        if (trip.tripId == event.tripId) {
+          foundTrip = true;
+          previousStage = trip.stage;
+          break;
+        }
+      }
+      if (!foundTrip) {
+        unawaited(refreshTracking());
+        return;
+      }
+      final updated = currentTracking.applyLocationEvent(event);
+      state = state.copyWith(tracking: updated);
+      _syncTrackingTimer();
+      final nextStage = TripStage.fromApi(event.stage);
+      if (previousStage != null && previousStage != nextStage) {
+        unawaited(refreshTracking());
+      }
+    });
+  }
+
+  void _syncTrackingTimer() {
+    if (_shouldPollTracking) {
+      _trackingTimer ??= Timer.periodic(
+        _trackingPollInterval,
+        (_) => unawaited(refreshTracking()),
+      );
+    } else {
+      _stopTrackingTimer();
+    }
+  }
+
+  void _stopTrackingTimer() {
+    _trackingTimer?.cancel();
+    _trackingTimer = null;
+  }
+
+  void _stopLiveTracking() {
+    _tripLocationSub?.cancel();
+    _tripLocationSub = null;
+    _stopTrackingTimer();
+  }
+
+  Future<void> refreshTracking() async {
+    if (state.detail?.deliveryMethod != DeliveryMethod.delivery ||
+        _isTerminalOrder) {
+      _stopLiveTracking();
+      return;
+    }
+    try {
+      final tracking = await _repository.getOrderTracking(orderId);
+      if (_disposed || !mounted) return;
+      state = state.copyWith(tracking: tracking);
+      _syncTrackingTimer();
+    } catch (_) {
+      // Tracking may not have trips yet; keep order detail visible.
+      if (!_disposed && mounted) {
+        _syncTrackingTimer();
+      }
     }
   }
 
@@ -189,6 +308,7 @@ class CustomerOrderDetailController
         timeline: updated,
         isSubmittingCancel: false,
       );
+      _stopLiveTracking();
     } on ConflictFailure {
       if (!_disposed && mounted) {
         state = state.copyWith(isSubmittingCancel: false);
@@ -198,6 +318,117 @@ class CustomerOrderDetailController
     } catch (_) {
       if (!_disposed && mounted) {
         state = state.copyWith(isSubmittingCancel: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> confirmReceipt() async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final updated = await _repository.confirmReceipt(orderId);
+      if (_disposed || !mounted) return;
+      state = state.copyWith(
+        detail: state.detail?.withTimeline(updated),
+        timeline: updated,
+        isSubmittingAction: false,
+      );
+      _stopLiveTracking();
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> requestRework(String reason) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final updated = await _repository.transitionOrder(
+        orderId: orderId,
+        request: OrderTransitionRequest(
+          to: OrderStatus.rework,
+          reason: reason,
+        ),
+      );
+      if (_disposed || !mounted) return;
+      state = state.copyWith(
+        detail: state.detail?.withTimeline(updated),
+        timeline: updated,
+        isSubmittingAction: false,
+      );
+      if (state.detail?.deliveryMethod == DeliveryMethod.delivery &&
+          !_isTerminalOrder) {
+        _ensureRealtimeBound();
+        unawaited(refreshTracking());
+      }
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> reportProblem(String reason) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final updated = await _repository.transitionOrder(
+        orderId: orderId,
+        request: OrderTransitionRequest(
+          to: OrderStatus.disputed,
+          reason: reason,
+        ),
+      );
+      if (_disposed || !mounted) return;
+      state = state.copyWith(
+        detail: state.detail?.withTimeline(updated),
+        timeline: updated,
+        isSubmittingAction: false,
+      );
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> createSupportTicket({
+    required String subject,
+    required String description,
+  }) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      await _repository.createSupportTicket(
+        orderId: orderId,
+        subject: subject,
+        description: description,
+      );
+      if (_disposed || !mounted) return;
+      state = state.copyWith(isSubmittingAction: false);
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
       }
       rethrow;
     }
@@ -324,6 +555,7 @@ class CustomerOrderDetailController
   @override
   void dispose() {
     _disposed = true;
+    _stopLiveTracking();
     super.dispose();
   }
 }
@@ -333,8 +565,10 @@ final customerOrderDetailControllerProvider = StateNotifierProvider.autoDispose
   (ref, orderId) => CustomerOrderDetailController(
     orderId: orderId,
     repository: ref.watch(customerOrdersRepositoryProvider),
+    realtime: ref.watch(realtimeNotificationServiceProvider),
     pollInterval: ref.watch(paymentPollIntervalProvider),
     pollMaxDuration: ref.watch(paymentPollMaxDurationProvider),
+    trackingPollInterval: ref.watch(customerTrackingPollIntervalProvider),
     appConfig: ref.watch(appConfigProvider),
   ),
 );

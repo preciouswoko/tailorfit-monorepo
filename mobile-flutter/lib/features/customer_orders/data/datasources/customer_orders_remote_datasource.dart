@@ -7,6 +7,7 @@ import '../../../checkout/data/models/checkout_models.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../tailor_orders/data/models/tailor_order_models.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../domain/entities/handover_pin_setting.dart';
 import '../../domain/entities/payment_entities.dart';
 import '../models/payment_models.dart';
 
@@ -17,6 +18,28 @@ class CustomerOrdersRemoteDatasource {
   final Dio _dio;
 
   CustomerOrdersRemoteDatasource(this._dio);
+
+  Future<OrderPage> listMyOrders({
+    OrderGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        ApiPaths.ordersMe,
+        queryParameters: <String, dynamic>{
+          if (group != null) 'group': group.apiValue,
+          'page': page,
+          'pageSize': pageSize,
+        },
+      );
+      return TailorOrderModels.parsePage(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
 
   Future<CustomerOrderDetail> getOrderDetail(String orderId) async {
     try {
@@ -44,6 +67,19 @@ class CustomerOrdersRemoteDatasource {
     }
   }
 
+  Future<OrderTracking> getOrderTracking(String orderId) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        ApiPaths.orderTracking(orderId),
+      );
+      return TailorOrderModels.parseOrderTracking(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
   Future<OrderTimeline> transitionOrder({
     required String orderId,
     required OrderTransitionRequest request,
@@ -54,6 +90,67 @@ class CustomerOrdersRemoteDatasource {
         data: request.toJson(),
       );
       return TailorOrderModels.parseTimeline(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<OrderTimeline> confirmReceipt(String orderId) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderConfirmReceipt(orderId),
+      );
+      return TailorOrderModels.parseTimeline(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {
+    try {
+      await _dio.post<Object?>(
+        ApiPaths.supportTickets,
+        data: <String, dynamic>{
+          'orderId': orderId,
+          'subject': subject.trim(),
+          'description': description.trim(),
+        },
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<HandoverPinSetting> getHandoverPinSetting() async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        ApiPaths.customerHandoverPin,
+      );
+      return _parsePinSetting(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<HandoverPinSetting> updateHandoverPinSetting({
+    required bool requirePin,
+  }) async {
+    try {
+      final response = await _dio.put<Map<String, dynamic>>(
+        ApiPaths.customerHandoverPin,
+        data: <String, dynamic>{'requirePin': requirePin},
+      );
+      return _parsePinSetting(
         Map<String, dynamic>.from(response.data ?? const {}),
       );
     } on DioException catch (error) {
@@ -89,5 +186,15 @@ class CustomerOrdersRemoteDatasource {
     } on DioException catch (error) {
       throw DioErrorMapper.map(error);
     }
+  }
+
+  static HandoverPinSetting _parsePinSetting(Map<String, dynamic> json) {
+    final rawUpdated = json['updatedAtUtc']?.toString();
+    return HandoverPinSetting(
+      requirePin: json['requirePin'] != false,
+      updatedAtUtc: rawUpdated != null && rawUpdated.isNotEmpty
+          ? DateTime.tryParse(rawUpdated)?.toUtc()
+          : null,
+    );
   }
 }

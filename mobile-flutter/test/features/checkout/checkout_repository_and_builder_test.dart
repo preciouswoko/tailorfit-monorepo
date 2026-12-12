@@ -14,7 +14,6 @@ import 'package:tailorfit_mobile/features/checkout/domain/services/maps_platform
 import 'package:tailorfit_mobile/features/checkout/domain/services/place_order_request_builder.dart';
 import 'package:tailorfit_mobile/features/customer_orders/data/datasources/customer_orders_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/customer_orders/data/repositories/customer_orders_repository_impl.dart';
-import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/customer_order_detail_page.dart';
 import 'package:tailorfit_mobile/features/customer_orders/presentation/widgets/paystack_webview_page.dart';
 import 'package:tailorfit_mobile/features/notifications/data/models/notification_models.dart';
 import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';

@@ -66,10 +66,13 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     }
 
     final role = ref.read(authControllerProvider).session?.role;
-    final route =
-        NotificationRouteResolver.routeForTitle(notification.title, role);
+    final route = NotificationRouteResolver.routeForTitle(
+      notification.title,
+      role,
+      orderId: notification.orderId,
+    );
     if (route != null) {
-      if (route.startsWith('/tailor?')) {
+      if (route.startsWith('/tailor?') || route.startsWith('/customer?')) {
         context.go(route);
       } else {
         context.push(route);
