@@ -100,7 +100,11 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
         if (TailorVerificationNotifications.isVerificationTitle(title)) {
           ref.invalidate(tailorProfileProvider);
         }
-        if (NotificationRouteResolver.isTailorOrderNotificationTitle(title)) {
+        final role = ref.read(authControllerProvider).session?.role;
+        if (NotificationRouteResolver.isTailorOrderNotificationTitle(
+          title,
+          role,
+        )) {
           ref
               .read(tailorOrdersQueueControllerProvider.notifier)
               .refresh(silent: true);
@@ -138,9 +142,11 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
         break;
       }
     }
+    final role = ref.read(authControllerProvider).session?.role;
     for (final item in next.items) {
       if (NotificationRouteResolver.isTailorOrderNotificationTitle(
         item.title,
+        role,
       )) {
         if (_lastSeenOrderNotificationId != item.id) {
           _lastSeenOrderNotificationId = item.id;

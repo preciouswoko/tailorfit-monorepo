@@ -63,10 +63,12 @@ class OrderGroupBucket {
 
 class TailorOrdersQueueState {
   final TailorOrderSegment activeSegment;
+  final OrderGroupBucket newOrdersBucket;
   final Map<OrderGroup, OrderGroupBucket> buckets;
 
   const TailorOrdersQueueState({
     this.activeSegment = TailorOrderSegment.newOrders,
+    this.newOrdersBucket = const OrderGroupBucket(),
     this.buckets = const {
       OrderGroup.inProgress: OrderGroupBucket(),
       OrderGroup.completed: OrderGroupBucket(),
@@ -83,12 +85,13 @@ class TailorOrdersQueueState {
       };
 
   OrderGroupBucket get _activeBucket =>
-      buckets[activeGroup] ?? const OrderGroupBucket();
+      activeSegment == TailorOrderSegment.newOrders
+          ? newOrdersBucket
+          : (buckets[activeGroup] ?? const OrderGroupBucket());
 
-  List<OrderSummary> get newOrders =>
-      (buckets[OrderGroup.inProgress]?.items ?? const [])
-          .where((o) => o.status == OrderStatus.placed)
-          .toList();
+  List<OrderSummary> get newOrders => newOrdersBucket.items
+      .where((o) => o.status == OrderStatus.placed)
+      .toList();
 
   List<OrderSummary> get activeInProgressOrders =>
       (buckets[OrderGroup.inProgress]?.items ?? const [])
@@ -113,10 +116,12 @@ class TailorOrdersQueueState {
 
   TailorOrdersQueueState copyWith({
     TailorOrderSegment? activeSegment,
+    OrderGroupBucket? newOrdersBucket,
     Map<OrderGroup, OrderGroupBucket>? buckets,
   }) {
     return TailorOrdersQueueState(
       activeSegment: activeSegment ?? this.activeSegment,
+      newOrdersBucket: newOrdersBucket ?? this.newOrdersBucket,
       buckets: buckets ?? this.buckets,
     );
   }
@@ -125,12 +130,13 @@ class TailorOrdersQueueState {
 class TailorOrdersQueueController
     extends StateNotifier<TailorOrdersQueueState> {
   static const int pageSize = 20;
+  static const int newOrdersPageSize = 50;
 
   final TailorOrdersRepository _repository;
 
   TailorOrdersQueueController(this._repository)
       : super(const TailorOrdersQueueState()) {
-    unawaited(loadGroup(OrderGroup.inProgress));
+    unawaited(loadNewOrders());
   }
 
   Future<void> selectSegment(
@@ -138,6 +144,13 @@ class TailorOrdersQueueController
     bool forceRefresh = false,
   }) async {
     state = state.copyWith(activeSegment: segment);
+    if (segment == TailorOrderSegment.newOrders) {
+      final bucket = state.newOrdersBucket;
+      if (forceRefresh || !bucket.hasLoaded) {
+        await loadNewOrders(silent: bucket.hasLoaded);
+      }
+      return;
+    }
     final group = state.activeGroup;
     final bucket = state.buckets[group] ?? const OrderGroupBucket();
     if (forceRefresh || !bucket.hasLoaded) {
@@ -146,9 +159,71 @@ class TailorOrdersQueueController
   }
 
   Future<void> refresh({bool silent = false}) async {
+    if (state.activeSegment == TailorOrderSegment.newOrders) {
+      await loadNewOrders(silent: silent);
+      return;
+    }
     await loadGroup(state.activeGroup, silent: silent);
-    if (state.activeGroup != OrderGroup.inProgress) {
-      unawaited(loadGroup(OrderGroup.inProgress, silent: true));
+    unawaited(loadNewOrders(silent: true));
+  }
+
+  Future<void> loadNewOrders({bool silent = false}) async {
+    final current = state.newOrdersBucket;
+    if (!silent) {
+      state = state.copyWith(
+        newOrdersBucket: current.copyWith(isLoading: true, clearError: true),
+      );
+    }
+    final merged = <OrderSummary>[];
+    final seenIds = <String>{};
+    var pageNumber = 0;
+    var total = 0;
+    try {
+      while (true) {
+        final next = await _repository.listMyOrders(
+          group: OrderGroup.inProgress,
+          page: pageNumber + 1,
+          pageSize: newOrdersPageSize,
+        );
+        if (!mounted) return;
+        pageNumber = next.page;
+        total = next.total;
+        var added = 0;
+        for (final item in next.items) {
+          if (seenIds.add(item.orderId)) {
+            merged.add(item);
+            added++;
+          }
+        }
+        if (merged.length >= total || next.items.isEmpty || added == 0) {
+          break;
+        }
+      }
+      state = state.copyWith(
+        newOrdersBucket: OrderGroupBucket(
+          items: merged,
+          page: pageNumber,
+          total: total,
+          hasLoaded: true,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      if (merged.isNotEmpty) {
+        state = state.copyWith(
+          newOrdersBucket: OrderGroupBucket(
+            items: merged,
+            page: pageNumber,
+            total: total,
+            hasLoaded: true,
+            error: error,
+          ),
+        );
+      } else {
+        state = state.copyWith(
+          newOrdersBucket: current.copyWith(isLoading: false, error: error),
+        );
+      }
     }
   }
 
@@ -186,6 +261,11 @@ class TailorOrdersQueueController
   }
 
   Future<void> loadMore() async {
+    if (state.activeSegment == TailorOrderSegment.newOrders) {
+      await _loadMoreNewOrders();
+      return;
+    }
+
     final group = state.activeGroup;
     final bucket = state.buckets[group] ?? const OrderGroupBucket();
     if (!bucket.hasLoaded ||
@@ -196,25 +276,44 @@ class TailorOrdersQueueController
     }
 
     _updateBucket(group, bucket.copyWith(isLoadingMore: true));
+    final existingIds = bucket.items.map((e) => e.orderId).toSet();
+    final merged = List<OrderSummary>.from(bucket.items);
+    var pageNumber = bucket.page;
+    var total = bucket.total;
     try {
-      final nextPage = await _repository.listMyOrders(
-        group: group,
-        page: bucket.page + 1,
-        pageSize: pageSize,
-      );
-      if (!mounted) return;
-      final existingIds = bucket.items.map((e) => e.orderId).toSet();
-      final merged = [
-        ...bucket.items,
-        for (final item in nextPage.items)
-          if (!existingIds.contains(item.orderId)) item,
-      ];
+      while (true) {
+        final nextPage = await _repository.listMyOrders(
+          group: group,
+          page: pageNumber + 1,
+          pageSize: pageSize,
+        );
+        if (!mounted) return;
+        pageNumber = nextPage.page;
+        total = nextPage.total;
+        var added = 0;
+        var addedVisible = 0;
+        for (final item in nextPage.items) {
+          if (existingIds.add(item.orderId)) {
+            merged.add(item);
+            added++;
+            if (group != OrderGroup.inProgress ||
+                item.status != OrderStatus.placed) {
+              addedVisible++;
+            }
+          }
+        }
+        final hasMore =
+            merged.length < total && nextPage.items.isNotEmpty && added > 0;
+        if (!hasMore || addedVisible > 0) {
+          break;
+        }
+      }
       _updateBucket(
         group,
         bucket.copyWith(
           items: merged,
-          page: nextPage.page,
-          total: nextPage.total,
+          page: pageNumber,
+          total: total,
           isLoadingMore: false,
           clearError: true,
         ),
@@ -223,7 +322,73 @@ class TailorOrdersQueueController
       if (!mounted) return;
       _updateBucket(
         group,
-        bucket.copyWith(isLoadingMore: false, error: error),
+        bucket.copyWith(
+          items: merged,
+          page: pageNumber,
+          total: total,
+          isLoadingMore: false,
+          error: error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _loadMoreNewOrders() async {
+    final bucket = state.newOrdersBucket;
+    if (!bucket.hasLoaded ||
+        bucket.isLoading ||
+        bucket.isLoadingMore ||
+        !bucket.hasMore) {
+      return;
+    }
+
+    state = state.copyWith(
+      newOrdersBucket: bucket.copyWith(isLoadingMore: true),
+    );
+    final existingIds = bucket.items.map((e) => e.orderId).toSet();
+    final merged = List<OrderSummary>.from(bucket.items);
+    var pageNumber = bucket.page;
+    var total = bucket.total;
+    try {
+      while (true) {
+        final nextPage = await _repository.listMyOrders(
+          group: OrderGroup.inProgress,
+          page: pageNumber + 1,
+          pageSize: newOrdersPageSize,
+        );
+        if (!mounted) return;
+        pageNumber = nextPage.page;
+        total = nextPage.total;
+        var added = 0;
+        for (final item in nextPage.items) {
+          if (existingIds.add(item.orderId)) {
+            merged.add(item);
+            added++;
+          }
+        }
+        if (merged.length >= total || nextPage.items.isEmpty || added == 0) {
+          break;
+        }
+      }
+      state = state.copyWith(
+        newOrdersBucket: bucket.copyWith(
+          items: merged,
+          page: pageNumber,
+          total: total,
+          isLoadingMore: false,
+          clearError: true,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      state = state.copyWith(
+        newOrdersBucket: bucket.copyWith(
+          items: merged,
+          page: pageNumber,
+          total: total,
+          isLoadingMore: false,
+          error: error,
+        ),
       );
     }
   }
@@ -286,6 +451,7 @@ class TailorOrderDetailController
   final String orderId;
   final TailorOrdersRepository _repository;
   final RealtimeNotificationService _realtime;
+  final Duration _pollInterval;
   StreamSubscription<Map<String, dynamic>>? _tripLocationSub;
   Timer? _trackingTimer;
 
@@ -293,8 +459,10 @@ class TailorOrderDetailController
     required this.orderId,
     required TailorOrdersRepository repository,
     required RealtimeNotificationService realtime,
+    Duration pollInterval = trackingPollInterval,
   })  : _repository = repository,
         _realtime = realtime,
+        _pollInterval = pollInterval,
         super(const TailorOrderDetailState()) {
     unawaited(load());
   }
@@ -318,8 +486,9 @@ class TailorOrderDetailController
         clearError: true,
       );
 
-      if (detail.deliveryMethod == DeliveryMethod.delivery) {
-        _ensureLiveTrackingBound();
+      if (detail.deliveryMethod == DeliveryMethod.delivery &&
+          !_isTerminalOrder) {
+        _ensureRealtimeBound();
         await refreshTracking();
       } else {
         _stopLiveTracking();
@@ -330,38 +499,82 @@ class TailorOrderDetailController
     }
   }
 
-  void _ensureLiveTrackingBound() {
+  bool get _isTerminalOrder {
+    final status = state.detail?.status;
+    return status == OrderStatus.completed || status == OrderStatus.cancelled;
+  }
+
+  bool get _shouldPollTracking {
+    if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return false;
+    if (_isTerminalOrder) return false;
+    return state.tracking?.hasActiveTrip ?? false;
+  }
+
+  void _ensureRealtimeBound() {
     _tripLocationSub ??= _realtime.onEvent('TripLocation').listen((payload) {
       if (!mounted) return;
       final event = TailorOrderModels.parseTripLocationEvent(payload);
       if (event == null || event.orderId != orderId) return;
       final currentTracking = state.tracking;
-      if (currentTracking == null) return;
-      state = state.copyWith(
-        tracking: currentTracking.applyLocationEvent(event),
-      );
+      if (currentTracking == null) {
+        unawaited(refreshTracking());
+        return;
+      }
+      TripStage? previousStage;
+      for (final trip in currentTracking.trips) {
+        if (trip.tripId == event.tripId) {
+          previousStage = trip.stage;
+          break;
+        }
+      }
+      final updated = currentTracking.applyLocationEvent(event);
+      state = state.copyWith(tracking: updated);
+      _syncTrackingTimer();
+      final nextStage = TripStage.fromApi(event.stage);
+      if (previousStage != null && previousStage != nextStage) {
+        unawaited(refreshTracking());
+      }
     });
-    _trackingTimer ??= Timer.periodic(
-      trackingPollInterval,
-      (_) => unawaited(refreshTracking()),
-    );
+  }
+
+  void _syncTrackingTimer() {
+    if (_shouldPollTracking) {
+      _trackingTimer ??= Timer.periodic(
+        _pollInterval,
+        (_) => unawaited(refreshTracking()),
+      );
+    } else {
+      _stopTrackingTimer();
+    }
+  }
+
+  void _stopTrackingTimer() {
+    _trackingTimer?.cancel();
+    _trackingTimer = null;
   }
 
   void _stopLiveTracking() {
     _tripLocationSub?.cancel();
     _tripLocationSub = null;
-    _trackingTimer?.cancel();
-    _trackingTimer = null;
+    _stopTrackingTimer();
   }
 
   Future<void> refreshTracking() async {
-    if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return;
+    if (state.detail?.deliveryMethod != DeliveryMethod.delivery ||
+        _isTerminalOrder) {
+      _stopLiveTracking();
+      return;
+    }
     try {
       final tracking = await _repository.getOrderTracking(orderId);
       if (!mounted) return;
       state = state.copyWith(tracking: tracking);
+      _syncTrackingTimer();
     } catch (_) {
       // Tracking may not have active trips yet; keep existing order detail visible.
+      if (mounted) {
+        _syncTrackingTimer();
+      }
     }
   }
 
@@ -378,8 +591,12 @@ class TailorOrderDetailController
         timeline: updated,
         isSubmittingTransition: false,
       );
-      if (state.detail?.deliveryMethod == DeliveryMethod.delivery) {
+      if (state.detail?.deliveryMethod == DeliveryMethod.delivery &&
+          !_isTerminalOrder) {
+        _ensureRealtimeBound();
         unawaited(refreshTracking());
+      } else {
+        _stopLiveTracking();
       }
       return updated;
     } on ConflictFailure {

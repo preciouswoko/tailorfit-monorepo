@@ -439,12 +439,15 @@ class TripTracking {
     required this.handovers,
   });
 
-  bool get shouldShowHandoverCode =>
-      handoverCode != null &&
-      handoverCode!.trim().isNotEmpty &&
-      stage != TripStage.handedOver &&
-      stage != TripStage.completed &&
-      stage != TripStage.cancelled;
+  bool get shouldShowHandoverCode {
+    if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
+    if (!isActive) return false;
+    if (kind == TripKind.delivery &&
+        (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
+      return false;
+    }
+    return true;
+  }
 
   bool get isActive =>
       stage != TripStage.handedOver &&
@@ -454,6 +457,7 @@ class TripTracking {
   TripTracking copyWith({
     TripStage? stage,
     TripEta? eta,
+    bool replaceEta = false,
   }) {
     return TripTracking(
       tripId: tripId,
@@ -462,7 +466,7 @@ class TripTracking {
       stage: stage ?? this.stage,
       riderVehicleType: riderVehicleType,
       handoverCode: handoverCode,
-      eta: eta ?? this.eta,
+      eta: replaceEta ? eta : (eta ?? this.eta),
       pickedUpAtUtc: pickedUpAtUtc,
       completedAtUtc: completedAtUtc,
       handovers: handovers,
@@ -483,6 +487,8 @@ class OrderTracking {
     this.customerPinRequired = true,
   });
 
+  bool get hasActiveTrip => trips.any((t) => t.isActive);
+
   OrderTracking applyLocationEvent(TripLocationEvent event) {
     if (event.orderId != orderId) return this;
     var changed = false;
@@ -491,7 +497,8 @@ class OrderTracking {
       changed = true;
       return trip.copyWith(
         stage: TripStage.fromApi(event.stage),
-        eta: event.eta ?? trip.eta,
+        eta: event.eta,
+        replaceEta: true,
       );
     }).toList();
     if (!changed) return this;

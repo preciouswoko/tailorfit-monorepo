@@ -6,6 +6,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../domain/entities/app_notification.dart';
 import '../state/notifications_provider.dart';
@@ -64,7 +65,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       return;
     }
 
-    final route = NotificationRouteResolver.routeForTitle(notification.title);
+    final role = ref.read(authControllerProvider).session?.role;
+    final route =
+        NotificationRouteResolver.routeForTitle(notification.title, role);
     if (route != null) {
       if (route.startsWith('/tailor?')) {
         context.go(route);

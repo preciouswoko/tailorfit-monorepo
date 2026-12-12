@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/core/network/dio_error_mapper.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:tailorfit_mobile/features/security/data/datasources/security_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/security/data/repositories/security_repository_impl.dart';
 import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';
@@ -99,26 +100,39 @@ void main() {
   });
 
   group('NotificationRouteResolver', () {
-    test('routes all 4 security notification titles to /profile/security', () {
-      for (final title in [
-        'New device signed in',
-        'Unusual sign-in location',
-        'Someone is trying to sign in to your account',
-        'Your TailorFit account is dormant',
+    test('routes security and measurement titles across roles', () {
+      for (final role in [
+        UserRole.customer,
+        UserRole.tailor,
+        UserRole.rider,
       ]) {
+        for (final title in [
+          'New device signed in',
+          'Unusual sign-in location',
+          'Someone is trying to sign in to your account',
+          'Your TailorFit account is dormant',
+        ]) {
+          expect(
+            NotificationRouteResolver.routeForTitle(title, role),
+            '/profile/security',
+          );
+        }
         expect(
-          NotificationRouteResolver.routeForTitle(title),
-          '/profile/security',
+          NotificationRouteResolver.routeForTitle(
+            'Time to update your measurements',
+            role,
+          ),
+          '/customer/measure',
         );
       }
       expect(
-        NotificationRouteResolver.routeForTitle(
-          'Time to update your measurements',
-        ),
-        '/customer/measure',
+        NotificationRouteResolver.routeForTitle('Order ready', UserRole.tailor),
+        isNull,
       );
-      expect(NotificationRouteResolver.routeForTitle('Order ready'), isNull);
-      expect(NotificationRouteResolver.routeForTitle(null), isNull);
+      expect(
+        NotificationRouteResolver.routeForTitle(null, UserRole.customer),
+        isNull,
+      );
     });
   });
 

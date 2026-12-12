@@ -10,6 +10,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
 import '../../../measure/presentation/widgets/unit_toggle.dart';
@@ -54,7 +55,8 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
       _fcmSub = FirebaseMessaging.onMessage.listen((message) {
         final title =
             message.notification?.title ?? message.data['title']?.toString();
-        if (NotificationRouteResolver.isTrackingRefreshTitle(title) &&
+        final role = ref.read(authControllerProvider).session?.role;
+        if (NotificationRouteResolver.isTrackingRefreshTitle(title, role) &&
             mounted) {
           ref
               .read(
@@ -328,8 +330,12 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen<NotificationsState>(notificationsControllerProvider, (_, next) {
+      final role = ref.read(authControllerProvider).session?.role;
       for (final item in next.items) {
-        if (NotificationRouteResolver.isTrackingRefreshTitle(item.title)) {
+        if (NotificationRouteResolver.isTrackingRefreshTitle(
+          item.title,
+          role,
+        )) {
           if (_lastSeenTrackingNotificationId != item.id) {
             _lastSeenTrackingNotificationId = item.id;
             ref

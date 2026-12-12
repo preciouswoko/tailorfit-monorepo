@@ -1,3 +1,5 @@
+import '../../../auth/domain/entities/user_role.dart';
+
 /// Resolves the destination route when a user taps a push or in-app notification.
 ///
 /// TODO(api-contract): Notifications carry no `type` or `orderId` field yet in
@@ -37,34 +39,39 @@ abstract final class NotificationRouteResolver {
     'Rider on the way',
   };
 
-  static bool isTailorOrderNotificationTitle(String? title) {
-    if (title == null) return false;
+  static bool isTailorOrderNotificationTitle(String? title, UserRole? role) {
+    if (role != UserRole.tailor || title == null) return false;
     final normalized = title.trim();
     return normalized == newOrderTitle ||
         tailorOrdersInProgressTitles.contains(normalized);
   }
 
-  static bool isTrackingRefreshTitle(String? title) {
-    if (title == null) return false;
+  static bool isTrackingRefreshTitle(String? title, UserRole? role) {
+    if (role != UserRole.tailor || title == null) return false;
     return trackingRefreshTitles.contains(title.trim());
   }
 
-  static String? routeForTitle(String? title) {
+  static String? routeForTitle(String? title, UserRole? role) {
     if (title == null) return null;
     final normalized = title.trim();
     if (securityAlertTitles.contains(normalized)) {
       return securityAlertsRoute;
     }
     if (normalized == measurementReminderTitle) return measurementsRoute;
-    if (normalized == newOrderTitle) return tailorOrdersNewRoute;
-    if (tailorOrdersInProgressTitles.contains(normalized)) {
-      return tailorOrdersInProgressRoute;
+    if (role == UserRole.tailor) {
+      if (normalized == newOrderTitle) return tailorOrdersNewRoute;
+      if (tailorOrdersInProgressTitles.contains(normalized)) {
+        return tailorOrdersInProgressRoute;
+      }
     }
     return null;
   }
 
-  static String? routeForPayload(Map<String, dynamic> payload) {
+  static String? routeForPayload(
+    Map<String, dynamic> payload,
+    UserRole? role,
+  ) {
     final title = payload['title'] ?? payload['Title'];
-    return routeForTitle(title?.toString());
+    return routeForTitle(title?.toString(), role);
   }
 }
