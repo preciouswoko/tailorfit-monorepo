@@ -89,10 +89,15 @@ class MarketSearchState {
 class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
   static const int pageSize = 20;
   int _requestToken = 0;
+  bool _disposed = false;
 
   @override
   MarketSearchState build() {
-    Future.microtask(_loadFirstPage);
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    Future.microtask(() {
+      if (!_disposed) _loadFirstPage();
+    });
     return const MarketSearchState();
   }
 
@@ -129,7 +134,7 @@ class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
             page: 1,
             pageSize: pageSize,
           );
-      if (token != _requestToken) return;
+      if (_disposed || token != _requestToken) return;
       state = state.copyWith(
         items: result.items,
         page: result.page,
@@ -139,7 +144,7 @@ class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
         clearError: true,
       );
     } catch (e) {
-      if (token != _requestToken) return;
+      if (_disposed || token != _requestToken) return;
       state = state.copyWith(
         isLoadingInitial: false,
         error: e,
@@ -148,7 +153,12 @@ class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
   }
 
   Future<void> loadNextPage() async {
-    if (state.isLoadingInitial || state.isLoadingMore || !state.hasMore) return;
+    if (_disposed ||
+        state.isLoadingInitial ||
+        state.isLoadingMore ||
+        !state.hasMore) {
+      return;
+    }
     final token = _requestToken;
     final nextPage = state.page + 1;
     state = state.copyWith(isLoadingMore: true, clearLoadMoreError: true);
@@ -158,7 +168,7 @@ class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
             page: nextPage,
             pageSize: pageSize,
           );
-      if (token != _requestToken) return;
+      if (_disposed || token != _requestToken) return;
       state = state.copyWith(
         items: [...state.items, ...result.items],
         page: result.page,
@@ -168,7 +178,7 @@ class MarketSearchController extends AutoDisposeNotifier<MarketSearchState> {
         clearLoadMoreError: true,
       );
     } catch (e) {
-      if (token != _requestToken) return;
+      if (_disposed || token != _requestToken) return;
       state = state.copyWith(
         isLoadingMore: false,
         loadMoreError: e,
@@ -232,14 +242,20 @@ class TailorDesignsState {
 class TailorDesignsController
     extends AutoDisposeFamilyNotifier<TailorDesignsState, String> {
   static const int pageSize = 20;
+  bool _disposed = false;
 
   @override
   TailorDesignsState build(String arg) {
-    Future.microtask(refresh);
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    Future.microtask(() {
+      if (!_disposed) refresh();
+    });
     return const TailorDesignsState();
   }
 
   Future<void> refresh() async {
+    if (_disposed) return;
     state = state.copyWith(
       isLoadingInitial: true,
       isLoadingMore: false,
@@ -253,6 +269,7 @@ class TailorDesignsController
                 page: 1,
                 pageSize: pageSize,
               );
+      if (_disposed) return;
       state = state.copyWith(
         items: result.items,
         page: result.page,
@@ -262,12 +279,18 @@ class TailorDesignsController
         clearError: true,
       );
     } catch (e) {
+      if (_disposed) return;
       state = state.copyWith(isLoadingInitial: false, error: e);
     }
   }
 
   Future<void> loadNextPage() async {
-    if (state.isLoadingInitial || state.isLoadingMore || !state.hasMore) return;
+    if (_disposed ||
+        state.isLoadingInitial ||
+        state.isLoadingMore ||
+        !state.hasMore) {
+      return;
+    }
     final nextPage = state.page + 1;
     state = state.copyWith(isLoadingMore: true, clearLoadMoreError: true);
     try {
@@ -277,6 +300,7 @@ class TailorDesignsController
                 page: nextPage,
                 pageSize: pageSize,
               );
+      if (_disposed) return;
       state = state.copyWith(
         items: [...state.items, ...result.items],
         page: result.page,
@@ -286,6 +310,7 @@ class TailorDesignsController
         clearLoadMoreError: true,
       );
     } catch (e) {
+      if (_disposed) return;
       state = state.copyWith(isLoadingMore: false, loadMoreError: e);
     }
   }

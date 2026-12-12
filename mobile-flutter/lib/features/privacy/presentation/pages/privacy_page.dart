@@ -7,6 +7,7 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/domain/entities/user_role.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../measure/presentation/state/measure_providers.dart';
 import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
 import '../../domain/entities/privacy_consent.dart';
 import '../state/privacy_provider.dart';
@@ -59,6 +60,7 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
           .withdrawConsent(consent.purpose);
       if (!mounted) return;
       ref.invalidate(myConsentsProvider);
+      ref.invalidate(hasBodyScanConsentProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Consent withdrawn.')),
       );
@@ -84,6 +86,7 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
         color: AppColors.oxblood,
         onRefresh: () async {
           ref.invalidate(myConsentsProvider);
+          ref.invalidate(hasBodyScanConsentProvider);
           await ref.read(myConsentsProvider.future);
         },
         child: consentsAsync.when(

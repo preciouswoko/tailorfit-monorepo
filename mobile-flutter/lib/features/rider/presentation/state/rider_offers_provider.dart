@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../auth/domain/entities/user_role.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/repositories/rider_repository.dart';
 import 'rider_profile_provider.dart';
@@ -258,10 +260,24 @@ final riderOffersControllerProvider =
     pollInterval: ref.watch(riderOfferPollIntervalProvider),
     onNewOfferAlert: ref.watch(riderOfferAlertCallbackProvider),
   );
+
+  void syncOnlineState() {
+    final auth = ref.read(authControllerProvider);
+    final profile = ref.read(riderProfileControllerProvider);
+    final blockedByAuth = auth.status == AuthStatus.unauthenticated ||
+        auth.status == AuthStatus.challengeRequired ||
+        (auth.session != null && auth.session!.role != UserRole.rider);
+    controller.setOnline(!blockedByAuth && profile.isOnline);
+  }
+
+  ref.listen<AuthState>(
+    authControllerProvider,
+    (_, __) => syncOnlineState(),
+  );
   ref.listen<RiderProfileState>(
     riderProfileControllerProvider,
-    (_, next) => controller.setOnline(next.isOnline),
-    fireImmediately: true,
+    (_, __) => syncOnlineState(),
   );
+  syncOnlineState();
   return controller;
 });

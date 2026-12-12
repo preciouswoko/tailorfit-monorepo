@@ -42,6 +42,7 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
 
   String? _uploadedPhotoKey;
   bool _uploadingPhoto = false;
+  bool _submitting = false;
   String? _photoNote;
   String? _errorMessage;
   bool _lockedByWrongCodes = false;
@@ -121,13 +122,11 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
       if (!mounted) return;
       setState(() {
         _uploadedPhotoKey = key;
-        _uploadingPhoto = false;
         _photoNote = 'Photo attached.';
       });
     } on ServerFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _uploadingPhoto = false;
         _photoNote = failure.statusCode == 503
             ? 'Photo storage is unavailable right now. You can carry on without a photo.'
             : failure.message;
@@ -135,13 +134,23 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _uploadingPhoto = false;
         _photoNote = failure.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _photoNote =
+            'Could not upload photo right now. You can carry on without one.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingPhoto = false);
+      }
     }
   }
 
   Future<void> _submit(RiderTrip trip) async {
+    if (_submitting) return;
     final needsPin = trip.nextHandoverNeedsPin ?? true;
     final code = _codeController.text.trim();
     if (needsPin && !RegExp(r'^[0-9]{4}$').hasMatch(code)) {
@@ -149,13 +158,16 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
       return;
     }
 
-    setState(() => _errorMessage = null);
-
-    final coords =
-        await ref.read(riderLocationServiceProvider).getCurrentCoordinates();
-    if (!mounted) return;
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+    });
 
     try {
+      final coords =
+          await ref.read(riderLocationServiceProvider).getCurrentCoordinates();
+      if (!mounted) return;
+
       final updated = await ref
           .read(riderTripDetailControllerProvider(widget.tripId).notifier)
           .confirmHandover(
@@ -194,6 +206,15 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() => _errorMessage = failure.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _errorMessage = 'Could not confirm handover. Please try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
   }
 
@@ -225,7 +246,7 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
         ),
       ),
       body: LoadingOverlay(
-        isLoading: state.isSubmitting || _uploadingPhoto,
+        isLoading: _submitting || state.isSubmitting || _uploadingPhoto,
         message: _uploadingPhoto
             ? 'Uploading handover photo...'
             : 'Confirming handover...',
@@ -270,7 +291,8 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
       stage: widget.stage,
     );
     final needsPin = trip.nextHandoverNeedsPin ?? true;
-    final canSubmit = allChecked && !_isLocked && !state.isSubmitting;
+    final canSubmit =
+        allChecked && !_isLocked && !_submitting && !state.isSubmitting;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),

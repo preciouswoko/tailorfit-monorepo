@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import '../constants/api_paths.dart';
 import '../storage/device_id_provider.dart';
 import '../storage/token_storage.dart';
+import 'token_refresher.dart';
 
 /// Outcome of a `/api/auth/refresh` attempt.
 sealed class TokenRefreshResult {
@@ -49,11 +50,9 @@ class AuthInterceptor extends Interceptor {
   final Dio _dio;
   final TokenStorage _tokenStorage;
   final DeviceIdStore _deviceIdStore;
-  final TokenRefreshCallback _onRefresh;
+  final TokenRefresher _refresher;
   final SessionExpiredCallback _onSessionExpired;
   final TermsRequiredCallback _onTermsRequired;
-
-  Completer<TokenRefreshResult>? _refreshInFlight;
 
   AuthInterceptor({
     required Dio dio,
@@ -62,10 +61,15 @@ class AuthInterceptor extends Interceptor {
     required TokenRefreshCallback onRefresh,
     required SessionExpiredCallback onSessionExpired,
     required TermsRequiredCallback onTermsRequired,
+    TokenRefresher? tokenRefresher,
   })  : _dio = dio,
         _tokenStorage = tokenStorage,
         _deviceIdStore = deviceIdStore,
-        _onRefresh = onRefresh,
+        _refresher = tokenRefresher ??
+            TokenRefresher(
+              tokenStorage: tokenStorage,
+              onRefresh: onRefresh,
+            ),
         _onSessionExpired = onSessionExpired,
         _onTermsRequired = onTermsRequired;
 
@@ -108,7 +112,15 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
-    final result = await _refreshTokensSingleFlight();
+    final authHeader = requestOptions.headers['Authorization']?.toString();
+    final failedAccessToken = authHeader != null &&
+            authHeader.startsWith('Bearer ')
+        ? authHeader.substring('Bearer '.length)
+        : null;
+
+    final result = await _refresher.refresh(
+      rejectedAccessToken: failedAccessToken,
+    );
     switch (result) {
       case TokenRefreshRejected():
         await _tokenStorage.clear();
@@ -130,43 +142,6 @@ class AuthInterceptor extends Interceptor {
         } on DioException catch (retryError) {
           handler.next(retryError);
         }
-    }
-  }
-
-  Future<TokenRefreshResult> _refreshTokensSingleFlight() async {
-    if (_refreshInFlight != null) {
-      return _refreshInFlight!.future;
-    }
-
-    final completer = Completer<TokenRefreshResult>();
-    _refreshInFlight = completer;
-
-    try {
-      final current = await _tokenStorage.read();
-      if (current == null || current.refreshToken.isEmpty) {
-        const result = TokenRefreshRejected();
-        completer.complete(result);
-        return result;
-      }
-      final result = await _onRefresh(current.refreshToken);
-      if (result is TokenRefreshSucceeded) {
-        await _tokenStorage.save(result.tokens);
-      }
-      completer.complete(result);
-      return result;
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      final result = (status == 400 || status == 401 || status == 403)
-          ? const TokenRefreshRejected()
-          : const TokenRefreshTransientFailure();
-      completer.complete(result);
-      return result;
-    } catch (_) {
-      const result = TokenRefreshTransientFailure();
-      completer.complete(result);
-      return result;
-    } finally {
-      _refreshInFlight = null;
     }
   }
 
