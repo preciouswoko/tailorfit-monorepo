@@ -87,6 +87,7 @@ public sealed class ConfirmHandover(
     HandoverFollowUp followUp,
     HandoverPinPolicy pins,
     INotificationPublisher notifications,
+    TripStops stops,
     TimeProvider clock)
 {
     public async Task<Result<RiderTripResponse>> HandleAsync(
@@ -140,7 +141,7 @@ public sealed class ConfirmHandover(
 
         await followUp.ApplyAsync(leg, ct);
         if (leg.Kind == LegKind.MaterialPickup && stage == HandoverStage.Pickup) await TellFabricOnTheWayAsync(order, ct);
-        var trip = DispatchMapper.ToRiderTrip(leg);
+        var trip = await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct);
         return leg.NextHandover is { } next ? trip with { NextHandoverNeedsPin = await pins.IsRequiredAsync(leg, next, order.CustomerUserId, ct) } : trip;
     }
 
@@ -155,9 +156,11 @@ public sealed class ConfirmHandover(
     private async Task TellFabricOnTheWayAsync(OrderDispatchInfo order, CancellationToken ct)
     {
         await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Fabric collected",
-            $"Your rider has collected the fabric for \"{order.Title}\" and is taking it to your tailor.", ct: ct);
+            $"Your rider has collected the fabric for \"{order.Title}\" and is taking it to your tailor.",
+            link: new NotificationLink(order.OrderId), ct: ct);
         await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Fabric on its way",
-            $"A rider is bringing the customer's fabric for \"{order.Title}\". Have your handover code ready.", ct: ct);
+            $"A rider is bringing the customer's fabric for \"{order.Title}\". Have your handover code ready.",
+            link: new NotificationLink(order.OrderId), ct: ct);
     }
 
     /// <summary>The person holding the code is told it changed (never the code itself, which stays in the app); admins hear of it.</summary>
@@ -168,7 +171,7 @@ public sealed class ConfirmHandover(
             : (order.TailorUserId, "Tailor");
         await notifications.NotifyUserAsync(userId, role, "New handover code",
             $"Your rider entered the wrong code too many times for \"{order.Title}\", so we've made a new one. Open the order to see it. " +
-            "Only read it out to the rider in person.", ct: ct);
+            "Only read it out to the rider in person.", link: new NotificationLink(order.OrderId), ct: ct);
         await notifications.NotifyRoleAsync("Admin", "Handover code locked",
             $"Too many wrong {stage.ToString().ToLowerInvariant()} codes on trip {leg.Id} (order {leg.OrderId}). The code was replaced.", ct: ct);
     }

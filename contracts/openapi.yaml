@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.19.1
+  version: 1.20.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -559,6 +559,8 @@ components:
         body: { type: string }
         read: { type: boolean, description: Read state of this notification for the authenticated user. }
         createdAtUtc: { type: string, format: date-time }
+        orderId: { type: string, nullable: true, description: 'The order this notification is about, so the app can open it (order moves, new orders, rider jobs and trips, handovers). Null for broadcasts and account notices.' }
+        tripId: { type: string, nullable: true, description: 'The rider trip it is about: set on "New delivery job" and "New trip assigned" for the rider, and on "Your rider is confirmed" and "Rider on the way". The same orderId and tripId come in the SignalR notification payload and in the FCM data payload (with notificationId).' }
     NotificationsMarkedRead:
       type: object
       required: [marked]
@@ -1555,6 +1557,28 @@ components:
         droppedOffAtUtc: { type: string, format: date-time, nullable: true }
         handoverLockedUntilUtc: { type: string, format: date-time, nullable: true, description: Set after 5 wrong codes; no handover is accepted until then }
         nextHandoverNeedsPin: { type: boolean, nullable: true, description: 'Whether the next handover needs the code (false when it is the customer''s and they turned their PIN off). Given by the single-trip and handover endpoints only.' }
+        stops:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/RiderTripStop' }
+          description: 'The pickup then the drop-off. MaterialPickup: the customer''s fabric address, then the tailor. Delivery: the tailor, then the customer''s delivery address. Given only while the trip is Assigned, and only by GET /api/riders/me/trips/{tripId}, the accept answer and the handover answer; null in lists and once the trip is completed or cancelled.'
+    RiderTripStop:
+      type: object
+      required: [stage, party, name, addressLine, city, countryCode, latitude, longitude]
+      description: One stop on the rider's active trip. Never carries measurements, notes or prices.
+      properties:
+        stage: { $ref: '#/components/schemas/HandoverStage' }
+        party: { type: string, enum: [Customer, Tailor], description: Who the rider meets there }
+        name: { type: string, description: 'The customer''s full name, or the tailor''s business name' }
+        addressLine: { type: string }
+        city: { type: string }
+        region: { type: string, nullable: true }
+        countryCode: { type: string, description: ISO 3166-1 alpha-2 }
+        postalCode: { type: string, nullable: true }
+        directions: { type: string, nullable: true, description: 'The customer''s directions for this address; always null for the tailor' }
+        phoneNumber: { type: string, nullable: true, description: 'E.164. The phone number the customer gave for this address; the tailor''s account phone number (null when they gave none)' }
+        latitude: { type: number, format: double, description: 'The trip''s pin for this stop, the same point distances and arrival times use' }
+        longitude: { type: number, format: double }
     HandoverPinSetting:
       type: object
       required: [requirePin]
@@ -4194,7 +4218,7 @@ paths:
         '403': { description: Rider role required }
   /api/riders/me/trips/{tripId}:
     get:
-      summary: One of this rider's trips, with its next handover (Rider only)
+      summary: One of this rider's trips, with its stops while active and its next handover (Rider only)
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: tripId, in: path, required: true, schema: { type: string } }

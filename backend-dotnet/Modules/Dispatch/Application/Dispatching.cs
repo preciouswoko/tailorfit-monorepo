@@ -101,7 +101,7 @@ public sealed class LegDispatcher(
         await notifications.NotifyUserAsync(rider.UserId, "Rider", "New delivery job",
             $"{Capitalise(Describe(leg.Kind))} from {leg.FromArea} to {leg.ToArea}, about {Money.Km(leg.DistanceMeters)}. " +
             $"You'll earn {Money.Naira(leg.ExpectedRiderPayMinor)}. Tap to accept within {(int)DeliveryLeg.OfferWindow.TotalSeconds} seconds.",
-            ct: ct);
+            link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
         return true;
     }
 

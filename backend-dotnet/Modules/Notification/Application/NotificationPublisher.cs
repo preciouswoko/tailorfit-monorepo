@@ -30,17 +30,25 @@ public sealed class NotificationPublisher(
             await push.SendToRoleTopicAsync(targetRole, title, body, ct);
     }
 
-    public async Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default)
+    public Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>
+        SendToUserAsync(NotificationRecord.ForUser(userId, role, title, body), sendEmail, ct);
+
+    public Task NotifyUserAsync(
+        string userId, string role, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) =>
+        SendToUserAsync(NotificationRecord.ForUser(userId, role, title, body, Checked(link.OrderId), Checked(link.TripId)), sendEmail, ct);
+
+    private async Task SendToUserAsync(NotificationRecord record, bool sendEmail, CancellationToken ct)
     {
-        var record = NotificationRecord.ForUser(userId, role, title, body);
+        var (userId, title, body) = (record.UserId!, record.Title, record.Body);
         await notifications.AddAsync(record, ct);
 
         await realtime.SendToUserAsync(userId, ToPayload(record), ct);
 
         if (push.IsConfigured)
         {
+            var data = PushData(record);
             foreach (var token in await deviceTokens.ListTokensAsync(userId, ct))
-                await push.SendToDeviceAsync(userId, token, title, body, ct);
+                await push.SendToDeviceAsync(userId, token, title, body, data, ct);
         }
 
         if (sendEmail && email.IsConfigured)
@@ -52,5 +60,17 @@ public sealed class NotificationPublisher(
     }
 
     private static NotificationPayload ToPayload(NotificationRecord record) =>
-        new(record.Id, record.TargetRole, record.Title, record.Body, record.CreatedAtUtc);
+        new(record.Id, record.TargetRole, record.Title, record.Body, record.CreatedAtUtc, record.OrderId, record.TripId);
+
+    /// <summary>The FCM data payload: the notification id, and the order and trip ids when there are any.</summary>
+    private static IReadOnlyDictionary<string, string> PushData(NotificationRecord record)
+    {
+        var data = new Dictionary<string, string> { ["notificationId"] = record.Id };
+        if (record.OrderId is { } orderId) data["orderId"] = orderId;
+        if (record.TripId is { } tripId) data["tripId"] = tripId;
+        return data;
+    }
+
+    /// <summary>Ids come from other modules, never from users; one that is too long is a bug, so it is dropped rather than stored.</summary>
+    private static string? Checked(string? id) => id is { Length: > NotificationLink.MaxIdLength } ? null : id;
 }
