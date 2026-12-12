@@ -183,7 +183,13 @@ class CustomerOrderDetailController
   bool get _shouldPollTracking {
     if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return false;
     if (_isTerminalOrder) return false;
-    return state.tracking?.hasActiveTrip ?? false;
+    final tracking = state.tracking;
+    if (tracking?.hasActiveTrip == true) return true;
+    final effectiveStatus =
+        OrderStatus.tryFromApi(tracking?.orderStatus) ?? state.detail?.status;
+    return effectiveStatus == OrderStatus.materialPickup ||
+        effectiveStatus == OrderStatus.readyForPickup ||
+        effectiveStatus == OrderStatus.outForDelivery;
   }
 
   Future<void> load({bool silent = false}) async {

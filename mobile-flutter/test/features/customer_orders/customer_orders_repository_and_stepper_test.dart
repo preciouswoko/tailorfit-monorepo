@@ -590,6 +590,76 @@ void main() {
     expect(trackingCalls, 2);
     expect(controller.state.tracking?.trips.single.tripId, 'trip-new');
   });
+
+  test(
+      'CustomerOrderDetailController keeps polling on MaterialPickup/ReadyForPickup/OutForDelivery even before a trip is active, and stops otherwise',
+      () async {
+    for (final dispatchStatus in [
+      OrderStatus.materialPickup,
+      OrderStatus.readyForPickup,
+      OrderStatus.outForDelivery,
+    ]) {
+      var calls = 0;
+      final repo = _TrackingControllerRepo(
+        detail: _detailFor(status: dispatchStatus),
+        onGetTracking: () async {
+          calls++;
+          return OrderTracking(
+            orderId: 'ord-1',
+            orderStatus: dispatchStatus.apiValue,
+            trips: const [],
+          );
+        },
+      );
+      final realtime = RealtimeNotificationService();
+      addTearDown(realtime.dispose);
+
+      final controller = CustomerOrderDetailController(
+        orderId: 'ord-1',
+        repository: repo,
+        realtime: realtime,
+        pollInterval: const Duration(seconds: 2),
+        pollMaxDuration: const Duration(seconds: 60),
+        trackingPollInterval: const Duration(milliseconds: 25),
+        appConfig: const AppConfig(apiBaseUrl: 'https://api.example'),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(
+        calls,
+        greaterThan(1),
+        reason: '${dispatchStatus.apiValue} should poll even with no trips yet',
+      );
+      controller.dispose();
+    }
+
+    // Non-dispatch status (Sewing) with no active trip does not keep polling
+    var sewingCalls = 0;
+    final sewingRepo = _TrackingControllerRepo(
+      detail: _detailFor(status: OrderStatus.sewing),
+      onGetTracking: () async {
+        sewingCalls++;
+        return const OrderTracking(
+          orderId: 'ord-1',
+          orderStatus: 'Sewing',
+          trips: [],
+        );
+      },
+    );
+    final realtime2 = RealtimeNotificationService();
+    addTearDown(realtime2.dispose);
+    final sewingController = CustomerOrderDetailController(
+      orderId: 'ord-1',
+      repository: sewingRepo,
+      realtime: realtime2,
+      pollInterval: const Duration(seconds: 2),
+      pollMaxDuration: const Duration(seconds: 60),
+      trackingPollInterval: const Duration(milliseconds: 25),
+      appConfig: const AppConfig(apiBaseUrl: 'https://api.example'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    expect(sewingCalls, 1);
+    sewingController.dispose();
+  });
 }
 
 class _TrackingControllerRepo implements CustomerOrdersRepository {
