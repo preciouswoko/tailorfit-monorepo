@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.23.0
+  version: 1.24.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -253,7 +253,7 @@ components:
         total: { type: integer }
     AuditSubjectType:
       type: string
-      enum: [Tailor, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, User]
+      enum: [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, FreeTripGrant, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, User]
     AuditEntry:
       type: object
       description: One privileged action. Entries are append-only; no endpoint edits or deletes them.
@@ -746,6 +746,61 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    TailorMatch:
+      type: object
+      description: One ranked verified tailor match. Never includes street address or coordinates.
+      required: [tailorId, businessName, city, countryCode, priceBand, leadTimeDays, distanceKm, ratingCount, completedOrders, score, matchedCategory]
+      properties:
+        tailorId: { type: string }
+        businessName: { type: string }
+        city: { type: string }
+        countryCode: { type: string }
+        priceBand: { $ref: '#/components/schemas/PriceBand' }
+        leadTimeDays: { type: integer }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+        distanceKm: { type: number, format: double, description: Straight-line distance in km rounded to 1 decimal place }
+        averageRating: { type: number, format: double, nullable: true, description: Weighted average rating across the tailor's designs, or null when unrated }
+        ratingCount: { type: integer }
+        completedOrders: { type: integer }
+        score: { type: number, format: double, minimum: 0, maximum: 100 }
+        matchedCategory: { type: boolean }
+    TailorMatchResults:
+      type: object
+      required: [items, page, pageSize, total, searchedRadiusKm, widened]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TailorMatch' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        searchedRadiusKm: { type: number, format: double, description: Final search radius in km used for this result set }
+        widened: { type: boolean, description: True when the search had to expand beyond startRadiusKm }
+    TailorMatchingSettings:
+      type: object
+      required: [distanceWeight, ratingWeight, priceWeight, leadTimeWeight, startRadiusKm, maxRadiusKm, minResults, maxLeadTimeDays, updatedAtUtc]
+      properties:
+        distanceWeight: { type: integer, minimum: 0, maximum: 100 }
+        ratingWeight: { type: integer, minimum: 0, maximum: 100 }
+        priceWeight: { type: integer, minimum: 0, maximum: 100 }
+        leadTimeWeight: { type: integer, minimum: 0, maximum: 100 }
+        startRadiusKm: { type: integer, minimum: 1, maximum: 50 }
+        maxRadiusKm: { type: integer, minimum: 1, maximum: 500 }
+        minResults: { type: integer, minimum: 1, maximum: 50 }
+        maxLeadTimeDays: { type: integer, minimum: 7, maximum: 365 }
+        updatedAtUtc: { type: string, format: date-time }
+        updatedByUserId: { type: string, nullable: true }
+    SaveTailorMatchingSettingsRequest:
+      type: object
+      required: [distanceWeight, ratingWeight, priceWeight, leadTimeWeight, startRadiusKm, maxRadiusKm, minResults, maxLeadTimeDays, reason]
+      properties:
+        distanceWeight: { type: integer, minimum: 0, maximum: 100 }
+        ratingWeight: { type: integer, minimum: 0, maximum: 100 }
+        priceWeight: { type: integer, minimum: 0, maximum: 100 }
+        leadTimeWeight: { type: integer, minimum: 0, maximum: 100 }
+        startRadiusKm: { type: integer, minimum: 1, maximum: 50 }
+        maxRadiusKm: { type: integer, minimum: 1, maximum: 500, description: Must be at least startRadiusKm }
+        minResults: { type: integer, minimum: 1, maximum: 50 }
+        maxLeadTimeDays: { type: integer, minimum: 7, maximum: 365 }
+        reason: { type: string, maxLength: 500 }
     DesignCategory:
       type: string
       enum: [Agbada, Kaftan, Senator, Suit, Shirt, Trousers, Dress, Gown, SkirtAndBlouse, Bridal, Kids, Other]
@@ -3179,6 +3234,28 @@ paths:
               schema: { $ref: '#/components/schemas/TailorSummaryPage' }
         '400': { description: Unknown priceBand }
         '401': { description: Missing or invalid bearer token }
+  /api/tailors/matches:
+    get:
+      summary: Rank verified, non-blacklisted tailors for a custom order (Customer only)
+      description: Filters by SQL bounding box and exact haversine distance, widening the radius automatically until minResults or maxRadiusKm is reached. Never returns tailor street addresses or coordinates.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: latitude, in: query, required: true, schema: { type: number, format: double, minimum: -90, maximum: 90 } }
+        - { name: longitude, in: query, required: true, schema: { type: number, format: double, minimum: -180, maximum: 180 } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' }, description: Only tailors with at least one published design in this category qualify }
+        - { name: priceBand, in: query, schema: { $ref: '#/components/schemas/PriceBand' }, description: Preference only; tailors in other bands still appear with a lower score }
+        - { name: neededBy, in: query, schema: { type: string, format: date }, description: ISO date (YYYY-MM-DD); tailors whose leadTimeDays would miss it are excluded. Must not be in the past. }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Ranked tailors with the radius actually searched
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorMatchResults' }
+        '400': { description: Missing or out-of-range coordinates, invalid category/priceBand, or neededBy in the past }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
   /api/tailors/{tailorId}:
     get:
       summary: A verified tailor's public profile (any signed-in role)
@@ -4527,6 +4604,37 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
+  /api/admin/tailor-matching/settings:
+    get:
+      summary: Current tailor matching weights and radius settings (Admin only)
+      description: Returns defaults with updatedByUserId null before any admin saves settings.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Current settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorMatchingSettings' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    put:
+      summary: Update tailor matching weights and radius settings (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveTailorMatchingSettingsRequest' }
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorMatchingSettings' }
+        '400': { description: Invalid weights, radii, limits, or missing reason }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: Settings changed concurrently; reload and try again }
   /api/riders/me:
     get:
       summary: The signed-in rider's own profile, licence and documents (Rider only)
