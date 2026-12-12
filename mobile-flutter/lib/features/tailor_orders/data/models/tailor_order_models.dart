@@ -145,6 +145,29 @@ abstract final class TailorOrderModels {
     );
   }
 
+  static double? _toDouble(Object? raw) {
+    if (raw == null) return null;
+    if (raw is double) return raw;
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw);
+    return null;
+  }
+
+  static RiderLocation? parseRiderLocation(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final lat = _toDouble(map['latitude']);
+    final lng = _toDouble(map['longitude']);
+    if (lat == null || lng == null) return null;
+    return RiderLocation(
+      latitude: lat,
+      longitude: lng,
+      recordedAtUtc: _parseDate(map['recordedAtUtc']),
+      ageSeconds: _toInt(map['ageSeconds']),
+      isStale: map['isStale'] == true,
+    );
+  }
+
   static TripTracking parseTripTracking(Map<String, dynamic> json) {
     final rawHandovers = json['handovers'] as List<dynamic>? ?? const [];
     return TripTracking(
@@ -154,6 +177,7 @@ abstract final class TailorOrderModels {
       stage: TripStage.fromApi(json['stage']?.toString()),
       riderVehicleType: json['riderVehicleType'] as String?,
       handoverCode: json['handoverCode'] as String?,
+      riderLocation: parseRiderLocation(json['riderLocation']),
       eta: parseEta(json['eta']),
       pickedUpAtUtc: _parseNullableDate(json['pickedUpAtUtc']),
       completedAtUtc: _parseNullableDate(json['completedAtUtc']),
@@ -187,6 +211,8 @@ abstract final class TailorOrderModels {
       tripId: tripId,
       kind: TripKind.fromApi((json['kind'] ?? json['Kind'])?.toString()),
       stage: (json['stage'] ?? json['Stage'] ?? '').toString(),
+      latitude: _toDouble(json['latitude'] ?? json['Latitude']),
+      longitude: _toDouble(json['longitude'] ?? json['Longitude']),
       recordedAtUtc: _parseDate(json['recordedAtUtc'] ?? json['RecordedAtUtc']),
       eta: etaRaw is Map ? parseEta(Map<String, dynamic>.from(etaRaw)) : null,
     );

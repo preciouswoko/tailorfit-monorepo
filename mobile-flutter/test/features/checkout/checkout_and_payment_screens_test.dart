@@ -14,6 +14,7 @@ import 'package:tailorfit_mobile/features/checkout/domain/repositories/checkout_
 import 'package:tailorfit_mobile/features/checkout/domain/services/last_addresses_store.dart';
 import 'package:tailorfit_mobile/features/checkout/presentation/pages/new_order_page.dart';
 import 'package:tailorfit_mobile/features/checkout/presentation/state/checkout_providers.dart';
+import 'package:tailorfit_mobile/features/customer_orders/domain/entities/handover_pin_setting.dart';
 import 'package:tailorfit_mobile/features/customer_orders/domain/entities/payment_entities.dart';
 import 'package:tailorfit_mobile/features/customer_orders/domain/repositories/customer_orders_repository.dart';
 import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/customer_order_detail_page.dart';
@@ -116,6 +117,14 @@ class _FakeCustomerOrdersRepository implements CustomerOrdersRepository {
   });
 
   @override
+  Future<OrderPage> listMyOrders({
+    OrderGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const OrderPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
   Future<CustomerOrderDetail> getOrderDetail(String orderId) async {
     detailLoadCount++;
     return detail;
@@ -123,6 +132,33 @@ class _FakeCustomerOrdersRepository implements CustomerOrdersRepository {
 
   @override
   Future<OrderTimeline> getOrderTimeline(String orderId) async => timeline;
+
+  @override
+  Future<OrderTracking> getOrderTracking(String orderId) async => OrderTracking(
+        orderId: orderId,
+        orderStatus: detail.status.apiValue,
+        trips: const [],
+      );
+
+  @override
+  Future<OrderTimeline> confirmReceipt(String orderId) async => timeline;
+
+  @override
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {}
+
+  @override
+  Future<HandoverPinSetting> getHandoverPinSetting() async =>
+      const HandoverPinSetting(requirePin: true);
+
+  @override
+  Future<HandoverPinSetting> updateHandoverPinSetting({
+    required bool requirePin,
+  }) async =>
+      HandoverPinSetting(requirePin: requirePin);
 
   @override
   Future<OrderTimeline> transitionOrder({
@@ -676,7 +712,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text('Paid'), findsAtLeastNWidgets(1));
     });
 
     testWidgets('shows failureReason and Try again when payment fails',

@@ -5,9 +5,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/browse/domain/repositories/catalogue_repository.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/state/catalogue_providers.dart';
+import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
 import 'package:tailorfit_mobile/features/compliance/domain/entities/due_diligence.dart';
 import 'package:tailorfit_mobile/features/compliance/presentation/state/compliance_provider.dart';
 import 'package:tailorfit_mobile/features/customer/presentation/pages/customer_shell_page.dart';
+import 'package:tailorfit_mobile/features/customer_orders/domain/entities/handover_pin_setting.dart';
+import 'package:tailorfit_mobile/features/customer_orders/domain/entities/payment_entities.dart';
+import 'package:tailorfit_mobile/features/customer_orders/domain/repositories/customer_orders_repository.dart';
+import 'package:tailorfit_mobile/features/customer_orders/presentation/state/customer_order_providers.dart';
 import 'package:tailorfit_mobile/features/earnings/domain/entities/earnings_entities.dart';
 import 'package:tailorfit_mobile/features/earnings/domain/repositories/earnings_repository.dart';
 import 'package:tailorfit_mobile/features/earnings/presentation/state/earnings_providers.dart';
@@ -23,6 +28,66 @@ import 'package:tailorfit_mobile/features/tailor_studio/domain/entities/tailor_s
 import 'package:tailorfit_mobile/features/tailor_studio/domain/repositories/tailor_studio_repository.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/presentation/state/tailor_studio_providers.dart'
     as studio;
+
+class _EmptyCustomerOrdersRepository implements CustomerOrdersRepository {
+  const _EmptyCustomerOrdersRepository();
+
+  @override
+  Future<OrderPage> listMyOrders({
+    OrderGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const OrderPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<CustomerOrderDetail> getOrderDetail(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> getOrderTimeline(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTracking> getOrderTracking(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> transitionOrder({
+    required String orderId,
+    required OrderTransitionRequest request,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> confirmReceipt(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {}
+
+  @override
+  Future<HandoverPinSetting> getHandoverPinSetting() async =>
+      const HandoverPinSetting(requirePin: true);
+
+  @override
+  Future<HandoverPinSetting> updateHandoverPinSetting({
+    required bool requirePin,
+  }) async =>
+      HandoverPinSetting(requirePin: requirePin);
+
+  @override
+  Future<PaymentCheckout> startPayment(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PaymentResult> getPayment(String reference) =>
+      throw UnimplementedError();
+}
 
 class _EmptyTailorOrdersRepository implements TailorOrdersRepository {
   const _EmptyTailorOrdersRepository();
@@ -245,6 +310,8 @@ void main() {
         overrides: [
           catalogueRepositoryProvider
               .overrideWithValue(const _EmptyCatalogueRepository()),
+          customerOrdersRepositoryProvider
+              .overrideWithValue(const _EmptyCustomerOrdersRepository()),
           measurementSetsProvider
               .overrideWith((ref) async => const <MeasurementSetSummary>[]),
           myScansProvider.overrideWith((ref) async => const <ScanResult>[]),

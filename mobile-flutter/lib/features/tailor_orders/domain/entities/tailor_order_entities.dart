@@ -402,6 +402,22 @@ class TripEta {
   }
 }
 
+class RiderLocation {
+  final double latitude;
+  final double longitude;
+  final DateTime recordedAtUtc;
+  final int ageSeconds;
+  final bool isStale;
+
+  const RiderLocation({
+    required this.latitude,
+    required this.longitude,
+    required this.recordedAtUtc,
+    required this.ageSeconds,
+    required this.isStale,
+  });
+}
+
 class TripHandover {
   final String stage;
   final DateTime recordedAtUtc;
@@ -421,6 +437,7 @@ class TripTracking {
   final TripStage stage;
   final String? riderVehicleType;
   final String? handoverCode;
+  final RiderLocation? riderLocation;
   final TripEta? eta;
   final DateTime? pickedUpAtUtc;
   final DateTime? completedAtUtc;
@@ -433,16 +450,33 @@ class TripTracking {
     required this.stage,
     this.riderVehicleType,
     this.handoverCode,
+    this.riderLocation,
     this.eta,
     this.pickedUpAtUtc,
     this.completedAtUtc,
     required this.handovers,
   });
 
+  /// Tailor-side handover code visibility:
+  /// - `MaterialPickup`: tailor receives fabric at dropoff.
+  /// - `Delivery`: tailor hands garment to rider at pickup (hidden after pickup).
   bool get shouldShowHandoverCode {
     if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
     if (!isActive) return false;
     if (kind == TripKind.delivery &&
+        (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Customer-side handover code visibility:
+  /// - `MaterialPickup`: customer hands fabric to rider at pickup (hidden after pickup).
+  /// - `Delivery`: customer receives garment at dropoff (hidden once finished).
+  bool get shouldShowCustomerHandoverCode {
+    if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
+    if (!isActive) return false;
+    if (kind == TripKind.materialPickup &&
         (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
       return false;
     }
@@ -456,6 +490,7 @@ class TripTracking {
 
   TripTracking copyWith({
     TripStage? stage,
+    RiderLocation? riderLocation,
     TripEta? eta,
     bool replaceEta = false,
   }) {
@@ -466,6 +501,7 @@ class TripTracking {
       stage: stage ?? this.stage,
       riderVehicleType: riderVehicleType,
       handoverCode: handoverCode,
+      riderLocation: riderLocation ?? this.riderLocation,
       eta: replaceEta ? eta : (eta ?? this.eta),
       pickedUpAtUtc: pickedUpAtUtc,
       completedAtUtc: completedAtUtc,
@@ -495,8 +531,18 @@ class OrderTracking {
     final updatedTrips = trips.map((trip) {
       if (trip.tripId != event.tripId) return trip;
       changed = true;
+      final updatedLocation = event.latitude != null && event.longitude != null
+          ? RiderLocation(
+              latitude: event.latitude!,
+              longitude: event.longitude!,
+              recordedAtUtc: event.recordedAtUtc,
+              ageSeconds: 0,
+              isStale: false,
+            )
+          : trip.riderLocation;
       return trip.copyWith(
         stage: TripStage.fromApi(event.stage),
+        riderLocation: updatedLocation,
         eta: event.eta,
         replaceEta: true,
       );
@@ -516,6 +562,8 @@ class TripLocationEvent {
   final String tripId;
   final TripKind kind;
   final String stage;
+  final double? latitude;
+  final double? longitude;
   final DateTime recordedAtUtc;
   final TripEta? eta;
 
@@ -524,6 +572,8 @@ class TripLocationEvent {
     required this.tripId,
     required this.kind,
     required this.stage,
+    this.latitude,
+    this.longitude,
     required this.recordedAtUtc,
     this.eta,
   });

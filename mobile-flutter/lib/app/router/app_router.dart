@@ -18,6 +18,7 @@ import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
 import '../../features/customer_orders/presentation/pages/customer_order_detail_page.dart';
+import '../../features/customer_orders/presentation/pages/delivery_code_setting_page.dart';
 import '../../features/earnings/presentation/pages/payout_account_form_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/measure/domain/entities/measurement_entities.dart';
@@ -135,7 +136,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/legal/reaccept',
         builder: (_, __) => const TermsReacceptPage(),
       ),
-      GoRoute(path: '/customer', builder: (_, __) => const CustomerShellPage()),
+      GoRoute(
+        path: '/customer',
+        builder: (_, state) => CustomerShellPage(
+          initialTab: state.uri.queryParameters['tab'],
+        ),
+      ),
+      GoRoute(
+        path: '/customer/delivery-code',
+        builder: (_, __) => const DeliveryCodeSettingPage(),
+      ),
       GoRoute(
         path: '/customer/designs/:designId',
         builder: (_, state) => ProductDetailPage(
