@@ -11,6 +11,7 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../auth/domain/entities/user_role.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
@@ -18,6 +19,26 @@ import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../state/customer_order_providers.dart';
+
+/// Decides whether an incoming notification should trigger a reload of
+/// [CustomerOrderDetailPage] for [currentOrderId].
+///
+/// Only applies to [UserRole.customer]. When [notificationOrderId] is present
+/// (T22a+), refreshes only for that exact order; otherwise falls back to
+/// customer order title matching.
+bool shouldRefreshCustomerOrderForNotification({
+  required String currentOrderId,
+  required UserRole? role,
+  required String? title,
+  required String? notificationOrderId,
+}) {
+  if (role != UserRole.customer) return false;
+  final trimmedOrderId = notificationOrderId?.trim();
+  if (trimmedOrderId != null && trimmedOrderId.isNotEmpty) {
+    return trimmedOrderId == currentOrderId;
+  }
+  return NotificationRouteResolver.isCustomerOrderRefreshTitle(title, role);
+}
 
 /// Minimal customer order detail page (`/customer/orders/:orderId`).
 /// Task T23 extends this page with live delivery tracking.
@@ -37,11 +58,15 @@ class CustomerOrderDetailPage extends ConsumerStatefulWidget {
 class _CustomerOrderDetailPageState
     extends ConsumerState<CustomerOrderDetailPage> {
   StreamSubscription<RemoteMessage>? _fcmSub;
-  String? _lastSeenNotificationId;
+  final Set<String> _seenNotificationIds = <String>{};
 
   @override
   void initState() {
     super.initState();
+    final existing = ref.read(notificationsControllerProvider).items;
+    for (final item in existing) {
+      _seenNotificationIds.add(item.id);
+    }
     _attachPushListener();
   }
 
@@ -50,10 +75,14 @@ class _CustomerOrderDetailPageState
       _fcmSub = FirebaseMessaging.onMessage.listen((message) {
         final title =
             message.notification?.title ?? message.data['title']?.toString();
+        final notificationOrderId =
+            (message.data['orderId'] ?? message.data['OrderId'])?.toString();
         final role = ref.read(authControllerProvider).session?.role;
-        if (NotificationRouteResolver.isCustomerOrderRefreshTitle(
-              title,
-              role,
+        if (shouldRefreshCustomerOrderForNotification(
+              currentOrderId: widget.orderId,
+              role: role,
+              title: title,
+              notificationOrderId: notificationOrderId,
             ) &&
             mounted) {
           ref
@@ -164,22 +193,25 @@ class _CustomerOrderDetailPageState
   Widget build(BuildContext context) {
     ref.listen<NotificationsState>(notificationsControllerProvider, (_, next) {
       final role = ref.read(authControllerProvider).session?.role;
+      var shouldReload = false;
       for (final item in next.items) {
-        if (NotificationRouteResolver.isCustomerOrderRefreshTitle(
-          item.title,
-          role,
+        final isNew = _seenNotificationIds.add(item.id);
+        if (!isNew) continue;
+        if (shouldRefreshCustomerOrderForNotification(
+          currentOrderId: widget.orderId,
+          role: role,
+          title: item.title,
+          notificationOrderId: item.orderId,
         )) {
-          if (_lastSeenNotificationId != item.id) {
-            _lastSeenNotificationId = item.id;
-            ref
-                .read(
-                  customerOrderDetailControllerProvider(widget.orderId)
-                      .notifier,
-                )
-                .load(silent: true);
-          }
-          break;
+          shouldReload = true;
         }
+      }
+      if (shouldReload) {
+        ref
+            .read(
+              customerOrderDetailControllerProvider(widget.orderId).notifier,
+            )
+            .load(silent: true);
       }
     });
 

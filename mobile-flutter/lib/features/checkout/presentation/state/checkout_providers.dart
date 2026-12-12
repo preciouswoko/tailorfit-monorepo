@@ -434,8 +434,14 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     );
 
     if (request == null) {
-      if (state.isLoadingQuote) {
-        state = state.copyWith(isLoadingQuote: false);
+      if (state.isLoadingQuote ||
+          state.quote != null ||
+          state.quoteError != null) {
+        state = state.copyWith(
+          isLoadingQuote: false,
+          clearQuote: true,
+          clearQuoteError: true,
+        );
       }
       return;
     }

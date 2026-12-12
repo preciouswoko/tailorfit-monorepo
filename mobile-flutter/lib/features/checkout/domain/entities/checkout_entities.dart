@@ -149,7 +149,8 @@ enum OrderChargeLineKind {
   garment('Garment', 'Garment'),
   delivery('Delivery', 'Delivery'),
   serviceFee('ServiceFee', 'Service fee'),
-  deliveryExtras('DeliveryExtras', 'Refundable delivery buffer');
+  deliveryExtras('DeliveryExtras', 'Refundable delivery buffer'),
+  other('Other', 'Additional charge');
 
   final String apiValue;
   final String displayLabel;
@@ -161,7 +162,7 @@ enum OrderChargeLineKind {
         return value;
       }
     }
-    return OrderChargeLineKind.garment;
+    return OrderChargeLineKind.other;
   }
 }
 

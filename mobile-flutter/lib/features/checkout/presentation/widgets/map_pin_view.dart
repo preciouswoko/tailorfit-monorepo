@@ -1,13 +1,12 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
+import '../../domain/services/maps_platform_bridge.dart';
 
 /// Swappable map pin selector backed by `google_maps_flutter` when
 /// `GOOGLE_MAPS_API_KEY` is provided via `--dart-define`. Falls back cleanly
@@ -119,11 +118,8 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
 
   @override
   Widget build(BuildContext context) {
-    final config = ref.watch(appConfigProvider);
-    final canRenderGoogleMap = config.hasGoogleMapsApiKey &&
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
+    final canRenderGoogleMap =
+        ref.watch(googleMapsReadyProvider).valueOrNull == true;
     final hasPin = widget.latitude != null && widget.longitude != null;
     final pinTarget = hasPin
         ? LatLng(widget.latitude!, widget.longitude!)

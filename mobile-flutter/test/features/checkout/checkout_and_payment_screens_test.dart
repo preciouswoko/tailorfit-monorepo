@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tailorfit_mobile/core/config/app_config.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/auth_session.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
+import 'package:tailorfit_mobile/features/auth/presentation/state/auth_controller.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/checkout/data/datasources/checkout_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
@@ -19,6 +22,9 @@ import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_en
 import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/widgets/estimate_badge.dart';
+import 'package:tailorfit_mobile/features/notifications/domain/entities/app_notification.dart';
+import 'package:tailorfit_mobile/features/notifications/domain/repositories/notifications_repository.dart';
+import 'package:tailorfit_mobile/features/notifications/presentation/state/notifications_provider.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 
 class _FakeMeasurementRepository implements MeasurementRepository {
@@ -572,6 +578,32 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('clearing delivery city clears the stale quote from screen',
+        (tester) async {
+      final repo = _FakeCheckoutRepository();
+      await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('charges_total_amount')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('₦52,000'), findsOneWidget);
+
+      // Clear delivery city -> quote must be cleared instead of showing stale price
+      final cityField = find.byKey(const Key('delivery_address_city_field'));
+      await tester.scrollUntilVisible(
+        cityField,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(cityField, '');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('charges_total_amount')), findsNothing);
+    });
   });
 
   group('CustomerOrderDetailPage payment polling tests', () {
@@ -713,5 +745,146 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+        'reloads only for new notifications matching this orderId, never on mark-read or other orders',
+        (tester) async {
+      final notificationsRepo = _FakeNotificationsRepo([
+        AppNotification(
+          id: 'n-existing-1',
+          title: 'Order accepted',
+          body: 'Already seen',
+          targetRole: 'Customer',
+          isDirect: true,
+          read: false,
+          createdAtUtc: DateTime.utc(2026, 12, 12, 9),
+          orderId: 'ord-1',
+        ),
+        AppNotification(
+          id: 'n-existing-2',
+          title: 'Payment received',
+          body: 'Already seen 2',
+          targetRole: 'Customer',
+          isDirect: true,
+          read: false,
+          createdAtUtc: DateTime.utc(2026, 12, 12, 9, 5),
+          orderId: 'ord-1',
+        ),
+      ]);
+
+      final orderRepo = _FakeCustomerOrdersRepository(
+        detail: _sampleOrderDetail(status: OrderStatus.placed),
+        timeline: _sampleTimeline(status: OrderStatus.placed),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          appConfigProvider.overrideWithValue(
+            const AppConfig(apiBaseUrl: 'https://api.example'),
+          ),
+          authControllerProvider.overrideWith(_CustomerAuthController.new),
+          notificationsRepositoryProvider.overrideWithValue(notificationsRepo),
+          customerOrdersRepositoryProvider.overrideWithValue(orderRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Seed existing notifications BEFORE opening the order page
+      await container.read(notificationsControllerProvider.notifier).refresh();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: CustomerOrderDetailPage(orderId: 'ord-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(orderRepo.detailLoadCount, 1);
+
+      // Marking an existing notification read must NOT reload the order
+      await container
+          .read(notificationsControllerProvider.notifier)
+          .markRead('n-existing-1');
+      await tester.pumpAndSettle();
+      expect(orderRepo.detailLoadCount, 1);
+
+      // New notification for a different order must NOT reload ord-1
+      notificationsRepo.items = [
+        AppNotification(
+          id: 'n-other-order',
+          title: 'Order accepted',
+          body: 'Different order',
+          targetRole: 'Customer',
+          isDirect: true,
+          read: false,
+          createdAtUtc: DateTime.utc(2026, 12, 12, 10),
+          orderId: 'ord-999',
+        ),
+        ...notificationsRepo.items,
+      ];
+      await container.read(notificationsControllerProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(orderRepo.detailLoadCount, 1);
+
+      // New notification for ord-1 reloads exactly once
+      notificationsRepo.items = [
+        AppNotification(
+          id: 'n-this-order',
+          title: 'Order accepted',
+          body: 'Accepted!',
+          targetRole: 'Customer',
+          isDirect: true,
+          read: false,
+          createdAtUtc: DateTime.utc(2026, 12, 12, 10, 5),
+          orderId: 'ord-1',
+        ),
+        ...notificationsRepo.items,
+      ];
+      await container.read(notificationsControllerProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(orderRepo.detailLoadCount, 2);
+    });
   });
+}
+
+class _CustomerAuthController extends AuthController {
+  @override
+  AuthState build() {
+    return AuthState(
+      status: AuthStatus.authenticated,
+      session: AuthSession(
+        userId: 'cust-1',
+        email: 'customer@example.com',
+        role: UserRole.customer,
+        accessToken: 'tok',
+        refreshToken: 'ref',
+        accessTokenExpiresAtUtc: DateTime.utc(2027),
+      ),
+    );
+  }
+}
+
+class _FakeNotificationsRepo implements NotificationsRepository {
+  List<AppNotification> items;
+
+  _FakeNotificationsRepo(this.items);
+
+  @override
+  Future<List<AppNotification>> listMine() async => items;
+
+  @override
+  Future<void> markRead(String notificationId) async {
+    items = [
+      for (final item in items)
+        item.id == notificationId ? item.copyWith(read: true) : item,
+    ];
+  }
+
+  @override
+  Future<int> markAllRead() async {
+    items = [for (final item in items) item.copyWith(read: true)];
+    return items.length;
+  }
 }

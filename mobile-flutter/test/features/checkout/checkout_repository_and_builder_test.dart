@@ -1,17 +1,22 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tailorfit_mobile/core/config/app_config.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:tailorfit_mobile/features/checkout/data/datasources/checkout_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/checkout/data/repositories/checkout_repository_impl.dart';
 import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
+import 'package:tailorfit_mobile/features/checkout/domain/services/maps_platform_bridge.dart';
 import 'package:tailorfit_mobile/features/checkout/domain/services/place_order_request_builder.dart';
 import 'package:tailorfit_mobile/features/customer_orders/data/datasources/customer_orders_remote_datasource.dart';
 import 'package:tailorfit_mobile/features/customer_orders/data/repositories/customer_orders_repository_impl.dart';
+import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/customer_order_detail_page.dart';
 import 'package:tailorfit_mobile/features/customer_orders/presentation/widgets/paystack_webview_page.dart';
+import 'package:tailorfit_mobile/features/notifications/data/models/notification_models.dart';
 import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 
@@ -435,6 +440,115 @@ void main() {
           isFalse,
         );
       }
+    });
+
+    test('OrderChargeLineKind maps unknown values to neutral Additional charge',
+        () {
+      final unknown = OrderChargeLineKind.fromApi('InsuranceFee');
+      expect(unknown, OrderChargeLineKind.other);
+      expect(unknown.displayLabel, 'Additional charge');
+    });
+
+    test(
+        'NotificationModels parses orderId and tripId and preserves on copyWith',
+        () {
+      final item = NotificationModels.fromJson({
+        'id': 'n-1',
+        'userId': 'u-1',
+        'targetRole': 'Customer',
+        'title': 'Order accepted',
+        'body': 'Your tailor accepted the order.',
+        'read': false,
+        'createdAtUtc': '2026-12-12T10:00:00Z',
+        'orderId': 'ord-42',
+        'tripId': 'trip-7',
+      });
+      expect(item.orderId, 'ord-42');
+      expect(item.tripId, 'trip-7');
+      final readCopy = item.copyWith(read: true);
+      expect(readCopy.orderId, 'ord-42');
+      expect(readCopy.tripId, 'trip-7');
+      expect(readCopy.read, isTrue);
+    });
+
+    test(
+        'shouldRefreshCustomerOrderForNotification scopes by orderId with title fallback',
+        () {
+      // Exact orderId match reloads
+      expect(
+        shouldRefreshCustomerOrderForNotification(
+          currentOrderId: 'ord-1',
+          role: UserRole.customer,
+          title: 'Anything',
+          notificationOrderId: 'ord-1',
+        ),
+        isTrue,
+      );
+      // Different orderId does NOT reload even if title matches
+      expect(
+        shouldRefreshCustomerOrderForNotification(
+          currentOrderId: 'ord-1',
+          role: UserRole.customer,
+          title: 'Order accepted',
+          notificationOrderId: 'ord-2',
+        ),
+        isFalse,
+      );
+      // Null orderId falls back to title matching
+      expect(
+        shouldRefreshCustomerOrderForNotification(
+          currentOrderId: 'ord-1',
+          role: UserRole.customer,
+          title: 'Order accepted',
+          notificationOrderId: null,
+        ),
+        isTrue,
+      );
+      // Non-customer never refreshes customer detail
+      expect(
+        shouldRefreshCustomerOrderForNotification(
+          currentOrderId: 'ord-1',
+          role: UserRole.tailor,
+          title: 'Order accepted',
+          notificationOrderId: 'ord-1',
+        ),
+        isFalse,
+      );
+    });
+
+    test('MethodChannelMapsPlatformBridge verifies native iOS key before ready',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const channel = MethodChannel('tailorfit/maps');
+      final calls = <MethodCall>[];
+      var nativeReturn = false;
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return nativeReturn;
+      });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final bridge = MethodChannelMapsPlatformBridge();
+      const configWithKey = AppConfig(
+        apiBaseUrl: 'https://api.example',
+        googleMapsApiKey: 'test-ios-key',
+      );
+
+      // Native returns false -> not ready (safe fallback, no crash)
+      expect(await bridge.ensureReady(configWithKey), isFalse);
+      expect(calls.last.method, 'configureApiKey');
+      expect(calls.last.arguments, 'test-ios-key');
+
+      // Native confirms key configured -> ready
+      nativeReturn = true;
+      expect(await bridge.ensureReady(configWithKey), isTrue);
     });
   });
 }

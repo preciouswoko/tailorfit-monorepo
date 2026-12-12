@@ -9,6 +9,8 @@ class AppNotification {
   final bool isDirect;
   final bool read;
   final DateTime createdAtUtc;
+  final String? orderId;
+  final String? tripId;
 
   const AppNotification({
     required this.id,
@@ -18,6 +20,8 @@ class AppNotification {
     required this.isDirect,
     required this.read,
     required this.createdAtUtc,
+    this.orderId,
+    this.tripId,
   });
 
   AppNotification copyWith({bool? read}) {
@@ -29,6 +33,8 @@ class AppNotification {
       isDirect: isDirect,
       read: read ?? this.read,
       createdAtUtc: createdAtUtc,
+      orderId: orderId,
+      tripId: tripId,
     );
   }
 }

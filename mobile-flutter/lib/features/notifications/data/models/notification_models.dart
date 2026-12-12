@@ -10,13 +10,19 @@ abstract final class NotificationModels {
       isDirect: json['userId'] != null,
       read: json['read'] == true,
       createdAtUtc: parseDate(json['createdAtUtc']),
+      orderId: _nullableString(json['orderId']),
+      tripId: _nullableString(json['tripId']),
     );
   }
 
-  static List<AppNotification> listFromJson(List<dynamic> raw) => raw
-      .whereType<Map<String, dynamic>>()
-      .map(fromJson)
-      .toList();
+  static String? _nullableString(Object? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.toString().trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static List<AppNotification> listFromJson(List<dynamic> raw) =>
+      raw.whereType<Map<String, dynamic>>().map(fromJson).toList();
 
   static int markedFromJson(Map<String, dynamic> json) =>
       (json['marked'] as num?)?.toInt() ?? 0;
