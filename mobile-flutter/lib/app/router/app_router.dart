@@ -30,7 +30,11 @@ import '../../features/notifications/presentation/pages/notifications_page.dart'
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
 import '../../features/privacy/presentation/pages/privacy_page.dart';
+import '../../features/rider/domain/entities/rider_entities.dart';
+import '../../features/rider/presentation/pages/rider_handover_page.dart';
+import '../../features/rider/presentation/pages/rider_onboarding_page.dart';
 import '../../features/rider/presentation/pages/rider_shell_page.dart';
+import '../../features/rider/presentation/pages/rider_trip_detail_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
@@ -234,7 +238,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               state.extra is TailorDesign ? state.extra as TailorDesign : null,
         ),
       ),
-      GoRoute(path: '/rider', builder: (_, __) => const RiderShellPage()),
+      GoRoute(
+        path: '/rider',
+        builder: (_, state) => RiderShellPage(
+          initialTab: state.uri.queryParameters['tab'],
+          offerTripId: state.uri.queryParameters['offerTripId'],
+          orderId: state.uri.queryParameters['orderId'],
+        ),
+      ),
+      GoRoute(
+        path: '/rider/onboarding',
+        builder: (_, __) => const RiderOnboardingPage(),
+      ),
+      GoRoute(
+        path: '/rider/trips/:tripId',
+        builder: (_, state) => RiderTripDetailPage(
+          tripId: state.pathParameters['tripId']!,
+          initialTrip:
+              state.extra is RiderTrip ? state.extra as RiderTrip : null,
+        ),
+      ),
+      GoRoute(
+        path: '/rider/trips/:tripId/handover/:stage',
+        builder: (_, state) => RiderHandoverPage(
+          tripId: state.pathParameters['tripId']!,
+          stage: HandoverStage.tryFromApi(state.pathParameters['stage']) ??
+              HandoverStage.pickup,
+          initialTrip:
+              state.extra is RiderTrip ? state.extra as RiderTrip : null,
+        ),
+      ),
       GoRoute(
         path: '/profile/next-of-kin',
         builder: (_, __) => const NextOfKinPage(),

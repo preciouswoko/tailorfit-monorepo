@@ -11,7 +11,13 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TailorFit accesses your photo library so you can upload showcase photos, catalogue designs, and verification documents.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>TailorFit uses your location when you pin a delivery or fabric pickup address, or set your shop coordinates during tailor onboarding.</string>
+	<string>TailorFit uses your location when you pin a delivery or fabric pickup address, set your shop coordinates, or go online as a rider to receive nearby delivery jobs and share live trip arrival times.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>TailorFit uses your location while you are online as a rider or completing an active delivery trip so dispatch can assign nearby jobs and customers can track delivery arrival times even when you switch to a navigation app.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>GMSApiKey</key>
 	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>CFBundleDisplayName</key>

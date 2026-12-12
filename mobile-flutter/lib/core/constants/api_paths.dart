@@ -103,6 +103,26 @@ abstract final class ApiPaths {
   static const String payoutsMe = '/api/payouts/me';
   static const String payoutFabricInvoices = '/api/payouts/fabric-invoices';
 
+  static const String riderMe = '/api/riders/me';
+  static const String riderMeDocuments = '/api/riders/me/documents';
+  static String riderMeDocument(String documentId) =>
+      '/api/riders/me/documents/$documentId';
+  static const String riderMeKycSubmit = '/api/riders/me/kyc/submit';
+  static const String riderMeOnline = '/api/riders/me/online';
+  static const String riderMeOffline = '/api/riders/me/offline';
+  static const String riderMeLocation = '/api/riders/me/location';
+  static const String riderMeOffers = '/api/riders/me/offers';
+  static String riderMeOfferAccept(String offerId) =>
+      '/api/riders/me/offers/$offerId/accept';
+  static String riderMeOfferDecline(String offerId) =>
+      '/api/riders/me/offers/$offerId/decline';
+  static const String riderMeTrips = '/api/riders/me/trips';
+  static String riderMeTrip(String tripId) => '/api/riders/me/trips/$tripId';
+  static String riderMeTripHandoverPhoto(String tripId, String stage) =>
+      '/api/riders/me/trips/$tripId/handovers/$stage/photo';
+  static String riderMeTripHandover(String tripId, String stage) =>
+      '/api/riders/me/trips/$tripId/handovers/$stage';
+
   static const String supportTickets = '/api/support/tickets';
 
   static const String realtimeHub = '/hubs/tailorfit';

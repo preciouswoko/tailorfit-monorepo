@@ -39,10 +39,18 @@ abstract final class NotificationRouteResolver {
   static const String tailorOrdersNewRoute = '/tailor?tab=orders&segment=new';
   static const String tailorOrdersInProgressRoute =
       '/tailor?tab=orders&segment=in_progress';
+  static const String riderTripsRoute = '/rider?tab=trips';
+  static String riderTripDetailRoute(String tripId) => '/rider/trips/$tripId';
+  static String riderOfferHighlightRoute(String tripId) =>
+      '/rider?tab=trips&offerTripId=${Uri.encodeQueryComponent(tripId)}';
+  static String riderOrderLookupRoute(String orderId) =>
+      '/rider?tab=trips&orderId=${Uri.encodeQueryComponent(orderId)}';
 
   static const String measurementReminderTitle =
       'Time to update your measurements';
   static const String newOrderTitle = 'New order';
+  static const String riderNewJobTitle = 'New delivery job';
+  static const String riderTripReassignedTitle = 'Trip reassigned';
 
   static const Set<String> securityAlertTitles = {
     'New device signed in',
@@ -123,10 +131,33 @@ abstract final class NotificationRouteResolver {
     return customerOrderRefreshTitles.contains(title.trim());
   }
 
+  static bool isRiderOfferNotification(String? title, UserRole? role) {
+    if (role != UserRole.rider || title == null) return false;
+    return title.trim().toLowerCase() == riderNewJobTitle.toLowerCase();
+  }
+
+  static bool isRiderTripRefreshNotification({
+    required UserRole? role,
+    required String? title,
+    String? tripId,
+    String? orderId,
+  }) {
+    if (role != UserRole.rider) return false;
+    if ((tripId?.trim().isNotEmpty ?? false) ||
+        (orderId?.trim().isNotEmpty ?? false)) {
+      return true;
+    }
+    final normalized = title?.trim().toLowerCase();
+    return normalized == riderNewJobTitle.toLowerCase() ||
+        normalized == riderTripReassignedTitle.toLowerCase() ||
+        normalized == 'new trip assigned';
+  }
+
   static String? routeForTitle(
     String? title,
     UserRole? role, {
     String? orderId,
+    String? tripId,
   }) {
     final normalized = title?.trim();
     if (normalized != null && securityAlertTitles.contains(normalized)) {
@@ -152,6 +183,31 @@ abstract final class NotificationRouteResolver {
           customerOrderRefreshTitles.contains(normalized)) {
         return customerOrdersRoute;
       }
+      return null;
+    }
+
+    if (role == UserRole.rider) {
+      final trimmedTripId = tripId?.trim();
+      final trimmedOrderId = orderId?.trim();
+      final isNewJob = normalized != null &&
+          normalized.toLowerCase() == riderNewJobTitle.toLowerCase();
+
+      if (trimmedTripId != null && trimmedTripId.isNotEmpty) {
+        if (isNewJob) {
+          return riderOfferHighlightRoute(trimmedTripId);
+        }
+        return riderTripDetailRoute(trimmedTripId);
+      }
+      if (isNewJob) {
+        return riderTripsRoute;
+      }
+      if (trimmedOrderId != null && trimmedOrderId.isNotEmpty) {
+        return riderOrderLookupRoute(trimmedOrderId);
+      }
+      if (normalized != null &&
+          normalized.toLowerCase() == riderTripReassignedTitle.toLowerCase()) {
+        return riderTripsRoute;
+      }
     }
 
     return null;
@@ -163,10 +219,12 @@ abstract final class NotificationRouteResolver {
   ) {
     final title = payload['title'] ?? payload['Title'];
     final orderId = payload['orderId'] ?? payload['OrderId'];
+    final tripId = payload['tripId'] ?? payload['TripId'];
     return routeForTitle(
       title?.toString(),
       role,
       orderId: orderId?.toString(),
+      tripId: tripId?.toString(),
     );
   }
 }

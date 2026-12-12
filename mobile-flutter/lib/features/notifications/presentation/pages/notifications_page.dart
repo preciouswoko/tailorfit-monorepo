@@ -70,9 +70,12 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       notification.title,
       role,
       orderId: notification.orderId,
+      tripId: notification.tripId,
     );
     if (route != null) {
-      if (route.startsWith('/tailor?') || route.startsWith('/customer?')) {
+      if (route.startsWith('/tailor?') ||
+          route.startsWith('/customer?') ||
+          route.startsWith('/rider?')) {
         context.go(route);
       } else {
         context.push(route);
