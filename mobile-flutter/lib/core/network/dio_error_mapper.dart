@@ -44,9 +44,9 @@ abstract final class DioErrorMapper {
           serverMessage ?? 'Your session has expired. Please sign in again.',
         );
       case 402:
-        return QuotaExceededFailure(
+        return PaymentRequiredFailure(
           serverMessage ??
-              'You have used all of your free scans for this month. Enter your measurements manually or try again next month.',
+              'You have used all of your free scans for this month. Upgrade to Premium or enter your measurements manually.',
         );
       case 403:
         return ForbiddenFailure(

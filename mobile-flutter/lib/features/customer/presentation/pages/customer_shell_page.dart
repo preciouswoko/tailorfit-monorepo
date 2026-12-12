@@ -17,6 +17,7 @@ import '../../../measure/presentation/pages/measure_tab_page.dart';
 import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../premium/presentation/state/premium_providers.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 
 class CustomerShellPage extends ConsumerStatefulWidget {
@@ -92,6 +93,13 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
               .read(customerOrdersListControllerProvider.notifier)
               .refresh(silent: true);
         }
+        if (NotificationRouteResolver.isCustomerPremiumRefreshTitle(
+          title,
+          role,
+        )) {
+          ref.read(premiumStatusProvider.notifier).refresh(silent: true);
+          ref.read(scanQuotaProvider.notifier).refresh(silent: true);
+        }
       });
     } catch (_) {
       // Firebase is optional in local/widget-test environments.
@@ -104,6 +112,8 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
       ref
           .read(customerOrdersListControllerProvider.notifier)
           .refresh(silent: true);
+      ref.read(premiumStatusProvider.notifier).refresh(silent: true);
+      ref.read(scanQuotaProvider.notifier).refresh(silent: true);
     }
   }
 
@@ -117,6 +127,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
   void _handleNotificationsUpdate(NotificationsState next) {
     final role = ref.read(authControllerProvider).session?.role;
     var shouldRefreshOrders = false;
+    var shouldRefreshPremium = false;
     for (final item in next.items) {
       final isNew = _seenNotificationIds.add(item.id);
       if (!isNew) continue;
@@ -127,11 +138,21 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
       )) {
         shouldRefreshOrders = true;
       }
+      if (NotificationRouteResolver.isCustomerPremiumRefreshTitle(
+        item.title,
+        role,
+      )) {
+        shouldRefreshPremium = true;
+      }
     }
     if (shouldRefreshOrders) {
       ref
           .read(customerOrdersListControllerProvider.notifier)
           .refresh(silent: true);
+    }
+    if (shouldRefreshPremium) {
+      ref.read(premiumStatusProvider.notifier).refresh(silent: true);
+      ref.read(scanQuotaProvider.notifier).refresh(silent: true);
     }
   }
 
@@ -204,14 +225,41 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
   }
 }
 
-class _CustomerProfileFooter extends StatelessWidget {
+class _CustomerProfileFooter extends ConsumerWidget {
   const _CustomerProfileFooter();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final premiumAsync = ref.watch(premiumStatusProvider);
+    final premiumSubtitle = premiumAsync.when(
+      data: (sub) => sub.profileSubtitle,
+      loading: () => 'Checking membership status...',
+      error: (_, __) => 'Manage TailorFit Premium',
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Card(
+          child: ListTile(
+            key: const Key('profile_premium_tile'),
+            leading: const Icon(
+              Icons.workspace_premium_rounded,
+              color: AppColors.gold,
+            ),
+            title: Text(
+              'TailorFit Premium',
+              style: AppTextStyles.label(fontSize: 15),
+            ),
+            subtitle: Text(
+              premiumSubtitle,
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+            onTap: () => context.push('/customer/premium'),
+          ),
+        ),
+        const SizedBox(height: 12),
         Card(
           child: ListTile(
             key: const Key('profile_delivery_code_tile'),

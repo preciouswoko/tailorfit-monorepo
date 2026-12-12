@@ -23,6 +23,9 @@ import 'package:tailorfit_mobile/features/legal/presentation/state/legal_provide
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/widgets/notification_bell_button.dart';
+import 'package:tailorfit_mobile/features/premium/domain/entities/premium_entities.dart';
+import 'package:tailorfit_mobile/features/premium/domain/repositories/premium_repository.dart';
+import 'package:tailorfit_mobile/features/premium/presentation/state/premium_providers.dart';
 import 'package:tailorfit_mobile/features/rider/domain/entities/rider_entities.dart';
 import 'package:tailorfit_mobile/features/rider/domain/repositories/rider_repository.dart';
 import 'package:tailorfit_mobile/features/rider/domain/services/rider_location_service.dart';
@@ -401,6 +404,42 @@ class _EmptyRiderRepository implements RiderRepository {
   }) async {}
 }
 
+class _EmptyPremiumRepository implements PremiumRepository {
+  const _EmptyPremiumRepository();
+
+  @override
+  Future<PremiumSubscription> getMySubscription() async =>
+      const PremiumSubscription(
+        isPremium: false,
+        status: PremiumStatus.none,
+        available: false,
+        priceMinor: 250000,
+        currency: 'NGN',
+        freeScansPerMonth: 3,
+        canCancel: false,
+        hasPendingCheckout: false,
+      );
+
+  @override
+  Future<ScanQuota> getMyScanQuota() async => ScanQuota(
+        isPremium: false,
+        freeScansPerMonth: 3,
+        extraScansThisMonth: 0,
+        usedThisMonth: 0,
+        remaining: 3,
+        resetsAtUtc: DateTime.utc(2027, 1, 1),
+      );
+
+  @override
+  Future<PremiumCheckout> startCheckout() => throw UnimplementedError();
+
+  @override
+  Future<PremiumSubscription> cancelRenewal() => throw UnimplementedError();
+
+  @override
+  Future<PremiumManageLink> getManageLink() => throw UnimplementedError();
+}
+
 const _status = DueDiligenceStatus(
   userId: 'u-1',
   role: 'Customer',
@@ -425,6 +464,8 @@ void main() {
               .overrideWithValue(const _EmptyCatalogueRepository()),
           customerOrdersRepositoryProvider
               .overrideWithValue(const _EmptyCustomerOrdersRepository()),
+          premiumRepositoryProvider
+              .overrideWithValue(const _EmptyPremiumRepository()),
           measurementSetsProvider
               .overrideWith((ref) async => const <MeasurementSetSummary>[]),
           myScansProvider.overrideWith((ref) async => const <ScanResult>[]),

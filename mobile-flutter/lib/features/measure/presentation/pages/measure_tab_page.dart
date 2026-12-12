@@ -6,6 +6,10 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../premium/domain/entities/premium_entities.dart';
+import '../../../premium/presentation/state/premium_providers.dart';
+import '../../../premium/presentation/widgets/scan_quota_banner.dart';
+import '../../../premium/presentation/widgets/scan_quota_limit_sheet.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/estimate_badge.dart';
@@ -46,6 +50,8 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
           .read(measurementSetsProvider.future)
           .catchError((_) => const <MeasurementSetSummary>[]),
       ref.read(myScansProvider.future).catchError((_) => const <ScanResult>[]),
+      ref.read(scanQuotaProvider.notifier).refresh(silent: true),
+      ref.read(premiumStatusProvider.notifier).refresh(silent: true),
     ]);
   }
 
@@ -64,6 +70,8 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
     final completed = await context.push<bool>('/customer/measure/scan');
     if (!mounted) return;
     ref.invalidate(hasBodyScanConsentProvider);
+    await ref.read(scanQuotaProvider.notifier).refresh(silent: true);
+    if (!mounted) return;
     if (completed == true) {
       // Backend saves scan estimates to the oldest (first) measurement set.
       setState(() => _selectedSetId = null);
@@ -73,11 +81,23 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
     }
   }
 
+  Future<void> _openPremium() async {
+    await context.push('/customer/premium');
+    if (!mounted) return;
+    await Future.wait([
+      ref.read(premiumStatusProvider.notifier).refresh(silent: true),
+      ref.read(scanQuotaProvider.notifier).refresh(silent: true),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final setsAsync = ref.watch(measurementSetsProvider);
     final scansAsync = ref.watch(myScansProvider);
     final unit = ref.watch(measurementUnitProvider);
+    final quota = ref.watch(scanQuotaProvider).valueOrNull;
+    final premiumAvailable =
+        ref.watch(premiumStatusProvider).valueOrNull?.available ?? false;
 
     return RefreshIndicator(
       color: AppColors.oxblood,
@@ -92,14 +112,26 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
         ),
         data: (sets) {
           final selectedSet = _resolveSelectedSet(sets);
+          final quotaExhausted = quota?.isExhausted ?? false;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
               _MeasureHeroCard(
-                onQuickScan: _openQuickScan,
+                quota: quota,
+                onQuickScan: quotaExhausted ? null : _openQuickScan,
                 onManualEntry: () => _openManualEntry(existingSet: selectedSet),
                 hasExistingSet: selectedSet != null,
               ),
+              if (quota != null && quotaExhausted) ...[
+                const SizedBox(height: 12),
+                ScanQuotaLimitCard(
+                  resetsAtUtc: quota.resetsAtUtc,
+                  premiumAvailable: premiumAvailable,
+                  onUpgrade: premiumAvailable ? _openPremium : null,
+                  onEnterManually: () =>
+                      _openManualEntry(existingSet: selectedSet),
+                ),
+              ],
               const SizedBox(height: 20),
               if (sets.isEmpty)
                 EmptyStateView(
@@ -157,11 +189,13 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
 }
 
 class _MeasureHeroCard extends StatelessWidget {
-  final VoidCallback onQuickScan;
+  final ScanQuota? quota;
+  final VoidCallback? onQuickScan;
   final VoidCallback onManualEntry;
   final bool hasExistingSet;
 
   const _MeasureHeroCard({
+    this.quota,
     required this.onQuickScan,
     required this.onManualEntry,
     required this.hasExistingSet,
@@ -201,14 +235,23 @@ class _MeasureHeroCard extends StatelessWidget {
               fontSize: 13,
             ),
           ),
+          if (quota != null) ...[
+            const SizedBox(height: 12),
+            ScanQuotaLine(quota: quota!, darkSurface: true),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
                 child: ElevatedButton.icon(
+                  key: const Key('measure_quick_scan_button'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.champagne,
                     foregroundColor: AppColors.oxblood,
+                    disabledBackgroundColor:
+                        AppColors.champagne.withValues(alpha: 0.35),
+                    disabledForegroundColor:
+                        AppColors.ivory.withValues(alpha: 0.7),
                     minimumSize: const Size.fromHeight(46),
                   ),
                   onPressed: onQuickScan,

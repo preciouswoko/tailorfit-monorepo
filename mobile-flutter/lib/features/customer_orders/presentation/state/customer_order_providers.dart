@@ -15,7 +15,7 @@ import '../../data/datasources/customer_orders_remote_datasource.dart';
 import '../../data/repositories/customer_orders_repository_impl.dart';
 import '../../domain/entities/payment_entities.dart';
 import '../../domain/repositories/customer_orders_repository.dart';
-import '../widgets/paystack_webview_page.dart';
+import '../../../../shared/widgets/paystack_webview_page.dart';
 
 final customerOrdersRepositoryProvider =
     Provider<CustomerOrdersRepository>((ref) {

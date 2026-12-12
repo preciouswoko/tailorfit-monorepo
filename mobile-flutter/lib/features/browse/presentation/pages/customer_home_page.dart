@@ -6,6 +6,8 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../premium/presentation/state/premium_providers.dart';
+import '../../../premium/presentation/widgets/premium_home_widgets.dart';
 import '../../domain/entities/catalogue_entities.dart';
 import '../state/catalogue_providers.dart';
 import '../widgets/design_card.dart';
@@ -26,6 +28,7 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
   Widget build(BuildContext context) {
     final bestSellersAsync = ref.watch(bestSellersProvider(_selectedCategory));
     final tailorsAsync = ref.watch(featuredTailorsProvider);
+    final premiumSub = ref.watch(premiumStatusProvider).valueOrNull;
 
     return RefreshIndicator(
       color: AppColors.oxblood,
@@ -35,6 +38,7 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
         await Future.wait([
           ref.read(bestSellersProvider(_selectedCategory).future),
           ref.read(featuredTailorsProvider.future),
+          ref.read(premiumStatusProvider.notifier).refresh(silent: true),
         ]);
       },
       child: CustomScrollView(
@@ -43,10 +47,24 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
               child: _HeroBanner(
+                isPremium: premiumSub?.isPremium == true,
+                onPremiumTap: () => context.push('/customer/premium'),
                 onSearchTap: widget.onOpenMarket,
               ),
             ),
           ),
+          if (premiumSub != null &&
+              !premiumSub.isPremium &&
+              premiumSub.available)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: PremiumUpgradeCard(
+                  subscription: premiumSub,
+                  onUpgrade: () => context.push('/customer/premium'),
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: SizedBox(
               height: 48,
@@ -210,9 +228,15 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
 }
 
 class _HeroBanner extends StatelessWidget {
+  final bool isPremium;
+  final VoidCallback? onPremiumTap;
   final VoidCallback? onSearchTap;
 
-  const _HeroBanner({this.onSearchTap});
+  const _HeroBanner({
+    this.isPremium = false,
+    this.onPremiumTap,
+    this.onSearchTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -225,13 +249,20 @@ class _HeroBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'BESPOKE TAILORING',
-            style: AppTextStyles.label(
-              fontSize: 11,
-              color: AppColors.champagne,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'BESPOKE TAILORING',
+                  style: AppTextStyles.label(
+                    fontSize: 11,
+                    color: AppColors.champagne,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (isPremium) PremiumGreetingBadge(onTap: onPremiumTap),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
