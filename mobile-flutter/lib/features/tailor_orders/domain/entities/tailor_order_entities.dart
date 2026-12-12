@@ -1,0 +1,676 @@
+import '../../../measure/domain/entities/measurement_entities.dart';
+
+/// Order list group filter matching `OrderGroup` in `contracts/openapi.yaml`.
+enum OrderGroup {
+  inProgress('InProgress'),
+  completed('Completed'),
+  cancelled('Cancelled');
+
+  final String apiValue;
+  const OrderGroup(this.apiValue);
+
+  static OrderGroup fromApi(String? raw) {
+    for (final value in values) {
+      if (value.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) {
+        return value;
+      }
+    }
+    return OrderGroup.inProgress;
+  }
+}
+
+/// Segments shown in the Tailor Orders tab.
+enum TailorOrderSegment {
+  newOrders('new', 'New'),
+  inProgress('in_progress', 'In progress'),
+  completed('completed', 'Completed'),
+  cancelled('cancelled', 'Cancelled');
+
+  final String queryValue;
+  final String label;
+  const TailorOrderSegment(this.queryValue, this.label);
+
+  static TailorOrderSegment? fromQuery(String? raw) {
+    if (raw == null) return null;
+    final normalized = raw.trim().toLowerCase();
+    for (final segment in values) {
+      if (segment.queryValue == normalized) return segment;
+    }
+    return null;
+  }
+}
+
+/// Order lifecycle status matching `OrderStatus` in `contracts/openapi.yaml`.
+enum OrderStatus {
+  placed('Placed', 'New, waiting for you'),
+  accepted('Accepted', 'Waiting for payment'),
+  paid('Paid', 'Paid'),
+  materialPickup('MaterialPickup', 'Rider collecting the fabric'),
+  materialReceived('MaterialReceived', 'Fabric with you'),
+  timelineIssued('TimelineIssued', 'Date set'),
+  cutting('Cutting', 'Cutting'),
+  sewing('Sewing', 'Sewing'),
+  fittingQc('FittingQC', 'Fitting and QC'),
+  readyForPickup('ReadyForPickup', 'Ready'),
+  outForDelivery('OutForDelivery', 'With the rider'),
+  delivered('Delivered', 'Delivered'),
+  completed('Completed', 'Completed'),
+  cancelled('Cancelled', 'Cancelled'),
+  disputed('Disputed', 'On hold'),
+  rework('Rework', 'Changes requested');
+
+  final String apiValue;
+  final String plainLabel;
+  const OrderStatus(this.apiValue, this.plainLabel);
+
+  static OrderStatus? tryFromApi(String? raw) {
+    if (raw == null) return null;
+    final normalized = raw.trim().toLowerCase();
+    for (final status in values) {
+      if (status.apiValue.toLowerCase() == normalized) return status;
+    }
+    return null;
+  }
+
+  static OrderStatus fromApi(String? raw) =>
+      tryFromApi(raw) ?? OrderStatus.placed;
+
+  /// True once the fabric is with the tailor and the order can no longer be cancelled.
+  bool get isPostFabricReceived => switch (this) {
+        OrderStatus.materialReceived ||
+        OrderStatus.timelineIssued ||
+        OrderStatus.cutting ||
+        OrderStatus.sewing ||
+        OrderStatus.fittingQc ||
+        OrderStatus.readyForPickup ||
+        OrderStatus.outForDelivery ||
+        OrderStatus.delivered ||
+        OrderStatus.completed ||
+        OrderStatus.rework =>
+          true,
+        _ => false,
+      };
+}
+
+/// Actor who triggered an `OrderEvent`.
+enum OrderActor {
+  customer('Customer', 'Customer'),
+  tailor('Tailor', 'You'),
+  rider('Rider', 'Rider'),
+  admin('Admin', 'TailorFit Support'),
+  system('System', 'System');
+
+  final String apiValue;
+  final String displayLabel;
+  const OrderActor(this.apiValue, this.displayLabel);
+
+  static OrderActor fromApi(String? raw) {
+    for (final actor in values) {
+      if (actor.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) {
+        return actor;
+      }
+    }
+    return OrderActor.system;
+  }
+}
+
+/// Delivery mode matching `DeliveryMethod` in `contracts/openapi.yaml`.
+enum DeliveryMethod {
+  delivery('Delivery', 'Rider delivery'),
+  selfPickup('SelfPickup', 'Customer collects from you');
+
+  final String apiValue;
+  final String label;
+  const DeliveryMethod(this.apiValue, this.label);
+
+  static DeliveryMethod fromApi(String? raw) {
+    for (final m in values) {
+      if (m.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) return m;
+    }
+    return DeliveryMethod.delivery;
+  }
+}
+
+class OrderSummary {
+  final String orderId;
+  final String? designId;
+  final String title;
+  final OrderStatus status;
+  final OrderGroup group;
+  final int priceMinor;
+  final String currency;
+  final DateTime? completionDate;
+  final DateTime placedAtUtc;
+  final DateTime updatedAtUtc;
+
+  const OrderSummary({
+    required this.orderId,
+    this.designId,
+    required this.title,
+    required this.status,
+    required this.group,
+    required this.priceMinor,
+    required this.currency,
+    this.completionDate,
+    required this.placedAtUtc,
+    required this.updatedAtUtc,
+  });
+}
+
+class OrderPage {
+  final List<OrderSummary> items;
+  final int page;
+  final int pageSize;
+  final int total;
+
+  const OrderPage({
+    required this.items,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+  });
+
+  bool get hasMore => page * pageSize < total;
+}
+
+class OrderEvent {
+  final int sequence;
+  final OrderStatus? fromStatus;
+  final OrderStatus toStatus;
+  final OrderActor actor;
+  final String? reason;
+  final DateTime occurredAtUtc;
+
+  const OrderEvent({
+    required this.sequence,
+    this.fromStatus,
+    required this.toStatus,
+    required this.actor,
+    this.reason,
+    required this.occurredAtUtc,
+  });
+}
+
+/// Frozen measurement snapshot attached to an order. Kept in memory only (NDPA).
+class OrderMeasurements {
+  final String versionId;
+  final String setId;
+  final int number;
+  final bool isEstimate;
+  final MeasurementValues values;
+  final String? notes;
+
+  const OrderMeasurements({
+    required this.versionId,
+    required this.setId,
+    required this.number,
+    required this.isEstimate,
+    required this.values,
+    this.notes,
+  });
+}
+
+class OrderTimeline {
+  final String orderId;
+  final String title;
+  final OrderStatus status;
+  final int priceMinor;
+  final String currency;
+  final bool requiresMaterialPickup;
+  final DateTime? completionDate;
+  final List<OrderStatus> nextActions;
+  final List<OrderEvent> events;
+
+  const OrderTimeline({
+    required this.orderId,
+    required this.title,
+    required this.status,
+    required this.priceMinor,
+    required this.currency,
+    required this.requiresMaterialPickup,
+    this.completionDate,
+    required this.nextActions,
+    required this.events,
+  });
+
+  /// True once the fabric is with the tailor (including disputes raised afterward).
+  bool get tailorHasFabric {
+    if (status.isPostFabricReceived) return true;
+    if (status == OrderStatus.disputed) {
+      return events.any((e) => e.toStatus.isPostFabricReceived);
+    }
+    return false;
+  }
+
+  /// Most recent reason recorded for Rework, when the order is in Rework.
+  String? get latestReworkReason {
+    if (status != OrderStatus.rework) return null;
+    for (final event in events.reversed) {
+      if (event.toStatus == OrderStatus.rework &&
+          event.reason != null &&
+          event.reason!.trim().isNotEmpty) {
+        return event.reason!.trim();
+      }
+    }
+    return null;
+  }
+}
+
+/// Tailor-visible order detail. Never includes customer addresses or charges.
+class OrderDetail {
+  final String orderId;
+  final String? designId;
+  final String tailorId;
+  final String title;
+  final OrderStatus status;
+  final OrderGroup group;
+  final int priceMinor;
+  final String currency;
+  final bool requiresMaterialPickup;
+  final DeliveryMethod deliveryMethod;
+  final DateTime? completionDate;
+  final DateTime placedAtUtc;
+  final String? notes;
+  final OrderMeasurements? measurements;
+  final List<OrderStatus> nextActions;
+  final List<OrderEvent> events;
+
+  const OrderDetail({
+    required this.orderId,
+    this.designId,
+    required this.tailorId,
+    required this.title,
+    required this.status,
+    required this.group,
+    required this.priceMinor,
+    required this.currency,
+    required this.requiresMaterialPickup,
+    required this.deliveryMethod,
+    this.completionDate,
+    required this.placedAtUtc,
+    this.notes,
+    this.measurements,
+    required this.nextActions,
+    required this.events,
+  });
+
+  OrderDetail withTimeline(OrderTimeline timeline) {
+    return OrderDetail(
+      orderId: orderId,
+      designId: designId,
+      tailorId: tailorId,
+      title: timeline.title.isNotEmpty ? timeline.title : title,
+      status: timeline.status,
+      group: group,
+      priceMinor: timeline.priceMinor,
+      currency: timeline.currency,
+      requiresMaterialPickup: timeline.requiresMaterialPickup,
+      deliveryMethod: deliveryMethod,
+      completionDate: timeline.completionDate,
+      placedAtUtc: placedAtUtc,
+      notes: notes,
+      measurements: measurements,
+      nextActions: timeline.nextActions,
+      events: timeline.events,
+    );
+  }
+}
+
+class OrderTransitionRequest {
+  final OrderStatus to;
+  final String? reason;
+  final DateTime? completionDate;
+
+  const OrderTransitionRequest({
+    required this.to,
+    this.reason,
+    this.completionDate,
+  });
+
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{'to': to.apiValue};
+    if (reason != null && reason!.trim().isNotEmpty) {
+      map['reason'] = reason!.trim();
+    }
+    if (completionDate != null) {
+      final y = completionDate!.year.toString().padLeft(4, '0');
+      final m = completionDate!.month.toString().padLeft(2, '0');
+      final d = completionDate!.day.toString().padLeft(2, '0');
+      map['completionDate'] = '$y-$m-$d';
+    }
+    return map;
+  }
+}
+
+enum TripKind {
+  materialPickup('MaterialPickup', 'Fabric collection'),
+  delivery('Delivery', 'Garment pickup');
+
+  final String apiValue;
+  final String label;
+  const TripKind(this.apiValue, this.label);
+
+  static TripKind fromApi(String? raw) {
+    for (final k in values) {
+      if (k.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) return k;
+    }
+    return TripKind.delivery;
+  }
+}
+
+enum TripStage {
+  findingRider('FindingRider'),
+  headingToPickup('HeadingToPickup'),
+  headingToDropoff('HeadingToDropoff'),
+  handedOver('HandedOver'),
+  completed('Completed'),
+  cancelled('Cancelled');
+
+  final String apiValue;
+  const TripStage(this.apiValue);
+
+  static TripStage fromApi(String? raw) {
+    for (final s in values) {
+      if (s.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) return s;
+    }
+    return TripStage.findingRider;
+  }
+}
+
+class TripEta {
+  final String toward;
+  final int distanceMeters;
+  final int durationSeconds;
+  final DateTime arrivesAtUtc;
+  final String source;
+
+  const TripEta({
+    required this.toward,
+    required this.distanceMeters,
+    required this.durationSeconds,
+    required this.arrivesAtUtc,
+    required this.source,
+  });
+
+  /// Human-readable arrival string ("Rider arrives in about 6 min").
+  String arrivalLabel({DateTime? nowUtc}) {
+    final now = (nowUtc ?? DateTime.now().toUtc()).toUtc();
+    final diffSeconds = arrivesAtUtc.toUtc().difference(now).inSeconds;
+    final effectiveSeconds = diffSeconds > 0 ? diffSeconds : durationSeconds;
+    final minutes = (effectiveSeconds / 60).ceil().clamp(1, 999);
+    return 'Rider arrives in about $minutes min';
+  }
+}
+
+class TripHandover {
+  final String stage;
+  final DateTime recordedAtUtc;
+  final String? photoUrl;
+
+  const TripHandover({
+    required this.stage,
+    required this.recordedAtUtc,
+    this.photoUrl,
+  });
+}
+
+class TripTracking {
+  final String tripId;
+  final TripKind kind;
+  final String status;
+  final TripStage stage;
+  final String? riderVehicleType;
+  final String? handoverCode;
+  final TripEta? eta;
+  final DateTime? pickedUpAtUtc;
+  final DateTime? completedAtUtc;
+  final List<TripHandover> handovers;
+
+  const TripTracking({
+    required this.tripId,
+    required this.kind,
+    required this.status,
+    required this.stage,
+    this.riderVehicleType,
+    this.handoverCode,
+    this.eta,
+    this.pickedUpAtUtc,
+    this.completedAtUtc,
+    required this.handovers,
+  });
+
+  bool get shouldShowHandoverCode {
+    if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
+    if (!isActive) return false;
+    if (kind == TripKind.delivery &&
+        (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get isActive =>
+      stage != TripStage.handedOver &&
+      stage != TripStage.completed &&
+      stage != TripStage.cancelled;
+
+  TripTracking copyWith({
+    TripStage? stage,
+    TripEta? eta,
+    bool replaceEta = false,
+  }) {
+    return TripTracking(
+      tripId: tripId,
+      kind: kind,
+      status: status,
+      stage: stage ?? this.stage,
+      riderVehicleType: riderVehicleType,
+      handoverCode: handoverCode,
+      eta: replaceEta ? eta : (eta ?? this.eta),
+      pickedUpAtUtc: pickedUpAtUtc,
+      completedAtUtc: completedAtUtc,
+      handovers: handovers,
+    );
+  }
+}
+
+class OrderTracking {
+  final String orderId;
+  final String orderStatus;
+  final List<TripTracking> trips;
+  final bool customerPinRequired;
+
+  const OrderTracking({
+    required this.orderId,
+    required this.orderStatus,
+    required this.trips,
+    this.customerPinRequired = true,
+  });
+
+  bool get hasActiveTrip => trips.any((t) => t.isActive);
+
+  OrderTracking applyLocationEvent(TripLocationEvent event) {
+    if (event.orderId != orderId) return this;
+    var changed = false;
+    final updatedTrips = trips.map((trip) {
+      if (trip.tripId != event.tripId) return trip;
+      changed = true;
+      return trip.copyWith(
+        stage: TripStage.fromApi(event.stage),
+        eta: event.eta,
+        replaceEta: true,
+      );
+    }).toList();
+    if (!changed) return this;
+    return OrderTracking(
+      orderId: orderId,
+      orderStatus: orderStatus,
+      trips: updatedTrips,
+      customerPinRequired: customerPinRequired,
+    );
+  }
+}
+
+class TripLocationEvent {
+  final String orderId;
+  final String tripId;
+  final TripKind kind;
+  final String stage;
+  final DateTime recordedAtUtc;
+  final TripEta? eta;
+
+  const TripLocationEvent({
+    required this.orderId,
+    required this.tripId,
+    required this.kind,
+    required this.stage,
+    required this.recordedAtUtc,
+    this.eta,
+  });
+}
+
+/// UI specification for each server-advertised transition in `nextActions`.
+class TailorTransitionActionSpec {
+  final OrderStatus target;
+  final String buttonLabel;
+  final String confirmTitle;
+  final String confirmMessage;
+  final bool requiresReason;
+  final List<String> quickReasons;
+  final bool requiresCompletionDate;
+  final bool isDestructive;
+  final String? postSuccessNotice;
+
+  const TailorTransitionActionSpec({
+    required this.target,
+    required this.buttonLabel,
+    required this.confirmTitle,
+    required this.confirmMessage,
+    this.requiresReason = false,
+    this.quickReasons = const [],
+    this.requiresCompletionDate = false,
+    this.isDestructive = false,
+    this.postSuccessNotice,
+  });
+
+  static TailorTransitionActionSpec forMove({
+    required OrderStatus currentStatus,
+    required OrderStatus target,
+  }) {
+    switch (target) {
+      case OrderStatus.accepted:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.accepted,
+          buttonLabel: 'Accept order',
+          confirmTitle: 'Accept this order?',
+          confirmMessage:
+              'Accepting lets the customer pay for this order. Do not start work until the status shows Paid.',
+          postSuccessNotice:
+              "The customer can now pay. Don't start until the order shows Paid.",
+        );
+      case OrderStatus.cancelled:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.cancelled,
+          buttonLabel: 'Decline',
+          confirmTitle: 'Decline order',
+          confirmMessage: 'Tell the customer why you cannot take this order.',
+          requiresReason: true,
+          quickReasons: [
+            'Fully booked',
+            "Can't make this design",
+            'Other',
+          ],
+          isDestructive: true,
+        );
+      case OrderStatus.timelineIssued:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.timelineIssued,
+          buttonLabel: 'Set completion date',
+          confirmTitle: 'Set completion date',
+          confirmMessage:
+              'Choose when this garment will be ready (after today and within 365 days).',
+          requiresCompletionDate: true,
+        );
+      case OrderStatus.materialReceived:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.materialReceived,
+          buttonLabel: 'Fabric received',
+          confirmTitle: 'Confirm fabric received?',
+          confirmMessage:
+              'Confirm that the customer has brought the fabric to you.',
+        );
+      case OrderStatus.cutting:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.cutting,
+          buttonLabel: 'Start cutting',
+          confirmTitle: 'Move to Cutting?',
+          confirmMessage: 'Let the customer know you have started cutting.',
+        );
+      case OrderStatus.sewing:
+        if (currentStatus == OrderStatus.fittingQc) {
+          return const TailorTransitionActionSpec(
+            target: OrderStatus.sewing,
+            buttonLabel: 'Back to sewing',
+            confirmTitle: 'Send back to sewing',
+            confirmMessage: 'Add a short note explaining the adjustment.',
+            requiresReason: true,
+          );
+        }
+        if (currentStatus == OrderStatus.rework) {
+          return const TailorTransitionActionSpec(
+            target: OrderStatus.sewing,
+            buttonLabel: 'Start the changes',
+            confirmTitle: 'Start the requested changes?',
+            confirmMessage:
+                'Move this order back into sewing to complete the customer changes.',
+          );
+        }
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.sewing,
+          buttonLabel: 'Start sewing',
+          confirmTitle: 'Move to Sewing?',
+          confirmMessage: 'Let the customer know sewing has started.',
+        );
+      case OrderStatus.fittingQc:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.fittingQc,
+          buttonLabel: 'Fitting and quality check',
+          confirmTitle: 'Move to Fitting and QC?',
+          confirmMessage:
+              'Confirm the garment is ready for fitting and quality check.',
+        );
+      case OrderStatus.readyForPickup:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.readyForPickup,
+          buttonLabel: 'Ready',
+          confirmTitle: 'Mark garment as ready?',
+          confirmMessage:
+              'Confirm the garment is finished and ready for collection.',
+        );
+      case OrderStatus.delivered:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.delivered,
+          buttonLabel: 'Customer collected it',
+          confirmTitle: 'Confirm customer collection?',
+          confirmMessage:
+              'Confirm the customer has collected the finished garment from you.',
+        );
+      case OrderStatus.disputed:
+        return const TailorTransitionActionSpec(
+          target: OrderStatus.disputed,
+          buttonLabel: 'Report a problem',
+          confirmTitle: 'Report a problem',
+          confirmMessage: 'The order pauses and our team will contact you.',
+          requiresReason: true,
+          isDestructive: true,
+        );
+      default:
+        return TailorTransitionActionSpec(
+          target: target,
+          buttonLabel: target.plainLabel,
+          confirmTitle: 'Update order status?',
+          confirmMessage: 'Move order to ${target.plainLabel}.',
+        );
+    }
+  }
+}

@@ -1,0 +1,194 @@
+import '../../../measure/data/models/measurement_models.dart';
+import '../../domain/entities/tailor_order_entities.dart';
+
+abstract final class TailorOrderModels {
+  static DateTime _parseDate(Object? raw) {
+    if (raw is String && raw.isNotEmpty) {
+      return DateTime.tryParse(raw)?.toUtc() ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  }
+
+  static DateTime? _parseNullableDate(Object? raw) {
+    if (raw is String && raw.isNotEmpty) {
+      return DateTime.tryParse(raw);
+    }
+    return null;
+  }
+
+  static int _toInt(Object? raw, {int fallback = 0}) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw) ?? fallback;
+    return fallback;
+  }
+
+  static OrderSummary parseSummary(Map<String, dynamic> json) {
+    return OrderSummary(
+      orderId: (json['orderId'] ?? '').toString(),
+      designId: json['designId'] as String?,
+      title: (json['title'] ?? '').toString(),
+      status: OrderStatus.fromApi(json['status']?.toString()),
+      group: OrderGroup.fromApi(json['group']?.toString()),
+      priceMinor: _toInt(json['priceMinor']),
+      currency: (json['currency'] ?? 'NGN').toString(),
+      completionDate: _parseNullableDate(json['completionDate']),
+      placedAtUtc: _parseDate(json['placedAtUtc']),
+      updatedAtUtc: _parseDate(json['updatedAtUtc']),
+    );
+  }
+
+  static OrderPage parsePage(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return OrderPage(
+      items:
+          rawItems.whereType<Map<String, dynamic>>().map(parseSummary).toList(),
+      page: _toInt(json['page'], fallback: 1),
+      pageSize: _toInt(json['pageSize'], fallback: 20),
+      total: _toInt(json['total']),
+    );
+  }
+
+  static OrderEvent parseEvent(Map<String, dynamic> json) {
+    return OrderEvent(
+      sequence: _toInt(json['sequence'], fallback: 1),
+      fromStatus: OrderStatus.tryFromApi(json['fromStatus']?.toString()),
+      toStatus: OrderStatus.fromApi(json['toStatus']?.toString()),
+      actor: OrderActor.fromApi(json['actor']?.toString()),
+      reason: json['reason'] as String?,
+      occurredAtUtc: _parseDate(json['occurredAtUtc']),
+    );
+  }
+
+  static List<OrderStatus> _parseNextActions(Object? raw) {
+    if (raw is! List) return const [];
+    final actions = <OrderStatus>[];
+    for (final item in raw) {
+      final parsed = OrderStatus.tryFromApi(item?.toString());
+      if (parsed != null) actions.add(parsed);
+    }
+    return actions;
+  }
+
+  static OrderTimeline parseTimeline(Map<String, dynamic> json) {
+    final rawEvents = json['events'] as List<dynamic>? ?? const [];
+    return OrderTimeline(
+      orderId: (json['orderId'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      status: OrderStatus.fromApi(json['status']?.toString()),
+      priceMinor: _toInt(json['priceMinor']),
+      currency: (json['currency'] ?? 'NGN').toString(),
+      requiresMaterialPickup: json['requiresMaterialPickup'] == true,
+      completionDate: _parseNullableDate(json['completionDate']),
+      nextActions: _parseNextActions(json['nextActions']),
+      events:
+          rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
+    );
+  }
+
+  static OrderMeasurements? parseMeasurements(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final valuesJson = raw['values'] is Map<String, dynamic>
+        ? raw['values'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OrderMeasurements(
+      versionId: (raw['versionId'] ?? '').toString(),
+      setId: (raw['setId'] ?? '').toString(),
+      number: _toInt(raw['number'], fallback: 1),
+      isEstimate: raw['isEstimate'] == true,
+      values: MeasurementModels.parseMeasurementValues(valuesJson),
+      notes: raw['notes'] as String?,
+    );
+  }
+
+  static OrderDetail parseDetail(Map<String, dynamic> json) {
+    final rawEvents = json['events'] as List<dynamic>? ?? const [];
+    return OrderDetail(
+      orderId: (json['orderId'] ?? '').toString(),
+      designId: json['designId'] as String?,
+      tailorId: (json['tailorId'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      status: OrderStatus.fromApi(json['status']?.toString()),
+      group: OrderGroup.fromApi(json['group']?.toString()),
+      priceMinor: _toInt(json['priceMinor']),
+      currency: (json['currency'] ?? 'NGN').toString(),
+      requiresMaterialPickup: json['requiresMaterialPickup'] == true,
+      deliveryMethod:
+          DeliveryMethod.fromApi(json['deliveryMethod']?.toString()),
+      completionDate: _parseNullableDate(json['completionDate']),
+      placedAtUtc: _parseDate(json['placedAtUtc']),
+      notes: json['notes'] as String?,
+      measurements: parseMeasurements(json['measurements']),
+      nextActions: _parseNextActions(json['nextActions']),
+      events:
+          rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
+    );
+  }
+
+  static TripEta? parseEta(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    return TripEta(
+      toward: (raw['toward'] ?? '').toString(),
+      distanceMeters: _toInt(raw['distanceMeters']),
+      durationSeconds: _toInt(raw['durationSeconds']),
+      arrivesAtUtc: _parseDate(raw['arrivesAtUtc']),
+      source: (raw['source'] ?? 'Estimate').toString(),
+    );
+  }
+
+  static TripHandover parseHandover(Map<String, dynamic> json) {
+    return TripHandover(
+      stage: (json['stage'] ?? '').toString(),
+      recordedAtUtc: _parseDate(json['recordedAtUtc']),
+      photoUrl: json['photoUrl'] as String?,
+    );
+  }
+
+  static TripTracking parseTripTracking(Map<String, dynamic> json) {
+    final rawHandovers = json['handovers'] as List<dynamic>? ?? const [];
+    return TripTracking(
+      tripId: (json['tripId'] ?? '').toString(),
+      kind: TripKind.fromApi(json['kind']?.toString()),
+      status: (json['status'] ?? '').toString(),
+      stage: TripStage.fromApi(json['stage']?.toString()),
+      riderVehicleType: json['riderVehicleType'] as String?,
+      handoverCode: json['handoverCode'] as String?,
+      eta: parseEta(json['eta']),
+      pickedUpAtUtc: _parseNullableDate(json['pickedUpAtUtc']),
+      completedAtUtc: _parseNullableDate(json['completedAtUtc']),
+      handovers: rawHandovers
+          .whereType<Map<String, dynamic>>()
+          .map(parseHandover)
+          .toList(),
+    );
+  }
+
+  static OrderTracking parseOrderTracking(Map<String, dynamic> json) {
+    final rawTrips = json['trips'] as List<dynamic>? ?? const [];
+    return OrderTracking(
+      orderId: (json['orderId'] ?? '').toString(),
+      orderStatus: (json['orderStatus'] ?? '').toString(),
+      trips: rawTrips
+          .whereType<Map<String, dynamic>>()
+          .map(parseTripTracking)
+          .toList(),
+      customerPinRequired: json['customerPinRequired'] != false,
+    );
+  }
+
+  static TripLocationEvent? parseTripLocationEvent(Map<String, dynamic> json) {
+    final orderId = (json['orderId'] ?? json['OrderId'] ?? '').toString();
+    final tripId = (json['tripId'] ?? json['TripId'] ?? '').toString();
+    if (orderId.isEmpty || tripId.isEmpty) return null;
+    final etaRaw = json['eta'] ?? json['Eta'];
+    return TripLocationEvent(
+      orderId: orderId,
+      tripId: tripId,
+      kind: TripKind.fromApi((json['kind'] ?? json['Kind'])?.toString()),
+      stage: (json['stage'] ?? json['Stage'] ?? '').toString(),
+      recordedAtUtc: _parseDate(json['recordedAtUtc'] ?? json['RecordedAtUtc']),
+      eta: etaRaw is Map ? parseEta(Map<String, dynamic>.from(etaRaw)) : null,
+    );
+  }
+}

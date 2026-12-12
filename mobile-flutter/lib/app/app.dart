@@ -50,10 +50,14 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
   }
 
   void _openNotificationRoute(String? title) {
-    final route = NotificationRouteResolver.routeForTitle(title);
-    if (route == null) return;
     final auth = ref.read(authControllerProvider);
-    if (auth.status == AuthStatus.authenticated) {
+    final role = auth.session?.role;
+    if (auth.status != AuthStatus.authenticated || role == null) return;
+    final route = NotificationRouteResolver.routeForTitle(title, role);
+    if (route == null) return;
+    if (route.startsWith('/tailor?')) {
+      ref.read(appRouterProvider).go(route);
+    } else {
       ref.read(appRouterProvider).push(route);
     }
   }

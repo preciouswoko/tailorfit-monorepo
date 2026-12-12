@@ -6,6 +6,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../domain/entities/app_notification.dart';
 import '../state/notifications_provider.dart';
@@ -64,9 +65,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       return;
     }
 
-    final route = NotificationRouteResolver.routeForTitle(notification.title);
+    final role = ref.read(authControllerProvider).session?.role;
+    final route =
+        NotificationRouteResolver.routeForTitle(notification.title, role);
     if (route != null) {
-      context.push(route);
+      if (route.startsWith('/tailor?')) {
+        context.go(route);
+      } else {
+        context.push(route);
+      }
       return;
     }
 
@@ -126,7 +133,8 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       );
     }
 
-    final showLatestNote = state.items.length >= NotificationsController.pageSize;
+    final showLatestNote =
+        state.items.length >= NotificationsController.pageSize;
 
     return RefreshIndicator(
       color: AppColors.oxblood,
@@ -205,8 +213,7 @@ class _NotificationCard extends StatelessWidget {
                     Text(
                       notification.title,
                       style: AppTextStyles.body(
-                        fontWeight:
-                            unread ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 2),

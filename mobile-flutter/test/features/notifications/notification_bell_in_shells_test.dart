@@ -8,15 +8,93 @@ import 'package:tailorfit_mobile/features/browse/presentation/state/catalogue_pr
 import 'package:tailorfit_mobile/features/compliance/domain/entities/due_diligence.dart';
 import 'package:tailorfit_mobile/features/compliance/presentation/state/compliance_provider.dart';
 import 'package:tailorfit_mobile/features/customer/presentation/pages/customer_shell_page.dart';
+import 'package:tailorfit_mobile/features/earnings/domain/entities/earnings_entities.dart';
+import 'package:tailorfit_mobile/features/earnings/domain/repositories/earnings_repository.dart';
+import 'package:tailorfit_mobile/features/earnings/presentation/state/earnings_providers.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/widgets/notification_bell_button.dart';
 import 'package:tailorfit_mobile/features/rider/presentation/pages/rider_shell_page.dart';
 import 'package:tailorfit_mobile/features/tailor/presentation/pages/tailor_shell_page.dart';
+import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
+import 'package:tailorfit_mobile/features/tailor_orders/domain/repositories/tailor_orders_repository.dart';
+import 'package:tailorfit_mobile/features/tailor_orders/presentation/state/tailor_orders_providers.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/domain/entities/tailor_studio_entities.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/domain/repositories/tailor_studio_repository.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/presentation/state/tailor_studio_providers.dart'
     as studio;
+
+class _EmptyTailorOrdersRepository implements TailorOrdersRepository {
+  const _EmptyTailorOrdersRepository();
+
+  @override
+  Future<OrderPage> listMyOrders({
+    OrderGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const OrderPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<OrderDetail> getOrderDetail(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> getOrderTimeline(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> transitionOrder({
+    required String orderId,
+    required OrderTransitionRequest request,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTracking> getOrderTracking(String orderId) =>
+      throw UnimplementedError();
+}
+
+class _EmptyEarningsRepository implements EarningsRepository {
+  const _EmptyEarningsRepository();
+
+  @override
+  Future<PayoutAccount?> getPayoutAccount() async => null;
+
+  @override
+  Future<List<PayoutBank>> listBanks() async => const [];
+
+  @override
+  Future<PayoutAccount> savePayoutAccount({
+    required String bankCode,
+    required String accountNumber,
+    String? locationHeader,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PayoutPage> listMyPayouts({
+    PayoutStatus? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const PayoutPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<FabricInvoicePage> listFabricInvoices({
+    FabricInvoiceStatus? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const FabricInvoicePage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {}
+}
 
 class _EmptyTailorStudioRepository implements TailorStudioRepository {
   const _EmptyTailorStudioRepository();
@@ -189,6 +267,10 @@ void main() {
           studio.tailorStudioRepositoryProvider
               .overrideWithValue(const _EmptyTailorStudioRepository()),
           studio.tailorProfileProvider.overrideWith((ref) async => null),
+          tailorOrdersRepositoryProvider
+              .overrideWithValue(const _EmptyTailorOrdersRepository()),
+          earningsRepositoryProvider
+              .overrideWithValue(const _EmptyEarningsRepository()),
           dueDiligenceStatusProvider.overrideWith((ref) async => _status),
         ],
         child: const MaterialApp(home: TailorShellPage()),
