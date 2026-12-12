@@ -60,7 +60,7 @@ final class PreconditionRequiredFailure extends AppFailure {
   ]) : super(statusCode: 428);
 }
 
-final class RateLimitedFailure extends AppFailure {
+base class RateLimitedFailure extends AppFailure {
   const RateLimitedFailure([
     super.message = 'Too many attempts. Please wait a moment and try again.',
   ]) : super(statusCode: 429);

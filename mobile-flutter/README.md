@@ -23,11 +23,9 @@ debug builds, for those two hosts.
 - **`PAYMENT_CALLBACK_URL` (optional):** should match the backend's Paystack callback URL so the in-app Paystack WebView closes as soon as Paystack redirects there and hands off to `GET /api/payments/{reference}` verification polling.
 
 ### Platform setup already in the repo
-- **Android:** `INTERNET` permission in the main manifest (release builds need it),
-  debug-only cleartext rule in `android/app/src/debug/res/xml/network_security_config.xml`.
-  The camera plugin adds the `CAMERA` permission itself.
+- **Android:** `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_LOCATION` permissions in the main manifest (release builds need `INTERNET`; rider online dispatch uses a foreground-service notification while sharing live location), debug-only cleartext rule in `android/app/src/debug/res/xml/network_security_config.xml`, and `<queries>` entries for `tel:`, `https:`, and `geo:` links. The camera plugin adds the `CAMERA` permission itself.
 - **iOS:** minimum iOS 15.5 (required by Google ML Kit pose detection) in `ios/Podfile`
-  and the Xcode project, and `NSCameraUsageDescription` in `ios/Runner/Info.plist`.
+  and the Xcode project, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, and `UIBackgroundModes` (`location`) in `ios/Runner/Info.plist` so riders can keep sharing live location while navigating during active trips.
 
 ### CI
 - `.github/workflows/ci.yml` (Linux): analyze, tests and a debug APK build.

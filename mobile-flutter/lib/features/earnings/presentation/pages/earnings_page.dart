@@ -14,10 +14,14 @@ import '../state/earnings_providers.dart';
 /// Shared Earnings tab used by Tailor Studio (T18) and Rider (T22).
 class EarningsPage extends ConsumerStatefulWidget {
   final ValueChanged<String> onOpenOrder;
+  final ValueChanged<PayoutItem>? onOpenPayout;
+  final bool showTotalsSummary;
 
   const EarningsPage({
     super.key,
     required this.onOpenOrder,
+    this.onOpenPayout,
+    this.showTotalsSummary = false,
   });
 
   @override
@@ -92,6 +96,13 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
+          if (widget.showTotalsSummary) ...[
+            _EarningsTotalsSummaryCard(
+              payouts: feed.payouts,
+              hasMorePayouts: feed.hasMorePayouts,
+            ),
+            const SizedBox(height: 20),
+          ],
           Text('Payout account', style: AppTextStyles.heading(fontSize: 20)),
           const SizedBox(height: 10),
           accountAsync.when(
@@ -175,7 +186,13 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
         for (final payout in feed.payouts) ...[
           _PayoutRowCard(
             payout: payout,
-            onTap: () => widget.onOpenOrder(payout.orderId),
+            onTap: () {
+              if (widget.onOpenPayout != null) {
+                widget.onOpenPayout!(payout);
+              } else {
+                widget.onOpenOrder(payout.orderId);
+              }
+            },
           ),
           const SizedBox(height: 10),
         ],
@@ -226,6 +243,121 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
           const SizedBox(height: 10),
         ],
       ],
+    );
+  }
+}
+
+class _EarningsTotalsSummaryCard extends StatelessWidget {
+  final List<PayoutItem> payouts;
+  final bool hasMorePayouts;
+
+  const _EarningsTotalsSummaryCard({
+    required this.payouts,
+    required this.hasMorePayouts,
+  });
+
+  static bool _countsTowardTotal(PayoutStatus status) => switch (status) {
+        PayoutStatus.paid ||
+        PayoutStatus.queued ||
+        PayoutStatus.held ||
+        PayoutStatus.sending ||
+        PayoutStatus.sent =>
+          true,
+        PayoutStatus.failed => false,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final nowLocal = DateTime.now();
+    final startOfWeek = DateTime(
+      nowLocal.year,
+      nowLocal.month,
+      nowLocal.day,
+    ).subtract(Duration(days: nowLocal.weekday - 1));
+
+    var thisWeekMinor = 0;
+    var allTimeMinor = 0;
+    for (final p in payouts) {
+      if (!_countsTowardTotal(p.status)) continue;
+      allTimeMinor += p.amountMinor;
+      final createdLocal = p.createdAtUtc.toLocal();
+      if (!createdLocal.isBefore(startOfWeek)) {
+        thisWeekMinor += p.amountMinor;
+      }
+    }
+
+    return Container(
+      key: const Key('rider_earnings_totals_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.oxblood,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'This week',
+                      style: AppTextStyles.label(
+                        fontSize: 12,
+                        color: AppColors.champagne,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      CurrencyFormatter.formatNaira(thisWeekMinor),
+                      key: const Key('rider_earnings_week_total'),
+                      style: AppTextStyles.heading(
+                        fontSize: 22,
+                        color: AppColors.ivory,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasMorePayouts ? 'Loaded total' : 'All time',
+                      style: AppTextStyles.label(
+                        fontSize: 12,
+                        color: AppColors.champagne,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      CurrencyFormatter.formatNaira(allTimeMinor),
+                      key: const Key('rider_earnings_all_time_total'),
+                      style: AppTextStyles.heading(
+                        fontSize: 22,
+                        color: AppColors.ivory,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            hasMorePayouts
+                ? 'Totals are from the ${payouts.length} loaded paid and pending payouts (scroll to load more).'
+                : 'Totals are from loaded paid and pending payouts.',
+            style: AppTextStyles.body(
+              fontSize: 12,
+              color: AppColors.champagne,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

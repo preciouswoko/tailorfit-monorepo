@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,10 +18,17 @@ import 'package:tailorfit_mobile/features/customer_orders/presentation/state/cus
 import 'package:tailorfit_mobile/features/earnings/domain/entities/earnings_entities.dart';
 import 'package:tailorfit_mobile/features/earnings/domain/repositories/earnings_repository.dart';
 import 'package:tailorfit_mobile/features/earnings/presentation/state/earnings_providers.dart';
+import 'package:tailorfit_mobile/features/legal/domain/entities/legal_document.dart';
+import 'package:tailorfit_mobile/features/legal/presentation/state/legal_provider.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/widgets/notification_bell_button.dart';
+import 'package:tailorfit_mobile/features/rider/domain/entities/rider_entities.dart';
+import 'package:tailorfit_mobile/features/rider/domain/repositories/rider_repository.dart';
+import 'package:tailorfit_mobile/features/rider/domain/services/rider_location_service.dart';
 import 'package:tailorfit_mobile/features/rider/presentation/pages/rider_shell_page.dart';
+import 'package:tailorfit_mobile/features/rider/presentation/state/rider_offers_provider.dart';
+import 'package:tailorfit_mobile/features/rider/presentation/state/rider_profile_provider.dart';
 import 'package:tailorfit_mobile/features/tailor/presentation/pages/tailor_shell_page.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/repositories/tailor_orders_repository.dart';
@@ -288,6 +297,110 @@ class _EmptyCatalogueRepository implements CatalogueRepository {
       _empty();
 }
 
+class _EmptyRiderLocationService implements RiderLocationService {
+  const _EmptyRiderLocationService();
+
+  @override
+  Future<RiderLocationPermissionState> checkPermission() async =>
+      RiderLocationPermissionState.granted;
+
+  @override
+  Future<RiderLocationPermissionState> requestPermission() async =>
+      RiderLocationPermissionState.granted;
+
+  @override
+  Future<RiderCoords?> getCurrentCoordinates() async => null;
+
+  @override
+  Future<void> startForegroundSession() async {}
+
+  @override
+  Future<void> stopForegroundSession() async {}
+}
+
+class _EmptyRiderRepository implements RiderRepository {
+  const _EmptyRiderRepository();
+
+  @override
+  Future<RiderProfile?> getMyProfile() async => null;
+
+  @override
+  Future<RiderProfile> saveMyProfile(SaveRiderProfileInput input) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> uploadDocument({
+    required RiderDocumentType type,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {}
+
+  @override
+  Future<void> deleteDocument(String documentId) async {}
+
+  @override
+  Future<RiderProfile> submitKyc() => throw UnimplementedError();
+
+  @override
+  Future<RiderProfile> goOnline() => throw UnimplementedError();
+
+  @override
+  Future<RiderProfile> goOffline() => throw UnimplementedError();
+
+  @override
+  Future<RiderLocationPingResult> sendLocationPing({
+    required double latitude,
+    required double longitude,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<RiderTripOffer>> listOffers() async => const [];
+
+  @override
+  Future<TripOfferAnswer> acceptOffer(String offerId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TripOfferAnswer> declineOffer(String offerId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RiderTripPage> listTrips({
+    RiderTripGroup? group,
+    int page = 1,
+    int pageSize = 20,
+  }) async =>
+      const RiderTripPage(items: [], page: 1, pageSize: 20, total: 0);
+
+  @override
+  Future<RiderTrip> getTrip(String tripId) => throw UnimplementedError();
+
+  @override
+  Future<String> uploadHandoverPhoto({
+    required String tripId,
+    required HandoverStage stage,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RiderTrip> confirmHandover({
+    required String tripId,
+    required HandoverStage stage,
+    required ConfirmHandoverInput input,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> createSupportTicket({
+    required String orderId,
+    required String subject,
+    required String description,
+  }) async {}
+}
+
 const _status = DueDiligenceStatus(
   userId: 'u-1',
   role: 'Customer',
@@ -351,8 +464,30 @@ void main() {
 
   testWidgets('the rider shell shows the notification bell', (tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: RiderShellPage())),
+      ProviderScope(
+        overrides: [
+          riderRepositoryProvider
+              .overrideWithValue(const _EmptyRiderRepository()),
+          riderLocationServiceProvider
+              .overrideWithValue(const _EmptyRiderLocationService()),
+          riderOfferPollIntervalProvider
+              .overrideWithValue(const Duration(hours: 1)),
+          riderOfferAlertCallbackProvider.overrideWithValue(() async {}),
+          earningsRepositoryProvider
+              .overrideWithValue(const _EmptyEarningsRepository()),
+          dueDiligenceStatusProvider.overrideWith((ref) async => _status),
+          myTermsStatusProvider.overrideWith(
+            (ref) async => const MyTermsStatus(
+              allAccepted: true,
+              pending: [],
+              accepted: [],
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: RiderShellPage()),
+      ),
     );
+    await tester.pump();
     await tester.pump();
 
     expect(find.byType(NotificationBellButton), findsOneWidget);
