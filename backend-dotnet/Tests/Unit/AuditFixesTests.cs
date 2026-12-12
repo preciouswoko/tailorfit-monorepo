@@ -54,7 +54,7 @@ public class AuditFixesTests
     public void ScanJob_FailDispatch_does_not_overwrite_a_Completed_scan()
     {
         var scan = ScanJob.Start("user-1", 175, 70);
-        scan.MarkProcessing();
+        scan.MarkProcessing(DateTimeOffset.UtcNow);
         scan.Complete(ScanStatus.Completed, true, "height_ratio_estimate", null, "{}", null);
 
         var failed = scan.FailDispatch("Worker dispatch returned 500");

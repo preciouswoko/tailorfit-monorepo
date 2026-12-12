@@ -113,6 +113,10 @@ public class DeleteMyScanDataTests
                 .Where(s => s.UserId == userId)
                 .ToList());
 
+        public Task<IReadOnlyList<ScanJob>> ListStaleAsync(
+            DateTimeOffset processingBefore, DateTimeOffset uploadBefore, int limit, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ScanJob>>([]);
+
         public void Add(ScanJob scan) => scans.Add(scan);
 
         public void RemoveRange(IEnumerable<ScanJob> scansToRemove)

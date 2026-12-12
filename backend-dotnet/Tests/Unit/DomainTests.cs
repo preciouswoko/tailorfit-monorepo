@@ -48,16 +48,16 @@ public class DomainTests
     public void Scan_cannot_be_dispatched_twice()
     {
         var scan = ScanJob.Start("USR-1", 175, null);
-        scan.MarkProcessing();
+        scan.MarkProcessing(DateTimeOffset.UtcNow);
 
-        Assert.Throws<InvalidOperationException>(scan.MarkProcessing);
+        Assert.Throws<InvalidOperationException>(() => scan.MarkProcessing(DateTimeOffset.UtcNow));
     }
 
     [Fact]
     public void Finalized_scan_rejects_a_replayed_completion()
     {
         var scan = ScanJob.Start("USR-1", 175, null);
-        scan.MarkProcessing();
+        scan.MarkProcessing(DateTimeOffset.UtcNow);
         scan.Complete(ScanStatus.Completed, true, "height-ratio", null, "{}", null);
 
         Assert.True(scan.IsFinalized);
