@@ -52,7 +52,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         });
         return;
       }
-      // Default to the front camera so a rider can frame a full-body selfie.
+      // Default to the front camera so a customer can frame a full-body selfie.
       final chosen = _pickCamera(cameras, CameraLensDirection.front);
       await _initializeController(chosen);
     } catch (_) {

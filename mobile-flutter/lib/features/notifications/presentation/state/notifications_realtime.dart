@@ -52,7 +52,13 @@ class NotificationsRealtimeBinder with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    if (_ref.read(authControllerProvider).status != AuthStatus.authenticated) {
+    final auth = _ref.read(authControllerProvider);
+    final session = auth.session;
+    if (auth.status != AuthStatus.authenticated || session == null) return;
+    // A first connect that failed (offline, hub down) leaves no connection;
+    // try again now that the user is back in the app.
+    if (_connectedUserId == null && !_connecting) {
+      unawaited(_connect(session));
       return;
     }
     unawaited(
