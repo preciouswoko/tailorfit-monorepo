@@ -118,6 +118,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       setNotice(null);
       const session = await loginRequest(email, password);
+      if (session.role !== 'Admin') {
+        await logoutRequest(session.refreshToken).catch(() => undefined);
+        clearSession();
+        setUser(null);
+        setStatus('signedOut');
+        setNotice('This portal is for TailorFit administrators.');
+        return false;
+      }
+
       applySession({ accessToken: session.token, refreshToken: session.refreshToken });
 
       try {
@@ -136,6 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus('signedIn');
         return true;
       } catch (error) {
+        const refreshToken = refreshRef.current;
+        if (refreshToken) await logoutRequest(refreshToken).catch(() => undefined);
         clearSession();
         setUser(null);
         setStatus('signedOut');

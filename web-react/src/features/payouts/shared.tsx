@@ -48,6 +48,7 @@ export function ReasonAction({
   confirmText,
   maxLength,
   danger = false,
+  disabled = false,
   placeholder,
   fieldLabel = 'Reason (required)',
   onConfirm,
@@ -56,6 +57,7 @@ export function ReasonAction({
   confirmText: string;
   maxLength: number;
   danger?: boolean;
+  disabled?: boolean;
   placeholder?: string;
   fieldLabel?: string;
   onConfirm: (reason: string) => Promise<void>;
@@ -119,7 +121,7 @@ export function ReasonAction({
             <button
               className={buttonClass}
               type="button"
-              disabled={trimmed.length === 0}
+              disabled={disabled || trimmed.length === 0}
               onClick={() => {
                 setError(null);
                 setConfirming(true);

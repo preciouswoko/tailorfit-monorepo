@@ -68,7 +68,7 @@ export interface TailorReviewSummary {
 
 export interface SocialHandles {
   instagram: string | null;
-  tiktok: string | null;
+  tikTok: string | null;
   facebook: string | null;
   x: string | null;
   website: string | null;
@@ -254,7 +254,7 @@ async function performRefresh(): Promise<boolean> {
     });
 
     if (!response.ok) {
-      hooks?.onExpired();
+      if (response.status === 401 || response.status === 403) hooks?.onExpired();
       return false;
     }
 
@@ -262,7 +262,6 @@ async function performRefresh(): Promise<boolean> {
     hooks?.onRefreshed({ accessToken: session.token, refreshToken: session.refreshToken });
     return true;
   } catch {
-    hooks?.onExpired();
     return false;
   }
 }
@@ -275,12 +274,22 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
-export function loginRequest(email: string, password: string): Promise<AuthResponse> {
-  return send<AuthResponse>(
-    '/api/auth/login',
-    { method: 'POST', body: JSON.stringify({ email, password }) },
-    false
-  );
+export async function loginRequest(email: string, password: string): Promise<AuthResponse> {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (response.status === 202) {
+    throw new ApiError(403, 'This portal is for TailorFit administrators.');
+  }
+  if (!response.ok) throw new ApiError(response.status, await errorMessage(response));
+  const session = (await response.json()) as AuthResponse;
+  if (!session.token || !session.refreshToken) {
+    throw new ApiError(401, 'Unexpected sign-in response.');
+  }
+  return session;
 }
 
 /** An authenticated call that refreshes the session once on a 401. For feature API modules. */
@@ -591,7 +600,8 @@ export type SecurityEventType =
   | 'DeviceRemoved'
   | 'SignedOutEverywhere'
   | 'DormantAlert'
-  | 'KycSubmitted';
+  | 'KycSubmitted'
+  | 'PayoutAccountChanged';
 
 export interface KnownDevice {
   id: string;

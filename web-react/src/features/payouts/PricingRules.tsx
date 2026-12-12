@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -58,24 +58,32 @@ export function PricingRules() {
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchPricingRules({
-          scope: scope === 'All' ? undefined : scope,
-          subjectUserId: debouncedSubjectUserId || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        }),
-      );
+      const data = await fetchPricingRules({
+        scope: scope === 'All' ? undefined : scope,
+        subjectUserId: debouncedSubjectUserId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err, 'Could not load pricing rules.'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [scope, debouncedSubjectUserId, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSubjectUserId]);
 
   useEffect(() => {
     void load();
@@ -116,7 +124,6 @@ export function PricingRules() {
               value={subjectUserId}
               onChange={(event) => {
                 setSubjectUserId(event.target.value);
-                setPage(1);
               }}
               placeholder="Overrides for one customer, tailor or rider"
             />

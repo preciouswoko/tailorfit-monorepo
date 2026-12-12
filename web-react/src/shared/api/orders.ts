@@ -186,7 +186,7 @@ export interface OrderPayment {
   paymentId: string;
   reference: string;
   provider: string;
-  status: string;
+  status: 'Pending' | 'Succeeded' | 'Failed';
   amountMinor: number;
   currency: string;
   failureReason: string | null;
@@ -225,16 +225,29 @@ export function fetchAdminOrder(orderId: string): Promise<AdminOrderDetail> {
 }
 
 /** An admin moves the order. The API audit-logs every admin move with its reason. */
-export function moveOrder(orderId: string, to: OrderStatus, reason: string): Promise<unknown> {
-  return apiRequest(`/api/orders/${encodeURIComponent(orderId)}/transitions`, post({ to, reason }));
+export function moveOrder(orderId: string, to: OrderStatus, reason: string, completionDate?: string): Promise<unknown> {
+  const payload = completionDate ? { to, reason, completionDate } : { to, reason };
+  return apiRequest(`/api/orders/${encodeURIComponent(orderId)}/transitions`, post(payload));
 }
 
-/** Handover photo links are short-lived, so trips are always fetched fresh. */
-export function fetchOrderTrips(orderId: string): Promise<PagedResponse<AdminTrip>> {
-  return apiRequest<PagedResponse<AdminTrip>>(
+export function fetchAdminTrip(tripId: string): Promise<AdminTrip> {
+  return apiRequest<AdminTrip>(`/api/admin/dispatch/trips/${encodeURIComponent(tripId)}`, { cache: 'no-store' });
+}
+
+/**
+ * Handover photo links are short-lived and only signed on the single-trip endpoint,
+ * so each trip (at most 2 per order) is loaded in full after listing.
+ */
+export async function fetchOrderTrips(orderId: string): Promise<PagedResponse<AdminTrip>> {
+  const page = await apiRequest<PagedResponse<AdminTrip>>(
     `/api/admin/dispatch/trips${queryString({ orderId, pageSize: 10 })}`,
     { cache: 'no-store' },
   );
+  if (page.items.length === 0) return page;
+  const items = await Promise.all(
+    page.items.map((trip) => fetchAdminTrip(trip.tripId).catch(() => trip)),
+  );
+  return { ...page, items };
 }
 
 /** Moves a trip to a named rider, or back to dispatch to find the next one when riderId is empty. Audit-logged. */

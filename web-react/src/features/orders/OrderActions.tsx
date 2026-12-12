@@ -24,13 +24,29 @@ function describe(detail: AdminOrderDetail, to: OrderStatus): { label: string; e
   };
 }
 
+function tomorrowIsoDate(): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function defaultCompletionDate(existing: string | null): string {
+  const tomorrow = tomorrowIsoDate();
+  if (existing && existing >= tomorrow) return existing;
+  return tomorrow;
+}
+
 /** The moves an admin may make now, from the order's transition table. Each needs a reason and is audit-logged. */
 export function OrderActions({ detail, onMoved }: { detail: AdminOrderDetail; onMoved: () => void }) {
   const actions = detail.order.nextActions;
   const [target, setTarget] = useState<OrderStatus | ''>('');
+  const [completionDate, setCompletionDate] = useState(() => defaultCompletionDate(detail.order.completionDate));
   const [notice, setNotice] = useState<string | null>(null);
   const chosen = target && actions.includes(target) ? target : '';
   const description = chosen ? describe(detail, chosen) : null;
+  const needsCompletionDate = chosen === 'TimelineIssued';
+  const minDate = tomorrowIsoDate();
+  const completionDateValid = !needsCompletionDate || completionDate >= minDate;
 
   return (
     <div className="tf-card tf-form-stack">
@@ -54,7 +70,11 @@ export function OrderActions({ detail, onMoved }: { detail: AdminOrderDetail; on
               className="tf-select"
               value={chosen}
               onChange={(event) => {
-                setTarget(event.target.value as OrderStatus | '');
+                const next = event.target.value as OrderStatus | '';
+                setTarget(next);
+                if (next === 'TimelineIssued') {
+                  setCompletionDate(defaultCompletionDate(detail.order.completionDate));
+                }
                 setNotice(null);
               }}
             >
@@ -69,15 +89,33 @@ export function OrderActions({ detail, onMoved }: { detail: AdminOrderDetail; on
           {chosen && description && (
             <>
               <p className="tf-muted">{description.effect}</p>
+              {needsCompletionDate && (
+                <label className="tf-field">
+                  <span>Completion date (required, after today)</span>
+                  <input
+                    className="tf-input"
+                    type="date"
+                    min={minDate}
+                    value={completionDate}
+                    onChange={(event) => setCompletionDate(event.target.value)}
+                  />
+                </label>
+              )}
               <ReasonAction
                 key={chosen}
                 label={description.label}
                 danger={description.danger}
+                disabled={!completionDateValid}
                 maxLength={ORDER_REASON_MAX}
                 placeholder="Shown to the customer, tailor and rider, and kept in the audit log."
                 confirmText={`${description.label}? ${description.effect}`}
                 onConfirm={async (reason) => {
-                  await moveOrder(detail.order.orderId, chosen, reason);
+                  await moveOrder(
+                    detail.order.orderId,
+                    chosen,
+                    reason,
+                    needsCompletionDate ? completionDate : undefined,
+                  );
                   setTarget('');
                   setNotice(`Done: the order is now ${statusLabel(chosen)}. Everyone on it has been told.`);
                   onMoved();

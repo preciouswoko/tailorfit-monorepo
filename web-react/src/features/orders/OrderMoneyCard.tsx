@@ -69,7 +69,7 @@ export function OrderMoneyCard({ orderId, orderStatus }: { orderId: string; orde
       <div className="tf-mini-grid">
         <div className="tf-mini">
           <span>Customer paid</span>
-          <strong>{formatMinor(money.payments.filter((p) => p.status === 'Paid').reduce((sum, p) => sum + p.amountMinor, 0), currency)}</strong>
+          <strong>{formatMinor(money.payments.filter((p) => p.status === 'Succeeded').reduce((sum, p) => sum + p.amountMinor, 0), currency)}</strong>
         </div>
         <div className="tf-mini">
           <span>Held in escrow now</span>

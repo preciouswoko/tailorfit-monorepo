@@ -210,7 +210,6 @@ function GuarantorPanel({
   const [addressChecked, setAddressChecked] = useState(false);
   const [notes, setNotes] = useState('');
   const [reason, setReason] = useState('');
-  const [rejectNotes, setRejectNotes] = useState('');
   const [decision, setDecision] = useState<'verify' | 'reject' | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -239,7 +238,7 @@ function GuarantorPanel({
         }
         await rejectGuarantor(guarantor.id, {
           reason: trimmed,
-          notes: rejectNotes.trim() || null,
+          notes: notes.trim() || null,
         });
         onDecided(`${guarantor.fullName} was rejected and the user was told why.`);
       }
@@ -412,20 +411,6 @@ function GuarantorPanel({
               </label>
               <div className="tf-field-hint">
                 {reason.trim().length}/{REASON_MAX} characters
-              </div>
-              <label className="tf-field">
-                <span>Notes (optional, admin only)</span>
-                <textarea
-                  className="tf-textarea"
-                  maxLength={NOTES_MAX}
-                  value={rejectNotes}
-                  onChange={(event) => setRejectNotes(event.target.value)}
-                  rows={2}
-                  disabled={busy}
-                />
-              </label>
-              <div className="tf-field-hint">
-                {rejectNotes.length}/{NOTES_MAX} characters
               </div>
               <div className="tf-decision-buttons">
                 <button
