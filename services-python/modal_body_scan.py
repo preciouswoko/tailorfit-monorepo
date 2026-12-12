@@ -1,20 +1,33 @@
 """TailorFit Serverless Body-Scan Worker (Modal Web Endpoint).
 
-Currently runs on CPU (zero GPU spend) and returns clearly labeled height-calibrated
-measurement ESTIMATES (`isEstimate=True`, `avatarGlbUrl=None`).
-When SMPL-X / PyTorch3D weights are added, switch `cpu=1.0` to `gpu="T4"`, download
-`front_image_url` & `side_image_url`, generate `avatar.glb`, and set `isEstimate=False`.
+Runs on CPU (zero GPU spend) using MediaPipe Pose Landmarker + Segmentation
+(Apache 2.0) to estimate body measurements from front and side photos calibrated
+to the user's height (`isEstimate=True`, `avatarGlbUrl=None`).
+
+Privacy (NDPA): photos are downloaded strictly into memory, processed, and
+discarded without ever being written to disk or logged.
 """
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
+import socket
 import time
 from typing import Callable, Optional
 from urllib.parse import urlparse
 
+from body_measurement_estimator import (
+    DEFAULT_POSE_MODEL_PATH,
+    METHOD_MEDIAPIPE_SILHOUETTE,
+    POSE_MODEL_URL,
+    BodyScanDetectionError,
+    MediaPipeBodyAnalyzer,
+)
+
 SCAN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MAX_IMAGE_BYTES = 15 * 1024 * 1024  # 15 MB per photo
 
 try:
     from pydantic import BaseModel, Field
@@ -101,16 +114,114 @@ def validate_callback_url(callback_url: str, scan_id: str, allowed_origin: str) 
     return callback_url
 
 
-def build_estimate_payload(req: ScanDispatchRequest) -> dict:
-    h = req.height_cm
-    return {
-        "scanId": req.scan_id,
-        "userId": req.user_id,
-        "status": "Completed",
-        "isEstimate": True,
-        "method": "height_ratio_estimate",
-        "avatarGlbUrl": None,
-        "measurements": {
+def parse_allowed_image_hosts(raw: Optional[str]) -> Optional[set[str]]:
+    if not raw or not raw.strip():
+        return None
+    hosts = {part.strip().lower().lstrip(".") for part in raw.split(",") if part.strip()}
+    return hosts or None
+
+
+def _is_forbidden_ip(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _host_matches_allowlist(hostname: str, allowed_hosts: set[str]) -> bool:
+    host = hostname.lower().rstrip(".")
+    for allowed in allowed_hosts:
+        if host == allowed or host.endswith(f".{allowed}"):
+            return True
+    return False
+
+
+def validate_image_url(
+    url: str,
+    *,
+    allowed_hosts: Optional[set[str]] = None,
+    resolve_host: bool = False,
+) -> str:
+    """Validates a signed photo URL against SSRF (HTTPS only, public hosts, optional allowlist)."""
+    if not url or not url.strip():
+        raise ValueError("Image URL is required.")
+    parsed = urlparse(url.strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Image URL must be an absolute https URL.")
+    if parsed.username or parsed.password:
+        raise ValueError("Image URL must not contain credentials.")
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local") or host.endswith(".internal"):
+        raise ValueError("Image URL host is not permitted.")
+    if _is_forbidden_ip(host):
+        raise ValueError("Image URL must not target a private or loopback IP.")
+
+    if allowed_hosts is not None and not _host_matches_allowlist(host, allowed_hosts):
+        raise ValueError("Image URL host is not in ALLOWED_IMAGE_HOSTS.")
+
+    if resolve_host:
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError("Image URL host could not be resolved.") from exc
+        for info in infos:
+            addr = info[4][0]
+            if _is_forbidden_ip(addr):
+                raise ValueError("Image URL resolved to a forbidden private or loopback IP.")
+
+    return url.strip()
+
+
+def download_image_bytes(
+    url: str,
+    *,
+    allowed_hosts: Optional[set[str]] = None,
+    max_bytes: int = MAX_IMAGE_BYTES,
+    timeout: float = 20.0,
+    resolve_host: bool = True,
+) -> bytes:
+    """Downloads a scan photo strictly into memory with SSRF and byte-size guards."""
+    safe_url = validate_image_url(url, allowed_hosts=allowed_hosts, resolve_host=resolve_host)
+    import httpx
+
+    chunks: list[bytes] = []
+    total = 0
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        with client.stream("GET", safe_url) as resp:
+            if resp.status_code != 200:
+                raise BodyScanDetectionError(
+                    f"Could not download scan photo (HTTP {resp.status_code})."
+                )
+            for chunk in resp.iter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise BodyScanDetectionError("Uploaded scan photo exceeds maximum allowed size.")
+                chunks.append(chunk)
+
+    data = b"".join(chunks)
+    if not data:
+        raise BodyScanDetectionError("Uploaded scan photo was empty.")
+    return data
+
+
+def build_estimate_payload(
+    req: ScanDispatchRequest,
+    *,
+    measurements: Optional[dict[str, float]] = None,
+    method: Optional[str] = None,
+) -> dict:
+    if measurements is None:
+        h = req.height_cm
+        measurements = {
             "chestCm": round(h * 0.555, 1),
             "waistCm": round(h * 0.455, 1),
             "hipsCm": round(h * 0.565, 1),
@@ -118,22 +229,61 @@ def build_estimate_payload(req: ScanDispatchRequest) -> dict:
             "sleeveCm": round(h * 0.355, 1),
             "neckCm": round(h * 0.222, 1),
             "inseamCm": round(h * 0.452, 1),
-        },
+        }
+        used_method = method or "height_ratio_estimate"
+    else:
+        used_method = method or METHOD_MEDIAPIPE_SILHOUETTE
+
+    return {
+        "scanId": req.scan_id,
+        "userId": req.user_id,
+        "status": "Completed",
+        "isEstimate": True,
+        "method": used_method,
+        "avatarGlbUrl": None,
+        "measurements": measurements,
         "errorMessage": None,
     }
 
 
-def build_failure_payload(req: ScanDispatchRequest, error_message: str) -> dict:
+def build_failure_payload(
+    req: ScanDispatchRequest,
+    error_message: str,
+    *,
+    method: str = METHOD_MEDIAPIPE_SILHOUETTE,
+) -> dict:
     return {
         "scanId": req.scan_id,
         "userId": req.user_id,
         "status": "Failed",
         "isEstimate": True,
-        "method": "height_ratio_estimate",
+        "method": method,
         "avatarGlbUrl": None,
         "measurements": None,
         "errorMessage": (error_message or "Body scan processing failed.")[:500],
     }
+
+
+def estimate_from_photos(
+    req: ScanDispatchRequest,
+    *,
+    fetch_fn: Optional[Callable[[str], bytes]] = None,
+    analyzer: Optional[MediaPipeBodyAnalyzer] = None,
+) -> dict:
+    """Downloads front & side photos in memory and runs MediaPipe photo estimation."""
+    allowed_hosts = parse_allowed_image_hosts(os.environ.get("ALLOWED_IMAGE_HOSTS"))
+    fetcher = fetch_fn or (lambda u: download_image_bytes(u, allowed_hosts=allowed_hosts))
+
+    front_bytes = fetcher(req.front_image_url)
+    side_bytes = fetcher(req.side_image_url)
+
+    engine = analyzer or MediaPipeBodyAnalyzer()
+    measurements = engine.estimate(front_bytes, side_bytes, req.height_cm)
+    return build_estimate_payload(
+        req,
+        measurements=measurements,
+        method=METHOD_MEDIAPIPE_SILHOUETTE,
+    )
 
 
 def deliver_callback(
@@ -185,11 +335,23 @@ def deliver_callback(
     raise RuntimeError(f"Callback failed after {max_attempts} attempts (last HTTP {last_status})")
 
 
-def _execute_scan_request(req: ScanDispatchRequest, hmac_secret: str, post_fn=None) -> dict:
+def _execute_scan_request(
+    req: ScanDispatchRequest,
+    hmac_secret: str,
+    *,
+    post_fn: Optional[Callable[[str, str, dict], int]] = None,
+    estimator_fn: Optional[Callable[[ScanDispatchRequest], dict]] = None,
+) -> dict:
+    run_estimator = estimator_fn or estimate_from_photos
     try:
-        payload = build_estimate_payload(req)
-    except Exception as exc:
-        payload = build_failure_payload(req, f"Worker error: {exc}")
+        payload = run_estimator(req)
+    except BodyScanDetectionError as exc:
+        payload = build_failure_payload(req, str(exc))
+    except Exception:
+        payload = build_failure_payload(
+            req,
+            "Body scan processing failed. Please retake your photos and try again.",
+        )
     deliver_callback(req.callback_url, payload, hmac_secret, post_fn=post_fn)
     return payload
 
@@ -202,15 +364,27 @@ if modal is not None:
             return default
 
     app = modal.App("tailorfit-body-scan")
-    image = modal.Image.debian_slim(python_version="3.11").pip_install(
-        "fastapi[standard]>=0.115.0",
-        "httpx>=0.27.0",
-        "pydantic>=2.7.0",
+    image = (
+        modal.Image.debian_slim(python_version="3.11")
+        .apt_install("libgl1", "libglib2.0-0", "curl")
+        .pip_install(
+            "fastapi[standard]>=0.115.0",
+            "httpx>=0.27.0",
+            "pydantic>=2.7.0",
+            "mediapipe>=0.10.14",
+            "numpy>=1.26.0",
+            "Pillow>=10.4.0",
+        )
+        .run_commands(
+            f"mkdir -p /models && curl -fsSL '{POSE_MODEL_URL}' -o '{DEFAULT_POSE_MODEL_PATH}'"
+        )
+        .add_local_python_source("body_measurement_estimator")
     )
 
     @app.function(
         image=image,
-        cpu=1.0,  # Change to gpu="T4" when SMPL-X / PyTorch model inference is enabled
+        cpu=2.0,
+        memory=2048,
         timeout=300,
         secrets=[modal.Secret.from_name("tailorfit-secrets")],
     )
@@ -246,6 +420,9 @@ if modal is not None:
 
         try:
             validate_callback_url(req.callback_url, req.scan_id, allowed_origin)
+            allowed_image_hosts = parse_allowed_image_hosts(os.environ.get("ALLOWED_IMAGE_HOSTS"))
+            validate_image_url(req.front_image_url, allowed_hosts=allowed_image_hosts)
+            validate_image_url(req.side_image_url, allowed_hosts=allowed_image_hosts)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 

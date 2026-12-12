@@ -1,0 +1,615 @@
+"""Photo-based body measurement estimator using MediaPipe Pose Landmarker + Segmentation.
+
+Takes a front photo, a side photo, and the user's height in centimetres, calibrates
+each view independently from the subject's segmented stature, extracts torso widths
+and side depths around key anatomical landmarks, and estimates circumferences using
+Ramanujan's ellipse perimeter formula.
+
+Privacy (NDPA): photos are processed strictly in memory and never persisted to disk
+or logged. Outputs are always labeled as estimates (`isEstimate=True`).
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import os
+import statistics
+from dataclasses import dataclass
+from typing import Callable, Optional, Sequence
+
+METHOD_MEDIAPIPE_SILHOUETTE = "mediapipe_pose_silhouette_v1"
+
+DEFAULT_POSE_MODEL_PATH = "/models/pose_landmarker_full.task"
+POSE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+    "pose_landmarker_full/float16/1/pose_landmarker_full.task"
+)
+
+MIN_VISIBILITY = 0.35
+MIN_SUBJECT_HEIGHT_FRACTION = 0.25
+MASK_THRESHOLD = 0.5
+
+# MediaPipe Pose 33-landmark indices
+_LM_NOSE = 0
+_LM_LEFT_EYE = 2
+_LM_RIGHT_EYE = 5
+_LM_LEFT_EAR = 7
+_LM_RIGHT_EAR = 8
+_LM_LEFT_SHOULDER = 11
+_LM_RIGHT_SHOULDER = 12
+_LM_LEFT_ELBOW = 13
+_LM_RIGHT_ELBOW = 14
+_LM_LEFT_WRIST = 15
+_LM_RIGHT_WRIST = 16
+_LM_LEFT_HIP = 23
+_LM_RIGHT_HIP = 24
+_LM_LEFT_KNEE = 25
+_LM_RIGHT_KNEE = 26
+_LM_LEFT_ANKLE = 27
+_LM_RIGHT_ANKLE = 28
+_LM_LEFT_HEEL = 29
+_LM_RIGHT_HEEL = 30
+_LM_LEFT_FOOT_INDEX = 31
+_LM_RIGHT_FOOT_INDEX = 32
+
+
+class BodyScanDetectionError(ValueError):
+    """Raised when a front or side photo cannot be reliably measured."""
+
+
+@dataclass(frozen=True)
+class Point2D:
+    x: float
+    y: float
+    visibility: float = 1.0
+
+
+@dataclass(frozen=True)
+class BodyLandmarks:
+    nose: Point2D
+    left_ear: Point2D
+    right_ear: Point2D
+    left_shoulder: Point2D
+    right_shoulder: Point2D
+    left_elbow: Point2D
+    right_elbow: Point2D
+    left_wrist: Point2D
+    right_wrist: Point2D
+    left_hip: Point2D
+    right_hip: Point2D
+    left_knee: Point2D
+    right_knee: Point2D
+    left_ankle: Point2D
+    right_ankle: Point2D
+    left_heel: Point2D
+    right_heel: Point2D
+    left_foot_index: Point2D
+    right_foot_index: Point2D
+
+    @staticmethod
+    def from_mediapipe(landmarks: Sequence, image_width: int, image_height: int) -> "BodyLandmarks":
+        if len(landmarks) < 33:
+            raise BodyScanDetectionError("Incomplete pose landmarks detected in photo.")
+
+        def pt(idx: int) -> Point2D:
+            lm = landmarks[idx]
+            vis = getattr(lm, "visibility", 1.0)
+            if vis is None:
+                vis = 1.0
+            return Point2D(
+                x=float(lm.x) * image_width,
+                y=float(lm.y) * image_height,
+                visibility=float(vis),
+            )
+
+        return BodyLandmarks(
+            nose=pt(_LM_NOSE),
+            left_ear=pt(_LM_LEFT_EAR),
+            right_ear=pt(_LM_RIGHT_EAR),
+            left_shoulder=pt(_LM_LEFT_SHOULDER),
+            right_shoulder=pt(_LM_RIGHT_SHOULDER),
+            left_elbow=pt(_LM_LEFT_ELBOW),
+            right_elbow=pt(_LM_RIGHT_ELBOW),
+            left_wrist=pt(_LM_LEFT_WRIST),
+            right_wrist=pt(_LM_RIGHT_WRIST),
+            left_hip=pt(_LM_LEFT_HIP),
+            right_hip=pt(_LM_RIGHT_HIP),
+            left_knee=pt(_LM_LEFT_KNEE),
+            right_knee=pt(_LM_RIGHT_KNEE),
+            left_ankle=pt(_LM_LEFT_ANKLE),
+            right_ankle=pt(_LM_RIGHT_ANKLE),
+            left_heel=pt(_LM_LEFT_HEEL),
+            right_heel=pt(_LM_RIGHT_HEEL),
+            left_foot_index=pt(_LM_LEFT_FOOT_INDEX),
+            right_foot_index=pt(_LM_RIGHT_FOOT_INDEX),
+        )
+
+
+class SilhouetteMask:
+    """Lightweight 2D binary foreground mask backed by either a NumPy array or Python rows."""
+
+    def __init__(self, width: int, height: int, row_accessor: Callable[[int], Sequence[bool]]):
+        if width <= 0 or height <= 0:
+            raise BodyScanDetectionError("Invalid image dimensions.")
+        self.width = width
+        self.height = height
+        self._row = row_accessor
+
+    @classmethod
+    def from_rows(cls, rows: Sequence[Sequence[bool]]) -> "SilhouetteMask":
+        height = len(rows)
+        width = len(rows[0]) if height > 0 else 0
+        return cls(width=width, height=height, row_accessor=lambda y: rows[y])
+
+    @classmethod
+    def from_numpy(cls, mask_array, threshold: float = MASK_THRESHOLD) -> "SilhouetteMask":
+        import numpy as np
+
+        arr = np.asarray(mask_array)
+        if arr.ndim == 3:
+            arr = arr[:, :, 0]
+        binary = arr >= threshold
+        height, width = int(binary.shape[0]), int(binary.shape[1])
+        return cls(width=width, height=height, row_accessor=lambda y: binary[y])
+
+    def vertical_bounds(self, x_min: int, x_max: int) -> Optional[tuple[int, int]]:
+        """Returns (top_y, bottom_y) of foreground pixels within [x_min, x_max]."""
+        lo = max(0, x_min)
+        hi = min(self.width - 1, x_max)
+        if lo > hi:
+            return None
+
+        top_y: Optional[int] = None
+        bottom_y: Optional[int] = None
+        for y in range(self.height):
+            row = self._row(y)
+            has_fg = False
+            for x in range(lo, hi + 1):
+                if row[x]:
+                    has_fg = True
+                    break
+            if has_fg:
+                if top_y is None:
+                    top_y = y
+                bottom_y = y
+        if top_y is None or bottom_y is None:
+            return None
+        return (top_y, bottom_y)
+
+    def contiguous_span_around(
+        self,
+        y: int,
+        center_x: float,
+        x_min: int,
+        x_max: int,
+        gap_tolerance: int = 2,
+    ) -> Optional[float]:
+        """Measures the contiguous foreground run crossing `center_x` on row `y`.
+
+        Walking outward from the torso center stops at background gaps (such as the
+        space between torso and arms in an A-pose), preventing arm pixels from
+        inflating chest, waist, or hip widths.
+        """
+        if y < 0 or y >= self.height:
+            return None
+        lo = max(0, x_min)
+        hi = min(self.width - 1, x_max)
+        if lo > hi:
+            return None
+
+        row = self._row(y)
+        cx = int(round(center_x))
+        cx = max(lo, min(hi, cx))
+
+        # If exact center pixel is a tiny segmentation hole, search nearby for torso interior.
+        if not row[cx]:
+            found = None
+            for delta in range(1, min(16, (hi - lo) // 2 + 1)):
+                if cx - delta >= lo and row[cx - delta]:
+                    found = cx - delta
+                    break
+                if cx + delta <= hi and row[cx + delta]:
+                    found = cx + delta
+                    break
+            if found is None:
+                return None
+            cx = found
+
+        left = cx
+        gaps = 0
+        x = cx - 1
+        while x >= lo:
+            if row[x]:
+                left = x
+                gaps = 0
+            else:
+                gaps += 1
+                if gaps > gap_tolerance:
+                    break
+            x -= 1
+
+        right = cx
+        gaps = 0
+        x = cx + 1
+        while x <= hi:
+            if row[x]:
+                right = x
+                gaps = 0
+            else:
+                gaps += 1
+                if gaps > gap_tolerance:
+                    break
+            x += 1
+
+        span = float(right - left + 1)
+        return span if span >= 2.0 else None
+
+    def band_span_around(
+        self,
+        center_y: float,
+        center_x: float,
+        x_min: int,
+        x_max: int,
+        half_band_px: int = 2,
+    ) -> Optional[float]:
+        """Median contiguous foreground span across [center_y - half_band_px, center_y + half_band_px]."""
+        cy = int(round(center_y))
+        spans: list[float] = []
+        for y in range(max(0, cy - half_band_px), min(self.height, cy + half_band_px + 1)):
+            span = self.contiguous_span_around(y, center_x, x_min, x_max)
+            if span is not None:
+                spans.append(span)
+        if not spans:
+            return None
+        return float(statistics.median(spans))
+
+
+@dataclass(frozen=True)
+class AnalyzedView:
+    landmarks: BodyLandmarks
+    mask: SilhouetteMask
+
+
+def ramanujan_ellipse_circumference(width_cm: float, depth_cm: float) -> float:
+    """Computes ellipse circumference from front width and side depth using Ramanujan's formula."""
+    if width_cm <= 0 or depth_cm <= 0:
+        raise BodyScanDetectionError("Measured cross-section dimensions must be positive.")
+    a = width_cm / 2.0
+    b = depth_cm / 2.0
+    return math.pi * (3.0 * (a + b) - math.sqrt((3.0 * a + b) * (a + 3.0 * b)))
+
+
+def _dist(p1: Point2D, p2: Point2D) -> float:
+    return math.hypot(p1.x - p2.x, p1.y - p2.y)
+
+
+def _mid(p1: Point2D, p2: Point2D) -> Point2D:
+    return Point2D(
+        x=(p1.x + p2.x) / 2.0,
+        y=(p1.y + p2.y) / 2.0,
+        visibility=min(p1.visibility, p2.visibility),
+    )
+
+
+def _clamp(value: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, value))
+
+
+def _validate_full_body(view: AnalyzedView, label: str) -> None:
+    lm = view.landmarks
+    has_head = max(lm.nose.visibility, lm.left_ear.visibility, lm.right_ear.visibility) >= MIN_VISIBILITY
+    has_shoulders = max(lm.left_shoulder.visibility, lm.right_shoulder.visibility) >= MIN_VISIBILITY
+    has_hips = max(lm.left_hip.visibility, lm.right_hip.visibility) >= MIN_VISIBILITY
+    has_feet = max(
+        lm.left_ankle.visibility,
+        lm.right_ankle.visibility,
+        lm.left_heel.visibility,
+        lm.right_heel.visibility,
+        lm.left_foot_index.visibility,
+        lm.right_foot_index.visibility,
+    ) >= MIN_VISIBILITY
+
+    if not (has_head and has_shoulders and has_hips and has_feet):
+        raise BodyScanDetectionError(
+            f"Could not detect your full body in the {label} photo. "
+            "Step back so your head and feet are fully visible in good lighting."
+        )
+
+
+def _calibrate_view(view: AnalyzedView, height_cm: float, label: str) -> tuple[float, float, float]:
+    """Returns (cm_per_px, top_y, bottom_y) for one view."""
+    _validate_full_body(view, label)
+    lm = view.landmarks
+
+    xs = [
+        lm.nose.x,
+        lm.left_shoulder.x,
+        lm.right_shoulder.x,
+        lm.left_hip.x,
+        lm.right_hip.x,
+        lm.left_ankle.x,
+        lm.right_ankle.x,
+        lm.left_heel.x,
+        lm.right_heel.x,
+    ]
+    pad_x = max(20, int(view.mask.width * 0.12))
+    x_min = max(0, int(min(xs)) - pad_x)
+    x_max = min(view.mask.width - 1, int(max(xs)) + pad_x)
+
+    bounds = view.mask.vertical_bounds(x_min, x_max)
+    foot_y = max(lm.left_heel.y, lm.right_heel.y, lm.left_foot_index.y, lm.right_foot_index.y, lm.left_ankle.y, lm.right_ankle.y)
+    shoulder_mid = _mid(lm.left_shoulder, lm.right_shoulder)
+    head_span_est = max(12.0, abs(shoulder_mid.y - lm.nose.y) * 0.95)
+    landmark_top_y = max(0.0, lm.nose.y - head_span_est)
+    landmark_bottom_y = min(float(view.mask.height - 1), foot_y)
+
+    if bounds is not None:
+        mask_top, mask_bottom = float(bounds[0]), float(bounds[1])
+        # Guard against stray background mask blobs far outside the skeleton.
+        top_y = mask_top if abs(mask_top - landmark_top_y) <= view.mask.height * 0.15 else landmark_top_y
+        bottom_y = mask_bottom if abs(mask_bottom - landmark_bottom_y) <= view.mask.height * 0.15 else landmark_bottom_y
+    else:
+        top_y = landmark_top_y
+        bottom_y = landmark_bottom_y
+
+    px_height = (bottom_y - top_y) + 1.0
+    if px_height < view.mask.height * MIN_SUBJECT_HEIGHT_FRACTION or px_height <= 10.0:
+        raise BodyScanDetectionError(
+            f"You appear too small or cropped in the {label} photo. "
+            "Stand closer so you fill most of the frame from head to toe."
+        )
+
+    return (height_cm / px_height, top_y, bottom_y)
+
+
+def _side_torso_depth_cm(
+    side: AnalyzedView,
+    cm_per_px_side: float,
+    torso_fraction: float,
+    band_half_px: int = 2,
+) -> Optional[float]:
+    lm = side.landmarks
+    sh = _mid(lm.left_shoulder, lm.right_shoulder)
+    hp = _mid(lm.left_hip, lm.right_hip)
+    y = sh.y + (hp.y - sh.y) * torso_fraction
+    cx = sh.x + (hp.x - sh.x) * torso_fraction
+    torso_len = max(10.0, abs(hp.y - sh.y))
+    half_win = int(round(torso_len * 0.85))
+    span_px = side.mask.band_span_around(
+        y,
+        cx,
+        int(round(cx)) - half_win,
+        int(round(cx)) + half_win,
+        half_band_px=band_half_px,
+    )
+    if span_px is None:
+        return None
+    return span_px * cm_per_px_side
+
+
+def _front_torso_width_cm(
+    front: AnalyzedView,
+    cm_per_px_front: float,
+    torso_fraction: float,
+    max_half_px: int,
+    band_half_px: int = 2,
+) -> Optional[float]:
+    lm = front.landmarks
+    sh = _mid(lm.left_shoulder, lm.right_shoulder)
+    hp = _mid(lm.left_hip, lm.right_hip)
+    y = sh.y + (hp.y - sh.y) * torso_fraction
+    cx = sh.x + (hp.x - sh.x) * torso_fraction
+    span_px = front.mask.band_span_around(
+        y,
+        cx,
+        int(round(cx)) - max_half_px,
+        int(round(cx)) + max_half_px,
+        half_band_px=band_half_px,
+    )
+    if span_px is None:
+        return None
+    return span_px * cm_per_px_front
+
+
+def _safe_depth_cm(width_cm: float, raw_depth_cm: Optional[float], default_ratio: float) -> float:
+    """Clamps measured side depth to anatomically plausible depth/width ratios."""
+    if raw_depth_cm is None or raw_depth_cm <= 0:
+        return width_cm * default_ratio
+    return _clamp(raw_depth_cm, width_cm * 0.45, width_cm * 1.15)
+
+
+def estimate_measurements_from_views(
+    front: AnalyzedView,
+    side: AnalyzedView,
+    height_cm: float,
+) -> dict[str, float]:
+    """Computes TailorFit body measurement estimates (in cm) from front & side views."""
+    if not (100.0 <= height_cm <= 250.0):
+        raise BodyScanDetectionError("Height must be between 100 and 250 cm.")
+
+    cm_front, _top_f, _bot_f = _calibrate_view(front, height_cm, "front")
+    cm_side, _top_s, _bot_s = _calibrate_view(side, height_cm, "side")
+
+    flm = front.landmarks
+    f_sh = _mid(flm.left_shoulder, flm.right_shoulder)
+    f_hp = _mid(flm.left_hip, flm.right_hip)
+    torso_px = abs(f_hp.y - f_sh.y)
+    if torso_px < 10.0:
+        raise BodyScanDetectionError("Could not locate shoulders and hips reliably in the front photo.")
+
+    shoulder_joint_px = _dist(flm.left_shoulder, flm.right_shoulder)
+    hip_joint_px = _dist(flm.left_hip, flm.right_hip)
+    if shoulder_joint_px < 5.0:
+        raise BodyScanDetectionError("Please face the camera squarely in the front photo.")
+
+    # Corridors for torso span search (exclude detached arms in A-pose)
+    chest_half_px = int(round(shoulder_joint_px * 0.62))
+    waist_half_px = int(round(max(shoulder_joint_px, hip_joint_px) * 0.62))
+    hip_half_px = int(round(max(shoulder_joint_px * 0.68, hip_joint_px * 0.95)))
+    neck_half_px = int(round(shoulder_joint_px * 0.34))
+
+    # 1. Chest (~24% down torso from shoulders to hips)
+    chest_w = _front_torso_width_cm(front, cm_front, 0.24, chest_half_px)
+    if chest_w is None:
+        raise BodyScanDetectionError("Could not measure torso silhouette in the front photo.")
+    chest_d = _safe_depth_cm(chest_w, _side_torso_depth_cm(side, cm_side, 0.24), default_ratio=0.72)
+    chest_cm = ramanujan_ellipse_circumference(chest_w, chest_d)
+
+    # 2. Natural waist: narrowest torso width between 55% and 78% of shoulder-to-hip span
+    waist_candidates: list[tuple[float, float]] = []
+    for frac in (0.56, 0.61, 0.66, 0.71, 0.76):
+        w = _front_torso_width_cm(front, cm_front, frac, waist_half_px)
+        if w is not None:
+            waist_candidates.append((w, frac))
+    if not waist_candidates:
+        raise BodyScanDetectionError("Could not measure waist silhouette in the front photo.")
+    waist_w, waist_frac = min(waist_candidates, key=lambda item: item[0])
+    waist_d = _safe_depth_cm(waist_w, _side_torso_depth_cm(side, cm_side, waist_frac), default_ratio=0.76)
+    waist_cm = ramanujan_ellipse_circumference(waist_w, waist_d)
+
+    # 3. Hips: widest point around hip joint down to +14% of torso length (fullest seat)
+    hip_widths: list[float] = []
+    hip_depths: list[float] = []
+    for frac in (0.98, 1.04, 1.10, 1.15):
+        w = _front_torso_width_cm(front, cm_front, frac, hip_half_px)
+        if w is not None:
+            hip_widths.append(w)
+        d = _side_torso_depth_cm(side, cm_side, frac)
+        if d is not None:
+            hip_depths.append(d)
+    if not hip_widths:
+        raise BodyScanDetectionError("Could not measure hip silhouette in the front photo.")
+    hip_w = max(hip_widths)
+    hip_d = _safe_depth_cm(hip_w, max(hip_depths) if hip_depths else None, default_ratio=0.70)
+    hips_cm = ramanujan_ellipse_circumference(hip_w, hip_d)
+
+    # 4. Neck: ~42% up from shoulder midpoint toward ear midpoint
+    ear_mid = _mid(flm.left_ear, flm.right_ear)
+    neck_y_front = f_sh.y - max(6.0, abs(f_sh.y - ear_mid.y) * 0.42)
+    neck_w_px = front.mask.band_span_around(
+        neck_y_front,
+        f_sh.x,
+        int(round(f_sh.x)) - neck_half_px,
+        int(round(f_sh.x)) + neck_half_px,
+        half_band_px=1,
+    )
+    neck_w = neck_w_px * cm_front if neck_w_px is not None else height_cm * 0.068
+    s_sh = _mid(side.landmarks.left_shoulder, side.landmarks.right_shoulder)
+    s_ear = _mid(side.landmarks.left_ear, side.landmarks.right_ear)
+    neck_y_side = s_sh.y - max(6.0, abs(s_sh.y - s_ear.y) * 0.42)
+    neck_d_px = side.mask.band_span_around(
+        neck_y_side,
+        s_sh.x,
+        int(round(s_sh.x)) - int(round(torso_px * 0.35)),
+        int(round(s_sh.x)) + int(round(torso_px * 0.35)),
+        half_band_px=1,
+    )
+    neck_d = _safe_depth_cm(
+        neck_w,
+        neck_d_px * cm_side if neck_d_px is not None else None,
+        default_ratio=0.95,
+    )
+    neck_cm = ramanujan_ellipse_circumference(neck_w, neck_d)
+
+    # 5. Shoulder width (biacromial joint span + deltoid outer adjustment)
+    shoulder_joint_cm = shoulder_joint_px * cm_front * 1.12
+    shoulder_sil_w = _front_torso_width_cm(
+        front,
+        cm_front,
+        0.02,
+        int(round(shoulder_joint_px * 0.85)),
+    )
+    if shoulder_sil_w is not None and 0.85 * shoulder_joint_cm <= shoulder_sil_w <= 1.25 * shoulder_joint_cm:
+        shoulder_cm = 0.55 * shoulder_joint_cm + 0.45 * shoulder_sil_w
+    else:
+        shoulder_cm = shoulder_joint_cm
+
+    # 6. Sleeve length (shoulder -> elbow -> wrist, averaged over visible arms)
+    sleeve_lengths: list[float] = []
+    if min(flm.left_shoulder.visibility, flm.left_elbow.visibility, flm.left_wrist.visibility) >= MIN_VISIBILITY:
+        arm_px = _dist(flm.left_shoulder, flm.left_elbow) + _dist(flm.left_elbow, flm.left_wrist)
+        sleeve_lengths.append(arm_px * cm_front * 1.04)
+    if min(flm.right_shoulder.visibility, flm.right_elbow.visibility, flm.right_wrist.visibility) >= MIN_VISIBILITY:
+        arm_px = _dist(flm.right_shoulder, flm.right_elbow) + _dist(flm.right_elbow, flm.right_wrist)
+        sleeve_lengths.append(arm_px * cm_front * 1.04)
+    sleeve_cm = statistics.mean(sleeve_lengths) if sleeve_lengths else height_cm * 0.345
+
+    # 7. Inseam (crotch level to ankle midpoint)
+    ankle_mid = _mid(flm.left_ankle, flm.right_ankle)
+    # Crotch sits ~12% of hip-to-ankle length below the hip joint midpoint
+    hip_to_ankle_px = max(10.0, ankle_mid.y - f_hp.y)
+    inseam_cm = (hip_to_ankle_px * 0.88) * cm_front
+
+    # Clamp to anatomically valid TailorFit MeasurementValues bounds (1..300 cm)
+    return {
+        "chestCm": round(_clamp(chest_cm, height_cm * 0.35, height_cm * 0.95), 1),
+        "waistCm": round(_clamp(waist_cm, height_cm * 0.28, height_cm * 0.90), 1),
+        "hipsCm": round(_clamp(hips_cm, height_cm * 0.38, height_cm * 0.95), 1),
+        "shoulderCm": round(_clamp(shoulder_cm, height_cm * 0.18, height_cm * 0.36), 1),
+        "sleeveCm": round(_clamp(sleeve_cm, height_cm * 0.24, height_cm * 0.46), 1),
+        "neckCm": round(_clamp(neck_cm, height_cm * 0.15, height_cm * 0.32), 1),
+        "inseamCm": round(_clamp(inseam_cm, height_cm * 0.34, height_cm * 0.56), 1),
+    }
+
+
+def _decode_rgb_image(image_bytes: bytes):
+    """Decodes image bytes into an EXIF-oriented RGB NumPy array in memory."""
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            oriented = ImageOps.exif_transpose(img)
+            rgb = oriented.convert("RGB")
+            return np.asarray(rgb, dtype=np.uint8)
+    except Exception as exc:
+        raise BodyScanDetectionError("Uploaded photo could not be decoded as a valid image.") from exc
+
+
+class MediaPipeBodyAnalyzer:
+    """Runs MediaPipe PoseLandmarker (with segmentation mask) on CPU."""
+
+    def __init__(self, model_path: Optional[str] = None):
+        self.model_path = model_path or os.environ.get("MEDIAPIPE_POSE_MODEL_PATH", DEFAULT_POSE_MODEL_PATH)
+
+    def analyze_image(self, image_bytes: bytes, label: str) -> AnalyzedView:
+        import mediapipe as mp
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision
+
+        if not os.path.isfile(self.model_path):
+            raise RuntimeError(f"MediaPipe pose model file not found at {self.model_path}")
+
+        rgb = _decode_rgb_image(image_bytes)
+        height, width = int(rgb.shape[0]), int(rgb.shape[1])
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+
+        options = vision.PoseLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=self.model_path),
+            running_mode=vision.RunningMode.IMAGE,
+            num_poses=1,
+            min_pose_detection_confidence=0.45,
+            min_pose_presence_confidence=0.45,
+            output_segmentation_masks=True,
+        )
+
+        with vision.PoseLandmarker.create_from_options(options) as landmarker:
+            result = landmarker.detect(mp_image)
+
+        if not result.pose_landmarks or not result.pose_landmarks[0]:
+            raise BodyScanDetectionError(
+                f"No person detected in the {label} photo. "
+                "Ensure your full body is clearly visible against a plain background."
+            )
+        if not result.segmentation_masks or not result.segmentation_masks[0]:
+            raise BodyScanDetectionError(f"Could not separate silhouette from background in the {label} photo.")
+
+        landmarks = BodyLandmarks.from_mediapipe(result.pose_landmarks[0], width, height)
+        mask = SilhouetteMask.from_numpy(result.segmentation_masks[0].numpy_view())
+        return AnalyzedView(landmarks=landmarks, mask=mask)
+
+    def estimate(self, front_bytes: bytes, side_bytes: bytes, height_cm: float) -> dict[str, float]:
+        front_view = self.analyze_image(front_bytes, "front")
+        side_view = self.analyze_image(side_bytes, "side")
+        return estimate_measurements_from_views(front_view, side_view, height_cm)
