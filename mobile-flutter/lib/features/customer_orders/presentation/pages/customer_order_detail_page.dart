@@ -110,11 +110,18 @@ class _CustomerOrderDetailPageState
     if (!mounted || checkout == null) return;
 
     final launcher = ref.read(paystackCheckoutLauncherProvider);
-    await launcher(
-      context,
-      authorizationUrl: checkout.authorizationUrl,
-      callbackUrl: controller.paymentCallbackUrl,
-    );
+    try {
+      await launcher(
+        context,
+        authorizationUrl: checkout.authorizationUrl,
+        callbackUrl: controller.paymentCallbackUrl,
+      );
+    } catch (_) {
+      controller.failPaymentLaunch(
+        'Could not open the payment page. Please try again.',
+      );
+      return;
+    }
     if (!mounted) return;
 
     // Never trust the web view redirect; always confirm via GET /api/payments/{ref}.

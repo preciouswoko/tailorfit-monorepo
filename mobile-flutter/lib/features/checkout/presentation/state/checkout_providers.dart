@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/domain/repositories/measurement_repository.dart';
 import '../../../measure/presentation/state/measure_providers.dart';
@@ -23,7 +25,10 @@ final checkoutRepositoryProvider = Provider<CheckoutRepository>((ref) {
 });
 
 final lastAddressesStoreProvider = Provider<LastAddressesStore>((ref) {
-  return SharedPreferencesLastAddressesStore();
+  final userId = ref.watch(
+    authControllerProvider.select((state) => state.session?.userId),
+  );
+  return SharedPreferencesLastAddressesStore(userId: userId);
 });
 
 final quoteDebounceDurationProvider = Provider<Duration>((ref) {
@@ -198,6 +203,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
   final LastAddressesStore _addressesStore;
   final Duration _quoteDebounce;
   final String _defaultCountryCode;
+  final void Function()? _onOrderPlaced;
 
   Timer? _quoteDebounceTimer;
   CheckoutCancelToken? _activeQuoteCancelToken;
@@ -210,11 +216,13 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     required LastAddressesStore addressesStore,
     required Duration quoteDebounce,
     required String defaultCountryCode,
+    void Function()? onOrderPlaced,
   })  : _checkoutRepository = checkoutRepository,
         _measurementRepository = measurementRepository,
         _addressesStore = addressesStore,
         _quoteDebounce = quoteDebounce,
         _defaultCountryCode = defaultCountryCode,
+        _onOrderPlaced = onOrderPlaced,
         super(
           CheckoutState(
             designId: args.designId,
@@ -530,6 +538,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     state = state.copyWith(isPlacingOrder: true, clearPlaceOrderError: true);
     try {
       final order = await _checkoutRepository.placeOrder(request);
+      _onOrderPlaced?.call();
       if (!mounted) return order;
       state = state.copyWith(
         isPlacingOrder: false,
@@ -564,12 +573,22 @@ class CheckoutController extends StateNotifier<CheckoutState> {
 
 final checkoutControllerProvider = StateNotifierProvider.autoDispose
     .family<CheckoutController, CheckoutState, CheckoutControllerArgs>(
-  (ref, args) => CheckoutController(
-    args: args,
-    checkoutRepository: ref.watch(checkoutRepositoryProvider),
-    measurementRepository: ref.watch(measurementRepositoryProvider),
-    addressesStore: ref.watch(lastAddressesStoreProvider),
-    quoteDebounce: ref.watch(quoteDebounceDurationProvider),
-    defaultCountryCode: ref.watch(defaultCountryCodeProvider),
-  ),
+  (ref, args) {
+    final controller = CheckoutController(
+      args: args,
+      checkoutRepository: ref.watch(checkoutRepositoryProvider),
+      measurementRepository: ref.watch(measurementRepositoryProvider),
+      addressesStore: ref.watch(lastAddressesStoreProvider),
+      quoteDebounce: ref.watch(quoteDebounceDurationProvider),
+      defaultCountryCode: ref.watch(defaultCountryCodeProvider),
+      onOrderPlaced: () {
+        unawaited(
+          ref
+              .read(customerOrdersListControllerProvider.notifier)
+              .refresh(silent: true),
+        );
+      },
+    );
+    return controller;
+  },
 );

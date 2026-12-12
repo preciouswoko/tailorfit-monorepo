@@ -735,9 +735,17 @@ class _InvoiceSupportDialogState extends ConsumerState<_InvoiceSupportDialog> {
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _submitting = false;
         _errorText = failure.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = 'Could not send your message. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
   }
 

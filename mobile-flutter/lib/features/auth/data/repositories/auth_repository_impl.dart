@@ -1,4 +1,6 @@
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/network/auth_interceptor.dart';
+import '../../../../core/network/token_refresher.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../../core/utils/jwt_decoder.dart';
 import '../../../legal/domain/entities/legal_document.dart';
@@ -10,12 +12,15 @@ import '../datasources/auth_remote_datasource.dart';
 class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDatasource _remote;
   final TokenStorage _tokenStorage;
+  final TokenRefresher? _tokenRefresher;
 
   const AuthRepositoryImpl({
     required AuthRemoteDatasource remote,
     required TokenStorage tokenStorage,
+    TokenRefresher? tokenRefresher,
   })  : _remote = remote,
-        _tokenStorage = tokenStorage;
+        _tokenStorage = tokenStorage,
+        _tokenRefresher = tokenRefresher;
 
   @override
   Future<AuthSession?> restoreSession() async {
@@ -25,6 +30,21 @@ class AuthRepositoryImpl implements AuthRepository {
     if (!stored.isAccessTokenExpired()) {
       final restored = _sessionFromStoredTokens(stored);
       if (restored != null) return restored;
+    }
+
+    if (_tokenRefresher != null) {
+      final result = await _tokenRefresher.refresh(
+        rejectedAccessToken: stored.accessToken,
+      );
+      switch (result) {
+        case TokenRefreshSucceeded(:final tokens):
+          return _sessionFromStoredTokens(tokens);
+        case TokenRefreshRejected():
+          await _tokenStorage.clear();
+          return null;
+        case TokenRefreshTransientFailure():
+          return _sessionFromStoredTokens(stored);
+      }
     }
 
     try {

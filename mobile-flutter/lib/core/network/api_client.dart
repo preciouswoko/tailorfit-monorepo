@@ -5,6 +5,7 @@ import '../constants/api_paths.dart';
 import '../storage/device_id_provider.dart';
 import '../storage/token_storage.dart';
 import 'auth_interceptor.dart';
+import 'token_refresher.dart';
 
 /// Signals raised by the HTTP interceptor and observed by the auth controller.
 final sessionExpiredSignalProvider = StateProvider<int>((ref) => 0);
@@ -24,12 +25,52 @@ final refreshDioProvider = Provider<Dio>((ref) {
   );
 });
 
+/// Single-flight refresher shared by Dio, session restore, and SignalR.
+final tokenRefresherProvider = Provider<TokenRefresher>((ref) {
+  final tokenStorage = ref.watch(tokenStorageProvider);
+  final deviceIdStore = ref.watch(deviceIdStoreProvider);
+  final refreshDio = ref.watch(refreshDioProvider);
+
+  return TokenRefresher(
+    tokenStorage: tokenStorage,
+    onRefresh: (refreshToken) async {
+      try {
+        final deviceId = await deviceIdStore.getOrCreate();
+        final response = await refreshDio.post<Map<String, dynamic>>(
+          ApiPaths.authRefresh,
+          data: {'refreshToken': refreshToken},
+          options: Options(headers: {'X-TailorFit-Device-Id': deviceId}),
+        );
+        final data = response.data;
+        if (response.statusCode == 200 && data != null) {
+          return TokenRefreshSucceeded(
+            StoredTokens(
+              accessToken: data['token'] as String,
+              refreshToken: data['refreshToken'] as String,
+              accessTokenExpiresAtUtc:
+                  DateTime.parse(data['accessTokenExpiresAtUtc'] as String)
+                      .toUtc(),
+            ),
+          );
+        }
+        return const TokenRefreshTransientFailure();
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        if (status == 400 || status == 401 || status == 403) {
+          return const TokenRefreshRejected();
+        }
+        return const TokenRefreshTransientFailure();
+      }
+    },
+  );
+});
+
 /// Main authenticated Dio client shared across all remote datasources.
 final apiClientProvider = Provider<Dio>((ref) {
   final config = ref.watch(appConfigProvider);
   final tokenStorage = ref.watch(tokenStorageProvider);
   final deviceIdStore = ref.watch(deviceIdStoreProvider);
-  final refreshDio = ref.watch(refreshDioProvider);
+  final tokenRefresher = ref.watch(tokenRefresherProvider);
 
   final dio = Dio(
     BaseOptions(
@@ -45,35 +86,8 @@ final apiClientProvider = Provider<Dio>((ref) {
       dio: dio,
       tokenStorage: tokenStorage,
       deviceIdStore: deviceIdStore,
-      onRefresh: (refreshToken) async {
-        try {
-          final deviceId = await deviceIdStore.getOrCreate();
-          final response = await refreshDio.post<Map<String, dynamic>>(
-            ApiPaths.authRefresh,
-            data: {'refreshToken': refreshToken},
-            options: Options(headers: {'X-TailorFit-Device-Id': deviceId}),
-          );
-          final data = response.data;
-          if (response.statusCode == 200 && data != null) {
-            return TokenRefreshSucceeded(
-              StoredTokens(
-                accessToken: data['token'] as String,
-                refreshToken: data['refreshToken'] as String,
-                accessTokenExpiresAtUtc:
-                    DateTime.parse(data['accessTokenExpiresAtUtc'] as String)
-                        .toUtc(),
-              ),
-            );
-          }
-          return const TokenRefreshTransientFailure();
-        } on DioException catch (e) {
-          final status = e.response?.statusCode;
-          if (status == 400 || status == 401 || status == 403) {
-            return const TokenRefreshRejected();
-          }
-          return const TokenRefreshTransientFailure();
-        }
-      },
+      tokenRefresher: tokenRefresher,
+      onRefresh: (_) => tokenRefresher.refresh(),
       onSessionExpired: () async {
         ref.read(sessionExpiredSignalProvider.notifier).state++;
       },

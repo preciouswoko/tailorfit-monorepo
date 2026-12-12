@@ -15,6 +15,7 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepositoryImpl(
     remote: AuthRemoteDatasource(ref.watch(apiClientProvider)),
     tokenStorage: ref.watch(tokenStorageProvider),
+    tokenRefresher: ref.watch(tokenRefresherProvider),
   );
 });
 

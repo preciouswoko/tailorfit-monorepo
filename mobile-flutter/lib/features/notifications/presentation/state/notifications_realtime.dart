@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/api_paths.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/services/realtime_notification_service.dart';
-import '../../../../core/storage/token_storage.dart';
 import '../../../auth/domain/entities/auth_session.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import 'notifications_provider.dart';
@@ -75,10 +75,8 @@ class NotificationsRealtimeBinder with WidgetsBindingObserver {
       final config = _ref.read(appConfigProvider);
       await _ref.read(realtimeNotificationServiceProvider).connect(
             hubUrl: '${config.apiBaseUrl}${ApiPaths.realtimeHub}',
-            accessTokenFactory: () async {
-              final tokens = await _ref.read(tokenStorageProvider).read();
-              return tokens?.accessToken ?? '';
-            },
+            accessTokenFactory: () =>
+                _ref.read(tokenRefresherProvider).getFreshAccessToken(),
             onNotification: (_) {
               // Never log or surface the payload here: notification bodies are private.
               unawaited(

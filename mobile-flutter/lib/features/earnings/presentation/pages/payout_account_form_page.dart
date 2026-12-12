@@ -85,9 +85,17 @@ class _PayoutAccountFormPageState extends ConsumerState<PayoutAccountFormPage> {
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _saving = false;
         _submitError = failure.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _submitError = 'Could not save your payout account. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
 

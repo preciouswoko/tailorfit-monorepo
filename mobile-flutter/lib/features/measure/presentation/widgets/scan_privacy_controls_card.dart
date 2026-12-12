@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../privacy/presentation/state/privacy_provider.dart';
 import '../state/measure_providers.dart';
 
 /// NDPA privacy controls for Quick Scan data:
@@ -109,6 +110,7 @@ class _ScanPrivacyControlsCardState
       await ref.read(scanRepositoryProvider).withdrawBodyScanConsent();
       if (!mounted) return;
       ref.invalidate(hasBodyScanConsentProvider);
+      ref.invalidate(myConsentsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Quick Scan consent withdrawn.'),

@@ -113,7 +113,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
       .any((c) => c.lensDirection != _activeCamera?.lensDirection);
 
   Future<void> _switchCamera() async {
-    if (_cameraInitializing || !_canSwitchCamera) return;
+    if (_cameraInitializing || _capturing || !_canSwitchCamera) return;
     final current = _activeCamera?.lensDirection;
     final next = _availableCameras.firstWhere(
       (c) => c.lensDirection != current,
@@ -306,14 +306,26 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               if (context.mounted) context.pop(true);
             },
           ),
-        QuickScanStep.failed => ErrorStateView(
-            error: state.error ??
-                const UnknownFailure(
-                  'Quick Scan could not complete. Please try again or enter your measurements manually.',
-                ),
-            onRetry: () =>
-                ref.read(quickScanControllerProvider.notifier).restartCapture(),
-          ),
+        QuickScanStep.failed => state.error is QuotaExceededFailure
+            ? EmptyStateView(
+                icon: Icons.camera_alt_outlined,
+                title: 'Monthly scan limit reached',
+                message: state.error!.message,
+                actionLabel: 'Enter manually',
+                onAction: () async {
+                  await context.push('/customer/measure/manual');
+                  if (context.mounted) context.pop(true);
+                },
+              )
+            : ErrorStateView(
+                error: state.error ??
+                    const UnknownFailure(
+                      'Quick Scan could not complete. Please try again or enter your measurements manually.',
+                    ),
+                onRetry: () => ref
+                    .read(quickScanControllerProvider.notifier)
+                    .restartCapture(),
+              ),
       },
     );
   }
@@ -475,8 +487,9 @@ class _CaptureBody extends StatelessWidget {
                                   child: IconButton(
                                     key: const Key('switch_camera_button'),
                                     tooltip: 'Switch camera',
-                                    onPressed:
-                                        canSwitchCamera ? onSwitchCamera : null,
+                                    onPressed: (canSwitchCamera && !capturing)
+                                        ? onSwitchCamera
+                                        : null,
                                     icon: const Icon(
                                       Icons.cameraswitch_rounded,
                                       color: Colors.white,

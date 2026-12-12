@@ -12,6 +12,8 @@ class FcmNotificationService {
   })  : _dio = dio,
         _messaging = messaging ?? FirebaseMessaging.instance;
 
+  Stream<String> get onTokenRefresh => _messaging.onTokenRefresh;
+
   Future<String?> initForRole({
     required String role,
     required String platform,
@@ -21,12 +23,25 @@ class FcmNotificationService {
     await _messaging.subscribeToTopic('tailorfit_${role.toLowerCase()}');
     final token = await _messaging.getToken();
 
-    if (token != null) {
-      await _dio.post<void>(
-        ApiPaths.authDeviceToken,
-        data: {'fcmToken': token, 'platform': platform},
-      );
+    if (token != null && token.isNotEmpty) {
+      await registerToken(token: token, platform: platform);
     }
     return token;
+  }
+
+  Future<void> registerToken({
+    required String token,
+    required String platform,
+  }) async {
+    if (token.isEmpty) return;
+    await _dio.post<void>(
+      ApiPaths.authDeviceToken,
+      data: {'fcmToken': token, 'platform': platform},
+    );
+  }
+
+  Future<void> unsubscribeRole({required String role}) async {
+    await _messaging.unsubscribeFromTopic('tailorfit_${role.toLowerCase()}');
+    await _messaging.unsubscribeFromTopic('tailorfit_all');
   }
 }
