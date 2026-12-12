@@ -189,6 +189,15 @@ public class DispatchTests(TailorFitApiFactory api)
         Assert.Equal("Completed", done.Status);
         Assert.Null(done.Stops);
 
+        // A shop phone on the tailor profile is the number riders get from now on; a bad number is refused.
+        var current = (await tailor.Http.GetFromJsonAsync<TailorProfileResponse>("/api/tailors/me"))!;
+        SaveTailorProfileRequest WithPhone(string phone) => new(current.BusinessName, current.Bio, current.Address,
+            current.Latitude, current.Longitude, current.PriceBand, current.LeadTimeDays, current.SocialHandles, phone);
+        Assert.Equal(HttpStatusCode.BadRequest, (await tailor.Http.PutAsJsonAsync("/api/tailors/me", WithPhone("08015550002"))).StatusCode);
+        var withPhone = await tailor.Http.PutAsJsonAsync("/api/tailors/me", WithPhone("+234 801 555-0002"));
+        var savedProfile = (await withPhone.Content.ReadFromJsonAsync<TailorProfileResponse>())!;
+        Assert.Equal(("+2348015550002", "Verified"), (savedProfile.BusinessPhone, savedProfile.Status));
+
         // The garment run is the other way round: the tailor, then the customer's delivery address.
         var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, tailorAt.Lat + 0.001, tailorAt.Lng);
         await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
@@ -197,6 +206,7 @@ public class DispatchTests(TailorFitApiFactory api)
         Assert.Equal(["Pickup:Tailor:Checkout Atelier", "Dropoff:Customer:Home"],
             garment.Stops!.Select(s => $"{s.Stage}:{s.Party}:{(s.Party == "Tailor" ? s.Name : s.AddressLine)}"));
         Assert.Equal((tailorAt.Lat, place.Lat), (garment.Stops![0].Latitude, garment.Stops[1].Latitude));
+        Assert.Equal("+2348015550002", garment.Stops[0].PhoneNumber);
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Rider on the way" && n.OrderId == orderId && n.TripId == garment.TripId);
 
         // Order moves carry the order id for everyone told about them.

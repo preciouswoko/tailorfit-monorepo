@@ -16,8 +16,12 @@ public sealed record TailorDetails(
     GeoPoint Location,
     PriceBand PriceBand,
     int LeadTimeDays,
-    SocialHandles SocialHandles)
+    SocialHandles SocialHandles,
+    string? BusinessPhone = null)
 {
+    /// <summary>Longest E.164 number: "+" and 15 digits.</summary>
+    public const int MaxBusinessPhoneLength = 16;
+
     public const int MaxBusinessNameLength = 120;
     public const int MaxBioLength = 2000;
     public const int MaxAddressFieldLength = 200;
@@ -42,5 +46,18 @@ public sealed record TailorDetails(
         if (LeadTimeDays is < MinLeadTimeDays or > MaxLeadTimeDays)
             return $"leadTimeDays must be between {MinLeadTimeDays} and {MaxLeadTimeDays}.";
         return SocialHandles.Validate();
+    }
+
+    /// <summary>
+    /// The shop's phone in E.164 form ("+", country code, 8 to 15 digits; spaces, dashes, dots and brackets are
+    /// removed), the same rule as account phone numbers. Returns null when the input is not a valid number.
+    /// </summary>
+    public static string? NormalizeBusinessPhone(string input)
+    {
+        var trimmed = input.Trim();
+        if (!trimmed.StartsWith('+')) return null;
+        var digits = new string(trimmed[1..].Where(c => c is not (' ' or '-' or '.' or '(' or ')')).ToArray());
+        if (digits.Length is < 8 or > 15 || !digits.All(char.IsAsciiDigit) || digits[0] == '0') return null;
+        return "+" + digits;
     }
 }

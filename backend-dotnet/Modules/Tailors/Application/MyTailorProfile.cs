@@ -53,6 +53,14 @@ public sealed class SaveMyTailorProfile(
         if (!WireEnum.TryParse<PriceBand>(request.PriceBand, out var priceBand))
             return Error.Validation($"priceBand must be one of {WireEnum.Names<PriceBand>()}.");
 
+        string? businessPhone = null;
+        if (Clean(request.BusinessPhone) is { } rawPhone)
+        {
+            businessPhone = TailorDetails.NormalizeBusinessPhone(rawPhone);
+            if (businessPhone is null)
+                return Error.Validation("businessPhone must be an international number with its country code, such as +2348012345678.");
+        }
+
         var address = request.Address;
         var details = new TailorDetails(
             Clean(request.BusinessName) ?? string.Empty,
@@ -68,7 +76,8 @@ public sealed class SaveMyTailorProfile(
             request.LeadTimeDays,
             request.SocialHandles is { } social
                 ? SocialHandles.Normalize(social.Instagram, social.TikTok, social.Facebook, social.X, social.Website)
-                : SocialHandles.None);
+                : SocialHandles.None,
+            businessPhone);
 
         var problem = details.Validate();
         return problem is null ? details : Error.Validation(problem);

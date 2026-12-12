@@ -175,6 +175,42 @@ void main() {
     expect(sentBody?['socialHandles']['tikTok'], '@atelier_ade_tt');
   });
 
+  test('business phone is sent when set, left out when empty, and parsed back',
+      () async {
+    final sent = <Map<String, dynamic>>[];
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example'));
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      sent.add(options.data as Map<String, dynamic>);
+      return _jsonResponse({
+        ..._sampleProfileJson(),
+        'businessPhone': '+2348015550002',
+      });
+    });
+    final repo = TailorStudioRepositoryImpl(TailorStudioRemoteDatasource(dio));
+
+    SaveTailorProfileInput input(String? phone) => SaveTailorProfileInput(
+          businessName: 'Atelier Ade',
+          address: const TailorAddress(
+            line: '12 Broad Street',
+            city: 'Abuja',
+            countryCode: 'NG',
+          ),
+          latitude: 9.05,
+          longitude: 7.49,
+          priceBand: PriceBand.standard,
+          leadTimeDays: 7,
+          socialHandles: const SocialHandles(),
+          businessPhone: phone,
+        );
+
+    final saved = await repo.saveMyProfile(input(' +234 801 555 0002 '));
+    await repo.saveMyProfile(input('  '));
+
+    expect(sent[0]['businessPhone'], '+234 801 555 0002');
+    expect(sent[1].containsKey('businessPhone'), isFalse);
+    expect(saved.businessPhone, '+2348015550002');
+  });
+
   test(
       'uploadKycDocument sends exact Content-Type on unauthenticated presigned PUT',
       () async {

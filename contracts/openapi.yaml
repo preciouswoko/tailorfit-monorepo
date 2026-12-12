@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.20.0
+  version: 1.21.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -673,6 +673,7 @@ components:
         priceBand: { $ref: '#/components/schemas/PriceBand' }
         leadTimeDays: { type: integer, minimum: 1, maximum: 120 }
         socialHandles: { $ref: '#/components/schemas/SocialHandles', description: Optional. Omitting it clears saved handles (PUT replaces the whole profile). }
+        businessPhone: { type: string, nullable: true, maxLength: 20, description: 'Optional shop phone in international form with the country code, for example +2348012345678 (spaces, dashes, dots and brackets are allowed and removed). Riders call this number at handovers; without it they get the account phone. Omitting it clears it (PUT replaces the whole profile).' }
     TailorPhoto:
       type: object
       required: [photoId]
@@ -710,6 +711,7 @@ components:
         missingKycDocuments: { type: array, items: { $ref: '#/components/schemas/KycDocumentType' } }
         submittedAtUtc: { type: string, format: date-time, nullable: true }
         reviewedAtUtc: { type: string, format: date-time, nullable: true }
+        businessPhone: { type: string, nullable: true, description: 'Shop phone in E.164 form, or null' }
     TailorPublicProfile:
       type: object
       description: What any signed-in user sees of a verified tailor. No street address, coordinates or KYC data.
@@ -1576,7 +1578,7 @@ components:
         countryCode: { type: string, description: ISO 3166-1 alpha-2 }
         postalCode: { type: string, nullable: true }
         directions: { type: string, nullable: true, description: 'The customer''s directions for this address; always null for the tailor' }
-        phoneNumber: { type: string, nullable: true, description: 'E.164. The phone number the customer gave for this address; the tailor''s account phone number (null when they gave none)' }
+        phoneNumber: { type: string, nullable: true, description: 'E.164. The phone number the customer gave for this address; the tailor''s shop phone (businessPhone), else their account phone number (null when they gave neither)' }
         latitude: { type: number, format: double, description: 'The trip''s pin for this stop, the same point distances and arrival times use' }
         longitude: { type: number, format: double }
     HandoverPinSetting:

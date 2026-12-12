@@ -2738,6 +2738,10 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("BusinessPhone")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(200)

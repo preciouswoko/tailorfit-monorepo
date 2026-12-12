@@ -10,7 +10,8 @@ namespace TailorFit.Modules.Dispatch.Application;
 /// Adds the pickup and drop-off addresses to the assigned rider's view of an active trip (T22a). The fabric run goes
 /// from the customer to the tailor, the garment run from the tailor to the customer. Addresses are read when asked, never
 /// copied onto the trip, and are left out once the trip is completed or cancelled. The rider sees names, addresses,
-/// directions and phone numbers only: never measurements, notes or prices.
+/// directions and phone numbers only: never measurements, notes or prices. The tailor's number is their shop phone when
+/// they gave one, otherwise their account phone.
 /// </summary>
 public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, IUserDirectory users)
 {
@@ -31,7 +32,8 @@ public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, I
         var customerStop = customerAddress is null ? null : CustomerStop(
             customerStage, customerAddress, contacts.GetValueOrDefault(addresses.CustomerUserId)?.FullName, PointFor(leg, customerStage));
         var tailorStop = tailor is null ? null : TailorStop(
-            tailorStage, tailor, contacts.GetValueOrDefault(addresses.TailorUserId)?.PhoneNumber, PointFor(leg, tailorStage));
+            tailorStage, tailor, tailor.BusinessPhone ?? contacts.GetValueOrDefault(addresses.TailorUserId)?.PhoneNumber,
+            PointFor(leg, tailorStage));
 
         var stops = new[] { customerStop, tailorStop }
             .OfType<RiderTripStopResponse>()

@@ -95,6 +95,7 @@ abstract final class TailorStudioModels {
             ? json['socialHandles'] as Map<String, dynamic>
             : null,
       ),
+      businessPhone: _optString(json['businessPhone']),
       status: VerificationStatus.fromApi(json['status']?.toString() ?? 'Draft'),
       rejectionReason: _optString(json['rejectionReason']),
       photos: photos,
@@ -115,6 +116,8 @@ abstract final class TailorStudioModels {
       'priceBand': input.priceBand.apiValue,
       'leadTimeDays': input.leadTimeDays,
       'socialHandles': socialHandlesToJson(input.socialHandles),
+      if (_optString(input.businessPhone) != null)
+        'businessPhone': input.businessPhone!.trim(),
     };
   }
 

@@ -179,6 +179,9 @@ class TailorProfile {
   final PriceBand priceBand;
   final int leadTimeDays;
   final SocialHandles socialHandles;
+
+  /// Shop phone in E.164 form, or null. Riders call it at handovers.
+  final String? businessPhone;
   final VerificationStatus status;
   final String? rejectionReason;
   final List<MediaPhoto> photos;
@@ -198,6 +201,7 @@ class TailorProfile {
     required this.priceBand,
     required this.leadTimeDays,
     required this.socialHandles,
+    this.businessPhone,
     required this.status,
     this.rejectionReason,
     required this.photos,
@@ -233,6 +237,7 @@ class SaveTailorProfileInput {
   final PriceBand priceBand;
   final int leadTimeDays;
   final SocialHandles socialHandles;
+  final String? businessPhone;
 
   const SaveTailorProfileInput({
     required this.businessName,
@@ -243,6 +248,7 @@ class SaveTailorProfileInput {
     required this.priceBand,
     required this.leadTimeDays,
     required this.socialHandles,
+    this.businessPhone,
   });
 }
 

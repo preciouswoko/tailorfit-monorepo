@@ -33,6 +33,8 @@ public sealed class TailorProfile
     public string? FacebookHandle { get; private set; }
     public string? XHandle { get; private set; }
     public string? WebsiteUrl { get; private set; }
+    /// <summary>The shop's phone for riders at handovers, in E.164 form. Optional; riders fall back to the account phone.</summary>
+    public string? BusinessPhone { get; private set; }
     public VerificationStatus Status { get; private set; } = VerificationStatus.Draft;
     public string? RejectionReason { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -80,6 +82,7 @@ public sealed class TailorProfile
         FacebookHandle = details.SocialHandles.Facebook;
         XHandle = details.SocialHandles.X;
         WebsiteUrl = details.SocialHandles.Website;
+        BusinessPhone = details.BusinessPhone;
         UpdatedAtUtc = now;
 
         if (needsReview)

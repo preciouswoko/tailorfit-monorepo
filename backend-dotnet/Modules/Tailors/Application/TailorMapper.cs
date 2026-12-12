@@ -32,7 +32,8 @@ public sealed class TailorMapper(IObjectStorage storage)
             .ToList(),
         p.MissingKycDocuments().Select(t => t.ToString()).ToList(),
         p.SubmittedAtUtc,
-        p.ReviewedAtUtc);
+        p.ReviewedAtUtc,
+        p.BusinessPhone);
 
     public TailorPublicProfile ToPublic(TailorProfile p) => new(
         p.Id, p.BusinessName, p.Bio, p.City, p.Region, p.CountryCode, p.PriceBand.ToString(), p.LeadTimeDays, Photos(p));

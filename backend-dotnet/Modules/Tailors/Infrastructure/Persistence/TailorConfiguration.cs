@@ -15,6 +15,7 @@ internal sealed class TailorProfileConfiguration : IEntityTypeConfiguration<Tail
 
         builder.Property(p => p.BusinessName).HasMaxLength(TailorDetails.MaxBusinessNameLength);
         builder.Property(p => p.Bio).HasMaxLength(TailorDetails.MaxBioLength);
+        builder.Property(p => p.BusinessPhone).HasMaxLength(TailorDetails.MaxBusinessPhoneLength);
         builder.Property(p => p.AddressLine).HasMaxLength(TailorDetails.MaxAddressFieldLength);
         builder.Property(p => p.City).HasMaxLength(TailorDetails.MaxAddressFieldLength);
         builder.Property(p => p.Region).HasMaxLength(TailorDetails.MaxAddressFieldLength);
