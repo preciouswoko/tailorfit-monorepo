@@ -32,6 +32,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
   late final TextEditingController _latCtrl;
   late final TextEditingController _lngCtrl;
   late final TextEditingController _leadTimeCtrl;
+  late final TextEditingController _businessPhoneCtrl;
   late final TextEditingController _instagramCtrl;
   late final TextEditingController _tikTokCtrl;
   late final TextEditingController _facebookCtrl;
@@ -59,6 +60,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
     _latCtrl = TextEditingController();
     _lngCtrl = TextEditingController();
     _leadTimeCtrl = TextEditingController();
+    _businessPhoneCtrl = TextEditingController();
     _instagramCtrl = TextEditingController();
     _tikTokCtrl = TextEditingController();
     _facebookCtrl = TextEditingController();
@@ -79,6 +81,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
     _latCtrl.text = p != null ? p.latitude.toString() : '';
     _lngCtrl.text = p != null ? p.longitude.toString() : '';
     _leadTimeCtrl.text = p != null ? p.leadTimeDays.toString() : '7';
+    _businessPhoneCtrl.text = p?.businessPhone ?? '';
     _priceBand = p?.priceBand ?? PriceBand.standard;
     _instagramCtrl.text = p?.socialHandles.instagram ?? '';
     _tikTokCtrl.text = p?.socialHandles.tikTok ?? '';
@@ -99,6 +102,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
     _latCtrl.dispose();
     _lngCtrl.dispose();
     _leadTimeCtrl.dispose();
+    _businessPhoneCtrl.dispose();
     _instagramCtrl.dispose();
     _tikTokCtrl.dispose();
     _facebookCtrl.dispose();
@@ -160,6 +164,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
         x: _optText(_xCtrl),
         website: _optText(_websiteCtrl),
       ),
+      businessPhone: _optText(_businessPhoneCtrl),
     );
   }
 
@@ -361,6 +366,29 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
                     final n = int.tryParse((v ?? '').trim());
                     if (n == null || n < 1 || n > 120) {
                       return 'Enter a lead time between 1 and 120 days.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const Key('profile_business_phone_field'),
+                  controller: _businessPhoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: 'Shop phone (optional)',
+                    hintText: '+234 801 234 5678',
+                    helperText:
+                        'Riders call this number when they collect or drop off. Without it they get your account phone.',
+                    helperMaxLines: 2,
+                    errorText: _fieldErrors['businessPhone'],
+                  ),
+                  validator: (v) {
+                    final text = (v ?? '').trim();
+                    if (text.isEmpty) return null;
+                    final digits = text.replaceAll(RegExp(r'[\s\-.()]'), '');
+                    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(digits)) {
+                      return 'Use the international format with your country code, like +2348012345678.';
                     }
                     return null;
                   },

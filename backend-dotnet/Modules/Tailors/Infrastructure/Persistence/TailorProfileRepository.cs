@@ -73,7 +73,7 @@ internal sealed class TailorDirectory(TailorFitDbContext db) : ITailorDirectory
     public Task<TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default) =>
         db.Set<TailorProfile>().AsNoTracking()
             .Where(p => p.UserId == userId)
-            .Select(p => new TailorLocation(p.BusinessName, p.AddressLine, p.City, p.Region, p.CountryCode, p.PostalCode, p.Latitude, p.Longitude))
+            .Select(p => new TailorLocation(p.BusinessName, p.AddressLine, p.City, p.Region, p.CountryCode, p.PostalCode, p.Latitude, p.Longitude, p.BusinessPhone))
             .FirstOrDefaultAsync(ct);
 
     public Task<int> CountPendingVerificationAsync(CancellationToken ct = default) =>

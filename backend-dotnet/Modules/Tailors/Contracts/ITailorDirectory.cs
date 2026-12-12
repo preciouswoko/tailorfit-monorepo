@@ -20,4 +20,4 @@ public record TailorReference(string TailorId, string UserId, bool IsVerified);
 
 public record TailorLocation(
     string BusinessName, string AddressLine, string City, string? Region, string CountryCode, string? PostalCode,
-    double Latitude, double Longitude);
+    double Latitude, double Longitude, string? BusinessPhone = null);

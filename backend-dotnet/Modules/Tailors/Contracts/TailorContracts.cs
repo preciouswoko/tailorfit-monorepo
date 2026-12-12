@@ -17,7 +17,8 @@ public record SaveTailorProfileRequest(
     double Longitude,
     string PriceBand,
     int LeadTimeDays,
-    SocialHandlesDto? SocialHandles = null);
+    SocialHandlesDto? SocialHandles = null,
+    string? BusinessPhone = null);
 
 /// <summary>
 /// The full profile, for its owner and for admins. <see cref="KycDocumentResponse.DownloadUrl"/> is set only for admins.
@@ -40,7 +41,8 @@ public record TailorProfileResponse(
     IReadOnlyList<KycDocumentResponse> KycDocuments,
     IReadOnlyList<string> MissingKycDocuments,
     DateTimeOffset? SubmittedAtUtc,
-    DateTimeOffset? ReviewedAtUtc);
+    DateTimeOffset? ReviewedAtUtc,
+    string? BusinessPhone = null);
 
 /// <summary><see cref="Url"/> is a short-lived pre-signed link, or null when photo storage is not configured.</summary>
 public record TailorPhotoResponse(string PhotoId, string? Url);
