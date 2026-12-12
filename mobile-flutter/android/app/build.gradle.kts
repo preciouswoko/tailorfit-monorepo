@@ -1,8 +1,26 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val dartEnvironmentVariables = mutableMapOf<String, String>()
+if (project.hasProperty("dart-defines")) {
+    val rawDefines = project.property("dart-defines").toString()
+    rawDefines.split(",").forEach { entry ->
+        if (entry.isNotBlank()) {
+            val decoded = String(Base64.getDecoder().decode(entry), Charsets.UTF_8)
+            val parts = decoded.split("=", limit = 2)
+            if (parts.size == 2) {
+                dartEnvironmentVariables[parts[0]] = parts[1]
+            }
+        }
+    }
+}
+val googleMapsApiKey = dartEnvironmentVariables["GOOGLE_MAPS_API_KEY"]
+    ?: (project.findProperty("GOOGLE_MAPS_API_KEY")?.toString() ?: "")
 
 android {
     namespace = "com.tailorfit.tailorfit_mobile"
@@ -23,6 +41,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
     }
 
     buildTypes {

@@ -11,7 +11,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TailorFit accesses your photo library so you can upload showcase photos, catalogue designs, and verification documents.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>TailorFit uses your location when you choose to set your shop coordinates during tailor onboarding.</string>
+	<string>TailorFit uses your location when you pin a delivery or fabric pickup address, or set your shop coordinates during tailor onboarding.</string>
+	<key>GMSApiKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>CFBundleDisplayName</key>
 	<string>TailorFit</string>
 	<key>CFBundleExecutable</key>
