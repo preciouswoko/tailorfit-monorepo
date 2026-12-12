@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -552,33 +551,6 @@ void main() {
       controller.dispose();
     });
 
-    test(
-        'a refresh during the first New load joins it instead of draining twice',
-        () async {
-      final gate = Completer<void>();
-      var calls = 0;
-      final repo = _PagedOrdersRepo((group, page, pageSize) async {
-        calls++;
-        await gate.future;
-        return OrderPage(
-          items: [summary('placed-1', OrderStatus.placed)],
-          page: 1,
-          pageSize: 50,
-          total: 1,
-        );
-      });
-
-      final controller = TailorOrdersQueueController(repo);
-      await Future<void>.delayed(Duration.zero);
-      final refresh = controller.refresh(silent: true);
-      gate.complete();
-      await refresh;
-
-      expect(calls, 1);
-      expect(controller.state.newCount, 1);
-      controller.dispose();
-    });
-
     test('loadMore on New keeps advancing when a page has no Placed items',
         () async {
       var failPage2Once = true;
@@ -792,75 +764,6 @@ void main() {
       );
       expect(trackingCalls, 2);
 
-      controller.dispose();
-    });
-
-    test('a TripLocation event for a trip not loaded yet re-fetches tracking',
-        () async {
-      var trackingCalls = 0;
-      var currentTracking = const OrderTracking(
-        orderId: 'ord-1',
-        orderStatus: 'ReadyForPickup',
-        trips: [
-          TripTracking(
-            tripId: 'trip-fabric',
-            kind: TripKind.materialPickup,
-            status: 'Completed',
-            stage: TripStage.completed,
-            handovers: [],
-          ),
-        ],
-      );
-      final repo = _TrackingTestRepo(
-        detail: detailFor(OrderStatus.readyForPickup),
-        timeline: timelineFor(OrderStatus.readyForPickup),
-        onGetTracking: () async {
-          trackingCalls++;
-          return currentTracking;
-        },
-      );
-      final realtime = RealtimeNotificationService();
-      addTearDown(realtime.dispose);
-      final controller = TailorOrderDetailController(
-        orderId: 'ord-1',
-        repository: repo,
-        realtime: realtime,
-        pollInterval: const Duration(hours: 1),
-      );
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      expect(trackingCalls, 1);
-
-      // The garment run is planned after the page loaded.
-      currentTracking = OrderTracking(
-        orderId: 'ord-1',
-        orderStatus: 'ReadyForPickup',
-        trips: [
-          ...currentTracking.trips,
-          const TripTracking(
-            tripId: 'trip-garment',
-            kind: TripKind.delivery,
-            status: 'Assigned',
-            stage: TripStage.headingToPickup,
-            handovers: [],
-          ),
-        ],
-      );
-      realtime.emitTestEvent('TripLocation', {
-        'orderId': 'ord-1',
-        'tripId': 'trip-garment',
-        'kind': 'Delivery',
-        'stage': 'HeadingToPickup',
-        'recordedAtUtc': '2026-12-12T12:00:00Z',
-      });
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-
-      expect(trackingCalls, 2);
-      expect(
-        controller.state.tracking!.trips.map((t) => t.tripId),
-        contains('trip-garment'),
-      );
       controller.dispose();
     });
 

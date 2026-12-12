@@ -183,18 +183,8 @@ class CustomerOrderDetailController
   bool get _shouldPollTracking {
     if (state.detail?.deliveryMethod != DeliveryMethod.delivery) return false;
     if (_isTerminalOrder) return false;
-    if (state.tracking?.hasActiveTrip ?? false) return true;
-    // A trip is due at these stages even before it shows up in tracking (the
-    // first trip not planned yet, or between the fabric and garment runs), so
-    // keep checking in case its push notification never arrives.
-    return _tripExpectedStatuses.contains(state.detail?.status);
+    return state.tracking?.hasActiveTrip ?? false;
   }
-
-  static const Set<OrderStatus> _tripExpectedStatuses = {
-    OrderStatus.materialPickup,
-    OrderStatus.readyForPickup,
-    OrderStatus.outForDelivery,
-  };
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {

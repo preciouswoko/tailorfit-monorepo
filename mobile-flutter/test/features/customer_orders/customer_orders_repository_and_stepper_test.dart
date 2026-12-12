@@ -590,49 +590,6 @@ void main() {
     expect(trackingCalls, 2);
     expect(controller.state.tracking?.trips.single.tripId, 'trip-new');
   });
-
-  test(
-      'CustomerOrderDetailController keeps polling while a trip is due but not yet planned',
-      () async {
-    for (final entry in {
-      OrderStatus.readyForPickup: true,
-      OrderStatus.sewing: false,
-    }.entries) {
-      var trackingCalls = 0;
-      final repo = _TrackingControllerRepo(
-        detail: _detailFor(status: entry.key),
-        onGetTracking: () async {
-          trackingCalls++;
-          return OrderTracking(
-            orderId: 'ord-1',
-            orderStatus: entry.key.apiValue,
-            trips: const [],
-          );
-        },
-      );
-      final realtime = RealtimeNotificationService();
-      addTearDown(realtime.dispose);
-      final controller = CustomerOrderDetailController(
-        orderId: 'ord-1',
-        repository: repo,
-        realtime: realtime,
-        pollInterval: const Duration(seconds: 2),
-        pollMaxDuration: const Duration(seconds: 60),
-        trackingPollInterval: const Duration(milliseconds: 20),
-        appConfig: const AppConfig(apiBaseUrl: 'https://api.example'),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 90));
-      controller.dispose();
-
-      if (entry.value) {
-        expect(trackingCalls, greaterThan(1),
-            reason: '${entry.key} should keep polling');
-      } else {
-        expect(trackingCalls, 1, reason: '${entry.key} should not poll');
-      }
-    }
-  });
 }
 
 class _TrackingControllerRepo implements CustomerOrdersRepository {

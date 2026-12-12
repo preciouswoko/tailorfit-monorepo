@@ -167,16 +167,7 @@ class TailorOrdersQueueController
     unawaited(loadNewOrders(silent: true));
   }
 
-  Future<void>? _newOrdersInFlight;
-
-  /// Drains the InProgress pages for the New segment. A call made while a
-  /// drain is already running joins it instead of starting a second one.
-  Future<void> loadNewOrders({bool silent = false}) {
-    return _newOrdersInFlight ??= _drainNewOrders(silent: silent)
-        .whenComplete(() => _newOrdersInFlight = null);
-  }
-
-  Future<void> _drainNewOrders({required bool silent}) async {
+  Future<void> loadNewOrders({bool silent = false}) async {
     final current = state.newOrdersBucket;
     if (!silent) {
       state = state.copyWith(
@@ -530,19 +521,11 @@ class TailorOrderDetailController
         return;
       }
       TripStage? previousStage;
-      var foundTrip = false;
       for (final trip in currentTracking.trips) {
         if (trip.tripId == event.tripId) {
-          foundTrip = true;
           previousStage = trip.stage;
           break;
         }
-      }
-      if (!foundTrip) {
-        // A trip planned after the last fetch (for example the garment run
-        // once the fabric run is finished): load it instead of dropping it.
-        unawaited(refreshTracking());
-        return;
       }
       final updated = currentTracking.applyLocationEvent(event);
       state = state.copyWith(tracking: updated);
