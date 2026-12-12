@@ -481,6 +481,15 @@ class CustomerOrderDetailController
     }
   }
 
+  /// Resets the payment UI phase if opening the checkout web view fails.
+  void failPaymentLaunch(String message) {
+    if (_disposed || !mounted) return;
+    state = state.copyWith(
+      paymentPhase: PaymentUiPhase.failed,
+      paymentMessage: message,
+    );
+  }
+
   /// Polls `GET /api/payments/{reference}` every [_pollInterval] for up to
   /// [_pollMaxDuration] after the Paystack web view closes.
   Future<void> confirmPayment(String reference) async {

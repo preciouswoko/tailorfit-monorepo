@@ -32,6 +32,13 @@ final class UnauthorizedFailure extends AppFailure {
   ]) : super(statusCode: 401);
 }
 
+final class QuotaExceededFailure extends AppFailure {
+  const QuotaExceededFailure([
+    super.message =
+        'You have used all of your free scans for this month. Enter your measurements manually or try again next month.',
+  ]) : super(statusCode: 402);
+}
+
 final class ForbiddenFailure extends AppFailure {
   const ForbiddenFailure([
     super.message = 'You do not have permission to perform this action.',

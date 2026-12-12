@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -29,24 +29,32 @@ export function PayoutQueue({ onChanged }: { onChanged: () => void }) {
   const [selected, setSelected] = useState<Payout | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchPayouts({
-          status: status === 'All' ? undefined : status,
-          userId: debouncedUserId || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        }),
-      );
+      const data = await fetchPayouts({
+        status: status === 'All' ? undefined : status,
+        userId: debouncedUserId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err, 'Could not load payouts.'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [status, debouncedUserId, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedUserId]);
 
   useEffect(() => {
     void load();
@@ -88,7 +96,6 @@ export function PayoutQueue({ onChanged }: { onChanged: () => void }) {
               value={userId}
               onChange={(event) => {
                 setUserId(event.target.value);
-                setPage(1);
               }}
               placeholder="Filter by one tailor or rider"
             />

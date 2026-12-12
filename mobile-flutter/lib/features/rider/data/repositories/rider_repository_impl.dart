@@ -27,11 +27,20 @@ class RiderRepositoryImpl implements RiderRepository {
       type: type,
       contentType: normalized,
     );
-    await _remote.uploadPresignedBytes(
-      uploadUrl: ticket.uploadUrl,
-      bytes: bytes,
-      contentType: normalized,
-    );
+    try {
+      await _remote.uploadPresignedBytes(
+        uploadUrl: ticket.uploadUrl,
+        bytes: bytes,
+        contentType: normalized,
+      );
+    } catch (_) {
+      try {
+        await _remote.deleteDocument(ticket.documentId);
+      } catch (_) {
+        // Best-effort cleanup of the orphaned server record.
+      }
+      rethrow;
+    }
   }
 
   @override

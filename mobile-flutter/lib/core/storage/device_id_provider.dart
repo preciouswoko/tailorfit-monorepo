@@ -12,11 +12,16 @@ class DeviceIdStore {
 
   final PreferencesStorage _prefs;
   String? _cached;
+  Future<String>? _pending;
 
   DeviceIdStore(this._prefs);
 
-  Future<String> getOrCreate() async {
-    if (_cached != null) return _cached!;
+  Future<String> getOrCreate() {
+    if (_cached != null) return Future.value(_cached!);
+    return _pending ??= _loadOrCreate().whenComplete(() => _pending = null);
+  }
+
+  Future<String> _loadOrCreate() async {
     final existing = await _prefs.getString(_key);
     if (existing != null && existing.length >= 8) {
       _cached = existing;

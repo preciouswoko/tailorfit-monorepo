@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchAuditEntries,
@@ -82,25 +82,33 @@ export function AuditLogPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchAuditEntries({
-          action: debouncedAction || undefined,
-          subjectType: subjectType === 'All' ? undefined : subjectType,
-          subjectId: debouncedSubjectId || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        })
-      );
+      const data = await fetchAuditEntries({
+        action: debouncedAction || undefined,
+        subjectType: subjectType === 'All' ? undefined : subjectType,
+        subjectId: debouncedSubjectId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not load the audit log.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [debouncedAction, subjectType, debouncedSubjectId, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedAction, debouncedSubjectId]);
 
   useEffect(() => {
     void load();
@@ -121,7 +129,6 @@ export function AuditLogPage() {
             value={action}
             onChange={(event) => {
               setAction(event.target.value);
-              setPage(1);
             }}
             placeholder="All actions"
           />
@@ -156,7 +163,6 @@ export function AuditLogPage() {
             value={subjectId}
             onChange={(event) => {
               setSubjectId(event.target.value);
-              setPage(1);
             }}
             placeholder="Tailor, rule or document id"
           />

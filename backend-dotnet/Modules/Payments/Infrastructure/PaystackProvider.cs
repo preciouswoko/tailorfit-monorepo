@@ -89,7 +89,6 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 ? p : (DateTimeOffset?)null;
             var id = data.TryGetProperty("id", out var idElement) ? idElement.ToString() : null;
             var customer = data.TryGetProperty("customer", out var c) && c.ValueKind == JsonValueKind.Object ? c : (JsonElement?)null;
-            var metadataUserId = PremiumMetadataUserId(data);
 
             return new ProviderTransaction(
                 reference,
@@ -103,8 +102,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
                 PlanCode(data),
                 Text(customer, "customer_code"),
                 customer is { } cu && cu.TryGetProperty("id", out var customerId) ? customerId.ToString() : null,
-                IsNotFound: false,
-                MetadataUserId: metadataUserId);
+                PremiumUserId(data),
+                IsNotFound: false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -353,6 +352,25 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             Date(Text(d, "createdAt")));
     }
 
+    /// <summary>The user id in our Premium checkout metadata (sent as a JSON string or echoed as an object), or null.</summary>
+    private static string? PremiumUserId(JsonElement data)
+    {
+        if (!data.TryGetProperty("metadata", out var metadata)) return null;
+        try
+        {
+            if (metadata.ValueKind == JsonValueKind.String && metadata.GetString() is { Length: > 0 } text)
+            {
+                using var parsed = JsonDocument.Parse(text);
+                return Text(parsed.RootElement, "purpose") == "premium" ? Text(parsed.RootElement, "user_id") : null;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        return metadata.ValueKind == JsonValueKind.Object && Text(metadata, "purpose") == "premium" ? Text(metadata, "user_id") : null;
+    }
+
     /// <summary>The plan code, whether "plan" is a code, a plan object, or empty with "plan_object" beside it.</summary>
     private static string? PlanCode(JsonElement data)
     {
@@ -362,27 +380,6 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             if (plan.ValueKind == JsonValueKind.Object && Text(plan, "plan_code") is { Length: > 0 } inner) return inner;
         }
         return data.TryGetProperty("plan_object", out var obj) && obj.ValueKind == JsonValueKind.Object ? Text(obj, "plan_code") : null;
-    }
-
-    /// <summary>Extracts user_id from Premium checkout metadata when Paystack returns metadata as an object or JSON string.</summary>
-    private static string? PremiumMetadataUserId(JsonElement data)
-    {
-        if (!data.TryGetProperty("metadata", out var meta)) return null;
-        if (meta.ValueKind == JsonValueKind.Object)
-            return Text(meta, "purpose") == "premium" ? Text(meta, "user_id") : null;
-        if (meta.ValueKind == JsonValueKind.String && meta.GetString() is { Length: > 0 } raw)
-        {
-            try
-            {
-                using var parsed = JsonDocument.Parse(raw);
-                return Text(parsed.RootElement, "purpose") == "premium" ? Text(parsed.RootElement, "user_id") : null;
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        }
-        return null;
     }
 
     private static DateTimeOffset? Date(string? value) =>

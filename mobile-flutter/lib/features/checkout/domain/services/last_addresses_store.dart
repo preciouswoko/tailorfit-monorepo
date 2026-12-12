@@ -24,13 +24,30 @@ abstract interface class LastAddressesStore {
 }
 
 class SharedPreferencesLastAddressesStore implements LastAddressesStore {
-  static const String _storageKey = 'tailorfit.checkout.last_addresses.v1';
+  static const String _legacyStorageKey = 'tailorfit.checkout.last_addresses.v1';
+  static const String _storageKeyPrefix = 'tailorfit.checkout.last_addresses.v2.';
+
+  final String? _userId;
+
+  const SharedPreferencesLastAddressesStore({String? userId})
+      : _userId = userId;
+
+  String? get _scopedKey {
+    final uid = _userId?.trim();
+    if (uid == null || uid.isEmpty) return null;
+    return '$_storageKeyPrefix$uid';
+  }
 
   @override
   Future<SavedCheckoutAddresses> load() async {
+    final key = _scopedKey;
+    if (key == null) return const SavedCheckoutAddresses();
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      if (prefs.containsKey(_legacyStorageKey)) {
+        await prefs.remove(_legacyStorageKey);
+      }
+      final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) {
         return const SavedCheckoutAddresses();
       }
@@ -60,6 +77,8 @@ class SharedPreferencesLastAddressesStore implements LastAddressesStore {
 
   @override
   Future<void> save(SavedCheckoutAddresses addresses) async {
+    final key = _scopedKey;
+    if (key == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final payload = <String, dynamic>{
@@ -67,7 +86,7 @@ class SharedPreferencesLastAddressesStore implements LastAddressesStore {
         'materialPickupAddress': addresses.materialPickupAddress?.toJson(),
         'sameAsDelivery': addresses.sameAsDelivery,
       };
-      await prefs.setString(_storageKey, jsonEncode(payload));
+      await prefs.setString(key, jsonEncode(payload));
     } catch (_) {
       // Non-critical convenience preference; never block checkout on disk issues.
     }

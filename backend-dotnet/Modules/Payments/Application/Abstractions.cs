@@ -89,12 +89,13 @@ public sealed record ProviderCheckout(string AuthorizationUrl, string? AccessCod
 
 /// <summary>
 /// What the provider says about a reference. Only <see cref="Succeeded"/> means the money arrived. A charge on a
-/// subscription plan (Premium, T25) also names the plan and the provider's customer.
+/// subscription plan (Premium, T25) also names the plan and the provider's customer. <see cref="PremiumUserId"/> is
+/// the user id our server put in a Premium checkout's metadata, as the provider reports it back.
 /// </summary>
 public sealed record ProviderTransaction(
     string Reference, bool Succeeded, bool Failed, string Status, long AmountMinor, string Currency, string? ProviderTransactionId,
     DateTimeOffset? PaidAtUtc, string? PlanCode = null, string? CustomerCode = null, string? CustomerId = null,
-    bool IsNotFound = false, string? MetadataUserId = null)
+    string? PremiumUserId = null, bool IsNotFound = false)
 {
     public static ProviderTransaction NotFound(string reference) =>
         new(reference, false, false, "not_found", 0, string.Empty, null, null, IsNotFound: true);

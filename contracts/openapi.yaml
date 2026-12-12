@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.22.0
+  version: 1.22.1
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -3649,6 +3649,7 @@ paths:
               schema: { $ref: '#/components/schemas/AdminScanQuota' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+        '404': { description: No such user }
   /api/admin/scan-quota/{userId}/grants:
     post:
       summary: Give a user extra scans for this month (Admin only, audit-logged)

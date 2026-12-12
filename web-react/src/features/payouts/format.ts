@@ -53,6 +53,7 @@ export function statusChipClass(status: string): string {
   switch (status) {
     case 'Paid':
     case 'Processed':
+    case 'Succeeded':
       return 'tf-chip tf-chip-verified';
     case 'Failed':
       return 'tf-chip tf-chip-rejected';

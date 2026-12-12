@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LevelBadge } from '../../components/LevelBadge';
 import { RingTLoader } from '../../components/RingTLoader';
@@ -54,24 +54,32 @@ export function UserDirectory() {
     setParams(next, { replace: true });
   };
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchAdminUsers({
-          role: role === 'All' ? undefined : role,
-          search: debouncedSearch || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        })
-      );
+      const data = await fetchAdminUsers({
+        role: role === 'All' ? undefined : role,
+        search: debouncedSearch || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [role, debouncedSearch, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     void load();
@@ -84,7 +92,6 @@ export function UserDirectory() {
 
   const changeSearch = (next: string) => {
     setSearch(next);
-    setPage(1);
   };
 
   const total = result?.total ?? 0;

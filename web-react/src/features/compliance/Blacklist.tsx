@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   addBlacklistEntry,
@@ -56,25 +56,33 @@ export function Blacklist() {
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchBlacklist({
-          kind: kind === 'All' ? undefined : kind,
-          search: debouncedSearch || undefined,
-          includeRemoved,
-          page,
-          pageSize: PAGE_SIZE,
-        })
-      );
+      const data = await fetchBlacklist({
+        kind: kind === 'All' ? undefined : kind,
+        search: debouncedSearch || undefined,
+        includeRemoved,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err, 'Could not load the blacklist.'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [kind, debouncedSearch, includeRemoved, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     void load();
@@ -87,7 +95,6 @@ export function Blacklist() {
 
   const changeSearch = (next: string) => {
     setSearch(next);
-    setPage(1);
   };
 
   const handleSaved = (message: string) => {

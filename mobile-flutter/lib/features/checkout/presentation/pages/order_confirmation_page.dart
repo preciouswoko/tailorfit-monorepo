@@ -71,8 +71,10 @@ class OrderConfirmationPage extends StatelessWidget {
                     TailorFitPrimaryButton(
                       key: const Key('confirmation_view_order_button'),
                       label: 'View order',
-                      onPressed: () =>
-                          context.go('/customer/orders/${order.orderId}'),
+                      onPressed: () {
+                        context.go('/customer?tab=orders');
+                        context.push('/customer/orders/${order.orderId}');
+                      },
                     ),
                     const SizedBox(height: 10),
                     TailorFitOutlinedButton(

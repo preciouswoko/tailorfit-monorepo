@@ -29,8 +29,11 @@ public interface IScanQuotaRepository
 }
 
 /// <summary>What a user may still scan this month: Premium is unlimited; free users get the monthly allowance plus grants.</summary>
-public sealed record ScanAllowance(bool IsPremium, int FreeScansPerMonth, int ExtraScans, IReadOnlyList<int> HeldSlots, int UsedAll, DateTimeOffset ResetsAtUtc)
+public sealed record ScanAllowance(
+    bool IsPremium, IReadOnlyList<ScanQuotaGrant> Grants, int FreeScansPerMonth, IReadOnlyList<int> HeldSlots, int UsedAll, DateTimeOffset ResetsAtUtc)
 {
+    public int ExtraScans => Grants.Sum(g => g.ExtraScans);
+
     public int Allowance => FreeScansPerMonth + ExtraScans;
     public int? Remaining => IsPremium ? null : Math.Max(0, Allowance - HeldSlots.Count);
 
@@ -55,7 +58,7 @@ public sealed class ScanQuotaCalculator(IScanQuotaRepository quota, IPremiumAcce
         var grants = await quota.ListGrantsAsync(userId, month, ct);
         var slots = await quota.ListHeldSlotsAsync(userId, month, ct);
         var used = await quota.CountUsedAsync(userId, month, ct);
-        return new ScanAllowance(access.IsPremium, access.FreeScansPerMonth, grants.Sum(g => g.ExtraScans), slots, used, ScanMonth.NextReset(now));
+        return new ScanAllowance(access.IsPremium, grants, access.FreeScansPerMonth, slots, used, ScanMonth.NextReset(now));
     }
 }
 
@@ -71,14 +74,13 @@ internal static class ScanQuotaGrantMapper
         new(g.Id, g.UserId, g.MonthKey, g.ExtraScans, g.Reason, g.GrantedByUserId, g.CreatedAtUtc);
 }
 
-public sealed class GetUserScanQuota(ScanQuotaCalculator calculator, IScanQuotaRepository quota, TimeProvider clock)
+public sealed class GetUserScanQuota(ScanQuotaCalculator calculator, IUserDirectory users, TimeProvider clock)
 {
-    public async Task<AdminScanQuotaResponse> HandleAsync(string userId, CancellationToken ct = default)
+    public async Task<Result<AdminScanQuotaResponse>> HandleAsync(string userId, CancellationToken ct = default)
     {
-        var now = clock.GetUtcNow();
-        var allowance = await calculator.GetAsync(userId, now, ct);
-        var grants = await quota.ListGrantsAsync(userId, ScanMonth.Key(now), ct);
-        return new AdminScanQuotaResponse(userId, allowance.ToResponse(), grants.Select(g => g.ToResponse()).ToList());
+        if (await users.GetRoleAsync(userId, ct) is null) return Error.NotFound();
+        var allowance = await calculator.GetAsync(userId, clock.GetUtcNow(), ct);
+        return new AdminScanQuotaResponse(userId, allowance.ToResponse(), allowance.Grants.Select(g => g.ToResponse()).ToList());
     }
 }
 
@@ -109,6 +111,7 @@ public sealed class GrantScanQuota(
             $"user={userId}; month={grant.MonthKey}; extraScans={extra}; reason={grant.Reason}", ct);
         await notifications.NotifyUserAsync(userId, role, "Extra scans added",
             $"We've added {extra} extra {(extra == 1 ? "scan" : "scans")} to your account for this month.", ct: ct);
-        return await read.HandleAsync(userId, ct);
+        var result = await read.HandleAsync(userId, ct);
+        return result.IsSuccess ? result.Value! : result.Error!;
     }
 }

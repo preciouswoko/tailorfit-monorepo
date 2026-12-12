@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/network/api_client.dart';
+import '../core/services/fcm_notification_service.dart';
+import '../features/auth/domain/entities/user_role.dart';
+import '../features/auth/presentation/state/auth_controller.dart';
+import '../features/customer_orders/presentation/state/customer_orders_list_provider.dart';
+import '../features/earnings/presentation/state/earnings_providers.dart';
+import '../features/notifications/presentation/state/notifications_provider.dart';
+import '../features/rider/presentation/state/rider_offers_provider.dart';
+import '../features/rider/presentation/state/rider_profile_provider.dart';
+import '../features/rider/presentation/state/rider_trips_provider.dart';
+import '../features/tailor_orders/presentation/state/tailor_orders_providers.dart';
+
+/// Invalidates all user-scoped non-autoDispose providers whenever the signed-in
+/// user changes or signs out, preventing stale state and cross-account PII leaks.
+final authSessionCleanupBinderProvider = Provider<void>((ref) {
+  String? lastUserId = ref.read(authControllerProvider).session?.userId;
+
+  void resetUserScopedState() {
+    ref.invalidate(payoutAccountProvider);
+    ref.invalidate(earningsFeedControllerProvider);
+    ref.invalidate(customerOrdersListControllerProvider);
+    ref.invalidate(tailorOrdersQueueControllerProvider);
+    ref.invalidate(riderProfileControllerProvider);
+    ref.invalidate(riderOffersControllerProvider);
+    ref.invalidate(riderTripsListControllerProvider);
+    ref.invalidate(notificationsControllerProvider);
+  }
+
+  ref.listen<AuthState>(authControllerProvider, (_, next) {
+    final nextUserId =
+        next.status == AuthStatus.authenticated ? next.session?.userId : null;
+    if (lastUserId != null && nextUserId != lastUserId) {
+      resetUserScopedState();
+    }
+    lastUserId = nextUserId;
+  });
+});
+
+/// Keeps FCM permission, device-token registration, token refresh, and role
+/// topics in sync with the signed-in session.
+final fcmNotificationBinderProvider = Provider<FcmNotificationBinder>((ref) {
+  final binder = FcmNotificationBinder(ref);
+  ref.onDispose(binder.dispose);
+  ref.listen<AuthState>(authControllerProvider, (_, next) => binder.sync(next));
+  binder.sync(ref.read(authControllerProvider));
+  return binder;
+});
+
+class FcmNotificationBinder {
+  final Ref _ref;
+  String? _registeredUserId;
+  UserRole? _registeredRole;
+  StreamSubscription<String>? _tokenRefreshSub;
+
+  FcmNotificationBinder(this._ref);
+
+  void sync(AuthState auth) {
+    final session = auth.session;
+    if (auth.status == AuthStatus.authenticated && session != null) {
+      if (_registeredUserId != session.userId ||
+          _registeredRole != session.role) {
+        final previousRole = _registeredRole;
+        _registeredUserId = session.userId;
+        _registeredRole = session.role;
+        unawaited(_registerForSession(session.role, previousRole));
+      }
+      return;
+    }
+
+    if (_registeredUserId != null || _registeredRole != null) {
+      final previousRole = _registeredRole;
+      _registeredUserId = null;
+      _registeredRole = null;
+      unawaited(_cleanup(previousRole));
+    }
+  }
+
+  Future<void> _registerForSession(
+    UserRole role,
+    UserRole? previousRole,
+  ) async {
+    try {
+      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
+      if (previousRole != null && previousRole != role) {
+        await service.unsubscribeRole(role: previousRole.apiValue);
+      }
+      final platform = _currentPlatform();
+      await service.initForRole(role: role.apiValue, platform: platform);
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = service.onTokenRefresh.listen((token) {
+        final current = _ref.read(authControllerProvider);
+        if (current.status != AuthStatus.authenticated) return;
+        unawaited(
+          service
+              .registerToken(token: token, platform: platform)
+              .catchError((_) {}),
+        );
+      });
+    } catch (_) {
+      // Firebase is optional in local/widget-test environments.
+    }
+  }
+
+  Future<void> _cleanup(UserRole? previousRole) async {
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+    if (previousRole == null) return;
+    try {
+      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
+      await service.unsubscribeRole(role: previousRole.apiValue);
+    } catch (_) {
+      // Firebase is optional in local/widget-test environments.
+    }
+  }
+
+  static String _currentPlatform() {
+    if (kIsWeb) return 'web';
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.iOS => 'ios',
+      TargetPlatform.android => 'android',
+      _ => 'other',
+    };
+  }
+
+  void dispose() {
+    unawaited(_tokenRefreshSub?.cancel());
+    _tokenRefreshSub = null;
+  }
+}
