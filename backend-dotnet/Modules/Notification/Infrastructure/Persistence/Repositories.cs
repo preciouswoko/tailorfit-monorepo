@@ -67,20 +67,34 @@ internal sealed class NotificationRepository(TailorFitDbContext db) : INotificat
     public async Task<int> AddReadsAsync(
         IReadOnlyCollection<NotificationRead> reads, CancellationToken ct = default)
     {
-        if (reads.Count == 0) return 0;
+        const int maxAttempts = 3;
+        IReadOnlyCollection<NotificationRead> pending = reads;
+        for (var attempt = 1; pending.Count > 0; attempt++)
+        {
+            db.Set<NotificationRead>().AddRange(pending);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return pending.Count;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // A concurrent request wrote some of these first, so nothing from this batch was saved.
+                // Drop the ones that are now read and save the rest, so a notification that arrived
+                // between the two requests doesn't stay unread.
+                foreach (var read in pending) db.Entry(read).State = EntityState.Detached;
+                if (attempt == maxAttempts) return 0;
 
-        db.Set<NotificationRead>().AddRange(reads);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            return reads.Count;
+                var userId = pending.First().UserId;
+                var ids = pending.Select(r => r.NotificationId).ToArray();
+                var alreadyRead = (await ListReadIdsAsync(userId, ids, ct)).ToHashSet();
+                pending = pending
+                    .Where(r => !alreadyRead.Contains(r.NotificationId))
+                    .Select(r => NotificationRead.Mark(r.NotificationId, r.UserId))
+                    .ToArray();
+            }
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // A concurrent request wrote some of these first. Nothing from this batch was saved.
-            foreach (var read in reads) db.Entry(read).State = EntityState.Detached;
-            return 0;
-        }
+        return 0;
     }
 }
 
