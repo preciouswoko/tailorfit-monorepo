@@ -191,15 +191,15 @@ public sealed class RiderLocationBroadcaster(
     }
 }
 
-/// <summary>One of the signed-in rider's trips, with its next handover and whether that needs a PIN.</summary>
-public sealed class GetMyTrip(IDeliveryLegRepository legs, IOrderWorkflow orders, HandoverPinPolicy pins)
+/// <summary>One of the signed-in rider's trips, with its stops while active, its next handover and whether that needs a PIN.</summary>
+public sealed class GetMyTrip(IDeliveryLegRepository legs, IOrderWorkflow orders, HandoverPinPolicy pins, TripStops stops)
 {
     public async Task<Result<RiderTripResponse>> HandleAsync(string riderUserId, string tripId, CancellationToken ct = default)
     {
         var leg = await legs.FindAsync(tripId, ct);
         if (leg is null || leg.RiderUserId != riderUserId) return Error.NotFound();
 
-        var trip = DispatchMapper.ToRiderTrip(leg);
+        var trip = await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct);
         if (leg.NextHandover is not { } next || await orders.FindForDispatchAsync(leg.OrderId, ct) is not { } order) return trip;
         return trip with { NextHandoverNeedsPin = await pins.IsRequiredAsync(leg, next, order.CustomerUserId, ct) };
     }

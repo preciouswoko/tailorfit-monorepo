@@ -70,6 +70,12 @@ internal sealed class TailorDirectory(TailorFitDbContext db) : ITailorDirectory
             .Select(p => new TailorReference(p.Id, p.UserId, p.Status == VerificationStatus.Verified))
             .FirstOrDefaultAsync(ct);
 
+    public Task<TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default) =>
+        db.Set<TailorProfile>().AsNoTracking()
+            .Where(p => p.UserId == userId)
+            .Select(p => new TailorLocation(p.BusinessName, p.AddressLine, p.City, p.Region, p.CountryCode, p.PostalCode, p.Latitude, p.Longitude))
+            .FirstOrDefaultAsync(ct);
+
     public Task<int> CountPendingVerificationAsync(CancellationToken ct = default) =>
         db.Set<TailorProfile>().CountAsync(p => p.Status == VerificationStatus.Pending, ct);
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Notification.Domain;
 
 namespace TailorFit.Modules.Notification.Infrastructure.Persistence;
@@ -11,6 +12,8 @@ internal sealed class NotificationRecordConfiguration : IEntityTypeConfiguration
         builder.ToTable("Notifications");
         builder.HasKey(n => n.Id);
         builder.HasIndex(n => new { n.UserId, n.CreatedAtUtc });
+        builder.Property(n => n.OrderId).HasMaxLength(NotificationLink.MaxIdLength);
+        builder.Property(n => n.TripId).HasMaxLength(NotificationLink.MaxIdLength);
     }
 }
 

@@ -37,11 +37,13 @@ internal sealed class FirebasePushChannel : IPushChannel
         }
     }
 
-    public async Task SendToDeviceAsync(string userId, string deviceToken, string title, string body, CancellationToken ct = default)
+    public async Task SendToDeviceAsync(
+        string userId, string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data = null,
+        CancellationToken ct = default)
     {
         try
         {
-            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, token: deviceToken), ct);
+            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, token: deviceToken, data: data), ct);
         }
         catch (Exception ex)
         {
@@ -49,10 +51,12 @@ internal sealed class FirebasePushChannel : IPushChannel
         }
     }
 
-    private static Message Build(string title, string body, string? topic = null, string? token = null) => new()
+    private static Message Build(
+        string title, string body, string? topic = null, string? token = null, IReadOnlyDictionary<string, string>? data = null) => new()
     {
         Topic = topic,
         Token = token,
+        Data = data is { Count: > 0 } ? data : null,
         Notification = new FirebaseAdmin.Messaging.Notification { Title = title, Body = body }
     };
 }

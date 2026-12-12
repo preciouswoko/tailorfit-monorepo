@@ -11,11 +11,19 @@ public sealed class NotificationRecord
     public string Body { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>The order this notification is about, so the app can open it; null for general notices.</summary>
+    public string? OrderId { get; private set; }
+
+    /// <summary>The rider trip this notification is about (job offers and trips); null otherwise.</summary>
+    public string? TripId { get; private set; }
+
     public static NotificationRecord ForRole(string targetRole, string title, string body) =>
         new() { TargetRole = targetRole, Title = title, Body = body };
 
-    public static NotificationRecord ForUser(string userId, string role, string title, string body) =>
-        new() { UserId = userId, TargetRole = role, Title = title, Body = body };
+    public static NotificationRecord ForUser(string userId, string role, string title, string body, string? orderId = null, string? tripId = null) =>
+        new() { UserId = userId, TargetRole = role, Title = title, Body = body, OrderId = Blank(orderId), TripId = Blank(tripId) };
+
+    private static string? Blank(string? id) => string.IsNullOrWhiteSpace(id) ? null : id.Trim();
 }
 
 public static class TargetRoles

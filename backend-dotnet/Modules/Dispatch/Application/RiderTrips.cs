@@ -24,7 +24,8 @@ public sealed class ListMyTripOffers(IDeliveryLegRepository legs, TimeProvider c
 
 /// <summary>
 /// The rider takes the job: they must still be online and allowed to work, and answer within the offer window. Their pay
-/// for the trip is fixed now, and they join the order so they can see the addresses and move its delivery states.
+/// for the trip is fixed now, and they join the order so they can see the addresses and move its delivery states. The
+/// answer carries the trip with both stops.
 /// </summary>
 public sealed class AcceptTripOffer(
     IDeliveryLegRepository legs,
@@ -33,6 +34,7 @@ public sealed class AcceptTripOffer(
     LegDispatcher dispatcher,
     IOrderWorkflow orders,
     INotificationPublisher notifications,
+    TripStops stops,
     ILogger<AcceptTripOffer> logger,
     TimeProvider clock)
 {
@@ -57,7 +59,7 @@ public sealed class AcceptTripOffer(
 
         await JoinOrderAsync(leg, riderUserId, ct);
         await TellCustomerAsync(leg, ct);
-        return new TripOfferAnswerResponse(offerId, "Accepted", DispatchMapper.ToRiderTrip(leg));
+        return new TripOfferAnswerResponse(offerId, "Accepted", await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct));
     }
 
     private async Task JoinOrderAsync(DeliveryLeg leg, string riderUserId, CancellationToken ct)
@@ -75,10 +77,11 @@ public sealed class AcceptTripOffer(
         var (title, body) = leg.Kind == LegKind.MaterialPickup
             ? ("Your rider is confirmed", $"Great news! A rider has accepted your fabric pickup for \"{order.Title}\" and will be with you soon.")
             : ("Your rider is confirmed", $"Great news! A rider will collect \"{order.Title}\" from your tailor and bring it to you.");
-        await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", title, body, ct: ct);
+        var link = new NotificationLink(order.OrderId, leg.Id);
+        await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", title, body, link: link, ct: ct);
         if (leg.Kind == LegKind.Delivery)
             await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Rider on the way",
-                $"A rider is coming to collect \"{order.Title}\". Please have it packed and ready.", ct: ct);
+                $"A rider is coming to collect \"{order.Title}\". Please have it packed and ready.", link: link, ct: ct);
     }
 }
 

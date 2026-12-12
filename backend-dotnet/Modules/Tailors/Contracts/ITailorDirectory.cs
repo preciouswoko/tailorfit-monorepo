@@ -6,8 +6,18 @@ public interface ITailorDirectory
     /// <summary>The tailor profile owned by a user, or null when the user has none.</summary>
     Task<TailorReference?> FindByUserAsync(string userId, CancellationToken ct = default);
 
+    /// <summary>
+    /// The tailor's business name and workshop address, for the rider collecting from or delivering to them, or null
+    /// when the user has no tailor profile.
+    /// </summary>
+    Task<TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default);
+
     /// <summary>How many tailors are waiting for a KYC decision.</summary>
     Task<int> CountPendingVerificationAsync(CancellationToken ct = default);
 }
 
 public record TailorReference(string TailorId, string UserId, bool IsVerified);
+
+public record TailorLocation(
+    string BusinessName, string AddressLine, string City, string? Region, string CountryCode, string? PostalCode,
+    double Latitude, double Longitude);

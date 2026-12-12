@@ -178,7 +178,8 @@ public sealed class PlaceOrder(
 
         await notifications.NotifyUserAsync(
             order.TailorUserId, "Tailor", "New order",
-            $"Great news! You have a new order for \"{order.Title}\". Please accept or decline it soon.", ct: ct);
+            $"Great news! You have a new order for \"{order.Title}\". Please accept or decline it soon.",
+            link: new NotificationLink(order.Id), ct: ct);
         return await mapper.ToDetailAsync(order, OrderActor.Customer, ct);
     }
 

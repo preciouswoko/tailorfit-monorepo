@@ -149,6 +149,62 @@ public class DispatchTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task The_rider_sees_both_stops_on_an_active_trip_and_notifications_name_the_order_and_trip()
+    {
+        var place = NewPlace();
+        var tailorAt = (Lat: place.Lat + 0.03, Lng: place.Lng + 0.03);
+        var (fabricRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat, place.Lng);
+        var (tailor, design) = await PublishedDesignAtAsync(tailorAt.Lat, tailorAt.Lng);
+        Assert.Equal(HttpStatusCode.OK, (await tailor.Http.PatchAsJsonAsync("/api/users/me", new UpdateProfileRequest(null, "+2348099990001"))).StatusCode);
+        var (customer, orderId) = await PlacedOrderAsync(tailor, design, place);
+        var customerName = (await customer.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.FullName;
+        await MoveAsync(tailor, orderId, "Accepted");
+        await PayAsync(orderId);
+
+        // The offer names the trip, but the offer itself still shows areas only.
+        var offer = Assert.Single(await OffersAsync(fabricRider));
+        var offered = Assert.Single(await InboxAsync(fabricRider), n => n.Title == "New delivery job");
+        Assert.Equal((orderId, offer.TripId), (offered.OrderId, offered.TripId));
+
+        // Accepting gives the fabric run's stops: the customer's fabric address, then the tailor's workshop.
+        var accepted = (await AnswerAsync(fabricRider, offer.OfferId, "accept")).Trip!;
+        var stops = accepted.Stops!;
+        Assert.Equal(["Pickup:Customer", "Dropoff:Tailor"], stops.Select(s => $"{s.Stage}:{s.Party}"));
+        var (pickup, dropoff) = (stops[0], stops[1]);
+        Assert.Equal((customerName, "Fabric market", "Dispatchville", "+2348012345678", place.Lat, place.Lng),
+            (pickup.Name, pickup.AddressLine, pickup.City, pickup.PhoneNumber, pickup.Latitude, pickup.Longitude));
+        Assert.Equal(("Checkout Atelier", "3 Marina", "NG", "101001", "+2348099990001", tailorAt.Lat, tailorAt.Lng),
+            (dropoff.Name, dropoff.AddressLine, dropoff.CountryCode, dropoff.PostalCode, dropoff.PhoneNumber, dropoff.Latitude, dropoff.Longitude));
+        Assert.Null(dropoff.Directions);
+        Assert.Equivalent(stops, (await TripAsync(fabricRider, accepted.TripId)).Stops, strict: true);
+        Assert.Contains(await InboxAsync(customer), n => n.Title == "Your rider is confirmed" && n.OrderId == orderId && n.TripId == accepted.TripId);
+
+        // Lists stay light: the stops come with the single trip only.
+        Assert.Null(Assert.Single((await TripsAsync(fabricRider, "active")).Items, t => t.TripId == accepted.TripId).Stops);
+        Assert.Equal(2, (await TestHandovers.HandOverAsync(api, fabricRider, customer, orderId, "pickup")).Stops!.Count);
+        await TestHandovers.HandOverAsync(api, fabricRider, tailor, orderId, "dropoff");
+
+        // Once the trip is done, the rider no longer gets the addresses or phone numbers.
+        var done = await TripAsync(fabricRider, accepted.TripId);
+        Assert.Equal("Completed", done.Status);
+        Assert.Null(done.Stops);
+
+        // The garment run is the other way round: the tailor, then the customer's delivery address.
+        var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, tailorAt.Lat + 0.001, tailorAt.Lng);
+        await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        var garment = (await AnswerAsync(garmentRider, Assert.Single(await OffersAsync(garmentRider)).OfferId, "accept")).Trip!;
+        Assert.Equal(["Pickup:Tailor:Checkout Atelier", "Dropoff:Customer:Home"],
+            garment.Stops!.Select(s => $"{s.Stage}:{s.Party}:{(s.Party == "Tailor" ? s.Name : s.AddressLine)}"));
+        Assert.Equal((tailorAt.Lat, place.Lat), (garment.Stops![0].Latitude, garment.Stops[1].Latitude));
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Rider on the way" && n.OrderId == orderId && n.TripId == garment.TripId);
+
+        // Order moves carry the order id for everyone told about them.
+        Assert.Contains(await InboxAsync(customer), n => n.Title.Length > 0 && n.OrderId == orderId && n.TripId is null);
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "New order" && n.OrderId == orderId);
+    }
+
+    [Fact]
     public async Task Admins_can_hand_a_trip_to_a_named_rider_or_back_to_dispatch_and_it_is_audited()
     {
         var place = NewPlace();
@@ -328,6 +384,9 @@ public class DispatchTests(TailorFitApiFactory api)
 
     private static async Task<PagedResponse<RiderTripResponse>> TripsAsync(TestUserClient rider, string group) =>
         (await rider.Http.GetFromJsonAsync<PagedResponse<RiderTripResponse>>($"/api/riders/me/trips?group={group}"))!;
+
+    private static async Task<RiderTripResponse> TripAsync(TestUserClient rider, string tripId) =>
+        (await rider.Http.GetFromJsonAsync<RiderTripResponse>($"/api/riders/me/trips/{tripId}"))!;
 
     private static async Task<List<NotificationResponse>> InboxAsync(TestUserClient who) =>
         (await who.Http.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me"))!;

@@ -14,7 +14,7 @@ public sealed class ListMyNotifications(INotificationRepository notifications)
 
         return records
             .Select(n => new NotificationResponse(
-                n.Id, n.UserId, n.TargetRole, n.Title, n.Body, readIds.Contains(n.Id), n.CreatedAtUtc))
+                n.Id, n.UserId, n.TargetRole, n.Title, n.Body, readIds.Contains(n.Id), n.CreatedAtUtc, n.OrderId, n.TripId))
             .ToList();
     }
 }

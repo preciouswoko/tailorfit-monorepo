@@ -136,7 +136,7 @@ public sealed class OrderStateMachine(
         var recipients = new List<(string UserId, string Role)> { (order.CustomerUserId, "Customer"), (order.TailorUserId, "Tailor") };
         recipients.AddRange(order.Riders.Select(r => (r.RiderUserId, "Rider")));
         foreach (var (userId, role) in recipients.Distinct().Where(r => r.UserId != actorUserId))
-            await notifications.NotifyUserAsync(userId, role, title, body, ct: ct);
+            await notifications.NotifyUserAsync(userId, role, title, body, link: new NotificationLink(order.Id), ct: ct);
 
         if (order.Status == OrderStatus.Disputed && actor != OrderActor.Admin)
             await notifications.NotifyRoleAsync("Admin", "Order disputed", $"Order {order.Id} ({order.Title}) was disputed: {latest.Reason}", ct: ct);
@@ -253,6 +253,14 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
 
     public async Task<OrderDispatchInfo?> FindForDispatchAsync(string orderId, CancellationToken ct = default) =>
         (await queries.FindManyAsync([orderId], ct)).Select(ToDispatchInfo).FirstOrDefault();
+
+    public async Task<OrderStopAddresses?> FindStopAddressesAsync(string orderId, CancellationToken ct = default) =>
+        (await queries.FindManyAsync([orderId], ct))
+            .Select(o => new OrderStopAddresses(o.Id, o.CustomerUserId, o.TailorUserId, Stop(o.MaterialPickupAddress), Stop(o.DeliveryAddress)))
+            .FirstOrDefault();
+
+    private static OrderStopAddress? Stop(OrderAddress? a) =>
+        a is null ? null : new OrderStopAddress(a.Line, a.City, a.Region, a.CountryCode, a.PostalCode, a.PhoneNumber, a.Directions);
 
     public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, CancellationToken ct = default) =>
         queries.ListAwaitingRidersAsync(limit, ct);

@@ -84,7 +84,8 @@ public sealed class ReassignTrip(
             await orders.AddRiderAsync(leg.OrderId, riderUserId, ct);
             await notifications.NotifyUserAsync(riderUserId, "Rider", "New trip assigned",
                 $"Our team has assigned you a {LegDispatcher.Describe(leg.Kind)} from {leg.FromArea} to {leg.ToArea}. " +
-                $"You'll earn {Money.Naira(leg.RiderPayMinor ?? 0)}.", ct: ct);
+                $"You'll earn {Money.Naira(leg.RiderPayMinor ?? 0)}.",
+                link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
         }
         else
         {

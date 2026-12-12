@@ -124,6 +124,12 @@ public interface IOrderWorkflow
     Task<OrderDispatchInfo?> FindForDispatchAsync(string orderId, CancellationToken ct = default);
 
     /// <summary>
+    /// The customer's street addresses a rider on this order needs (copied onto the order at checkout), or null when
+    /// there is no such order. Only for the rider's own trip screen: never measurements, notes or prices.
+    /// </summary>
+    Task<OrderStopAddresses?> FindStopAddressesAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>
     /// Rider-delivery orders at a point where a trip is due or under way (Paid with fabric to collect, MaterialPickup,
     /// ReadyForPickup, OutForDelivery), oldest first, so dispatch can repair a trip it missed.
     /// </summary>
@@ -140,6 +146,17 @@ public record OrderDispatchInfo(
     DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
     long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters,
     long PickupRiderBasisMinor, long DeliveryRiderBasisMinor);
+
+/// <summary>A customer's address as the order keeps it. The phone number is the one given for that address.</summary>
+public record OrderStopAddress(
+    string Line, string City, string? Region, string CountryCode, string? PostalCode, string PhoneNumber, string? Directions);
+
+/// <summary>
+/// Where the customer's side of each trip happens: <paramref name="FabricPickup"/> (null when the order has no fabric
+/// to collect) and <paramref name="Delivery"/> (null for orders placed before addresses were required).
+/// </summary>
+public record OrderStopAddresses(
+    string OrderId, string CustomerUserId, string TailorUserId, OrderStopAddress? FabricPickup, OrderStopAddress? Delivery);
 
 /// <summary>A place on the map with the area name riders see before they accept.</summary>
 public record DispatchPoint(double Latitude, double Longitude, string Area);
