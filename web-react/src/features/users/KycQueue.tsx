@@ -468,7 +468,7 @@ function SocialHandlesList({ profile }: { profile: TailorProfile }) {
   const handles = profile.socialHandles;
   const entries = [
     ['Instagram', handles.instagram],
-    ['TikTok', handles.tiktok],
+    ['TikTok', handles.tikTok],
     ['Facebook', handles.facebook],
     ['X', handles.x],
     ['Website', handles.website],

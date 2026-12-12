@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import { FABRIC_INVOICE_STATUSES, fetchFabricInvoices, type FabricInvoice } from '../../shared/api/fabricInvoices';
@@ -29,25 +29,33 @@ export function FabricInvoiceQueue() {
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchFabricInvoices({
-          status: status === 'All' ? undefined : status,
-          orderId: debouncedOrderId || undefined,
-          userId: debouncedUserId || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        }),
-      );
+      const data = await fetchFabricInvoices({
+        status: status === 'All' ? undefined : status,
+        orderId: debouncedOrderId || undefined,
+        userId: debouncedUserId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err, 'Could not load fabric invoices.'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [status, debouncedOrderId, debouncedUserId, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedOrderId, debouncedUserId]);
 
   useEffect(() => {
     void load();
@@ -91,7 +99,6 @@ export function FabricInvoiceQueue() {
               value={orderId}
               onChange={(event) => {
                 setOrderId(event.target.value);
-                setPage(1);
               }}
               placeholder="Filter by one order"
             />
@@ -103,7 +110,6 @@ export function FabricInvoiceQueue() {
               value={userId}
               onChange={(event) => {
                 setUserId(event.target.value);
-                setPage(1);
               }}
               placeholder="Filter by one person"
             />

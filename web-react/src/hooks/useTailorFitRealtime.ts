@@ -30,27 +30,41 @@ export function useTailorFitRealtime(
       .build();
 
     let disposed = false;
-    let refreshedForFailure = false;
+    let reconnectAttempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const start = async (): Promise<void> => {
+    const isAuthError = (err: unknown): boolean => {
+      const msg = err instanceof Error ? err.message : String(err ?? '');
+      return /\b401\b|unauthorized|status code '401'/i.test(msg);
+    };
+
+    const scheduleRetry = (): void => {
+      if (disposed || retryTimer !== null) return;
+      const delayMs = Math.min(30_000, 1000 * 2 ** Math.min(reconnectAttempt, 5));
+      reconnectAttempt += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void start(true);
+      }, delayMs);
+    };
+
+    const start = async (allowRefresh: boolean): Promise<void> => {
+      if (disposed) return;
       try {
         await conn.start();
         if (disposed) return;
-        refreshedForFailure = false;
+        reconnectAttempt = 0;
         setConnected(true);
-      } catch {
+      } catch (err) {
         if (disposed) return;
         setConnected(false);
-        await recoverFromAuthFailure();
-      }
-    };
-
-    // At most one refresh per failure episode; a successful start resets the guard.
-    const recoverFromAuthFailure = async (): Promise<void> => {
-      if (disposed || refreshedForFailure) return;
-      refreshedForFailure = true;
-      if (await refreshAccessToken()) {
-        if (!disposed) await start();
+        if (allowRefresh && isAuthError(err)) {
+          if (await refreshAccessToken()) {
+            if (!disposed) await start(false);
+            return;
+          }
+        }
+        scheduleRetry();
       }
     };
 
@@ -59,19 +73,28 @@ export function useTailorFitRealtime(
     });
     conn.onreconnecting(() => setConnected(false));
     conn.onreconnected(() => {
-      refreshedForFailure = false;
+      reconnectAttempt = 0;
       setConnected(true);
     });
-    conn.onclose(() => {
+    conn.onclose((err) => {
       if (disposed) return;
       setConnected(false);
-      void recoverFromAuthFailure();
+      if (isAuthError(err)) {
+        void refreshAccessToken().then((refreshed) => {
+          if (disposed) return;
+          if (refreshed) void start(false);
+          else scheduleRetry();
+        });
+      } else {
+        scheduleRetry();
+      }
     });
 
-    void start();
+    void start(true);
 
     return () => {
       disposed = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
       void conn.stop();
     };
   }, [hubUrl]);

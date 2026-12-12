@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
@@ -35,24 +35,32 @@ export function SecurityAlerts({ initialUserId = '' }: { initialUserId?: string 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await fetchSecurityEvents({
-          type: type === 'All' ? undefined : type,
-          userId: debouncedUserId || undefined,
-          page,
-          pageSize: PAGE_SIZE,
-        })
-      );
+      const data = await fetchSecurityEvents({
+        type: type === 'All' ? undefined : type,
+        userId: debouncedUserId || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      });
+      if (seq !== requestSeqRef.current) return;
+      setResult(data);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(err, 'Could not load security events.'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [type, debouncedUserId, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedUserId]);
 
   useEffect(() => {
     void load();
@@ -73,7 +81,6 @@ export function SecurityAlerts({ initialUserId = '' }: { initialUserId?: string 
 
   const changeUserId = (next: string) => {
     setUserId(next);
-    setPage(1);
   };
 
   const types: SecurityEventType[] = alertsOnly ? ALERT_EVENT_TYPES : SECURITY_EVENT_TYPES;
