@@ -43,7 +43,9 @@ final defaultCountryCodeProvider = Provider<String>((ref) {
 });
 
 class CheckoutState {
-  final String designId;
+  final String? designId;
+  final String? customQuoteId;
+  final bool requiresMaterialPickup;
   final String designTitle;
   final String tailorBusinessName;
   final int basePriceMinor;
@@ -74,7 +76,9 @@ class CheckoutState {
   final CustomerOrderDetail? placedOrder;
 
   const CheckoutState({
-    required this.designId,
+    this.designId,
+    this.customQuoteId,
+    this.requiresMaterialPickup = true,
     required this.designTitle,
     required this.tailorBusinessName,
     required this.basePriceMinor,
@@ -137,6 +141,8 @@ class CheckoutState {
   }) {
     return CheckoutState(
       designId: designId,
+      customQuoteId: customQuoteId,
+      requiresMaterialPickup: requiresMaterialPickup,
       designTitle: designTitle,
       tailorBusinessName: tailorBusinessName,
       basePriceMinor: basePriceMinor,
@@ -171,13 +177,17 @@ class CheckoutState {
 }
 
 class CheckoutControllerArgs {
-  final String designId;
+  final String? designId;
+  final String? customQuoteId;
+  final bool requiresMaterialPickup;
   final String designTitle;
   final String tailorBusinessName;
   final int basePriceMinor;
 
   const CheckoutControllerArgs({
-    required this.designId,
+    this.designId,
+    this.customQuoteId,
+    this.requiresMaterialPickup = true,
     required this.designTitle,
     required this.tailorBusinessName,
     required this.basePriceMinor,
@@ -188,13 +198,21 @@ class CheckoutControllerArgs {
       identical(this, other) ||
       other is CheckoutControllerArgs &&
           other.designId == designId &&
+          other.customQuoteId == customQuoteId &&
+          other.requiresMaterialPickup == requiresMaterialPickup &&
           other.designTitle == designTitle &&
           other.tailorBusinessName == tailorBusinessName &&
           other.basePriceMinor == basePriceMinor;
 
   @override
-  int get hashCode =>
-      Object.hash(designId, designTitle, tailorBusinessName, basePriceMinor);
+  int get hashCode => Object.hash(
+        designId,
+        customQuoteId,
+        requiresMaterialPickup,
+        designTitle,
+        tailorBusinessName,
+        basePriceMinor,
+      );
 }
 
 class CheckoutController extends StateNotifier<CheckoutState> {
@@ -226,6 +244,8 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         super(
           CheckoutState(
             designId: args.designId,
+            customQuoteId: args.customQuoteId,
+            requiresMaterialPickup: args.requiresMaterialPickup,
             designTitle: args.designTitle,
             tailorBusinessName: args.tailorBusinessName,
             basePriceMinor: args.basePriceMinor,
@@ -432,6 +452,8 @@ class CheckoutController extends StateNotifier<CheckoutState> {
 
     final request = PlaceOrderRequestBuilder.buildQuoteRequest(
       designId: state.designId,
+      customQuoteId: state.customQuoteId,
+      requiresMaterialPickup: state.requiresMaterialPickup,
       measurementVersionId: state.selectedMeasurementVersionId,
       deliveryMethod: state.deliveryMethod,
       deliveryAddress: state.deliveryAddress,
@@ -520,6 +542,8 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     try {
       request = PlaceOrderRequestBuilder.buildPlaceOrderRequest(
         designId: state.designId,
+        customQuoteId: state.customQuoteId,
+        requiresMaterialPickup: state.requiresMaterialPickup,
         measurementVersionId: state.selectedMeasurementVersionId,
         deliveryMethod: state.deliveryMethod,
         deliveryAddress: state.deliveryAddress,

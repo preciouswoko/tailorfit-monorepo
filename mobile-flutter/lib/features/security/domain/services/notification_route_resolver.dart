@@ -34,12 +34,16 @@ abstract final class NotificationRouteResolver {
   static const String securityAlertsRoute = '/profile/security';
   static const String measurementsRoute = '/customer/measure';
   static const String customerOrdersRoute = '/customer?tab=orders';
+  static const String customerCustomRequestsRoute = '/customer/custom-requests';
   static const String customerPremiumRoute = '/customer/premium';
   static String customerOrderDetailRoute(String orderId) =>
       '/customer/orders/$orderId';
   static const String tailorOrdersNewRoute = '/tailor?tab=orders&segment=new';
   static const String tailorOrdersInProgressRoute =
       '/tailor?tab=orders&segment=in_progress';
+  static const String tailorCustomRequestsRoute = '/tailor/custom-requests';
+  static String tailorOrderDetailRoute(String orderId) =>
+      '/tailor/orders/$orderId';
   static const String riderTripsRoute = '/rider?tab=trips';
   static String riderTripDetailRoute(String tripId) => '/rider/trips/$tripId';
   static String riderOfferHighlightRoute(String tripId) =>
@@ -50,6 +54,9 @@ abstract final class NotificationRouteResolver {
   static const String measurementReminderTitle =
       'Time to update your measurements';
   static const String newOrderTitle = 'New order';
+  static const String newCustomRequestTitle = 'New custom design request';
+  static const String quotePickedTitle = 'Your quote was picked';
+  static const String newQuoteOnDesignTitle = 'New quote on your design';
   static const String riderNewJobTitle = 'New delivery job';
   static const String riderTripReassignedTitle = 'Trip reassigned';
   static const String welcomePremiumTitle = 'Welcome to TailorFit Premium';
@@ -173,6 +180,16 @@ abstract final class NotificationRouteResolver {
     if (normalized == measurementReminderTitle) return measurementsRoute;
 
     if (role == UserRole.tailor) {
+      if (normalized == newCustomRequestTitle) {
+        return tailorCustomRequestsRoute;
+      }
+      if (normalized == quotePickedTitle) {
+        final trimmedOrderId = orderId?.trim();
+        if (trimmedOrderId != null && trimmedOrderId.isNotEmpty) {
+          return tailorOrderDetailRoute(trimmedOrderId);
+        }
+        return tailorOrdersInProgressRoute;
+      }
       if (normalized == newOrderTitle) return tailorOrdersNewRoute;
       if (normalized != null &&
           tailorOrdersInProgressTitles.contains(normalized)) {
@@ -182,6 +199,10 @@ abstract final class NotificationRouteResolver {
     }
 
     if (role == UserRole.customer) {
+      if (normalized != null &&
+          normalized.toLowerCase() == newQuoteOnDesignTitle.toLowerCase()) {
+        return customerCustomRequestsRoute;
+      }
       if (normalized != null &&
           normalized.toLowerCase() == welcomePremiumTitle.toLowerCase()) {
         return customerPremiumRoute;

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/checkout_entities.dart';
 
 /// Confirmation screen shown right after `POST /api/orders` succeeds (201).
@@ -22,10 +23,11 @@ class OrderConfirmationPage extends StatelessWidget {
     final tailorLabel = tailorBusinessName.trim().isNotEmpty
         ? tailorBusinessName.trim()
         : 'your tailor';
+    final isAlreadyAccepted = order.status == OrderStatus.accepted;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Order sent'),
+        title: Text(isAlreadyAccepted ? 'Order confirmed' : 'Order sent'),
         automaticallyImplyLeading: false,
       ),
       body: SafeArea(
@@ -54,13 +56,17 @@ class OrderConfirmationPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Order sent to $tailorLabel',
+                      isAlreadyAccepted
+                          ? 'Order confirmed with $tailorLabel'
+                          : 'Order sent to $tailorLabel',
                       style: AppTextStyles.heading(fontSize: 22),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      "Order sent to $tailorLabel. We'll tell you when they accept, then you can pay. You haven't been charged.",
+                      isAlreadyAccepted
+                          ? '$tailorLabel already quoted and accepted this order. Pay now so they can get started.'
+                          : "Order sent to $tailorLabel. We'll tell you when they accept, then you can pay. You haven't been charged.",
                       style: AppTextStyles.body(
                         fontSize: 14,
                         color: AppColors.muted,
@@ -70,7 +76,9 @@ class OrderConfirmationPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     TailorFitPrimaryButton(
                       key: const Key('confirmation_view_order_button'),
-                      label: 'View order',
+                      label: isAlreadyAccepted
+                          ? 'Pay & view order'
+                          : 'View order',
                       onPressed: () {
                         context.go('/customer?tab=orders');
                         context.push('/customer/orders/${order.orderId}');

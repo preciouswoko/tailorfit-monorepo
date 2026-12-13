@@ -83,6 +83,21 @@ abstract final class ApiPaths {
   static const String orders = '/api/orders';
   static const String ordersQuote = '/api/orders/quote';
   static const String ordersMe = '/api/orders/me';
+  static const String customRequests = '/api/custom-requests';
+  static const String customRequestsMe = '/api/custom-requests/me';
+  static const String customRequestsBoard = '/api/custom-requests/board';
+  static String customRequest(String requestId) =>
+      '/api/custom-requests/$requestId';
+  static String customRequestPhotos(String requestId) =>
+      '/api/custom-requests/$requestId/photos';
+  static String customRequestPhoto(String requestId, String photoId) =>
+      '/api/custom-requests/$requestId/photos/$photoId';
+  static String customRequestPublish(String requestId) =>
+      '/api/custom-requests/$requestId/publish';
+  static String customRequestClose(String requestId) =>
+      '/api/custom-requests/$requestId/close';
+  static String customRequestMyQuote(String requestId) =>
+      '/api/custom-requests/$requestId/quotes/me';
   static String order(String orderId) => '/api/orders/$orderId';
   static String orderTimeline(String orderId) =>
       '/api/orders/$orderId/timeline';

@@ -107,7 +107,8 @@ class OrderAddress {
 
 /// Request payload for `POST /api/orders` and `POST /api/orders/quote`.
 class PlaceOrderRequest {
-  final String designId;
+  final String? designId;
+  final String? customQuoteId;
   final String measurementVersionId;
   final OrderAddress deliveryAddress;
   final OrderAddress? materialPickupAddress;
@@ -117,7 +118,8 @@ class PlaceOrderRequest {
   final bool acceptCancellationTerms;
 
   const PlaceOrderRequest({
-    required this.designId,
+    this.designId,
+    this.customQuoteId,
     required this.measurementVersionId,
     required this.deliveryAddress,
     this.materialPickupAddress,
@@ -130,8 +132,13 @@ class PlaceOrderRequest {
   Map<String, dynamic> toJson() {
     final isSelfPickup = deliveryMethod == DeliveryMethod.selfPickup;
     final trimmedNotes = notes?.trim();
+    final trimmedDesign = designId?.trim();
+    final trimmedQuote = customQuoteId?.trim();
     return <String, dynamic>{
-      'designId': designId,
+      if (trimmedDesign != null && trimmedDesign.isNotEmpty)
+        'designId': trimmedDesign,
+      if (trimmedQuote != null && trimmedQuote.isNotEmpty)
+        'customQuoteId': trimmedQuote,
       'measurementVersionId': measurementVersionId,
       'deliveryAddress': deliveryAddress.toJson(),
       'materialPickupAddress':

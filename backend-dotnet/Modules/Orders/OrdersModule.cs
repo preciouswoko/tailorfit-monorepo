@@ -13,6 +13,18 @@ public static class OrdersModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderQueries, OrderQueries>();
+        services.AddScoped<ICustomRequestRepository, CustomRequestRepository>();
+        services.AddScoped<ICustomRequestQueries, CustomRequestQueries>();
+        services.AddScoped<CustomRequestMapper>();
+        services.AddScoped<CreateCustomRequest>();
+        services.AddScoped<ManageCustomRequestPhotos>();
+        services.AddScoped<PublishCustomRequest>();
+        services.AddScoped<ListMyCustomRequests>();
+        services.AddScoped<GetCustomRequestDetail>();
+        services.AddScoped<CloseCustomRequest>();
+        services.AddScoped<ListTailorCustomRequestBoard>();
+        services.AddScoped<SubmitCustomQuote>();
+        services.AddScoped<WithdrawCustomQuote>();
         services.AddScoped<OrderDetailMapper>();
         services.AddScoped<PlaceOrder>();
         services.AddScoped<GetOrder>();

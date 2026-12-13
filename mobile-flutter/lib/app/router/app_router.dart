@@ -17,6 +17,12 @@ import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
 import '../../features/customer/presentation/pages/customer_shell_page.dart';
+import '../../features/custom_requests/domain/entities/custom_request_entities.dart';
+import '../../features/custom_requests/presentation/pages/create_custom_request_page.dart';
+import '../../features/custom_requests/presentation/pages/customer_custom_request_detail_page.dart';
+import '../../features/custom_requests/presentation/pages/customer_custom_requests_page.dart';
+import '../../features/custom_requests/presentation/pages/tailor_custom_request_detail_page.dart';
+import '../../features/custom_requests/presentation/pages/tailor_custom_requests_board_page.dart';
 import '../../features/customer_orders/presentation/pages/customer_order_detail_page.dart';
 import '../../features/customer_orders/presentation/pages/delivery_code_setting_page.dart';
 import '../../features/earnings/presentation/pages/payout_account_form_page.dart';
@@ -161,6 +167,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const FindTailorPage(),
       ),
       GoRoute(
+        path: '/customer/custom-requests',
+        builder: (_, __) => const CustomerCustomRequestsPage(),
+      ),
+      GoRoute(
+        path: '/customer/custom-requests/new',
+        builder: (_, __) => const CreateCustomRequestPage(),
+      ),
+      GoRoute(
+        path: '/customer/custom-requests/:requestId',
+        builder: (_, state) => CustomerCustomRequestDetailPage(
+          requestId: state.pathParameters['requestId']!,
+        ),
+      ),
+      GoRoute(
         path: '/customer/designs/:designId',
         builder: (_, state) => ProductDetailPage(
           designId: state.pathParameters['designId']!,
@@ -177,6 +197,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => NewOrderPage(
           design:
               state.extra is DesignDetail ? state.extra as DesignDetail : null,
+          customQuote: state.extra is CustomQuoteCheckoutArgs
+              ? state.extra as CustomQuoteCheckoutArgs
+              : null,
         ),
       ),
       GoRoute(
@@ -218,6 +241,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/tailor/orders/:orderId',
         builder: (_, state) => TailorOrderDetailPage(
           orderId: state.pathParameters['orderId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/tailor/custom-requests',
+        builder: (_, __) => const TailorCustomRequestsBoardPage(),
+      ),
+      GoRoute(
+        path: '/tailor/custom-requests/:requestId',
+        builder: (_, state) => TailorCustomRequestDetailPage(
+          requestId: state.pathParameters['requestId']!,
         ),
       ),
       GoRoute(
