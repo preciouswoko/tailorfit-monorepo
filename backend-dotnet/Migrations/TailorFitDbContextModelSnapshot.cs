@@ -1366,6 +1366,143 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("Notifications", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Notification.Domain.OnboardingSlide", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Badge")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ImageObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("OnboardingSlides", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Notification.Domain.PopupCampaign", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CtaLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("CtaRoute")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImageObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TargetAudience")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("TargetUserIdsCsv")
+                        .HasMaxLength(14000)
+                        .HasColumnType("character varying(14000)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "CreatedAtUtc");
+
+                    b.ToTable("PopupCampaigns", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Notification.Domain.PopupDismissal", b =>
+                {
+                    b.Property<string>("PopupCampaignId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("DismissedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PopupCampaignId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PopupDismissals", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequest", b =>
                 {
                     b.Property<string>("Id")
@@ -3547,6 +3684,15 @@ namespace TailorFit.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Notification.Domain.PopupDismissal", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Notification.Domain.PopupCampaign", null)
+                        .WithMany("Dismissals")
+                        .HasForeignKey("PopupCampaignId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestMatch", b =>
                 {
                     b.HasOne("TailorFit.Modules.Orders.Domain.CustomRequest", null)
@@ -4084,6 +4230,11 @@ namespace TailorFit.Api.Migrations
             modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.MeasurementSet", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Notification.Domain.PopupCampaign", b =>
+                {
+                    b.Navigation("Dismissals");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequest", b =>

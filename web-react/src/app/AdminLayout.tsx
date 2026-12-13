@@ -24,7 +24,10 @@ const NAV_GROUPS = [
   },
   {
     label: 'Communications',
-    items: [{ to: '/broadcast', label: 'Notifications & Broadcast' }],
+    items: [
+      { to: '/broadcast', label: 'Notifications & Broadcast' },
+      { to: '/content', label: 'Content & Popups' },
+    ],
   },
 ];
 
@@ -54,6 +57,10 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
   '/broadcast': {
     title: 'Notifications & Broadcast',
     sub: 'Send push, in-app and email messages to any role.',
+  },
+  '/content': {
+    title: 'Content & Popups',
+    sub: 'Manage onboarding slide images and targeted in-app popup designs.',
   },
 };
 

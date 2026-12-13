@@ -159,7 +159,7 @@ export interface RiderProfile {
   updatedAtUtc: string;
 }
 
-export type AuditSubjectType = 'Tailor' | 'TailorMatchingSettings' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'FreeTripGrant' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'DeliveryTrip' | 'User' | 'Payout' | 'Refund' | 'FabricInvoice' | 'Order' | 'SupportTicket' | 'MeasurementReminder' | 'PremiumSettings' | 'PremiumSubscription' | 'ScanQuota';
+export type AuditSubjectType = 'Tailor' | 'TailorMatchingSettings' | 'Rider' | 'PricingRule' | 'TaxRule' | 'DeliveryTariff' | 'FreeTripGrant' | 'LegalDocument' | 'Guarantor' | 'Blacklist' | 'DeliveryTrip' | 'User' | 'Payout' | 'Refund' | 'FabricInvoice' | 'Order' | 'SupportTicket' | 'MeasurementReminder' | 'PremiumSettings' | 'PremiumSubscription' | 'ScanQuota' | 'OnboardingSlide' | 'PopupCampaign';
 
 export interface AuditEntry {
   id: string;

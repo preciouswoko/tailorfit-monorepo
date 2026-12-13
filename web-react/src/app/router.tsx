@@ -7,6 +7,7 @@ import { UsersPage } from '../features/users/UsersPage';
 import { AuditLogPage } from '../features/audit/AuditLogPage';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { BroadcastPage } from '../features/broadcast/BroadcastPage';
+import { ContentPage } from '../features/content/ContentPage';
 import { PayoutsPage } from '../features/payouts/PayoutsPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { OrderDetailPage } from '../features/orders/OrderDetailPage';
@@ -46,6 +47,7 @@ export function AppRoutes() {
           <Route path="/support" element={<SupportPage />} />
           <Route path="/payouts" element={<PayoutsPage />} />
           <Route path="/broadcast" element={<BroadcastPage />} />
+          <Route path="/content" element={<ContentPage />} />
         </Route>
       </Route>
 

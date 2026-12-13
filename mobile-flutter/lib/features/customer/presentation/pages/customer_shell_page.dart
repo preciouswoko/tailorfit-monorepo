@@ -17,6 +17,7 @@ import '../../../measure/presentation/pages/measure_tab_page.dart';
 import '../../../measure/presentation/widgets/scan_privacy_controls_card.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../popups/presentation/widgets/popup_modal_host.dart';
 import '../../../premium/presentation/state/premium_providers.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 
@@ -165,7 +166,8 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
 
     final current = _tabs[_tabIndex];
 
-    return Scaffold(
+    return PopupModalHost(
+      child: Scaffold(
       appBar: AppBar(
         title: Text('TailorFit — ${current.$1}'),
         actions: [
@@ -220,6 +222,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
               ),
             )
             .toList(),
+      ),
       ),
     );
   }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.25.0
+  version: 1.26.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1318,6 +1318,79 @@ components:
         request: { $ref: '#/components/schemas/CustomRequestDetail' }
         searchedRadiusKm: { type: number, format: double }
         widened: { type: boolean }
+    PopupAudience:
+      type: string
+      enum: [All, Customer, Tailor, Rider, SpecificUsers]
+    ContentUploadUrlRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    ContentUploadUrlResponse:
+      type: object
+      required: [objectKey, uploadUrl]
+      properties:
+        objectKey: { type: string }
+        uploadUrl: { type: string, format: uri }
+    OnboardingSlideItem:
+      type: object
+      required: [slideId, sortOrder, isActive, createdAtUtc, updatedAtUtc]
+      properties:
+        slideId: { type: string }
+        imageUrl: { type: string, format: uri, nullable: true }
+        imageObjectKey: { type: string, nullable: true, description: 'Returned only on Admin endpoints' }
+        badge: { type: string, maxLength: 40, nullable: true }
+        title: { type: string, maxLength: 100, nullable: true }
+        description: { type: string, maxLength: 300, nullable: true }
+        sortOrder: { type: integer }
+        isActive: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    SaveOnboardingSlideRequest:
+      type: object
+      required: [imageObjectKey]
+      properties:
+        imageObjectKey: { type: string }
+        badge: { type: string, maxLength: 40, nullable: true }
+        title: { type: string, maxLength: 100, nullable: true }
+        description: { type: string, maxLength: 300, nullable: true }
+        sortOrder: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+        isActive: { type: boolean, default: true }
+    PopupCampaignItem:
+      type: object
+      required: [popupId, name, targetAudience, targetUserIds, isActive, dismissalCount, createdAtUtc, updatedAtUtc]
+      properties:
+        popupId: { type: string }
+        name: { type: string }
+        imageUrl: { type: string, format: uri, nullable: true }
+        imageObjectKey: { type: string, nullable: true, description: 'Returned only on Admin endpoints' }
+        targetAudience: { $ref: '#/components/schemas/PopupAudience' }
+        targetUserIds: { type: array, items: { type: string } }
+        title: { type: string, maxLength: 100, nullable: true }
+        body: { type: string, maxLength: 400, nullable: true }
+        ctaLabel: { type: string, maxLength: 40, nullable: true }
+        ctaRoute: { type: string, maxLength: 200, nullable: true, description: 'Optional in-app route starting with /' }
+        startsAtUtc: { type: string, format: date-time, nullable: true }
+        endsAtUtc: { type: string, format: date-time, nullable: true }
+        isActive: { type: boolean }
+        dismissalCount: { type: integer }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    SavePopupCampaignRequest:
+      type: object
+      required: [name, imageObjectKey, targetAudience]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        imageObjectKey: { type: string }
+        targetAudience: { $ref: '#/components/schemas/PopupAudience' }
+        targetUserIds: { type: array, items: { type: string }, nullable: true }
+        title: { type: string, maxLength: 100, nullable: true }
+        body: { type: string, maxLength: 400, nullable: true }
+        ctaLabel: { type: string, maxLength: 40, nullable: true }
+        ctaRoute: { type: string, maxLength: 200, nullable: true }
+        startsAtUtc: { type: string, format: date-time, nullable: true }
+        endsAtUtc: { type: string, format: date-time, nullable: true }
+        isActive: { type: boolean, default: true }
     PaymentCheckout:
       type: object
       description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
@@ -5844,3 +5917,201 @@ paths:
         '403': { description: Verified Tailor role required }
         '404': { description: Quote not found }
         '409': { description: Request is no longer Open or quote already selected }
+  /api/content/onboarding:
+    get:
+      summary: Public list of active onboarding image slides ordered by sortOrder
+      responses:
+        '200':
+          description: Active onboarding slides
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OnboardingSlideItem' }
+  /api/content/popups/me:
+    get:
+      summary: Active undismissed popup designs targeting the signed-in user (Customer, Tailor, or Rider)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Active undismissed popups for the caller
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PopupCampaignItem' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Rider role required }
+  /api/content/popups/{popupId}/dismiss:
+    post:
+      summary: Mark a popup campaign dismissed for the signed-in user (idempotent)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: popupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Dismissed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Rider role required }
+        '404': { description: Popup campaign not found }
+  /api/admin/content/onboarding:
+    get:
+      summary: List all onboarding slides (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: All onboarding slides ordered by sortOrder
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OnboardingSlideItem' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Create an onboarding image slide (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveOnboardingSlideRequest' }
+      responses:
+        '201':
+          description: Slide created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnboardingSlideItem' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/content/onboarding/upload-url:
+    post:
+      summary: Request a pre-signed upload URL for an onboarding slide image (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentUploadUrlRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentUploadUrlResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '503': { description: Object storage unavailable }
+  /api/admin/content/onboarding/{slideId}:
+    put:
+      summary: Update an onboarding image slide (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: slideId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveOnboardingSlideRequest' }
+      responses:
+        '200':
+          description: Slide updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnboardingSlideItem' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Slide not found }
+    delete:
+      summary: Delete an onboarding image slide (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: slideId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Slide deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Slide not found }
+  /api/admin/content/popups:
+    get:
+      summary: List all in-app popup campaigns (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: All popup campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PopupCampaignItem' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Create a targeted in-app popup campaign (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavePopupCampaignRequest' }
+      responses:
+        '201':
+          description: Popup campaign created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PopupCampaignItem' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/content/popups/upload-url:
+    post:
+      summary: Request a pre-signed upload URL for a popup design image (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentUploadUrlRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentUploadUrlResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '503': { description: Object storage unavailable }
+  /api/admin/content/popups/{popupId}:
+    put:
+      summary: Update an in-app popup campaign (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: popupId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavePopupCampaignRequest' }
+      responses:
+        '200':
+          description: Popup campaign updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PopupCampaignItem' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Popup campaign not found }
+    delete:
+      summary: Delete an in-app popup campaign (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: popupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Popup campaign deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Popup campaign not found }

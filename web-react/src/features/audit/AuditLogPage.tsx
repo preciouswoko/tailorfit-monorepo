@@ -22,6 +22,8 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'PremiumSettings',
   'PremiumSubscription',
   'ScanQuota',
+  'OnboardingSlide',
+  'PopupCampaign',
   'PricingRule',
   'TaxRule',
   'DeliveryTariff',
@@ -58,6 +60,10 @@ const ACTIONS = [
   'premium.settings_changed',
   'premium.subscription_synced',
   'scans.quota_granted',
+  'content.onboarding_saved',
+  'content.onboarding_deleted',
+  'content.popup_saved',
+  'content.popup_deleted',
 ];
 const PAGE_SIZE = 20;
 const FILTER_DEBOUNCE_MS = 300;
