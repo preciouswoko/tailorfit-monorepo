@@ -102,6 +102,17 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             d.Ignore(x => x.Trips);
         });
         builder.Ignore(o => o.IsSelfPickup);
+        builder.OwnsOne(o => o.Extension, e =>
+        {
+            e.Property(x => x.PreviousDate).HasColumnName("ExtensionPreviousDate");
+            e.Property(x => x.RequestedDate).HasColumnName("ExtensionRequestedDate");
+            e.Property(x => x.Reason).HasColumnName("ExtensionReason").HasMaxLength(Order.MaxReasonLength);
+            e.Property(x => x.RequestedAtUtc).HasColumnName("ExtensionRequestedAtUtc");
+            e.Property(x => x.Status).HasColumnName("ExtensionStatus").HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.AnsweredAtUtc).HasColumnName("ExtensionAnsweredAtUtc");
+        });
+        // The late-order sweep looks for orders being made whose date has passed.
+        builder.HasIndex(o => new { o.Status, o.CompletionDate });
 
         // Two racing transitions: only one wins; the other gets 409.
         builder.Property<uint>("Version").IsRowVersion();
@@ -203,7 +214,7 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
         db.Set<Order>().CountAsync(o => o.CustomerUserId == customerUserId && Awaiting.Contains(o.Status), ct);
 
     private static readonly OrderStatus[] RiderStages =
-        [OrderStatus.MaterialPickup, OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery];
+        [OrderStatus.MaterialPickup, OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, OrderStatus.Rework];
 
     public async Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default) =>
         await db.Set<Order>().AsNoTracking()
@@ -211,6 +222,18 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
             .Where(o => RiderStages.Contains(o.Status) || (o.Status == OrderStatus.Paid && o.RequiresMaterialPickup))
             .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
             .Skip(skip)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+    private static readonly OrderStatus[] MakingStages =
+        [OrderStatus.TimelineIssued, OrderStatus.Cutting, OrderStatus.Sewing, OrderStatus.FittingQC];
+
+    public async Task<IReadOnlyList<string>> ListPastCompletionDateAsync(DateOnly before, int limit, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.RemakeCount == 0 && MakingStages.Contains(o.Status) && o.CompletionDate < before && o.LateSinceUtc == null)
+            .Where(o => o.Extension == null || o.Extension.Status != ExtensionStatus.Pending)
+            .OrderBy(o => o.CompletionDate).ThenBy(o => o.Id)
             .Take(limit)
             .Select(o => o.Id)
             .ToListAsync(ct);

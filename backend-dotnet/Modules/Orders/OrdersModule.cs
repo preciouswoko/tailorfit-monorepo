@@ -24,6 +24,11 @@ public static class OrdersModule
         services.AddScoped<GetOrderTimeline>();
         services.AddScoped<TransitionOrder>();
         services.AddScoped<ConfirmReceipt>();
+        services.AddScoped<RequestCompletionExtension>();
+        services.AddScoped<AnswerCompletionExtension>();
+        services.AddScoped<FileItemClaim>();
+        services.AddScoped<LateOrderSweep>();
+        services.AddHostedService<Infrastructure.LateOrderWorker>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
         return services;
     }

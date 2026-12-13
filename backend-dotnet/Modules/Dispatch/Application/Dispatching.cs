@@ -108,7 +108,13 @@ public sealed class LegDispatcher(
         return true;
     }
 
-    internal static string Describe(LegKind kind) => kind == LegKind.MaterialPickup ? "fabric pickup" : "garment delivery";
+    internal static string Describe(LegKind kind) => kind switch
+    {
+        LegKind.MaterialPickup => "fabric pickup",
+        LegKind.Return => "garment return for a remake",
+        LegKind.FabricReturn => "fabric return to the customer",
+        _ => "garment delivery"
+    };
 
     private static string Capitalise(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }
@@ -121,6 +127,9 @@ public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispat
     {
         var existing = await legs.ListForOrderAsync(order.OrderId, ct);
         if (existing.Any(l => l.Kind == kind && l.IsOpen)) return;
+        // After a missed handover the next trip waits for the customer to choose a time (T29).
+        var last = existing.Where(l => l.Kind == kind).MaxBy(l => l.CreatedAtUtc);
+        var awaitingCustomer = last?.CustomerUnavailableAtUtc is not null;
 
         var plan = Plan(order, kind);
         if (plan is null)
@@ -130,22 +139,33 @@ public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispat
         }
 
         var now = clock.GetUtcNow();
-        var leg = DeliveryLeg.Plan(plan, now);
+        var leg = DeliveryLeg.Plan(plan, now, awaitingCustomer);
         legs.Add(leg);
         // Another request may have planned it at the same moment; the unique index keeps one.
         if (!await legs.TrySaveChangesAsync(ct)) return;
-        await dispatcher.TryOfferAsync(leg, now, ct: ct);
+        if (!awaitingCustomer) await dispatcher.TryOfferAsync(leg, now, ct: ct);
     }
 
+    /// <summary>
+    /// Where each kind of trip goes and what it pays, from the checkout snapshot. Return trips reuse the fee of the trip
+    /// they reverse.
+    /// </summary>
     private static LegPlan? Plan(OrderDispatchInfo o, LegKind kind)
     {
-        var (from, to, meters, fee) = kind == LegKind.MaterialPickup
-            ? (o.FabricPickup, o.Tailor, o.PickupDistanceMeters, o.PickupRiderBasisMinor)
-            : (o.Tailor, o.Customer, o.DeliveryDistanceMeters, o.DeliveryRiderBasisMinor);
+        var (from, to, meters, fee) = kind switch
+        {
+            LegKind.MaterialPickup => (o.FabricPickup, o.Tailor, o.PickupDistanceMeters, o.PickupRiderBasisMinor),
+            LegKind.FabricReturn => (o.Tailor, o.FabricPickup, o.PickupDistanceMeters, o.PickupRiderBasisMinor),
+            LegKind.Return => (o.Customer, o.Tailor, o.DeliveryDistanceMeters, o.DeliveryRiderBasisMinor),
+            _ => (o.Tailor, o.Customer, o.DeliveryDistanceMeters, o.DeliveryRiderBasisMinor)
+        };
         if (from is null || to is null) return null;
 
+        // The tailor is responsible for these trips: a remake's return and redelivery, and bringing the fabric home after
+        // the tailor was late (the only way a cancelled order still has its fabric at the tailor).
+        var chargeTailor = kind is LegKind.Return or LegKind.FabricReturn || (kind == LegKind.Delivery && o.RemakeCount > 0);
         return new LegPlan(o.OrderId, kind, from.Latitude, from.Longitude, from.Area, to.Latitude, to.Longitude, to.Area,
-            meters, fee, o.RiderShareBps, o.Currency);
+            meters, fee, o.RiderShareBps, o.Currency, chargeTailor);
     }
 }
 
@@ -178,13 +198,36 @@ public sealed class OrderDispatchListener(
                 await FinishAsync(change.OrderId, LegKind.Delivery, ct);
                 break;
             case "Completed":
-            case "Rework":
                 await CloseOpenLegsAsync(change.OrderId, ct);
+                break;
+            case "Rework":
+                // The garment goes back to the tailor for the remake (T29).
+                await CloseOpenLegsAsync(change.OrderId, ct, keep: LegKind.Return);
+                await PlanAsync(change.OrderId, ct);
+                break;
+            case "Sewing":
+                await FinishAsync(change.OrderId, LegKind.Return, ct);
                 break;
             case "Cancelled":
                 await CancelAllAsync(change.OrderId, ct);
+                await ReturnFabricAsync(change.OrderId, ct);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A cancelled order whose fabric a rider already took to the tailor (only possible when the tailor was late, T29):
+    /// a rider brings the fabric back to the customer.
+    /// </summary>
+    public async Task ReturnFabricAsync(string orderId, CancellationToken ct = default)
+    {
+        var order = await orders.FindForDispatchAsync(orderId, ct);
+        if (order is not { Status: "Cancelled", IsRiderDelivery: true, RequiresMaterialPickup: true }) return;
+
+        var all = await legs.ListForOrderAsync(orderId, ct);
+        var fabricAtTailor = all.Any(l => l.Kind == LegKind.MaterialPickup && l.DroppedOffAtUtc is not null);
+        var alreadyHome = all.Any(l => l.Kind == LegKind.FabricReturn && l.Status == LegStatus.Completed && !l.ReturningToTailor);
+        if (fabricAtTailor && !alreadyHome) await planner.EnsureAsync(order, LegKind.FabricReturn, ct);
     }
 
     /// <summary>Reconciles any open legs whose order has moved past the leg's stage or ended.</summary>
@@ -198,8 +241,10 @@ public sealed class OrderDispatchListener(
                 await CancelAllAsync(orderId, ct);
                 break;
             case "Completed":
-            case "Rework":
                 await CloseOpenLegsAsync(orderId, ct);
+                break;
+            case "Rework":
+                await CloseOpenLegsAsync(orderId, ct, keep: LegKind.Return);
                 break;
             case "Delivered":
                 await FinishAsync(orderId, LegKind.MaterialPickup, ct);
@@ -213,6 +258,7 @@ public sealed class OrderDispatchListener(
             case "ReadyForPickup":
             case "OutForDelivery":
                 await FinishAsync(orderId, LegKind.MaterialPickup, ct);
+                await FinishAsync(orderId, LegKind.Return, ct);
                 break;
         }
     }
@@ -236,6 +282,9 @@ public sealed class OrderDispatchListener(
             case "OutForDelivery":
                 await planner.EnsureAsync(order, LegKind.Delivery, ct);
                 break;
+            case "Rework":
+                await planner.EnsureAsync(order, LegKind.Return, ct);
+                break;
         }
     }
 
@@ -258,10 +307,10 @@ public sealed class OrderDispatchListener(
     }
 
     /// <summary>Closes any open legs on Completed/Rework: dropped-off assigned legs complete (and pay the rider), others cancel.</summary>
-    private async Task CloseOpenLegsAsync(string orderId, CancellationToken ct)
+    private async Task CloseOpenLegsAsync(string orderId, CancellationToken ct, LegKind? keep = null)
     {
         var now = clock.GetUtcNow();
-        var open = (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.IsOpen).ToList();
+        var open = (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.IsOpen && l.Kind != keep).ToList();
         if (open.Count == 0) return;
 
         var finished = new List<DeliveryLeg>();
@@ -281,10 +330,11 @@ public sealed class OrderDispatchListener(
         foreach (var leg in finished) await completed.PublishAsync(leg, ct);
     }
 
+    /// <summary>Cancels every open trip except one bringing the customer's fabric home, which a cancellation starts.</summary>
     private async Task CancelAllAsync(string orderId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        foreach (var leg in await legs.ListForOrderAsync(orderId, ct)) leg.Cancel(now);
+        foreach (var leg in (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.Kind != LegKind.FabricReturn)) leg.Cancel(now);
         await legs.TrySaveChangesAsync(ct);
     }
 }
@@ -322,7 +372,7 @@ public sealed class CompletedTrips(IDeliveryLegRepository legs) : ICompletedTrip
 
     internal static CompletedTrip? ToContract(DeliveryLeg leg) =>
         leg is { Status: LegStatus.Completed, RiderUserId: { } rider, RiderPayMinor: { } pay, CompletedAtUtc: { } at }
-            ? new CompletedTrip(leg.Id, leg.OrderId, leg.Kind.ToString(), rider, pay, leg.Currency, at)
+            ? new CompletedTrip(leg.Id, leg.OrderId, leg.Kind.ToString(), rider, pay, leg.Currency, at, leg.ChargedToTailor)
             : null;
 }
 

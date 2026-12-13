@@ -128,3 +128,15 @@ public record FabricCustodyResponse(
     string TailorUserId,
     IReadOnlyList<FabricCustodyTripResponse> Trips,
     IReadOnlyList<FabricInvoiceResponse> Invoices);
+
+/// <summary>
+/// What a tailor owes TailorFit (T29) and its latest movements. Kind is TailorCharged (a late order's payouts or a rider
+/// trip they were responsible for), DebtRecovered (kept from a payout) or DebtWaived (written off by an admin).
+/// AmountMinor is positive when the debt grew and negative when it shrank.
+/// </summary>
+public record TailorDebtResponse(string TailorUserId, long OwedMinor, string Currency, IReadOnlyList<TailorDebtEntryResponse> Entries);
+
+public record TailorDebtEntryResponse(string Kind, string? OrderId, long AmountMinor, string Description, DateTimeOffset AtUtc);
+
+/// <summary>An admin writes off part or all of what a tailor owes, for example when a delay wasn't their fault.</summary>
+public record WaiveTailorDebtRequest(long? AmountMinor, string? Reason);

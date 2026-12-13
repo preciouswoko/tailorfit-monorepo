@@ -18,7 +18,8 @@ public sealed class RiderTripsController(
     ListMyTrips listTrips,
     GetMyTrip getTrip,
     RequestHandoverPhotoUpload photoUpload,
-    ConfirmHandover confirmHandover) : ControllerBase
+    ConfirmHandover confirmHandover,
+    ReportCustomerUnavailable customerUnavailable) : ControllerBase
 {
     [HttpGet("offers")]
     public async Task<IActionResult> Offers(CancellationToken ct) =>
@@ -65,6 +66,14 @@ public sealed class RiderTripsController(
     public async Task<IActionResult> Handover(string tripId, string stage, [FromBody] ConfirmHandoverRequest request, CancellationToken ct)
     {
         var result = await confirmHandover.HandleAsync(User.UserId()!, tripId, stage, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>The customer isn't at their stop (T29). Send your position; you're paid for the attempt.</summary>
+    [HttpPost("trips/{tripId}/customer-unavailable")]
+    public async Task<IActionResult> CustomerUnavailable(string tripId, [FromBody] CustomerUnavailableRequest request, CancellationToken ct)
+    {
+        var result = await customerUnavailable.HandleAsync(User.UserId()!, tripId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

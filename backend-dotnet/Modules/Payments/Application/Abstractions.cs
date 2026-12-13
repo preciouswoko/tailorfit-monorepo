@@ -168,6 +168,13 @@ public interface ILedgerQueries
 {
     Task<long> EscrowBalanceAsync(string orderId, CancellationToken ct = default);
 
+    /// <summary>One account's balance (debits positive), such as what a tailor owes (T29).</summary>
+    Task<long> AccountBalanceAsync(string account, CancellationToken ct = default);
+
+    /// <summary>The latest entries on one account with their transactions, newest first.</summary>
+    Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForAccountAsync(
+        string account, int limit, CancellationToken ct = default);
+
     /// <summary>What postings of this kind took out of the order's escrow, net of what they put back.</summary>
     Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default);
 
@@ -244,6 +251,12 @@ public interface IPayoutRepository
 
     /// <summary>Serializes escrow-spending work for one order inside a database transaction.</summary>
     Task<T> WithOrderLockAsync<T>(string orderId, Func<CancellationToken, Task<T>> action, CancellationToken ct = default);
+
+    /// <summary>
+    /// Inside <see cref="WithOrderLockAsync{T}"/>: also serializes work on one tailor's debt (T29), so two orders' payouts
+    /// can't both keep back the same amount.
+    /// </summary>
+    Task LockTailorDebtAsync(string tailorUserId, CancellationToken ct = default);
 
     void Add(PayoutAccount account);
     void Add(Payout payout);

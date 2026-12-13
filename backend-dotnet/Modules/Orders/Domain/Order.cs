@@ -12,6 +12,22 @@ public sealed class Order
     public const int MaxCompletionDays = 365;
     public const int MaxNotesLength = 1000;
 
+    /// <summary>Free remakes a customer may ask for on one order (T29).</summary>
+    public const int MaxRemakes = 2;
+
+    /// <summary>How long after delivery the customer may ask for a remake (T29). Matches the escrow timer's default.</summary>
+    public static readonly TimeSpan RemakeWindow = TimeSpan.FromDays(3);
+
+    /// <summary>
+    /// How long after the promised day ends before the order counts as late and the customer may cancel with a full
+    /// refund (T29).
+    /// </summary>
+    public static readonly TimeSpan LateGrace = TimeSpan.FromHours(24);
+
+    /// <summary>States in which the tailor is making the garment and owes it by <see cref="CompletionDate"/>.</summary>
+    public static bool IsBeingMade(OrderStatus status) =>
+        status is OrderStatus.TimelineIssued or OrderStatus.Cutting or OrderStatus.Sewing or OrderStatus.FittingQC;
+
     private readonly List<OrderEvent> _events = [];
     private readonly List<OrderRider> _riders = [];
 
@@ -34,8 +50,32 @@ public sealed class Order
     /// <summary>Where the order was when it was disputed, so an admin can resume it there.</summary>
     public OrderStatus? StatusBeforeDispute { get; private set; }
 
-    /// <summary>The date the tailor promises the garment, set when the timeline is issued.</summary>
+    /// <summary>The date the tailor promises the garment, set when the timeline is issued; moved only by an extension the customer accepted.</summary>
     public DateOnly? CompletionDate { get; private set; }
+
+    /// <summary>The date first promised when the timeline was issued. Kept as the record when an extension moves <see cref="CompletionDate"/>.</summary>
+    public DateOnly? OriginalCompletionDate { get; private set; }
+
+    /// <summary>The tailor's one extension request (T29), if they made one. The customer accepts or rejects it.</summary>
+    public CompletionExtension? Extension { get; private set; }
+
+    /// <summary>
+    /// When the order was found late: the final agreed date passed, plus <see cref="LateGrace"/>, before the garment was
+    /// ready. From then the customer may cancel with a full refund, and the tailor owes back what they were paid.
+    /// </summary>
+    public DateTimeOffset? LateSinceUtc { get; private set; }
+
+    /// <summary>Remakes asked for so far (T29); at most <see cref="MaxRemakes"/>.</summary>
+    public int RemakeCount { get; private set; }
+
+    /// <summary>When the garment last reached the customer; a remake can be asked for within <see cref="RemakeWindow"/>.</summary>
+    public DateTimeOffset? DeliveredAtUtc { get; private set; }
+
+    /// <summary>
+    /// The customer cancelled because the tailor was late (T29): they get everything back, and what the tailor and riders
+    /// were already paid from this order is charged to the tailor.
+    /// </summary>
+    public bool CancelledForLateTailor { get; private set; }
 
     public DateTimeOffset PlacedAtUtc { get; private set; }
 
@@ -161,7 +201,20 @@ public sealed class Order
             if (completionDate is null || completionDate <= today || completionDate > today.AddDays(MaxCompletionDays))
                 return new OrderRefusal(OrderRefusalKind.Invalid, $"Give a completion date after today and within {MaxCompletionDays} days.");
             CompletionDate = completionDate;
+            OriginalCompletionDate = completionDate;
         }
+
+        if (to == OrderStatus.Rework && actor == OrderActor.Customer && DeliveredAtUtc is { } delivered && now > delivered + RemakeWindow)
+            return new OrderRefusal(OrderRefusalKind.NotAllowed,
+                $"A remake must be asked for within {RemakeWindow.TotalDays:0} days of delivery. Contact support if something is wrong.");
+
+        if (to == OrderStatus.Rework) RemakeCount++;
+        if (to == OrderStatus.Delivered) DeliveredAtUtc = now;
+        if (to is OrderStatus.ReadyForPickup or OrderStatus.Delivered or OrderStatus.Rework) LateSinceUtc = null;
+        if (to == OrderStatus.Cancelled && actor == OrderActor.Customer && IsBeingMade(Status)) CancelledForLateTailor = true;
+        // A request nobody answered lapses once the tailor has finished: the date no longer matters.
+        if (Extension is { Status: ExtensionStatus.Pending } && !IsBeingMade(to) && to != OrderStatus.Disputed)
+            Extension = Extension with { Status = ExtensionStatus.Lapsed, AnsweredAtUtc = now };
 
         var from = Status;
         if (to == OrderStatus.Disputed) StatusBeforeDispute = from;
@@ -171,6 +224,63 @@ public sealed class Order
         UpdatedAtUtc = now;
         Append(from, to, actor, actorUserId, trimmed, now);
         return null;
+    }
+
+    /// <summary>
+    /// The tailor asks once, before the promised date, to move it (T29). Nothing changes until the customer accepts.
+    /// </summary>
+    public OrderRefusal? RequestExtension(string tailorUserId, DateOnly? newDate, string? reason, DateTimeOffset now)
+    {
+        if (TailorUserId != tailorUserId) return new(OrderRefusalKind.NotParticipant, "You are not part of this order.");
+        if (!IsBeingMade(Status) || CompletionDate is not { } current)
+            return new(OrderRefusalKind.NotAllowed, "You can ask for more time only while you are making the garment.");
+        if (Extension is not null)
+            return new(OrderRefusalKind.NotAllowed, "You have already asked for more time on this order. Only one extension is allowed.");
+
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (today > current)
+            return new(OrderRefusalKind.NotAllowed, "The completion date has passed. Ask for more time before the date, not after it.");
+        if (newDate is not { } date || date <= current || date > today.AddDays(MaxCompletionDays))
+            return new(OrderRefusalKind.Invalid, $"Give a new date after {current:d MMM yyyy} and within {MaxCompletionDays} days.");
+
+        var trimmed = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return new(OrderRefusalKind.Invalid, "Tell the customer why you need more time.");
+        if (trimmed.Length > MaxReasonLength) return new(OrderRefusalKind.Invalid, $"The reason is too long (max {MaxReasonLength} characters).");
+
+        Extension = new CompletionExtension(current, date, trimmed, now, ExtensionStatus.Pending, null);
+        UpdatedAtUtc = now;
+        return null;
+    }
+
+    /// <summary>The customer accepts (the date moves) or rejects (the original date stands) the tailor's request.</summary>
+    public OrderRefusal? AnswerExtension(string customerUserId, bool accept, DateTimeOffset now)
+    {
+        if (CustomerUserId != customerUserId) return new(OrderRefusalKind.NotParticipant, "You are not part of this order.");
+        if (Extension is not { Status: ExtensionStatus.Pending } pending)
+            return new(OrderRefusalKind.NotAllowed, "There is no request for more time waiting for your answer.");
+
+        Extension = pending with { Status = accept ? ExtensionStatus.Accepted : ExtensionStatus.Rejected, AnsweredAtUtc = now };
+        if (accept) CompletionDate = pending.RequestedDate;
+        UpdatedAtUtc = now;
+        return null;
+    }
+
+    /// <summary>
+    /// True once the final agreed date and <see cref="LateGrace"/> have passed while the original garment is still
+    /// being made and no extension request is waiting for the customer. Remakes are excluded because
+    /// <see cref="CompletionDate"/> records the initial delivery deadline.
+    /// </summary>
+    public bool IsOverdue(DateTimeOffset now) =>
+        RemakeCount == 0 && IsBeingMade(Status) && CompletionDate is { } date && Extension?.Status != ExtensionStatus.Pending
+        && now >= new DateTimeOffset(date.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) + LateGrace;
+
+    /// <summary>Marks the order late; true only the first time, so everyone is told once.</summary>
+    public bool MarkLate(DateTimeOffset now)
+    {
+        if (LateSinceUtc is not null || !IsOverdue(now)) return false;
+        LateSinceUtc = now;
+        UpdatedAtUtc = now;
+        return true;
     }
 
     /// <summary>Called by dispatch when a rider takes a leg of this order. A rider added twice is kept once.</summary>
@@ -245,3 +355,17 @@ public sealed class OrderRider
     internal static OrderRider Create(string orderId, string riderUserId, DateTimeOffset now) =>
         new() { OrderId = orderId, RiderUserId = riderUserId, AddedAtUtc = now };
 }
+
+public enum ExtensionStatus
+{
+    Pending,
+    Accepted,
+    Rejected,
+
+    /// <summary>The garment was finished (or the order ended) before the customer answered.</summary>
+    Lapsed
+}
+
+/// <summary>The tailor's request to move the completion date, and the customer's answer. Kept as the record (T29).</summary>
+public sealed record CompletionExtension(
+    DateOnly PreviousDate, DateOnly RequestedDate, string Reason, DateTimeOffset RequestedAtUtc, ExtensionStatus Status, DateTimeOffset? AnsweredAtUtc);

@@ -8,7 +8,8 @@ namespace TailorFit.Modules.Dispatch.Application;
 
 /// <summary>
 /// Adds the pickup and drop-off addresses to the assigned rider's view of an active trip (T22a). The fabric run goes
-/// from the customer to the tailor, the garment run from the tailor to the customer. Addresses are read when asked, never
+/// from the customer to the tailor, the garment run from the tailor to the customer; a remake return and a fabric return
+/// (T29) go the other way, and a garment the customer couldn't take goes back to the tailor. Addresses are read when asked, never
 /// copied onto the trip, and are left out once the trip is completed or cancelled. The rider sees names, addresses,
 /// directions and phone numbers only: never measurements, notes or prices. The tailor's number is their shop phone when
 /// they gave one, otherwise their account phone.
@@ -25,19 +26,19 @@ public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, I
         var contacts = (await users.GetContactsAsync([addresses.CustomerUserId, addresses.TailorUserId], ct))
             .ToDictionary(c => c.UserId, StringComparer.Ordinal);
 
-        var fabricRun = leg.Kind == LegKind.MaterialPickup;
-        var customerAddress = fabricRun ? addresses.FabricPickup : addresses.Delivery;
-        var (customerStage, tailorStage) = fabricRun ? (HandoverStage.Pickup, HandoverStage.Dropoff) : (HandoverStage.Dropoff, HandoverStage.Pickup);
+        // The fabric runs (to the tailor, and back home after a cancellation) use the fabric address; every garment trip
+        // uses the delivery address. Who is at each stage follows the trip, including a garment going back to the tailor.
+        var fabricTrip = leg.Kind is LegKind.MaterialPickup or LegKind.FabricReturn;
+        var customerAddress = fabricTrip ? addresses.FabricPickup : addresses.Delivery;
+        var customerName = contacts.GetValueOrDefault(addresses.CustomerUserId)?.FullName;
+        var tailorPhone = tailor?.BusinessPhone ?? contacts.GetValueOrDefault(addresses.TailorUserId)?.PhoneNumber;
 
-        var customerStop = customerAddress is null ? null : CustomerStop(
-            customerStage, customerAddress, contacts.GetValueOrDefault(addresses.CustomerUserId)?.FullName, PointFor(leg, customerStage));
-        var tailorStop = tailor is null ? null : TailorStop(
-            tailorStage, tailor, tailor.BusinessPhone ?? contacts.GetValueOrDefault(addresses.TailorUserId)?.PhoneNumber,
-            PointFor(leg, tailorStage));
+        RiderTripStopResponse? StopAt(HandoverStage stage) => leg.CodeHolder(stage) == HandoverParty.Customer
+            ? customerAddress is null ? null : CustomerStop(stage, customerAddress, customerName, PointFor(leg, stage))
+            : tailor is null ? null : TailorStop(stage, tailor, tailorPhone, PointFor(leg, stage));
 
-        var stops = new[] { customerStop, tailorStop }
+        var stops = new[] { StopAt(HandoverStage.Pickup), StopAt(HandoverStage.Dropoff) }
             .OfType<RiderTripStopResponse>()
-            .OrderBy(s => s.Stage == nameof(HandoverStage.Pickup) ? 0 : 1)
             .ToList();
         return trip with { Stops = stops };
     }

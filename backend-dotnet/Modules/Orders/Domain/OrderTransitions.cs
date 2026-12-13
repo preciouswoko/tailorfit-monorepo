@@ -17,7 +17,8 @@ public sealed record OrderTransitionRule(
 /// </summary>
 public static class OrderTransitions
 {
-    private static readonly OrderActor[] DisputeParties = [OrderActor.Customer, OrderActor.Tailor, OrderActor.Admin];
+    // System: a lost or damaged item claim puts the order on hold for an admin (T29).
+    private static readonly OrderActor[] DisputeParties = [OrderActor.Customer, OrderActor.Tailor, OrderActor.Admin, OrderActor.System];
 
     public static readonly IReadOnlyList<OrderTransitionRule> Rules = Build();
 
@@ -75,6 +76,8 @@ public static class OrderTransitions
         Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.Tailor],
             guard: o => !o.HasRiderTrips, why: HandoverWhy);
         Add(OrderStatus.MaterialPickup, OrderStatus.MaterialReceived, [OrderActor.Admin], reason: true);
+        // The customer missed the rider too many times (T29): the order ends and they get back what riders didn't earn.
+        Add(OrderStatus.MaterialPickup, OrderStatus.Cancelled, [OrderActor.System], reason: true);
         Add(OrderStatus.MaterialReceived, OrderStatus.TimelineIssued, [OrderActor.Tailor]);
 
         // Making the garment.
@@ -83,6 +86,15 @@ public static class OrderTransitions
         Add(OrderStatus.Sewing, OrderStatus.FittingQC, [OrderActor.Tailor]);
         Add(OrderStatus.FittingQC, OrderStatus.Sewing, [OrderActor.Tailor], reason: true);
         Add(OrderStatus.FittingQC, OrderStatus.ReadyForPickup, [OrderActor.Tailor]);
+
+        // The tailor is late (T29): once the final agreed date and a day's grace have passed, the customer may cancel,
+        // even though the tailor has the fabric, and gets everything back.
+        foreach (var making in new[] { OrderStatus.TimelineIssued, OrderStatus.Cutting, OrderStatus.Sewing, OrderStatus.FittingQC })
+        {
+            Add(making, OrderStatus.Cancelled, [OrderActor.Customer], reason: true,
+                guard: o => o.LateSinceUtc is not null,
+                why: "You can cancel once the tailor has missed the agreed completion date by more than a day.");
+        }
 
         // Delivery: the rider's verified handovers move these (System); an admin can record one with a reason. Orders
         // from before rider trips (no delivery snapshot) are still moved by their rider.
@@ -98,11 +110,22 @@ public static class OrderTransitions
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.System]);
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider], guard: o => !o.HasRiderTrips, why: HandoverWhy);
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Admin], reason: true);
+        // The customer wasn't there (T29): the rider brought the garment back to the workshop, where it waits for a new time.
+        Add(OrderStatus.OutForDelivery, OrderStatus.ReadyForPickup, [OrderActor.System]);
+        Add(OrderStatus.OutForDelivery, OrderStatus.ReadyForPickup, [OrderActor.Admin], reason: true);
         Add(OrderStatus.Delivered, OrderStatus.Completed, [OrderActor.Customer, OrderActor.System]);
 
-        // Rework: the customer sends it back, the tailor picks the work up again.
-        Add(OrderStatus.Delivered, OrderStatus.Rework, [OrderActor.Customer, OrderActor.Admin], reason: true);
-        Add(OrderStatus.Rework, OrderStatus.Sewing, [OrderActor.Tailor]);
+        // Rework (T29): the customer asks for a fit remake within 3 days of delivery, at most twice. With a rider, the
+        // garment goes back to the tailor and the rider's handover there restarts the sewing; when the customer collects
+        // in person, the tailor restarts it.
+        Add(OrderStatus.Delivered, OrderStatus.Rework, [OrderActor.Customer], reason: true,
+            guard: o => o.RemakeCount < Order.MaxRemakes,
+            why: $"This order has had {Order.MaxRemakes} remakes already. Contact support if it still doesn't fit.");
+        Add(OrderStatus.Delivered, OrderStatus.Rework, [OrderActor.Admin], reason: true);
+        Add(OrderStatus.Rework, OrderStatus.Sewing, [OrderActor.System]);
+        Add(OrderStatus.Rework, OrderStatus.Sewing, [OrderActor.Tailor],
+            guard: o => !o.HasRiderTrips, why: "A rider is bringing the garment back. Sewing restarts when you receive it with your code.");
+        Add(OrderStatus.Rework, OrderStatus.Sewing, [OrderActor.Admin], reason: true);
 
         // Once money is held: disputes from either side, cancellation only by an admin (who refunds), and only until
         // the tailor has the fabric. After that nobody cancels: the customer accepted this at checkout.

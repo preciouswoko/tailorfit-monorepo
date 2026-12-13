@@ -91,6 +91,30 @@ public sealed class DeliveryLeg
     /// </summary>
     public string? OrderMoveDue { get; private set; }
 
+    /// <summary>
+    /// The customer wasn't there to take the garment (T29), so the rider is taking it back to the tailor: the drop-off is
+    /// now the tailor's workshop and the tailor reads out the drop-off code.
+    /// </summary>
+    public bool ReturningToTailor { get; private set; }
+
+    /// <summary>Set when the trip ended because the customer wasn't there to hand over the goods (T29). The rider is still paid.</summary>
+    public DateTimeOffset? CustomerUnavailableAtUtc { get; private set; }
+
+    /// <summary>
+    /// The trip after a missed handover waits for the customer to choose a time (T29): no rider is looked for until
+    /// they do.
+    /// </summary>
+    public bool AwaitingCustomer { get; private set; }
+
+    /// <summary>
+    /// A trip the tailor is responsible for (T29): a fit remake's return and redelivery, or the fabric going home after
+    /// the tailor was late. Its rider pay is charged to the tailor, unless the trip failed because the customer wasn't there.
+    /// </summary>
+    public bool ChargeTailor { get; private set; }
+
+    /// <summary>True when the rider's pay for this trip is charged to the tailor (T29).</summary>
+    public bool ChargedToTailor => ChargeTailor && CustomerUnavailableAtUtc is null;
+
     public IReadOnlyList<LegOffer> Offers => _offers;
 
     public IReadOnlyList<LegHandover> Handovers => _handovers;
@@ -109,8 +133,20 @@ public sealed class DeliveryLeg
         (LegKind.MaterialPickup, HandoverStage.Pickup) => HandoverParty.Customer,
         (LegKind.MaterialPickup, HandoverStage.Dropoff) => HandoverParty.Tailor,
         (LegKind.Delivery, HandoverStage.Pickup) => HandoverParty.Tailor,
+        (_, HandoverStage.Dropoff) when ReturningToTailor => HandoverParty.Tailor,
+        // A garment going back for a remake: customer to tailor (T29).
+        (LegKind.Return, HandoverStage.Pickup) => HandoverParty.Customer,
+        (LegKind.Return, HandoverStage.Dropoff) => HandoverParty.Tailor,
+        // The customer's fabric going home after a late tailor's order was cancelled: tailor to customer (T29).
+        (LegKind.FabricReturn, HandoverStage.Pickup) => HandoverParty.Tailor,
         _ => HandoverParty.Customer
     };
+
+    /// <summary>
+    /// The rider is at the customer's stop now: collecting from them (fabric run, remake return) or delivering to them
+    /// (garment run, fabric return). Only then can the rider report that the customer isn't there.
+    /// </summary>
+    public bool IsAtCustomerStop => NextHandover is { } next && CodeHolder(next) == HandoverParty.Customer;
 
     /// <summary>The code a party holds on this trip while that handover is still to come; null otherwise.</summary>
     public string? CodeFor(HandoverParty party)
@@ -132,7 +168,7 @@ public sealed class DeliveryLeg
     /// </summary>
     public bool MaySeeRiderPosition(HandoverParty party) =>
         Status == LegStatus.Assigned
-        && (party == HandoverParty.Customer || (Kind == LegKind.Delivery && PickedUpAtUtc is null));
+        && (party == HandoverParty.Customer || (CodeHolder(HandoverStage.Pickup) == HandoverParty.Tailor && PickedUpAtUtc is null));
 
     /// <summary>A party is told when the rider will reach them: the customer always, the tailor while the rider heads to them.</summary>
     public bool MaySeeArrivalTime(HandoverParty party) =>
@@ -215,7 +251,8 @@ public sealed class DeliveryLeg
     public long ExpectedRiderPayMinor =>
         (long)Math.Round(FeeMinor * (decimal)RiderShareBps / 10_000m, MidpointRounding.AwayFromZero);
 
-    public static DeliveryLeg Plan(LegPlan plan, DateTimeOffset now)
+    /// <param name="awaitingCustomer">The last trip of this kind failed because the customer wasn't there: wait for them to choose a time (T29).</param>
+    public static DeliveryLeg Plan(LegPlan plan, DateTimeOffset now, bool awaitingCustomer = false)
     {
         if (plan.FeeMinor < 0) throw new ArgumentOutOfRangeException(nameof(plan), "A trip fee can't be negative.");
         if (plan.RiderShareBps is < 0 or > 10_000) throw new ArgumentOutOfRangeException(nameof(plan), "The rider share must be 0 to 10,000 bps.");
@@ -240,8 +277,26 @@ public sealed class DeliveryLeg
             Currency = plan.Currency,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
-            NextSearchAtUtc = now
+            ChargeTailor = plan.ChargeTailor,
+            AwaitingCustomer = awaitingCustomer,
+            NextSearchAtUtc = awaitingCustomer ? null : now
         };
+    }
+
+    /// <summary>Longest a customer may push a trip back when choosing a new time.</summary>
+    public static readonly TimeSpan MaxRescheduleAhead = TimeSpan.FromDays(14);
+
+    /// <summary>
+    /// The customer chose when the rider should come after a missed handover (T29). The search for a rider starts then.
+    /// Returns false when the trip isn't waiting for them.
+    /// </summary>
+    public bool Reschedule(DateTimeOffset startAt, DateTimeOffset now)
+    {
+        if (Status != LegStatus.Searching || !AwaitingCustomer) return false;
+        AwaitingCustomer = false;
+        NextSearchAtUtc = startAt > now ? startAt : now;
+        UpdatedAtUtc = now;
+        return true;
     }
 
     /// <summary>
@@ -254,7 +309,8 @@ public sealed class DeliveryLeg
         .Select(o => o.RiderId)
         .ToHashSet();
 
-    public bool IsDueForSearch(DateTimeOffset now) => Status == LegStatus.Searching && (NextSearchAtUtc is null || NextSearchAtUtc <= now);
+    public bool IsDueForSearch(DateTimeOffset now) =>
+        Status == LegStatus.Searching && !AwaitingCustomer && (NextSearchAtUtc is null || NextSearchAtUtc <= now);
 
     public LegOffer Offer(string riderId, string riderUserId, DateTimeOffset now)
     {
@@ -350,6 +406,39 @@ public sealed class DeliveryLeg
         UpdatedAtUtc = now;
     }
 
+    /// <summary>
+    /// The rider is at the customer's door and nobody is there (T29). Before collecting anything the trip simply ends:
+    /// it counts as done, so the rider is paid for the journey, and a new trip waits for the customer to pick a time.
+    /// With the garment already on board the rider takes it back to the tailor instead, who holds it until then.
+    /// Returns false when the rider isn't at the customer's stop.
+    /// </summary>
+    public bool CustomerUnavailable(DateTimeOffset now)
+    {
+        if (Status != LegStatus.Assigned || !IsAtCustomerStop) return false;
+
+        CustomerUnavailableAtUtc = now;
+        UpdatedAtUtc = now;
+        if (NextHandover == HandoverStage.Pickup)
+        {
+            Status = LegStatus.Completed;
+            CompletedAtUtc = now;
+            NextSearchAtUtc = null;
+            return true;
+        }
+
+        // Garment run with the garment on board: back to the tailor's workshop.
+        // Rotate the drop-off code and clear any prior door lockout so the customer's previously visible code cannot be reused.
+        ReturningToTailor = true;
+        ToLatitude = FromLatitude;
+        ToLongitude = FromLongitude;
+        ToArea = FromArea;
+        var previousDropoff = DropoffCode;
+        do { DropoffCode = HandoverCode.NewUnlike(PickupCode); } while (DropoffCode == previousDropoff);
+        DropoffCodeFailures = 0;
+        HandoverLockedUntilUtc = null;
+        return true;
+    }
+
     public void Cancel(DateTimeOffset now)
     {
         if (!IsOpen) return;
@@ -392,7 +481,7 @@ public sealed record LegPlan(
     string OrderId, LegKind Kind,
     double FromLatitude, double FromLongitude, string FromArea,
     double ToLatitude, double ToLongitude, string ToArea,
-    long DistanceMeters, long FeeMinor, int RiderShareBps, string Currency);
+    long DistanceMeters, long FeeMinor, int RiderShareBps, string Currency, bool ChargeTailor = false);
 
 /// <summary>One rider asked to take a trip. A trip has at most one pending offer at a time.</summary>
 public sealed class LegOffer
@@ -432,7 +521,13 @@ public enum LegKind
     MaterialPickup,
 
     /// <summary>Finished garment from the tailor to the customer.</summary>
-    Delivery
+    Delivery,
+
+    /// <summary>The garment back from the customer to the tailor for a remake (T29).</summary>
+    Return,
+
+    /// <summary>The customer's fabric back from the tailor after their order was cancelled (T29).</summary>
+    FabricReturn
 }
 
 public enum LegStatus

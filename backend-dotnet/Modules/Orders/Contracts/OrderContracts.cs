@@ -15,7 +15,38 @@ public record OrderTimelineResponse(
     bool RequiresMaterialPickup,
     DateOnly? CompletionDate,
     IReadOnlyList<string> NextActions,
-    IReadOnlyList<OrderEventResponse> Events);
+    IReadOnlyList<OrderEventResponse> Events,
+    OrderExceptionsResponse? Exceptions = null);
+
+/// <summary>
+/// T29: deadlines, the tailor's one extension request, lateness and remakes, for the apps to show and act on.
+/// <paramref name="LateSinceUtc"/> set means the customer may cancel with a full refund.
+/// </summary>
+public record OrderExceptionsResponse(
+    DateOnly? OriginalCompletionDate,
+    CompletionExtensionResponse? Extension,
+    bool CanRequestExtension,
+    DateTimeOffset? LateSinceUtc,
+    int RemakesUsed,
+    int RemakesLeft,
+    DateTimeOffset? RemakeAllowedUntilUtc,
+    bool CancelledForLateTailor);
+
+/// <summary>Status is Pending, Accepted, Rejected or Lapsed (the garment was finished before the customer answered).</summary>
+public record CompletionExtensionResponse(
+    DateOnly PreviousDate, DateOnly RequestedDate, string Reason, DateTimeOffset RequestedAtUtc, string Status, DateTimeOffset? AnsweredAtUtc);
+
+/// <summary>The tailor asks once, before the completion date, to move it. Reason required.</summary>
+public record RequestExtensionRequest(DateOnly? NewCompletionDate, string? Reason);
+
+/// <summary>The customer's answer to the tailor's extension request.</summary>
+public record AnswerExtensionRequest(bool? Accept);
+
+/// <summary>A lost or damaged item (T29). Item: Fabric or Garment. Problem: Lost or Damaged.</summary>
+public record FileClaimRequest(string? Item, string? Problem, string? Description);
+
+/// <summary>The support ticket opened for the claim, and the order's status (Disputed while an admin looks into it).</summary>
+public record ClaimResponse(string TicketId, string OrderId, string OrderStatus);
 
 /// <summary>An address. Latitude and longitude come from the pin the customer drops; rider trips need them.</summary>
 public record OrderAddressDto(
@@ -145,7 +176,7 @@ public record OrderDispatchInfo(
     bool IsRiderDelivery, bool RequiresMaterialPickup, int RiderShareBps,
     DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
     long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters,
-    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor);
+    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor, int RemakeCount = 0);
 
 /// <summary>A customer's address as the order keeps it. The phone number is the one given for that address.</summary>
 public record OrderStopAddress(
@@ -180,7 +211,7 @@ public interface IOrderStatusChangedHandler
 /// <param name="Split">How the checkout splits between the tailor, riders and TailorFit; null for orders from before T16.</param>
 public record OrderPaymentInfo(
     string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
-    long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null);
+    long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null, bool CancelledForLateTailor = false);
 
 /// <summary>
 /// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every

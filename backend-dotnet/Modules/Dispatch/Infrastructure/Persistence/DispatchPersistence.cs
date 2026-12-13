@@ -40,6 +40,8 @@ internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(l => l.PickupCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
         builder.Property(l => l.DropoffCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
         builder.Property(l => l.OrderMoveDue).HasMaxLength(32);
+        builder.Ignore(l => l.ChargedToTailor);
+        builder.Ignore(l => l.IsAtCustomerStop);
         builder.HasIndex(l => l.OrderMoveDue).HasFilter("\"OrderMoveDue\" IS NOT NULL");
 
         builder.Ignore(l => l.PendingOffer);
@@ -136,7 +138,7 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
 
     public async Task<IReadOnlyList<string>> ListDueAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
         await Legs.AsNoTracking()
-            .Where(l => (l.Status == LegStatus.Searching && (l.NextSearchAtUtc == null || l.NextSearchAtUtc <= now))
+            .Where(l => (l.Status == LegStatus.Searching && !l.AwaitingCustomer && (l.NextSearchAtUtc == null || l.NextSearchAtUtc <= now))
                 || (l.Status == LegStatus.Offered && l.Offers.Any(o => o.Status == OfferStatus.Pending && o.ExpiresAtUtc < now)))
             .OrderBy(l => l.UpdatedAtUtc).ThenBy(l => l.Id)
             .Take(limit)

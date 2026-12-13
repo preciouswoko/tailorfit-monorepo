@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.22.1
+  version: 1.23.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -837,7 +837,7 @@ components:
             photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
     OrderStatus:
       type: string
-      description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework.'
+      description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework. T29: a customer may send a Delivered order to Rework (a fit remake) at most twice, each within 3 days of delivery; with rider delivery a Return trip takes the garment back and its drop-off moves Rework to Sewing (System). A garment the customer couldn''t take goes from OutForDelivery back to ReadyForPickup (System). After 3 missed fabric pickups, System cancels from MaterialPickup. Once an order is late (OrderExceptions.lateSinceUtc), the customer may cancel it while it is being made, with a full refund. A lost or damaged item claim moves the order to Disputed (System).'
       enum: [Placed, Accepted, Paid, MaterialPickup, MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed, Cancelled, Disputed, Rework]
     OrderActor:
       type: string
@@ -866,6 +866,97 @@ components:
         completionDate: { type: string, format: date, nullable: true }
         nextActions: { type: array, items: { $ref: '#/components/schemas/OrderStatus' }, description: 'States the caller may move the order to now' }
         events: { type: array, items: { $ref: '#/components/schemas/OrderEvent' }, description: Oldest first }
+        exceptions: { allOf: [{ $ref: '#/components/schemas/OrderExceptions' }], description: 'T29: deadlines, the extension request, lateness and remakes' }
+    OrderExceptions:
+      type: object
+      description: >-
+        T29. completionDate (on the timeline) is the final agreed date; originalCompletionDate is the first one promised.
+        lateSinceUtc is set once the final date plus a 24-hour grace passed while the garment was still being made: from
+        then the customer may cancel (Cancelled appears in their nextActions) and is refunded in full, and the tailor owes
+        back what the order paid out. A customer may ask for at most 2 remakes, each within 3 days of delivery.
+      required: [canRequestExtension, remakesUsed, remakesLeft, cancelledForLateTailor]
+      properties:
+        originalCompletionDate: { type: string, format: date, nullable: true }
+        extension: { allOf: [{ $ref: '#/components/schemas/CompletionExtension' }], nullable: true }
+        canRequestExtension: { type: boolean, description: 'Tailor only: true while making the garment, before the date, with no request made yet' }
+        lateSinceUtc: { type: string, format: date-time, nullable: true }
+        remakesUsed: { type: integer }
+        remakesLeft: { type: integer }
+        remakeAllowedUntilUtc: { type: string, format: date-time, nullable: true, description: 'While Delivered: the last moment the customer may ask for a remake' }
+        cancelledForLateTailor: { type: boolean }
+    CompletionExtension:
+      type: object
+      description: 'The tailor''s one request to move the completion date. Lapsed: the garment was finished before the customer answered.'
+      required: [previousDate, requestedDate, reason, requestedAtUtc, status]
+      properties:
+        previousDate: { type: string, format: date }
+        requestedDate: { type: string, format: date }
+        reason: { type: string, maxLength: 500 }
+        requestedAtUtc: { type: string, format: date-time }
+        status: { type: string, enum: [Pending, Accepted, Rejected, Lapsed] }
+        answeredAtUtc: { type: string, format: date-time, nullable: true }
+    RequestExtensionRequest:
+      type: object
+      required: [newCompletionDate, reason]
+      properties:
+        newCompletionDate: { type: string, format: date, description: 'After the current completion date, within 365 days of today' }
+        reason: { type: string, maxLength: 500, description: Shown to the customer }
+    AnswerExtensionRequest:
+      type: object
+      required: [accept]
+      properties:
+        accept: { type: boolean, description: 'true moves the date; false keeps the original' }
+    FileClaimRequest:
+      type: object
+      required: [item, problem, description]
+      properties:
+        item: { type: string, enum: [Fabric, Garment] }
+        problem: { type: string, enum: [Lost, Damaged] }
+        description: { type: string, maxLength: 2000, description: What happened and when }
+    ClaimResponse:
+      type: object
+      required: [ticketId, orderId, orderStatus]
+      properties:
+        ticketId: { type: string, description: The support ticket opened for the claim }
+        orderId: { type: string }
+        orderStatus: { type: string, description: Disputed while an admin looks into it }
+    RescheduleTripRequest:
+      type: object
+      properties:
+        startAtUtc: { type: string, format: date-time, nullable: true, description: 'When the rider search starts. Empty or past means now; at most 14 days ahead.' }
+    CustomerUnavailableRequest:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, format: double, description: 'The rider''s position: must be within 300 m of the customer''s stop' }
+        longitude: { type: number, format: double }
+        note: { type: string, maxLength: 500, nullable: true, description: Passed to admins after repeated misses }
+    TailorDebt:
+      type: object
+      description: 'What a tailor owes TailorFit (T29). Kept back from their next payouts automatically.'
+      required: [tailorUserId, owedMinor, currency, entries]
+      properties:
+        tailorUserId: { type: string }
+        owedMinor: { type: integer, format: int64, description: Kobo }
+        currency: { type: string, enum: [NGN] }
+        entries:
+          type: array
+          description: Newest first, at most 50
+          items:
+            type: object
+            required: [kind, amountMinor, description, atUtc]
+            properties:
+              kind: { type: string, enum: [TailorCharged, DebtRecovered, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtWaived: written off by an admin.' }
+              orderId: { type: string, nullable: true }
+              amountMinor: { type: integer, format: int64, description: Positive when the debt grew, negative when it shrank }
+              description: { type: string }
+              atUtc: { type: string, format: date-time }
+    WaiveTailorDebtRequest:
+      type: object
+      required: [reason]
+      properties:
+        amountMinor: { type: integer, format: int64, minimum: 1, nullable: true, description: 'Leave empty to write off everything owed' }
+        reason: { type: string, maxLength: 300 }
     OrderTransitionRequest:
       type: object
       required: [to]
@@ -1429,7 +1520,7 @@ components:
             required: [tripId, kind, status]
             properties:
               tripId: { type: string }
-              kind: { type: string, enum: [MaterialPickup, Delivery] }
+              kind: { $ref: '#/components/schemas/TripKind' }
               status: { type: string }
               riderUserId: { type: string, nullable: true, description: The rider who confirmed collecting with the PIN (or the assigned rider before collection) }
               pickedUpAtUtc: { type: string, format: date-time, nullable: true }
@@ -1631,8 +1722,11 @@ components:
         longitude: { type: number, minimum: -180, maximum: 180 }
     TripKind:
       type: string
-      enum: [MaterialPickup, Delivery]
-      description: MaterialPickup carries the customer's fabric to the tailor; Delivery carries the finished garment to the customer
+      enum: [MaterialPickup, Delivery, Return, FabricReturn]
+      description: >-
+        MaterialPickup carries the customer's fabric to the tailor; Delivery carries the finished garment to the customer;
+        Return carries the garment back to the tailor for a fit remake; FabricReturn brings the fabric home after an order
+        was cancelled because the tailor was late (T29)
     TripStatus:
       type: string
       enum: [Searching, Offered, Assigned, Completed, Cancelled]
@@ -1759,7 +1853,7 @@ components:
         tripId: { type: string }
         kind: { $ref: '#/components/schemas/TripKind' }
         status: { $ref: '#/components/schemas/TripStatus' }
-        stage: { type: string, enum: [FindingRider, HeadingToPickup, HeadingToDropoff, HandedOver, Completed, Cancelled] }
+        stage: { type: string, enum: [AwaitingCustomer, FindingRider, HeadingToPickup, HeadingToDropoff, HandedOver, Completed, Cancelled], description: 'AwaitingCustomer: a handover was missed and no rider is looked for until the customer picks a time (POST /api/orders/{orderId}/trips/reschedule)' }
         riderVehicleType: { type: string, nullable: true }
         handoverCode: { type: string, nullable: true, description: 'The 4-digit code the caller reads out to the rider at their next handover on this trip. Customer: fabric pickup and garment drop-off. Tailor: fabric drop-off and garment pickup. Never shown to riders or admins.' }
         riderLocation: { allOf: [{ $ref: '#/components/schemas/RiderLocation' }], nullable: true, description: 'Customer: while a rider is assigned. Tailor: only while the rider comes to collect a garment (other positions would reveal the customer''s address).' }
@@ -1767,6 +1861,10 @@ components:
         pickedUpAtUtc: { type: string, format: date-time, nullable: true }
         completedAtUtc: { type: string, format: date-time, nullable: true }
         handovers: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        awaitingCustomer: { type: boolean }
+        searchStartsAtUtc: { type: string, format: date-time, nullable: true, description: 'When the rider search starts, for a trip the customer rescheduled' }
+        customerUnavailableAtUtc: { type: string, format: date-time, nullable: true, description: 'Set when this trip ended or turned back because nobody was there' }
+        returningToTailor: { type: boolean, description: 'The customer wasn''t there: the rider is taking the goods back to the tailor, who holds the drop-off code' }
     OrderTracking:
       type: object
       required: [orderId, orderStatus, trips]
@@ -3856,6 +3954,43 @@ paths:
         '400': { description: Missing reason }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/payouts/me/owed:
+    get:
+      summary: What the caller owes TailorFit (Tailor or Rider, T29)
+      description: Late orders and rider trips the tailor was responsible for. Kept back from their next payouts. Riders owe nothing here.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TailorDebt' } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor or Rider role required }
+  /api/admin/tailor-debts/{tailorUserId}:
+    get:
+      summary: What a tailor owes TailorFit (Admin only, T29)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorUserId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TailorDebt' } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/tailor-debts/{tailorUserId}/waive:
+    post:
+      summary: Write off part or all of what a tailor owes (Admin only, T29)
+      description: For example when a late order wasn't the tailor's fault. TailorFit bears it. The tailor is told; audit-logged.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorUserId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WaiveTailorDebtRequest' }
+      responses:
+        '200': { description: Written off; what is still owed, content: { application/json: { schema: { $ref: '#/components/schemas/TailorDebt' } } } }
+        '400': { description: Missing reason, or more than is owed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: The tailor owes nothing }
   /api/admin/payouts/tailor-advance:
     get:
       summary: The tailor advance percentage (Admin only)
@@ -4138,6 +4273,85 @@ paths:
         '403': { description: Customer role required }
         '404': { description: 'No such order, or it isn''t the caller''s' }
         '409': { description: 'The order isn''t Delivered, or it changed meanwhile' }
+  /api/orders/{orderId}/extension:
+    post:
+      summary: The tailor asks once for a later completion date (Tailor only, T29)
+      description: >-
+        Only while the garment is being made (TimelineIssued, Cutting, Sewing, FittingQC), on or before the current
+        completion date, and once per order. The date changes only if the customer accepts; they are notified now.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestExtensionRequest' }
+      responses:
+        '200': { description: Requested; the updated timeline, content: { application/json: { schema: { $ref: '#/components/schemas/OrderTimeline' } } } }
+        '400': { description: Missing reason or a date not after the current one }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: 'Not being made, the date has passed, or an extension was already requested' }
+  /api/orders/{orderId}/extension/answer:
+    post:
+      summary: The customer accepts or rejects the tailor's request (Customer only, T29)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerExtensionRequest' }
+      responses:
+        '200': { description: Answered; the updated timeline, content: { application/json: { schema: { $ref: '#/components/schemas/OrderTimeline' } } } }
+        '400': { description: accept missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: No request is waiting for an answer }
+  /api/orders/{orderId}/claims:
+    post:
+      summary: Report the fabric or garment lost or damaged (Customer, Tailor or the order's Rider, T29)
+      description: >-
+        Opens a support ticket in the caller's name and puts the order on hold (Disputed, by System) so nothing moves on.
+        Admins check the handover codes and photos and settle it with a refund, a remake or completion. A claim on an
+        order already on hold only opens the ticket.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FileClaimRequest' }
+      responses:
+        '201': { description: Claim filed, content: { application/json: { schema: { $ref: '#/components/schemas/ClaimResponse' } } } }
+        '400': { description: Invalid item, problem or description }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Rider role required }
+        '404': { description: 'No such order, or the caller isn''t on it' }
+        '409': { description: The order isn't under way }
+  /api/orders/{orderId}/trips/reschedule:
+    post:
+      summary: The customer picks a new time after a missed handover (Customer only, T29)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RescheduleTripRequest' }
+      responses:
+        '200': { description: Rescheduled; the order's tracking, content: { application/json: { schema: { $ref: '#/components/schemas/OrderTracking' } } } }
+        '400': { description: More than 14 days ahead }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: No trip on the order is waiting for a new time }
   /api/admin/payments/reconciliation:
     get:
       summary: Checks that the ledger, payments and orders agree (Admin only)
@@ -4574,6 +4788,29 @@ paths:
         '404': { description: No such trip for this rider }
         '409': { description: 'Not this stage''s turn, the trip isn''t active, or the order is on hold (for example disputed)' }
         '429': { description: Too many wrong codes; handovers on this trip are paused (see handoverLockedUntilUtc) }
+  /api/riders/me/trips/{tripId}/customer-unavailable:
+    post:
+      summary: Report that nobody is at the customer's stop (Rider only, T29)
+      description: >-
+        Only at the customer's stop and within 300 m of it. Collecting from the customer: the trip ends, the rider is paid
+        for the attempt, and a new trip waits for the customer to pick a time; after 3 missed fabric pickups the order is
+        cancelled and the customer refunded, less the riders' trips. Delivering to the customer: the rider takes the goods
+        back to the tailor (the tailor then reads out the drop-off code) and a new trip waits for the customer.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tripId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerUnavailableRequest' }
+      responses:
+        '200': { description: Recorded; the trip, content: { application/json: { schema: { $ref: '#/components/schemas/RiderTrip' } } } }
+        '400': { description: Position missing or too far from the stop }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
+        '404': { description: 'No such trip, or it isn''t the caller''s' }
+        '409': { description: 'Not at the customer''s stop, or the order is on hold' }
   /api/customers/me/handover-pin:
     get:
       summary: The customer's delivery PIN setting (Customer only). On by default.

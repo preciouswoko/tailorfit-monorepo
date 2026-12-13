@@ -309,6 +309,13 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
         return result;
     }
 
+    public async Task LockTailorDebtAsync(string tailorUserId, CancellationToken ct = default)
+    {
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is null) return;
+        var key = $"debt:{tailorUserId}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({key}))", ct);
+    }
+
     public void Add(PayoutAccount account) => db.Set<PayoutAccount>().Add(account);
     public void Add(Payout payout) => db.Set<Payout>().Add(payout);
     public void Add(Refund refund) => db.Set<Refund>().Add(refund);
@@ -332,6 +339,19 @@ internal sealed class PayoutRepository(TailorFitDbContext db) : IPayoutRepositor
 
 internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
 {
+    public async Task<long> AccountBalanceAsync(string account, CancellationToken ct = default) =>
+        await db.Set<LedgerEntry>().Where(e => e.Account == account).SumAsync(e => e.AmountMinor, ct);
+
+    public async Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForAccountAsync(
+        string account, int limit, CancellationToken ct = default)
+    {
+        var entries = await db.Set<LedgerEntry>().AsNoTracking()
+            .Where(e => e.Account == account).OrderByDescending(e => e.Id).Take(limit).ToListAsync(ct);
+        var ids = entries.Select(e => e.TransactionId).Distinct().ToList();
+        var transactions = await db.Set<LedgerTransaction>().AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+        return entries.Select(e => (transactions[e.TransactionId], e)).ToList();
+    }
+
     public async Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default)
     {
         var account = LedgerAccounts.Escrow(orderId);
