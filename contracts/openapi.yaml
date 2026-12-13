@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.27.0
+  version: 1.28.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -478,8 +478,11 @@ components:
       type: object
       required: [heightCm]
       properties:
-        heightCm: { type: number, minimum: 100, maximum: 250 }
+        heightCm: { type: number, minimum: 60, maximum: 250 }
         weightKg: { type: number }
+        targetSetId: { type: string, nullable: true, description: Optional existing measurement set owned by the caller to append this scan estimate to }
+        targetName: { type: string, maxLength: 60, nullable: true, description: Optional name for a new family measurement profile when targetSetId is omitted }
+        targetRelationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Optional relationship for a new family measurement profile when targetSetId is omitted }
     CreateScanResponse:
       type: object
       properties:
@@ -1061,6 +1064,8 @@ components:
       properties:
         versionId: { type: string }
         setId: { type: string }
+        setName: { type: string, nullable: true, description: Name of the measurement profile this order is for (e.g. "My measurements", "Ada", "Tobi") }
+        relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Who the garment is for (Self, Spouse, Child, Parent, Other) }
         number: { type: integer }
         isEstimate: { type: boolean }
         values: { $ref: '#/components/schemas/MeasurementValues' }
@@ -2268,13 +2273,24 @@ components:
       type: string
       description: Manual (entered by the owner), Scan (from a body scan, always an estimate), Tailor (recorded by the tailor on an order)
       enum: [Manual, Scan, Tailor]
+    MeasurementRelationship:
+      type: string
+      description: Who a measurement profile belongs to. Defaults to Self.
+      enum: [Self, Spouse, Child, Parent, Other]
     CreateMeasurementSetRequest:
       type: object
       required: [values]
       properties:
-        name: { type: string, maxLength: 60, nullable: true, description: Defaults to "My measurements" }
+        name: { type: string, maxLength: 60, nullable: true, description: Defaults to "My measurements" (or relationship label when provided) }
+        relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Defaults to Self }
         values: { $ref: '#/components/schemas/MeasurementValues' }
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit notes for the tailor }
+    UpdateMeasurementSetRequest:
+      type: object
+      description: Rename a saved measurement profile or change who it is for without creating a new measurement version.
+      properties:
+        name: { type: string, maxLength: 60, nullable: true }
+        relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true }
     AddMeasurementVersionRequest:
       type: object
       description: A new version replaces every value, so send all of them, not just the changed ones.
@@ -2338,19 +2354,21 @@ components:
         reason: { type: string, maxLength: 500, description: Audit-logged }
     MeasurementSetSummary:
       type: object
-      required: [setId, name, current, versionCount, updatedAtUtc]
+      required: [setId, name, relationship, current, versionCount, updatedAtUtc]
       properties:
         setId: { type: string }
         name: { type: string }
+        relationship: { $ref: '#/components/schemas/MeasurementRelationship' }
         current: { $ref: '#/components/schemas/MeasurementVersion' }
         versionCount: { type: integer }
         updatedAtUtc: { type: string, format: date-time }
     MeasurementSet:
       type: object
-      required: [setId, name, current, versions, createdAtUtc, updatedAtUtc]
+      required: [setId, name, relationship, current, versions, createdAtUtc, updatedAtUtc]
       properties:
         setId: { type: string }
         name: { type: string }
+        relationship: { $ref: '#/components/schemas/MeasurementRelationship' }
         current: { $ref: '#/components/schemas/MeasurementVersion' }
         versions:
           type: array
@@ -5356,7 +5374,7 @@ paths:
               schema: { $ref: '#/components/schemas/MeasurementSet' }
         '400': { description: 'No measurements, a value out of range, or name or notes too long' }
         '401': { description: Missing or invalid bearer token }
-        '409': { description: Already 10 sets }
+        '409': { description: Already 15 sets }
   /api/measurements/sets/{setId}:
     get:
       summary: One of the caller's sets with its version history
@@ -5371,6 +5389,26 @@ paths:
               schema: { $ref: '#/components/schemas/MeasurementSet' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set for this user }
+    patch:
+      summary: Rename a measurement profile or update its relationship (Self, Spouse, Child, Parent, Other)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: setId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeasurementSetRequest' }
+      responses:
+        '200':
+          description: Updated measurement profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeasurementSet' }
+        '400': { description: Invalid name or relationship }
+        '401': { description: Missing or invalid bearer token }
+        '404': { description: No such set for this user }
+        '409': { description: Changed concurrently }
   /api/measurements/sets/{setId}/versions:
     post:
       summary: Edit measurements by adding a new Manual version. Earlier versions never change.
