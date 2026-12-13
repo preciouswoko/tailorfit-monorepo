@@ -60,7 +60,57 @@ class _TailorOrdersPageState extends ConsumerState<TailorOrdersPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: InkWell(
+            key: const Key('tailor_orders_custom_requests_banner'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => context.push('/tailor/custom-requests'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.oxblood,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.design_services_outlined,
+                    color: AppColors.champagne,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Custom design requests',
+                          style: AppTextStyles.heading(
+                            fontSize: 15,
+                            color: AppColors.champagne,
+                          ),
+                        ),
+                        Text(
+                          'Check customer designs & send your quote',
+                          style: AppTextStyles.body(
+                            fontSize: 12,
+                            color: AppColors.ivory,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.champagne,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

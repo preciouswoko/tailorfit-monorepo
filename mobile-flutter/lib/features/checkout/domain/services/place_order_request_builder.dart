@@ -80,7 +80,9 @@ abstract final class PlaceOrderRequestBuilder {
   /// Builds a quote request if enough fields are filled; returns `null` when
   /// addresses are incomplete so we don't fire noisy 400s while typing.
   static PlaceOrderRequest? buildQuoteRequest({
-    required String designId,
+    String? designId,
+    String? customQuoteId,
+    bool requiresMaterialPickup = true,
     String? measurementVersionId,
     required DeliveryMethod deliveryMethod,
     required OrderAddress deliveryAddress,
@@ -89,7 +91,9 @@ abstract final class PlaceOrderRequestBuilder {
     required bool express,
     String? notes,
   }) {
-    if (designId.trim().isEmpty) return null;
+    final hasDesign = designId != null && designId.trim().isNotEmpty;
+    final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
+    if (!hasDesign && !hasQuote) return null;
 
     final isDelivery = deliveryMethod == DeliveryMethod.delivery;
     if (validateAddress(
@@ -102,7 +106,7 @@ abstract final class PlaceOrderRequestBuilder {
     }
 
     OrderAddress? effectivePickup;
-    if (isDelivery) {
+    if (isDelivery && requiresMaterialPickup) {
       effectivePickup =
           samePickupAsDelivery ? deliveryAddress : materialPickupAddress;
       if (effectivePickup == null ||
@@ -117,11 +121,13 @@ abstract final class PlaceOrderRequestBuilder {
     }
 
     return PlaceOrderRequest(
-      designId: designId.trim(),
+      designId: hasDesign ? designId.trim() : null,
+      customQuoteId: hasQuote ? customQuoteId.trim() : null,
       measurementVersionId: measurementVersionId?.trim() ?? '',
       deliveryAddress: _normalizedAddress(deliveryAddress),
-      materialPickupAddress:
-          isDelivery ? _normalizedAddress(effectivePickup!) : null,
+      materialPickupAddress: (isDelivery && requiresMaterialPickup)
+          ? _normalizedAddress(effectivePickup!)
+          : null,
       notes: normalizeNotes(notes),
       deliveryMethod: deliveryMethod,
       express: isDelivery && express,
@@ -132,7 +138,9 @@ abstract final class PlaceOrderRequestBuilder {
   /// Validates every field and constructs a `PlaceOrderRequest` ready for
   /// `POST /api/orders`. Throws [ValidationFailure] if anything is missing.
   static PlaceOrderRequest buildPlaceOrderRequest({
-    required String designId,
+    String? designId,
+    String? customQuoteId,
+    bool requiresMaterialPickup = true,
     required String? measurementVersionId,
     required DeliveryMethod deliveryMethod,
     required OrderAddress deliveryAddress,
@@ -142,7 +150,9 @@ abstract final class PlaceOrderRequestBuilder {
     String? notes,
     required bool acceptCancellationTerms,
   }) {
-    if (designId.trim().isEmpty) {
+    final hasDesign = designId != null && designId.trim().isNotEmpty;
+    final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
+    if (!hasDesign && !hasQuote) {
       throw const ValidationFailure('No design was selected for this order.');
     }
     if (measurementVersionId == null || measurementVersionId.trim().isEmpty) {
@@ -162,7 +172,7 @@ abstract final class PlaceOrderRequestBuilder {
     }
 
     OrderAddress? effectivePickup;
-    if (isDelivery) {
+    if (isDelivery && requiresMaterialPickup) {
       effectivePickup =
           samePickupAsDelivery ? deliveryAddress : materialPickupAddress;
       if (effectivePickup == null) {
@@ -190,11 +200,13 @@ abstract final class PlaceOrderRequestBuilder {
     }
 
     return PlaceOrderRequest(
-      designId: designId.trim(),
+      designId: hasDesign ? designId.trim() : null,
+      customQuoteId: hasQuote ? customQuoteId.trim() : null,
       measurementVersionId: measurementVersionId.trim(),
       deliveryAddress: _normalizedAddress(deliveryAddress),
-      materialPickupAddress:
-          isDelivery ? _normalizedAddress(effectivePickup!) : null,
+      materialPickupAddress: (isDelivery && requiresMaterialPickup)
+          ? _normalizedAddress(effectivePickup!)
+          : null,
       notes: normalizeNotes(notes),
       deliveryMethod: deliveryMethod,
       express: isDelivery && express,

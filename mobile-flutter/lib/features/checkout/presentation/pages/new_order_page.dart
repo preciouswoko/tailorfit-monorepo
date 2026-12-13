@@ -9,6 +9,7 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../browse/domain/entities/catalogue_entities.dart';
+import '../../../custom_requests/domain/entities/custom_request_entities.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
@@ -18,11 +19,13 @@ import '../widgets/address_form_section.dart';
 import '../widgets/order_charges_summary_card.dart';
 import 'order_confirmation_page.dart';
 
-/// Customer New Order flow reached from Product Detail ("Order now").
+/// Customer New Order flow reached from Product Detail ("Order now")
+/// or from selecting a tailor's quote on a custom design request.
 class NewOrderPage extends ConsumerStatefulWidget {
   final DesignDetail? design;
+  final CustomQuoteCheckoutArgs? customQuote;
 
-  const NewOrderPage({super.key, this.design});
+  const NewOrderPage({super.key, this.design, this.customQuote});
 
   @override
   ConsumerState<NewOrderPage> createState() => _NewOrderPageState();
@@ -39,13 +42,25 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
 
   CheckoutControllerArgs? get _args {
     final design = widget.design;
-    if (design == null) return null;
-    return CheckoutControllerArgs(
-      designId: design.designId,
-      designTitle: design.title,
-      tailorBusinessName: design.tailorBusinessName,
-      basePriceMinor: design.priceMinor,
-    );
+    if (design != null) {
+      return CheckoutControllerArgs(
+        designId: design.designId,
+        designTitle: design.title,
+        tailorBusinessName: design.tailorBusinessName,
+        basePriceMinor: design.priceMinor,
+      );
+    }
+    final quote = widget.customQuote;
+    if (quote != null) {
+      return CheckoutControllerArgs(
+        customQuoteId: quote.customQuoteId,
+        requiresMaterialPickup: quote.hasMaterial,
+        designTitle: quote.title,
+        tailorBusinessName: quote.tailorBusinessName,
+        basePriceMinor: quote.priceMinor,
+      );
+    }
+    return null;
   }
 
   Future<void> _openMeasurementFlow(
@@ -66,7 +81,9 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
       MaterialPageRoute<void>(
         builder: (_) => OrderConfirmationPage(
           order: order,
-          tailorBusinessName: widget.design?.tailorBusinessName ?? '',
+          tailorBusinessName: widget.design?.tailorBusinessName ??
+              widget.customQuote?.tailorBusinessName ??
+              '',
         ),
       ),
     );
@@ -523,7 +540,9 @@ class _DeliverySection extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  'You bring your fabric to the tailor and collect the garment there. No delivery fee.',
+                  state.requiresMaterialPickup
+                      ? 'You bring your fabric to the tailor and collect the garment there. No delivery fee.'
+                      : 'Your tailor supplies the material and you collect the finished garment there. No delivery fee.',
                   style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
                 ),
               ),
@@ -547,39 +566,59 @@ class _DeliverySection extends StatelessWidget {
             ),
             if (isDelivery) ...[
               const Divider(height: 28),
-              CheckboxListTile(
-                key: const Key('same_pickup_as_delivery_checkbox'),
-                value: state.samePickupAsDelivery,
-                controlAffinity: ListTileControlAffinity.leading,
-                activeColor: AppColors.oxblood,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  'Same as delivery address',
-                  style: AppTextStyles.label(fontSize: 13.5),
+              if (state.requiresMaterialPickup) ...[
+                CheckboxListTile(
+                  key: const Key('same_pickup_as_delivery_checkbox'),
+                  value: state.samePickupAsDelivery,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: AppColors.oxblood,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Same as delivery address',
+                    style: AppTextStyles.label(fontSize: 13.5),
+                  ),
+                  subtitle: Text(
+                    'Where a rider collects your fabric for the tailor.',
+                    style: AppTextStyles.body(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  onChanged: (v) =>
+                      controller.setSamePickupAsDelivery(v ?? true),
                 ),
-                subtitle: Text(
-                  'Where a rider collects your fabric for the tailor.',
-                  style: AppTextStyles.body(
-                    fontSize: 12,
-                    color: AppColors.muted,
+                if (!state.samePickupAsDelivery) ...[
+                  const SizedBox(height: 10),
+                  AddressFormSection(
+                    key: const Key('material_pickup_address_section'),
+                    fieldPrefix: 'pickup_address',
+                    title: 'Fabric pickup address',
+                    subtitle:
+                        'Where a rider collects your fabric for the tailor.',
+                    address: state.materialPickupAddress,
+                    prefillVersion: state.addressPrefillVersion,
+                    showMapPin: true,
+                    onChanged: controller.setMaterialPickupAddress,
+                  ),
+                ],
+              ] else
+                Container(
+                  key: const Key('tailor_supplies_material_notice'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.champagne.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Text(
+                    'Your tailor is supplying the material — no fabric pickup needed.',
+                    style:
+                        AppTextStyles.body(fontSize: 13, color: AppColors.ink),
                   ),
                 ),
-                onChanged: (v) => controller.setSamePickupAsDelivery(v ?? true),
-              ),
-              if (!state.samePickupAsDelivery) ...[
-                const SizedBox(height: 10),
-                AddressFormSection(
-                  key: const Key('material_pickup_address_section'),
-                  fieldPrefix: 'pickup_address',
-                  title: 'Fabric pickup address',
-                  subtitle:
-                      'Where a rider collects your fabric for the tailor.',
-                  address: state.materialPickupAddress,
-                  prefillVersion: state.addressPrefillVersion,
-                  showMapPin: true,
-                  onChanged: controller.setMaterialPickupAddress,
-                ),
-              ],
               const Divider(height: 24),
               SwitchListTile(
                 key: const Key('express_delivery_switch'),

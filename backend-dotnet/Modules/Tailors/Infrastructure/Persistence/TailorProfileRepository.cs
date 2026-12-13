@@ -70,6 +70,16 @@ internal sealed class TailorDirectory(TailorFitDbContext db) : ITailorDirectory
             .Select(p => new TailorReference(p.Id, p.UserId, p.Status == VerificationStatus.Verified))
             .FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyDictionary<string, TailorReference>> FindByIdsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default)
+    {
+        if (tailorIds.Count == 0) return new Dictionary<string, TailorReference>();
+        var list = await db.Set<TailorProfile>().AsNoTracking()
+            .Where(p => tailorIds.Contains(p.Id))
+            .Select(p => new TailorReference(p.Id, p.UserId, p.Status == VerificationStatus.Verified))
+            .ToListAsync(ct);
+        return list.ToDictionary(r => r.TailorId, StringComparer.Ordinal);
+    }
+
     public Task<TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default) =>
         db.Set<TailorProfile>().AsNoTracking()
             .Where(p => p.UserId == userId)

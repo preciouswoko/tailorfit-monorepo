@@ -88,7 +88,9 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             seesAddresses ? ToDto(order.MaterialPickupAddress) : null,
             viewer is OrderActor.Customer or OrderActor.Admin ? ToResponse(order.Charges, order.Currency, order.Delivery) : null,
             (order.Delivery?.Method ?? DeliveryMethod.Delivery).ToString(),
-            order.CancellationTermsAcceptedAtUtc);
+            order.CancellationTermsAcceptedAtUtc,
+            order.CustomRequestId,
+            order.CustomQuoteId);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -120,7 +122,7 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
 
     public static OrderSummaryResponse ToSummary(Order order) => new(
         order.Id, order.DesignId, order.Title, order.Status.ToString(), OrderStatuses.GroupOf(order.Status), order.PriceMinor,
-        order.Currency, order.CompletionDate, order.PlacedAtUtc, order.UpdatedAtUtc);
+        order.Currency, order.CompletionDate, order.PlacedAtUtc, order.UpdatedAtUtc, order.CustomRequestId, order.CustomQuoteId);
 
     private static OrderAddressDto? ToDto(OrderAddress? a) =>
         a is null ? null : new(a.Line, a.City, a.Region, a.CountryCode, a.PostalCode, a.PhoneNumber, a.Directions, a.Latitude, a.Longitude);
@@ -133,7 +135,9 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
 public sealed class PlaceOrder(
     IOrderRepository orders,
     IOrderQueries queries,
+    ICustomRequestRepository customRequests,
     IDesignCatalogue catalogue,
+    ITailorDirectory tailors,
     IMeasurementSets measurementSets,
     IPricingRules pricing,
     IRoutePlanner routes,
@@ -144,8 +148,21 @@ public sealed class PlaceOrder(
 {
     public const int MaxAwaitingOrders = 20;
 
+    private sealed record OrderSource(
+        string? DesignId,
+        string TailorId,
+        string TailorUserId,
+        string Title,
+        long PriceMinor,
+        string Currency,
+        double TailorLatitude,
+        double TailorLongitude,
+        bool CustomerSuppliesMaterial,
+        CustomRequest? CustomRequest,
+        CustomRequestQuote? CustomQuote);
+
     private sealed record Prepared(
-        OrderableDesign Design, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot);
+        OrderSource Source, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot);
 
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
@@ -153,7 +170,7 @@ public sealed class PlaceOrder(
         if (!request.AcceptCancellationTerms) return Error.Validation(OrderMessages.AcceptCancellationTerms);
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
-        var (design, delivery, pickup, quote, deliverySnapshot) = prepared.Value!;
+        var (source, delivery, pickup, quote, deliverySnapshot) = prepared.Value!;
 
         var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
         if (version is null) return Error.Validation("Choose one of your own measurement versions.");
@@ -161,17 +178,30 @@ public sealed class PlaceOrder(
         if (await queries.CountAwaitingAsync(customerUserId, ct) >= MaxAwaitingOrders)
             return Error.Conflict($"You have {MaxAwaitingOrders} orders waiting for a tailor or payment. Pay for or cancel some first.");
 
+        var now = clock.GetUtcNow();
         var rules = quote.Pricing;
         var order = Order.Place(new OrderPlacement(
-            customerUserId, design.TailorId, design.TailorUserId, design.DesignId, design.Title, design.PriceMinor,
+            customerUserId, source.TailorId, source.TailorUserId, source.DesignId, source.Title, source.PriceMinor,
             version.SetId, version.VersionId, delivery, pickup, request.Notes,
             new OrderPricing(
                 rules.CommissionBps, rules.TailorShareBps, rules.RiderFeePerLegMinor, rules.RiderCommissionBps, rules.RiderShareBps,
                 rules.CommissionRuleId, rules.RiderFeeRuleId, rules.RiderCommissionRuleId, rules.ResolvedAtUtc,
                 rules.ServiceFeeBps, rules.ServiceFeeRuleId),
             ToCharges(quote, delivery.CountryCode, deliverySnapshot.Trips),
-            deliverySnapshot),
-            clock.GetUtcNow());
+            deliverySnapshot,
+            source.CustomRequest?.Id,
+            source.CustomQuote?.Id),
+            now);
+
+        if (source.CustomRequest is not null && source.CustomQuote is not null)
+        {
+            var acceptRefusal = order.Apply(OrderStatus.Accepted, OrderActor.Tailor, source.TailorUserId,
+                "Quoted and accepted via custom design request.", now);
+            if (acceptRefusal is not null) return Error.Conflict(acceptRefusal.Message);
+
+            var awardProblem = source.CustomRequest.AwardQuote(source.CustomQuote.Id, order.Id, now);
+            if (awardProblem is not null) return Error.Conflict(awardProblem);
+        }
 
         orders.Add(order);
         // Free trips are taken in the same save as the order: both happen or neither does.
@@ -182,10 +212,21 @@ public sealed class PlaceOrder(
         }
         if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
-        await notifications.NotifyUserAsync(
-            order.TailorUserId, "Tailor", "New order",
-            $"Great news! You have a new order for \"{order.Title}\". Please accept or decline it soon.",
-            link: new NotificationLink(order.Id), ct: ct);
+        if (source.CustomQuote is not null)
+        {
+            await notifications.NotifyUserAsync(
+                order.TailorUserId, "Tailor", "Your quote was picked",
+                $"A customer chose your quote for \"{order.Title}\". The order is accepted and waiting for their payment.",
+                link: new NotificationLink(order.Id), ct: ct);
+        }
+        else
+        {
+            await notifications.NotifyUserAsync(
+                order.TailorUserId, "Tailor", "New order",
+                $"Great news! You have a new order for \"{order.Title}\". Please accept or decline it soon.",
+                link: new NotificationLink(order.Id), ct: ct);
+        }
+
         return await mapper.ToDetailAsync(order, OrderActor.Customer, ct);
     }
 
@@ -195,12 +236,15 @@ public sealed class PlaceOrder(
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
         var p = prepared.Value!;
-        return OrderDetailMapper.ToResponse(ToCharges(p.Quote, p.Delivery.CountryCode, p.DeliverySnapshot.Trips), p.Design.Currency, p.DeliverySnapshot)!;
+        return OrderDetailMapper.ToResponse(ToCharges(p.Quote, p.Delivery.CountryCode, p.DeliverySnapshot.Trips), p.Source.Currency, p.DeliverySnapshot)!;
     }
 
     private async Task<Result<Prepared>> PrepareAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.DesignId)) return Error.Validation("designId is required.");
+        var hasDesign = !string.IsNullOrWhiteSpace(request.DesignId);
+        var hasQuote = !string.IsNullOrWhiteSpace(request.CustomQuoteId);
+        if (hasDesign == hasQuote)
+            return Error.Validation("Provide either designId or customQuoteId, not both.");
         if (request.DeliveryAddress is null) return Error.Validation("deliveryAddress is required.");
         if (request.Notes?.Trim().Length > Order.MaxNotesLength)
             return Error.Validation($"notes is too long (max {Order.MaxNotesLength} characters).");
@@ -208,10 +252,19 @@ public sealed class PlaceOrder(
             return Error.Validation("deliveryMethod must be Delivery or SelfPickup.");
         if (method == DeliveryMethod.SelfPickup && request.MaterialPickupAddress is not null)
             return Error.Validation("With self-pickup, take your fabric to the tailor yourself: leave materialPickupAddress empty.");
-        if (method == DeliveryMethod.Delivery && request.MaterialPickupAddress is null)
-            return Error.Validation("Delivery includes the fabric run: add materialPickupAddress so a rider can collect your fabric and take it to the tailor. If you'd rather drop it off yourself, choose self-pickup.");
         if (method == DeliveryMethod.SelfPickup && request.Express)
             return Error.Validation("Express applies to rider delivery only.");
+
+        var sourceResult = hasDesign
+            ? await ResolveDesignSourceAsync(request.DesignId!.Trim(), ct)
+            : await ResolveQuoteSourceAsync(customerUserId, request.CustomQuoteId!.Trim(), ct);
+        if (!sourceResult.IsSuccess) return sourceResult.Error!;
+        var source = sourceResult.Value!;
+
+        if (source.CustomerSuppliesMaterial && method == DeliveryMethod.Delivery && request.MaterialPickupAddress is null)
+            return Error.Validation("Delivery includes the fabric run: add materialPickupAddress so a rider can collect your fabric and take it to the tailor. If you'd rather drop it off yourself, choose self-pickup.");
+        if (!source.CustomerSuppliesMaterial && request.MaterialPickupAddress is not null)
+            return Error.Validation("Your tailor is supplying the material for this order, so leave materialPickupAddress empty.");
 
         var (delivery, deliveryProblem) = ToAddress("deliveryAddress", request.DeliveryAddress);
         if (deliveryProblem is not null) return Error.Validation(deliveryProblem);
@@ -228,11 +281,7 @@ public sealed class PlaceOrder(
             if (pickup is { HasLocation: false }) return Error.Validation("materialPickupAddress.latitude and longitude are required: drop a pin on the map.");
         }
 
-        var design = await catalogue.FindOrderableAsync(request.DesignId.Trim(), ct);
-        if (design is null) return Error.Validation("This design can't be ordered right now.");
-        if (design.Currency != "NGN") return Error.Validation("This design's currency isn't supported yet.");
-
-        var tailor = new GeoCoordinate(design.TailorLatitude, design.TailorLongitude);
+        var tailor = new GeoCoordinate(source.TailorLatitude, source.TailorLongitude);
         RouteEstimate? deliveryRoute = null, pickupRoute = null;
         if (method == DeliveryMethod.Delivery)
         {
@@ -245,16 +294,60 @@ public sealed class PlaceOrder(
 
         var quoted = await pricing.QuoteAsync(
             new CheckoutQuoteRequest(
-                customerUserId, design.TailorUserId, design.PriceMinor, design.Currency, delivery!.CountryCode,
+                customerUserId, source.TailorUserId, source.PriceMinor, source.Currency, delivery!.CountryCode,
                 deliveryRoute is null ? null : new DeliveryQuoteRequest(delivery.City, deliveryRoute.DistanceMeters, pickupRoute?.DistanceMeters, request.Express)),
             ct);
         if (!quoted.IsSuccess) return quoted.Error!;
         var quote = quoted.Value!;
 
         var snapshot = quote.Delivery is null
-            ? OrderDelivery.SelfPickup(design.TailorLatitude, design.TailorLongitude)
+            ? OrderDelivery.SelfPickup(source.TailorLatitude, source.TailorLongitude)
             : ToSnapshot(quote.Delivery, request.Express, tailor, deliveryRoute!, pickupRoute);
-        return new Prepared(design, delivery, pickup, quote, snapshot);
+        return new Prepared(source, delivery, pickup, quote, snapshot);
+    }
+
+    private async Task<Result<OrderSource>> ResolveDesignSourceAsync(string designId, CancellationToken ct)
+    {
+        var design = await catalogue.FindOrderableAsync(designId, ct);
+        if (design is null) return Error.Validation("This design can't be ordered right now.");
+        if (design.Currency != "NGN") return Error.Validation("This design's currency isn't supported yet.");
+        return new OrderSource(
+            design.DesignId, design.TailorId, design.TailorUserId, design.Title, design.PriceMinor, design.Currency,
+            design.TailorLatitude, design.TailorLongitude, CustomerSuppliesMaterial: true, null, null);
+    }
+
+    private async Task<Result<OrderSource>> ResolveQuoteSourceAsync(string customerUserId, string quoteId, CancellationToken ct)
+    {
+        var customRequest = await customRequests.FindByQuoteIdAsync(quoteId, ct);
+        if (customRequest is null || customRequest.CustomerUserId != customerUserId)
+            return Error.Validation("This quote isn't available for your account.");
+        var now = clock.GetUtcNow();
+        if (!customRequest.IsEffectivelyOpen(now))
+            return Error.Conflict("This custom request is no longer open.");
+
+        var customQuote = customRequest.Quotes.FirstOrDefault(q => string.Equals(q.Id, quoteId, StringComparison.Ordinal));
+        if (customQuote is null || customQuote.Status != CustomQuoteStatus.Submitted)
+            return Error.Conflict("This quote is no longer available.");
+        if (customQuote.Currency != "NGN")
+            return Error.Validation("This quote's currency isn't supported yet.");
+
+        var tailorRef = await tailors.FindByUserAsync(customQuote.TailorUserId, ct);
+        var tailorLocation = await tailors.FindLocationAsync(customQuote.TailorUserId, ct);
+        if (tailorRef is null || !tailorRef.IsVerified || tailorLocation is null)
+            return Error.Conflict("This tailor isn't currently available to take orders.");
+
+        return new OrderSource(
+            DesignId: null,
+            customQuote.TailorId,
+            customQuote.TailorUserId,
+            customRequest.Title,
+            customQuote.PriceMinor,
+            customQuote.Currency,
+            tailorLocation.Latitude,
+            tailorLocation.Longitude,
+            CustomerSuppliesMaterial: customRequest.HasMaterial,
+            customRequest,
+            customQuote);
     }
 
     private static OrderDelivery ToSnapshot(DeliveryQuote quote, bool express, GeoCoordinate tailor, RouteEstimate deliveryRoute, RouteEstimate? pickupRoute)

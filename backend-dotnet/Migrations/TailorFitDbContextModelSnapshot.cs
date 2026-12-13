@@ -1366,6 +1366,233 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("Notifications", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("HasMaterial")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateOnly?>("NeededBy")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OrderId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SelectedQuoteId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.HasIndex("CustomerUserId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("CustomRequests", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestMatch", b =>
+                {
+                    b.Property<string>("CustomRequestId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TailorId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<double?>("AverageRating")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("CompletedOrders")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CoverPhotoUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<double>("DistanceKm")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("RatingCount")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Score")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("TailorUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("CustomRequestId", "TailorId");
+
+                    b.HasIndex("TailorId");
+
+                    b.ToTable("CustomRequestMatches", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestPhoto", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomRequestId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomRequestId");
+
+                    b.ToTable("CustomRequestPhotos", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestQuote", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("CustomRequestId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<long>("PriceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TailorId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TailorUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("TurnaroundDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TailorId");
+
+                    b.HasIndex("CustomRequestId", "TailorId")
+                        .IsUnique();
+
+                    b.ToTable("CustomRequestQuotes", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
                     b.Property<string>("Id")
@@ -1385,6 +1612,14 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<string>("CustomQuoteId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CustomRequestId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("CustomerUserId")
                         .IsRequired()
@@ -1465,6 +1700,10 @@ namespace TailorFit.Api.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomQuoteId");
+
+                    b.HasIndex("CustomRequestId");
 
                     b.HasIndex("DesignId");
 
@@ -3308,6 +3547,33 @@ namespace TailorFit.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestMatch", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Orders.Domain.CustomRequest", null)
+                        .WithMany("Matches")
+                        .HasForeignKey("CustomRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestPhoto", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Orders.Domain.CustomRequest", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("CustomRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequestQuote", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Orders.Domain.CustomRequest", null)
+                        .WithMany("Quotes")
+                        .HasForeignKey("CustomRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
                     b.OwnsOne("TailorFit.Modules.Orders.Domain.CompletionExtension", "Extension", b1 =>
@@ -3818,6 +4084,15 @@ namespace TailorFit.Api.Migrations
             modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.MeasurementSet", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.CustomRequest", b =>
+                {
+                    b.Navigation("Matches");
+
+                    b.Navigation("Photos");
+
+                    b.Navigation("Quotes");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>

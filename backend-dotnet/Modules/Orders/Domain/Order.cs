@@ -38,6 +38,8 @@ public sealed class Order
     public string TailorId { get; private set; } = string.Empty;
     public string TailorUserId { get; private set; } = string.Empty;
     public string? DesignId { get; private set; }
+    public string? CustomRequestId { get; private set; }
+    public string? CustomQuoteId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public long PriceMinor { get; private set; }
     public string Currency { get; private set; } = "NGN";
@@ -132,6 +134,8 @@ public sealed class Order
             TailorId = placement.TailorId,
             TailorUserId = placement.TailorUserId,
             DesignId = placement.DesignId,
+            CustomRequestId = placement.CustomRequestId,
+            CustomQuoteId = placement.CustomQuoteId,
             Title = placement.Title.Length > MaxTitleLength ? placement.Title[..MaxTitleLength] : placement.Title,
             PriceMinor = placement.PriceMinor,
             MeasurementSetId = placement.MeasurementSetId,

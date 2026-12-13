@@ -17,7 +17,9 @@ public sealed record OrderPlacement(
     string? Notes,
     OrderPricing Pricing,
     OrderCharges Charges,
-    OrderDelivery? Delivery = null);
+    OrderDelivery? Delivery = null,
+    string? CustomRequestId = null,
+    string? CustomQuoteId = null);
 
 /// <summary>
 /// A place a rider goes: the customer's delivery address or where their fabric is collected. The coordinates come from

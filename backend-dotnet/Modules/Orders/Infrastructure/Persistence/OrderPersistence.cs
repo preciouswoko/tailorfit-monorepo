@@ -18,6 +18,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.TailorId).HasMaxLength(16);
         builder.Property(o => o.TailorUserId).HasMaxLength(64);
         builder.Property(o => o.DesignId).HasMaxLength(16);
+        builder.Property(o => o.CustomRequestId).HasMaxLength(16);
+        builder.Property(o => o.CustomQuoteId).HasMaxLength(16);
         builder.Property(o => o.Title).HasMaxLength(Order.MaxTitleLength);
         builder.Property(o => o.Currency).HasMaxLength(3);
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(24);
@@ -26,6 +28,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => new { o.CustomerUserId, o.Status });
         builder.HasIndex(o => new { o.TailorUserId, o.Status });
         builder.HasIndex(o => o.DesignId);
+        builder.HasIndex(o => o.CustomRequestId);
+        builder.HasIndex(o => o.CustomQuoteId);
         builder.HasIndex(o => new { o.Status, o.UpdatedAtUtc });
 
         builder.HasMany(o => o.Events).WithOne().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Cascade);
