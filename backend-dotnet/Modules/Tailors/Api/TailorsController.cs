@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Tailors.Application;
+using TailorFit.Modules.Tailors.Contracts;
 
 namespace TailorFit.Modules.Tailors.Api;
 
@@ -10,7 +11,7 @@ namespace TailorFit.Modules.Tailors.Api;
 [ApiController]
 [Authorize]
 [Route("api/tailors")]
-public sealed class TailorsController(BrowseTailors browse, GetTailor getTailor) : ControllerBase
+public sealed class TailorsController(BrowseTailors browse, GetTailor getTailor, ITailorMatchingService matcher) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Browse(
@@ -18,6 +19,23 @@ public sealed class TailorsController(BrowseTailors browse, GetTailor getTailor)
         [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
     {
         var result = await browse.HandleAsync(city, countryCode, priceBand, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("matches")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> Matches(
+        [FromQuery] double? latitude,
+        [FromQuery] double? longitude,
+        [FromQuery] string? category,
+        [FromQuery] string? priceBand,
+        [FromQuery] string? neededBy,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken ct)
+    {
+        var query = new TailorMatchQuery(latitude, longitude, category, priceBand, neededBy, new PageRequest(page, pageSize));
+        var result = await matcher.MatchAsync(query, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

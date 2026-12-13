@@ -211,10 +211,71 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               ],
             ),
           ),
+        _buildCustomFabricBanner(context),
         Expanded(
           child: _buildBody(state),
         ),
       ],
+    );
+  }
+
+  Widget _buildCustomFabricBanner(BuildContext context) {
+    return Container(
+      key: const Key('market_find_tailor_card'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.oxblood,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Have your own fabric?',
+                  style: AppTextStyles.heading(
+                    fontSize: 16,
+                    color: AppColors.champagne,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Find a tailor to make it',
+                  style: AppTextStyles.body(
+                    fontSize: 13,
+                    color: AppColors.ivory,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ElevatedButton(
+            key: const Key('market_find_tailor_button'),
+            onPressed: () => context.push('/customer/find-tailor'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.gold,
+              foregroundColor: AppColors.card,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: Text(
+              'Find a tailor',
+              style: AppTextStyles.label(
+                fontSize: 13,
+                color: AppColors.card,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

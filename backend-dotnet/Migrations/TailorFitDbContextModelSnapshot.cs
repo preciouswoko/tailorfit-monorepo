@@ -3008,6 +3008,54 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("KycDocuments", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.TailorMatchingSettings", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("DistanceWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LeadTimeWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxLeadTimeDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxRadiusKm")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinResults")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PriceWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RatingWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StartRadiusKm")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TailorMatchingSettings", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Tailors.Domain.TailorPhoto", b =>
                 {
                     b.Property<string>("Id")
@@ -3149,6 +3197,8 @@ namespace TailorFit.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "CountryCode", "City");
+
+                    b.HasIndex("Status", "Latitude", "Longitude");
 
                     b.ToTable("TailorProfiles", (string)null);
                 });

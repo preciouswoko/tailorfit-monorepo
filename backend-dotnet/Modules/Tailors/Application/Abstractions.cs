@@ -27,3 +27,41 @@ public sealed record TailorSearch(
     string? CountryCode = null,
     PriceBand? PriceBand = null,
     bool OldestSubmissionFirst = false);
+
+/// <summary>Lightweight read projection of a verified tailor inside the search bounding box.</summary>
+public sealed record TailorMatchCandidate(
+    string TailorId,
+    string UserId,
+    string BusinessName,
+    string City,
+    string CountryCode,
+    double Latitude,
+    double Longitude,
+    PriceBand PriceBand,
+    int LeadTimeDays,
+    string? BusinessPhone,
+    string? CoverPhotoObjectKey,
+    double? AverageRating,
+    int RatingCount,
+    int CompletedOrders);
+
+public interface ITailorMatchingRepository
+{
+    /// <summary>Untracked current matching settings, or defaults when none are saved yet.</summary>
+    Task<TailorMatchingSettings> ReadSettingsAsync(CancellationToken ct = default);
+
+    /// <summary>Tracked matching settings row; inserts default row if missing.</summary>
+    Task<TailorMatchingSettings> GetSettingsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Verified tailors inside the latitude/longitude bounding box, pre-filtered by optional category (at least one
+    /// Published design in that category) and optional maximum lead time in days.
+    /// </summary>
+    Task<IReadOnlyList<TailorMatchCandidate>> FindCandidatesInBoxAsync(
+        GeoBoundingBox box,
+        DesignCategory? category,
+        int? maxLeadTimeDays,
+        CancellationToken ct = default);
+
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}

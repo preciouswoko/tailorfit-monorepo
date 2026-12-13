@@ -39,6 +39,7 @@ import '../../features/rider/presentation/pages/rider_trip_detail_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
+import '../../features/tailor_matching/presentation/pages/find_tailor_page.dart';
 import '../../features/tailor_orders/presentation/pages/tailor_order_detail_page.dart';
 import '../../features/tailor_studio/domain/entities/tailor_studio_entities.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_design_form_page.dart';
@@ -154,6 +155,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/premium',
         builder: (_, __) => const PremiumPage(),
+      ),
+      GoRoute(
+        path: '/customer/find-tailor',
+        builder: (_, __) => const FindTailorPage(),
       ),
       GoRoute(
         path: '/customer/designs/:designId',
