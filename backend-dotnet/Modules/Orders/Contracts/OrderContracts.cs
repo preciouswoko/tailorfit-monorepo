@@ -57,7 +57,8 @@ public record OrderAddressDto(
 /// <param name="Express">Express delivery, for an extra fee.</param>
 public record PlaceOrderRequest(
     string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
-    string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false, string? CustomQuoteId = null);
+    string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false, string? CustomQuoteId = null,
+    string? PreferredRiderId = null);
 
 public record OrderMeasurementsResponse(
     string VersionId, string SetId, int Number, bool IsEstimate, MeasurementValuesDto Values, string? Notes);
@@ -74,7 +75,8 @@ public record OrderSummaryResponse(
     DateTimeOffset PlacedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     string? CustomRequestId = null,
-    string? CustomQuoteId = null);
+    string? CustomQuoteId = null,
+    string? PreferredRiderId = null);
 
 /// <summary>
 /// Kind is Garment, Delivery, ServiceFee or DeliveryExtras (the refundable buffer, never taxed). AmountMinor already
@@ -124,7 +126,8 @@ public record OrderDetailResponse(
     string DeliveryMethod = "Delivery",
     DateTimeOffset? CancellationTermsAcceptedAtUtc = null,
     string? CustomRequestId = null,
-    string? CustomQuoteId = null);
+    string? CustomQuoteId = null,
+    string? PreferredRiderId = null);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 
@@ -169,6 +172,9 @@ public interface IOrderWorkflow
     /// ReadyForPickup, OutForDelivery), oldest first, so dispatch can repair a trip it missed.
     /// </summary>
     Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default);
+
+    /// <summary>Number of completed orders for this customer grouped by assigned rider user id.</summary>
+    Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(string customerUserId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -180,7 +186,7 @@ public record OrderDispatchInfo(
     bool IsRiderDelivery, bool RequiresMaterialPickup, int RiderShareBps,
     DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
     long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters,
-    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor, int RemakeCount = 0);
+    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor, int RemakeCount = 0, string? PreferredRiderId = null);
 
 /// <summary>A customer's address as the order keeps it. The phone number is the one given for that address.</summary>
 public record OrderStopAddress(

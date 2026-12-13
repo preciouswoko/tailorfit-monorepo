@@ -20,6 +20,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.DesignId).HasMaxLength(16);
         builder.Property(o => o.CustomRequestId).HasMaxLength(16);
         builder.Property(o => o.CustomQuoteId).HasMaxLength(16);
+        builder.Property(o => o.PreferredRiderId).HasMaxLength(16);
         builder.Property(o => o.Title).HasMaxLength(Order.MaxTitleLength);
         builder.Property(o => o.Currency).HasMaxLength(3);
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(24);
@@ -271,5 +272,17 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
             .Include(o => o.Riders)
             .ToListAsync(ct);
         return (items, total);
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(
+        string customerUserId, CancellationToken ct = default)
+    {
+        var rows = await db.Set<Order>().AsNoTracking()
+            .Where(o => o.CustomerUserId == customerUserId && o.Status == OrderStatus.Completed)
+            .SelectMany(o => o.Riders.Select(r => r.RiderUserId))
+            .GroupBy(riderUserId => riderUserId)
+            .Select(g => new { RiderUserId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return rows.ToDictionary(r => r.RiderUserId, r => r.Count, StringComparer.Ordinal);
     }
 }
