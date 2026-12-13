@@ -56,6 +56,9 @@ class CheckoutState {
   final String? selectedMeasurementVersionId;
 
   final FreeTripsBalance? freeTrips;
+  final List<AvailableRider> availableRiders;
+  final bool isLoadingRiders;
+  final String? selectedPreferredRiderId;
 
   final DeliveryMethod deliveryMethod;
   final OrderAddress deliveryAddress;
@@ -87,6 +90,9 @@ class CheckoutState {
     this.setsError,
     this.selectedMeasurementVersionId,
     this.freeTrips,
+    this.availableRiders = const [],
+    this.isLoadingRiders = false,
+    this.selectedPreferredRiderId,
     this.deliveryMethod = DeliveryMethod.delivery,
     required this.deliveryAddress,
     required this.materialPickupAddress,
@@ -121,6 +127,10 @@ class CheckoutState {
     String? selectedMeasurementVersionId,
     bool clearSelectedMeasurement = false,
     FreeTripsBalance? freeTrips,
+    List<AvailableRider>? availableRiders,
+    bool? isLoadingRiders,
+    String? selectedPreferredRiderId,
+    bool clearSelectedPreferredRider = false,
     DeliveryMethod? deliveryMethod,
     OrderAddress? deliveryAddress,
     OrderAddress? materialPickupAddress,
@@ -153,6 +163,11 @@ class CheckoutState {
           ? null
           : (selectedMeasurementVersionId ?? this.selectedMeasurementVersionId),
       freeTrips: freeTrips ?? this.freeTrips,
+      availableRiders: availableRiders ?? this.availableRiders,
+      isLoadingRiders: isLoadingRiders ?? this.isLoadingRiders,
+      selectedPreferredRiderId: clearSelectedPreferredRider
+          ? null
+          : (selectedPreferredRiderId ?? this.selectedPreferredRiderId),
       deliveryMethod: deliveryMethod ?? this.deliveryMethod,
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       materialPickupAddress:
@@ -224,8 +239,11 @@ class CheckoutController extends StateNotifier<CheckoutState> {
   final void Function()? _onOrderPlaced;
 
   Timer? _quoteDebounceTimer;
+  Timer? _ridersDebounceTimer;
   CheckoutCancelToken? _activeQuoteCancelToken;
   int _quoteGeneration = 0;
+  int _ridersGeneration = 0;
+  String? _lastLoadedRiderCity;
 
   CheckoutController({
     required CheckoutControllerArgs args,
@@ -333,6 +351,56 @@ class CheckoutController extends StateNotifier<CheckoutState> {
       addressPrefillVersion: state.addressPrefillVersion + 1,
     );
     _scheduleQuote();
+    unawaited(_loadAvailableRiders(city: delivery.city));
+  }
+
+  Future<void> _loadAvailableRiders({String? city}) async {
+    final normalizedCity = city?.trim() ?? '';
+    _lastLoadedRiderCity = normalizedCity.toLowerCase();
+    final generation = ++_ridersGeneration;
+    state = state.copyWith(isLoadingRiders: true);
+    try {
+      final riders = await _checkoutRepository.getAvailableRiders(
+        city: normalizedCity.isEmpty ? null : normalizedCity,
+      );
+      if (!mounted || generation != _ridersGeneration) return;
+      final selectedStillValid = state.selectedPreferredRiderId == null ||
+          riders.any((r) => r.riderId == state.selectedPreferredRiderId);
+      state = state.copyWith(
+        availableRiders: riders,
+        isLoadingRiders: false,
+        clearSelectedPreferredRider: !selectedStillValid,
+      );
+    } catch (_) {
+      if (!mounted || generation != _ridersGeneration) return;
+      // Non-blocking: auto-assign nearest rider remains available.
+      state = state.copyWith(isLoadingRiders: false);
+    }
+  }
+
+  void _scheduleAvailableRidersForCity(String city) {
+    final normalized = city.trim().toLowerCase();
+    if (normalized == _lastLoadedRiderCity) return;
+    _ridersDebounceTimer?.cancel();
+    if (_quoteDebounce == Duration.zero) {
+      unawaited(_loadAvailableRiders(city: city));
+      return;
+    }
+    _ridersDebounceTimer = Timer(_quoteDebounce, () {
+      if (!mounted) return;
+      unawaited(_loadAvailableRiders(city: city));
+    });
+  }
+
+  void selectPreferredRider(String? riderId) {
+    if (!state.isDelivery && riderId != null) return;
+    final normalized = riderId?.trim();
+    state = state.copyWith(
+      selectedPreferredRiderId:
+          (normalized == null || normalized.isEmpty) ? null : normalized,
+      clearSelectedPreferredRider: normalized == null || normalized.isEmpty,
+      clearPlaceOrderError: true,
+    );
   }
 
   OrderAddress _withDefaultCountry(OrderAddress? saved) {
@@ -362,6 +430,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     state = state.copyWith(
       deliveryMethod: method,
       express: method == DeliveryMethod.selfPickup ? false : state.express,
+      clearSelectedPreferredRider: method == DeliveryMethod.selfPickup,
       clearQuote: true,
       clearQuoteError: true,
       clearPlaceOrderError: true,
@@ -381,6 +450,9 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     );
     _persistAddresses();
     _scheduleQuote();
+    if (state.isDelivery) {
+      _scheduleAvailableRidersForCity(address.city);
+    }
   }
 
   void setMaterialPickupAddress(OrderAddress address) {
@@ -552,6 +624,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         express: state.express,
         notes: state.notes,
         acceptCancellationTerms: state.acceptCancellationTerms,
+        preferredRiderId: state.selectedPreferredRiderId,
       );
     } on AppFailure catch (failure) {
       state = state.copyWith(placeOrderError: failure);
@@ -590,6 +663,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
   @override
   void dispose() {
     _quoteDebounceTimer?.cancel();
+    _ridersDebounceTimer?.cancel();
     _activeQuoteCancelToken?.cancel();
     super.dispose();
   }

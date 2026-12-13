@@ -90,6 +90,10 @@ class _FakeCheckoutRepository implements CheckoutRepository {
       );
 
   @override
+  Future<List<AvailableRider>> getAvailableRiders({String? city}) async =>
+      const [];
+
+  @override
   Future<CustomerOrderDetail> placeOrder(PlaceOrderRequest request) async {
     lastPlaceRequest = request;
     if (placeError != null) {

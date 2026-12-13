@@ -71,6 +71,18 @@ abstract final class CheckoutModels {
     );
   }
 
+  static AvailableRider parseAvailableRider(Map<String, dynamic> json) {
+    return AvailableRider(
+      riderId: json['riderId']?.toString() ?? '',
+      displayName: json['displayName']?.toString() ?? 'TailorFit Rider',
+      vehicleType: json['vehicleType']?.toString() ?? 'Motorcycle',
+      city: json['city']?.toString() ?? '',
+      isOnline: json['isOnline'] as bool? ?? false,
+      completedTripsWithYou:
+          (json['completedTripsWithYou'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   static FreeTripsBalance parseFreeTripsBalance(Map<String, dynamic> json) {
     final rawGrants = json['grants'] as List? ?? const [];
     return FreeTripsBalance(
@@ -143,6 +155,7 @@ abstract final class CheckoutModels {
           : null,
       cancellationTermsAcceptedAtUtc:
           _parseDateTime(json['cancellationTermsAcceptedAtUtc']),
+      preferredRiderId: json['preferredRiderId']?.toString(),
       nextActions: timeline.nextActions,
       events: timeline.events,
     );

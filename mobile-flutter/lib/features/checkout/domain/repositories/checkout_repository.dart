@@ -8,5 +8,7 @@ abstract interface class CheckoutRepository {
 
   Future<FreeTripsBalance> getFreeTrips();
 
+  Future<List<AvailableRider>> getAvailableRiders({String? city});
+
   Future<CustomerOrderDetail> placeOrder(PlaceOrderRequest request);
 }
