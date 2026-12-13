@@ -11,6 +11,7 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../earnings/presentation/pages/earnings_page.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../popups/presentation/widgets/popup_modal_host.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../state/rider_location_ping_provider.dart';
 import '../state/rider_offers_provider.dart';
@@ -209,7 +210,8 @@ class _RiderShellPageState extends ConsumerState<RiderShellPage>
     final current = _tabs[_tabIndex];
     final showOnboardingFirst = profileState.needsOnboarding;
 
-    return Scaffold(
+    return PopupModalHost(
+      child: Scaffold(
       appBar: AppBar(
         title: Text('TailorFit Rider — ${current.$1}'),
         actions: [
@@ -265,6 +267,7 @@ class _RiderShellPageState extends ConsumerState<RiderShellPage>
               ),
             )
             .toList(),
+      ),
       ),
     );
   }

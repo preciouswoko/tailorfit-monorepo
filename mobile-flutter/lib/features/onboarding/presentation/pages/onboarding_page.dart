@@ -6,6 +6,7 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/onboarding_slide.dart';
 import '../state/onboarding_provider.dart';
+import '../state/onboarding_slides_provider.dart';
 import '../widgets/onboarding_slide_view.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
@@ -16,30 +17,6 @@ class OnboardingPage extends ConsumerStatefulWidget {
 }
 
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
-  static const List<OnboardingSlide> _slides = [
-    OnboardingSlide(
-      badge: 'Precision Fit',
-      title: 'Measure With Confidence',
-      description:
-          'Capture guided body measurements from your phone or save your custom tailor profile for every outfit.',
-      icon: Icons.straighten_rounded,
-    ),
-    OnboardingSlide(
-      badge: 'Verified Ateliers',
-      title: 'Discover Master Tailors',
-      description:
-          'Browse vetted bespoke designers for Agbada, tailored suits, evening gowns, and traditional attire.',
-      icon: Icons.checkroom_rounded,
-    ),
-    OnboardingSlide(
-      badge: 'Doorstep Delivery',
-      title: 'Track Every Stitch',
-      description:
-          'Follow fabric pickup, tailoring progress, and garment-safe rider delivery with live notifications.',
-      icon: Icons.local_shipping_outlined,
-    ),
-  ];
-
   final PageController _pageController = PageController();
   int _index = 0;
 
@@ -55,8 +32,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     context.go(route);
   }
 
-  void _next() {
-    if (_index < _slides.length - 1) {
+  void _next(int totalSlides) {
+    if (_index < totalSlides - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOut,
@@ -68,7 +45,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isLast = _index == _slides.length - 1;
+    final slidesAsync = ref.watch(onboardingSlidesProvider);
+    final slides = slidesAsync.valueOrNull ?? OnboardingSlide.defaultSlides;
+    final activeSlides =
+        slides.isNotEmpty ? slides : OnboardingSlide.defaultSlides;
+    final safeIndex = _index.clamp(0, activeSlides.length - 1);
+    final isLast = safeIndex == activeSlides.length - 1;
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -86,15 +69,16 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
-                itemCount: _slides.length,
+                itemCount: activeSlides.length,
                 onPageChanged: (value) => setState(() => _index = value),
-                itemBuilder: (_, i) => OnboardingSlideView(slide: _slides[i]),
+                itemBuilder: (_, i) =>
+                    OnboardingSlideView(slide: activeSlides[i]),
               ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(_slides.length, (i) {
-                final active = i == _index;
+              children: List.generate(activeSlides.length, (i) {
+                final active = i == safeIndex;
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -113,7 +97,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 children: [
                   TailorFitPrimaryButton(
                     label: isLast ? 'Create Account' : 'Next',
-                    onPressed: _next,
+                    onPressed: () => _next(activeSlides.length),
                   ),
                   const SizedBox(height: 12),
                   TailorFitOutlinedButton(

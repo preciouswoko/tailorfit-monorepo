@@ -23,6 +23,8 @@ import 'package:tailorfit_mobile/features/legal/presentation/state/legal_provide
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/widgets/notification_bell_button.dart';
+import 'package:tailorfit_mobile/features/popups/domain/entities/app_popup.dart';
+import 'package:tailorfit_mobile/features/popups/presentation/state/popup_providers.dart';
 import 'package:tailorfit_mobile/features/premium/domain/entities/premium_entities.dart';
 import 'package:tailorfit_mobile/features/premium/domain/repositories/premium_repository.dart';
 import 'package:tailorfit_mobile/features/premium/presentation/state/premium_providers.dart';
@@ -440,6 +442,16 @@ class _EmptyPremiumRepository implements PremiumRepository {
   Future<PremiumManageLink> getManageLink() => throw UnimplementedError();
 }
 
+class _EmptyPopupRepository implements PopupRepository {
+  const _EmptyPopupRepository();
+
+  @override
+  Future<List<AppPopup>> getMyActivePopups() async => const [];
+
+  @override
+  Future<void> dismissPopup(String popupId) async {}
+}
+
 const _status = DueDiligenceStatus(
   userId: 'u-1',
   role: 'Customer',
@@ -466,6 +478,8 @@ void main() {
               .overrideWithValue(const _EmptyCustomerOrdersRepository()),
           premiumRepositoryProvider
               .overrideWithValue(const _EmptyPremiumRepository()),
+          popupRepositoryProvider
+              .overrideWithValue(const _EmptyPopupRepository()),
           measurementSetsProvider
               .overrideWith((ref) async => const <MeasurementSetSummary>[]),
           myScansProvider.overrideWith((ref) async => const <ScanResult>[]),
@@ -492,6 +506,8 @@ void main() {
               .overrideWithValue(const _EmptyTailorOrdersRepository()),
           earningsRepositoryProvider
               .overrideWithValue(const _EmptyEarningsRepository()),
+          popupRepositoryProvider
+              .overrideWithValue(const _EmptyPopupRepository()),
           dueDiligenceStatusProvider.overrideWith((ref) async => _status),
         ],
         child: const MaterialApp(home: TailorShellPage()),
@@ -516,6 +532,8 @@ void main() {
           riderOfferAlertCallbackProvider.overrideWithValue(() async {}),
           earningsRepositoryProvider
               .overrideWithValue(const _EmptyEarningsRepository()),
+          popupRepositoryProvider
+              .overrideWithValue(const _EmptyPopupRepository()),
           dueDiligenceStatusProvider.overrideWith((ref) async => _status),
           myTermsStatusProvider.overrideWith(
             (ref) async => const MyTermsStatus(

@@ -11,6 +11,7 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../earnings/presentation/pages/earnings_page.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../notifications/presentation/widgets/notification_bell_button.dart';
+import '../../../popups/presentation/widgets/popup_modal_host.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../../tailor_orders/presentation/pages/tailor_orders_page.dart';
@@ -169,7 +170,8 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
     final profileAsync = ref.watch(tailorProfileProvider);
     final current = _tabs[_tabIndex];
 
-    return Scaffold(
+    return PopupModalHost(
+      child: Scaffold(
       appBar: AppBar(
         title: Text('TailorFit Atelier — ${current.$1}'),
         actions: [
@@ -240,6 +242,7 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
               ),
             )
             .toList(),
+      ),
       ),
     );
   }

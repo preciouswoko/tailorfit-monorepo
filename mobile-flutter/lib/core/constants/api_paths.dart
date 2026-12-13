@@ -80,6 +80,11 @@ abstract final class ApiPaths {
   static String notificationRead(String notificationId) =>
       '/api/notifications/$notificationId/read';
 
+  static const String contentOnboarding = '/api/content/onboarding';
+  static const String contentPopupsMe = '/api/content/popups/me';
+  static String contentPopupDismiss(String popupId) =>
+      '/api/content/popups/$popupId/dismiss';
+
   static const String orders = '/api/orders';
   static const String ordersQuote = '/api/orders/quote';
   static const String ordersMe = '/api/orders/me';

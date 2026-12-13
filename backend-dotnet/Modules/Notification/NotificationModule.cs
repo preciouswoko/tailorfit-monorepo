@@ -25,6 +25,13 @@ public static class NotificationModule
         services.AddScoped<MarkAllNotificationsRead>();
         services.AddScoped<RegisterDeviceToken>();
         services.AddScoped<BroadcastNotification>();
+        services.AddScoped<IAppContentRepository, AppContentRepository>();
+        services.AddScoped<AppContentMapper>();
+        services.AddScoped<GetPublicOnboardingSlides>();
+        services.AddScoped<GetMyActivePopups>();
+        services.AddScoped<DismissPopup>();
+        services.AddScoped<ManageOnboardingSlides>();
+        services.AddScoped<ManagePopupCampaigns>();
         return services;
     }
 
