@@ -4,6 +4,7 @@ namespace TailorFit.Modules.Audit.Contracts;
 public static class AuditSubjectTypes
 {
     public const string Tailor = "Tailor";
+    public const string TailorMatchingSettings = "TailorMatchingSettings";
     public const string PricingRule = "PricingRule";
     public const string TaxRule = "TaxRule";
     public const string DeliveryTariff = "DeliveryTariff";
@@ -29,7 +30,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -41,6 +42,7 @@ public static class AuditActions
 {
     public const string TailorVerified = "tailor.verified";
     public const string TailorRejected = "tailor.rejected";
+    public const string TailorMatchingSettingsChanged = "tailors.matching_settings_changed";
     public const string PricingRuleCreated = "pricing.rule_created";
     public const string PricingRuleRetired = "pricing.rule_retired";
     public const string TaxRuleCreated = "pricing.tax_rule_created";
@@ -81,6 +83,7 @@ public static class AuditActions
     [
         TailorVerified,
         TailorRejected,
+        TailorMatchingSettingsChanged,
         PricingRuleCreated,
         PricingRuleRetired,
         TaxRuleCreated,

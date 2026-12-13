@@ -48,6 +48,9 @@ public sealed class TailorMapper(IObjectStorage storage)
     private List<TailorPhotoResponse> Photos(TailorProfile p) =>
         p.Photos.OrderBy(x => x.CreatedAtUtc).Select(x => new TailorPhotoResponse(x.Id, Link(x.ObjectKey, PhotoLinkMinutes))).ToList();
 
+    public string? PhotoLink(string? objectKey) =>
+        objectKey is null ? null : Link(objectKey, PhotoLinkMinutes);
+
     private string? Link(string objectKey, int minutes) =>
         storage.IsConfigured ? storage.CreatePresignedGetUrl(objectKey, minutes) : null;
 }

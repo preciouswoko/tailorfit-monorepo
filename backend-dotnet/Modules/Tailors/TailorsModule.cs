@@ -23,6 +23,11 @@ public static class TailorsModule
         services.AddScoped<SubmitForVerification>();
         services.AddScoped<BrowseTailors>();
         services.AddScoped<GetTailor>();
+        services.AddScoped<ITailorMatchingRepository, TailorMatchingRepository>();
+        services.AddScoped<MatchTailors>();
+        services.AddScoped<ITailorMatchingService>(sp => sp.GetRequiredService<MatchTailors>());
+        services.AddScoped<GetTailorMatchingSettings>();
+        services.AddScoped<SaveTailorMatchingSettings>();
         services.AddScoped<ListTailorsForReview>();
         services.AddScoped<GetTailorForReview>();
         services.AddScoped<VerifyTailor>();

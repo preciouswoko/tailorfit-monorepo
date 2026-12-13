@@ -12,6 +12,7 @@ internal sealed class TailorProfileConfiguration : IEntityTypeConfiguration<Tail
         builder.HasKey(p => p.Id);
         builder.HasIndex(p => p.UserId).IsUnique();
         builder.HasIndex(p => new { p.Status, p.CountryCode, p.City });
+        builder.HasIndex(p => new { p.Status, p.Latitude, p.Longitude });
 
         builder.Property(p => p.BusinessName).HasMaxLength(TailorDetails.MaxBusinessNameLength);
         builder.Property(p => p.Bio).HasMaxLength(TailorDetails.MaxBioLength);
