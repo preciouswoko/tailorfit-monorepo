@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.24.0
+  version: 1.25.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1034,12 +1034,13 @@ components:
         longitude: { type: number, format: double, minimum: -180, maximum: 180, nullable: true }
     PlaceOrderRequest:
       type: object
-      required: [designId, measurementVersionId, deliveryAddress, acceptCancellationTerms]
+      required: [measurementVersionId, deliveryAddress, acceptCancellationTerms]
       properties:
-        designId: { type: string, description: 'A Published, available design of a Verified tailor' }
+        designId: { type: string, nullable: true, description: 'A Published, available design of a Verified tailor. Provide exactly one of designId or customQuoteId.' }
+        customQuoteId: { type: string, nullable: true, description: 'A Submitted quote on one of the customer''s Open custom design requests. Provide exactly one of designId or customQuoteId.' }
         measurementVersionId: { type: string, description: 'A version of one of the customer''s own measurement sets. The tailor sees exactly these numbers.' }
         deliveryAddress: { $ref: '#/components/schemas/OrderAddress' }
-        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Where a rider collects the fabric and takes it to the tailor. Required, with a map pin, when deliveryMethod is Delivery: every delivery order is two trips, the fabric run and the garment run. Must be empty for SelfPickup.' }
+        materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: 'Where a rider collects the fabric and takes it to the tailor. Required, with a map pin, when deliveryMethod is Delivery and the customer supplies the fabric (catalogue orders, or custom requests with hasMaterial=true). Must be empty for SelfPickup or custom requests with hasMaterial=false.' }
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
@@ -1073,6 +1074,8 @@ components:
       properties:
         orderId: { type: string }
         designId: { type: string, nullable: true }
+        customRequestId: { type: string, nullable: true }
+        customQuoteId: { type: string, nullable: true }
         title: { type: string }
         status: { $ref: '#/components/schemas/OrderStatus' }
         group: { $ref: '#/components/schemas/OrderGroup' }
@@ -1164,6 +1167,8 @@ components:
           properties:
             group: { $ref: '#/components/schemas/OrderGroup' }
             designId: { type: string, nullable: true }
+            customRequestId: { type: string, nullable: true }
+            customQuoteId: { type: string, nullable: true }
             tailorId: { type: string }
             placedAtUtc: { type: string, format: date-time }
             notes: { type: string, nullable: true, description: Customer and tailor and Admin only }
@@ -1173,6 +1178,146 @@ components:
             charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
             deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
+    CustomRequestStatus:
+      type: string
+      enum: [Draft, Open, Awarded, Closed, Expired]
+    CustomQuoteStatus:
+      type: string
+      enum: [Submitted, Selected, Declined, Withdrawn]
+    CreateCustomRequest:
+      type: object
+      required: [title, description, hasMaterial, latitude, longitude, city, countryCode]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, minLength: 10, maxLength: 1500 }
+        category: { allOf: [{ $ref: '#/components/schemas/DesignCategory' }], nullable: true }
+        hasMaterial: { type: boolean, description: 'True when the customer supplies their own fabric; false when the tailor includes material in their quote.' }
+        neededBy: { type: string, format: date, nullable: true }
+        latitude: { type: number, format: double, minimum: -90, maximum: 90 }
+        longitude: { type: number, format: double, minimum: -180, maximum: 180 }
+        city: { type: string, maxLength: 80 }
+        countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO alpha-2 country code }
+    CustomRequestPhoto:
+      type: object
+      required: [photoId, url, createdAtUtc]
+      properties:
+        photoId: { type: string }
+        url: { type: string, format: uri, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+    CustomRequestQuote:
+      type: object
+      required: [quoteId, requestId, tailorId, tailorBusinessName, tailorCity, priceMinor, currency, turnaroundDays, description, status, createdAtUtc, updatedAtUtc]
+      properties:
+        quoteId: { type: string }
+        requestId: { type: string }
+        tailorId: { type: string }
+        tailorBusinessName: { type: string }
+        tailorCity: { type: string }
+        tailorCoverPhotoUrl: { type: string, format: uri, nullable: true }
+        tailorAverageRating: { type: number, format: double, nullable: true }
+        tailorRatingCount: { type: integer }
+        tailorCompletedOrders: { type: integer }
+        distanceKm: { type: number, format: double, nullable: true }
+        priceMinor: { type: integer, format: int64, description: 'Garment quote in kobo (includes material when hasMaterial=false)' }
+        currency: { type: string, enum: [NGN] }
+        turnaroundDays: { type: integer, minimum: 1, maximum: 365 }
+        description: { type: string, maxLength: 1000 }
+        status: { $ref: '#/components/schemas/CustomQuoteStatus' }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    SubmitCustomQuoteRequest:
+      type: object
+      required: [description, turnaroundDays, priceMinor]
+      properties:
+        description: { type: string, minLength: 5, maxLength: 1000 }
+        turnaroundDays: { type: integer, minimum: 1, maximum: 365 }
+        priceMinor: { type: integer, format: int64, minimum: 10000, description: 'Quote in kobo (minimum NGN 100)' }
+    CustomRequestSummary:
+      type: object
+      required: [requestId, title, hasMaterial, city, countryCode, status, quoteCount, matchedTailorCount, createdAtUtc, updatedAtUtc]
+      properties:
+        requestId: { type: string }
+        title: { type: string }
+        category: { type: string, nullable: true }
+        hasMaterial: { type: boolean }
+        city: { type: string }
+        countryCode: { type: string }
+        neededBy: { type: string, format: date, nullable: true }
+        status: { $ref: '#/components/schemas/CustomRequestStatus' }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+        quoteCount: { type: integer }
+        matchedTailorCount: { type: integer }
+        selectedQuoteId: { type: string, nullable: true }
+        orderId: { type: string, nullable: true }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    CustomRequestDetail:
+      type: object
+      required: [requestId, title, description, hasMaterial, city, countryCode, status, matchedTailorCount, photos, quotes, createdAtUtc, updatedAtUtc]
+      properties:
+        requestId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string, nullable: true }
+        hasMaterial: { type: boolean }
+        city: { type: string }
+        countryCode: { type: string }
+        neededBy: { type: string, format: date, nullable: true }
+        status: { $ref: '#/components/schemas/CustomRequestStatus' }
+        matchedTailorCount: { type: integer }
+        selectedQuoteId: { type: string, nullable: true }
+        orderId: { type: string, nullable: true }
+        distanceKm: { type: number, format: double, nullable: true, description: 'Set when viewed by a matched tailor' }
+        photos: { type: array, items: { $ref: '#/components/schemas/CustomRequestPhoto' } }
+        quotes: { type: array, items: { $ref: '#/components/schemas/CustomRequestQuote' }, description: 'All submitted/selected quotes for the customer; only the caller''s own quote for a matched tailor.' }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        publishedAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    CustomRequestPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CustomRequestSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    TailorCustomRequestItem:
+      type: object
+      required: [requestId, title, description, hasMaterial, city, countryCode, distanceKm, status, hasQuoted, publishedAtUtc]
+      properties:
+        requestId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string, nullable: true }
+        hasMaterial: { type: boolean }
+        city: { type: string }
+        countryCode: { type: string }
+        distanceKm: { type: number, format: double }
+        neededBy: { type: string, format: date, nullable: true }
+        status: { $ref: '#/components/schemas/CustomRequestStatus' }
+        coverPhotoUrl: { type: string, format: uri, nullable: true }
+        photoCount: { type: integer }
+        hasQuoted: { type: boolean }
+        myQuote: { allOf: [{ $ref: '#/components/schemas/CustomRequestQuote' }], nullable: true }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        publishedAtUtc: { type: string, format: date-time }
+    TailorCustomRequestBoardPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TailorCustomRequestItem' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    PublishCustomRequestResponse:
+      type: object
+      required: [request, searchedRadiusKm, widened]
+      properties:
+        request: { $ref: '#/components/schemas/CustomRequestDetail' }
+        searchedRadiusKm: { type: number, format: double }
+        widened: { type: boolean }
     PaymentCheckout:
       type: object
       description: Open authorizationUrl (or use accessCode with the provider's mobile SDK). The order becomes Paid only after the provider confirms the payment to the API.
@@ -5528,3 +5673,174 @@ paths:
         '400': { description: customerUserId or tailorUserId missing }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/custom-requests:
+    post:
+      summary: Create a draft custom design request (Customer only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCustomRequest' }
+      responses:
+        '201':
+          description: Draft custom request created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomRequestDetail' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/custom-requests/me:
+    get:
+      summary: List the signed-in customer's custom design requests (Customer only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/CustomRequestStatus' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Paged list of customer custom requests
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomRequestPage' }
+        '400': { description: Invalid status or paging }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/custom-requests/board:
+    get:
+      summary: Browse open custom design requests matched to the signed-in verified tailor (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: hasMaterial, in: query, schema: { type: boolean } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/DesignCategory' } }
+        - { name: quotedOnly, in: query, schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Paged board of matched open requests (never exposes customer street address or exact coordinates)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorCustomRequestBoardPage' }
+        '400': { description: Invalid filter or paging }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Verified Tailor role required }
+  /api/custom-requests/{requestId}:
+    get:
+      summary: Get custom design request details and quotes (Customer owner or matched Verified Tailor)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Request details with role-scoped quotes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomRequestDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer or Tailor role required }
+        '404': { description: Request not found or caller is not owner / matched tailor }
+  /api/custom-requests/{requestId}/photos:
+    post:
+      summary: Request a pre-signed upload URL for a design or fabric reference photo (Customer only, Draft status, max 4)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported content type or max photos reached }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Request not found }
+        '409': { description: Request is no longer in Draft }
+        '503': { description: Photo storage unavailable }
+  /api/custom-requests/{requestId}/photos/{photoId}:
+    delete:
+      summary: Remove a reference photo from a Draft custom request (Customer only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Photo removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Request or photo not found }
+        '409': { description: Request is no longer in Draft }
+  /api/custom-requests/{requestId}/publish:
+    post:
+      summary: Publish a Draft custom request to matched nearby verified tailors (Customer only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Request published and matched tailors notified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishCustomRequestResponse' }
+        '400': { description: At least one reference photo is required before publishing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Request not found }
+        '409': { description: Request is not in Draft }
+  /api/custom-requests/{requestId}/close:
+    post:
+      summary: Close a Draft or Open custom request without picking a tailor (Customer only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Request closed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomRequestDetail' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Request not found }
+        '409': { description: Request cannot be closed in its current status }
+  /api/custom-requests/{requestId}/quotes/me:
+    put:
+      summary: Submit or update the verified tailor's quote on a matched Open custom request (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitCustomQuoteRequest' }
+      responses:
+        '200':
+          description: Quote saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomRequestQuote' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Verified Tailor role required }
+        '404': { description: Request not found or tailor was not matched to this request }
+        '409': { description: Request is not Open }
+    delete:
+      summary: Withdraw the tailor's quote while the request is still Open (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Quote withdrawn }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Verified Tailor role required }
+        '404': { description: Quote not found }
+        '409': { description: Request is no longer Open or quote already selected }
