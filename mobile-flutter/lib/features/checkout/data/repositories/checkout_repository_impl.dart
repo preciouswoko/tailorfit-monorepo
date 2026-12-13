@@ -18,6 +18,10 @@ class CheckoutRepositoryImpl implements CheckoutRepository {
   Future<FreeTripsBalance> getFreeTrips() => _remote.getFreeTrips();
 
   @override
+  Future<List<AvailableRider>> getAvailableRiders({String? city}) =>
+      _remote.getAvailableRiders(city: city);
+
+  @override
   Future<CustomerOrderDetail> placeOrder(PlaceOrderRequest request) =>
       _remote.placeOrder(request);
 }

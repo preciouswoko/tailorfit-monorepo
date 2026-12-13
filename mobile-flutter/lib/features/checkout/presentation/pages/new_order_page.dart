@@ -13,6 +13,7 @@ import '../../../custom_requests/domain/entities/custom_request_entities.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../domain/entities/checkout_entities.dart';
 import '../../domain/services/place_order_request_builder.dart';
 import '../state/checkout_providers.dart';
 import '../widgets/address_form_section.dart';
@@ -637,6 +638,218 @@ class _DeliverySection extends StatelessWidget {
                   ),
                 ),
                 onChanged: controller.setExpress,
+              ),
+              const Divider(height: 24),
+              _PreferredRiderSection(
+                riders: state.availableRiders,
+                isLoading: state.isLoadingRiders,
+                selectedRiderId: state.selectedPreferredRiderId,
+                onSelected: controller.selectPreferredRider,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreferredRiderSection extends StatelessWidget {
+  final List<AvailableRider> riders;
+  final bool isLoading;
+  final String? selectedRiderId;
+  final ValueChanged<String?> onSelected;
+
+  const _PreferredRiderSection({
+    required this.riders,
+    required this.isLoading,
+    required this.selectedRiderId,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final autoSelected = selectedRiderId == null;
+
+    return Column(
+      key: const Key('preferred_rider_section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Preferred rider (optional)',
+                style: AppTextStyles.label(fontSize: 14),
+              ),
+            ),
+            if (isLoading)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.oxblood,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          "We'll offer your trip to them first for 30 seconds. If they're busy or offline, another verified rider takes over automatically.",
+          style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _RiderOptionCard(
+                cardKey: const Key('preferred_rider_auto'),
+                selected: autoSelected,
+                title: 'Auto-assign nearest',
+                subtitle: 'Fastest verified rider',
+                icon: Icons.bolt_outlined,
+                onTap: () => onSelected(null),
+              ),
+              for (final rider in riders) ...[
+                const SizedBox(width: 10),
+                _RiderOptionCard(
+                  cardKey: Key('preferred_rider_${rider.riderId}'),
+                  selected: selectedRiderId == rider.riderId,
+                  title: rider.displayName,
+                  subtitle: rider.vehicleType,
+                  icon: _vehicleIcon(rider.vehicleType),
+                  isOnline: rider.isOnline,
+                  completedTripsWithYou: rider.completedTripsWithYou,
+                  onTap: () => onSelected(rider.riderId),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  IconData _vehicleIcon(String vehicleType) => switch (vehicleType.toLowerCase()) {
+        'car' => Icons.directions_car_outlined,
+        'bicycle' => Icons.pedal_bike_outlined,
+        _ => Icons.two_wheeler_outlined,
+      };
+}
+
+class _RiderOptionCard extends StatelessWidget {
+  final Key cardKey;
+  final bool selected;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool? isOnline;
+  final int completedTripsWithYou;
+  final VoidCallback onTap;
+
+  const _RiderOptionCard({
+    required this.cardKey,
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    this.isOnline,
+    this.completedTripsWithYou = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      key: cardKey,
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        width: 184,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.champagne.withValues(alpha: 0.22)
+              : AppColors.ivory,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.oxblood : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? AppColors.oxblood : AppColors.muted,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.label(fontSize: 13),
+                  ),
+                ),
+                if (selected)
+                  const Icon(
+                    Icons.check_circle,
+                    size: 16,
+                    color: AppColors.oxblood,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                if (isOnline != null) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isOnline! ? AppColors.success : AppColors.muted,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Expanded(
+                  child: Text(
+                    isOnline == null
+                        ? subtitle
+                        : '${isOnline! ? 'Online' : 'Offline'} • $subtitle',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.body(
+                      fontSize: 11.5,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (completedTripsWithYou > 0) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.champagne.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Delivered for you before',
+                  style: AppTextStyles.label(
+                    fontSize: 10.5,
+                    color: AppColors.oxblood,
+                  ),
+                ),
               ),
             ],
           ],

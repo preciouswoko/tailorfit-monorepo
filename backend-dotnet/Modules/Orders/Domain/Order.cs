@@ -40,6 +40,7 @@ public sealed class Order
     public string? DesignId { get; private set; }
     public string? CustomRequestId { get; private set; }
     public string? CustomQuoteId { get; private set; }
+    public string? PreferredRiderId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public long PriceMinor { get; private set; }
     public string Currency { get; private set; } = "NGN";
@@ -136,6 +137,7 @@ public sealed class Order
             DesignId = placement.DesignId,
             CustomRequestId = placement.CustomRequestId,
             CustomQuoteId = placement.CustomQuoteId,
+            PreferredRiderId = string.IsNullOrWhiteSpace(placement.PreferredRiderId) ? null : placement.PreferredRiderId.Trim(),
             Title = placement.Title.Length > MaxTitleLength ? placement.Title[..MaxTitleLength] : placement.Title,
             PriceMinor = placement.PriceMinor,
             MeasurementSetId = placement.MeasurementSetId,
@@ -166,7 +168,7 @@ public sealed class Order
         if (delivery.HasMaterialPickupTrip != (placement.MaterialPickupAddress is not null))
             throw new InvalidOperationException("A fabric pickup trip needs a pickup address, and the reverse.");
         if (delivery.Method == DeliveryMethod.SelfPickup
-            && (placement.MaterialPickupAddress is not null || delivery.Express || placement.Charges.DeliveryExtrasMinor != 0))
+            && (placement.MaterialPickupAddress is not null || delivery.Express || placement.Charges.DeliveryExtrasMinor != 0 || !string.IsNullOrWhiteSpace(placement.PreferredRiderId)))
             throw new InvalidOperationException("Self-pickup orders have no rider trips.");
     }
 

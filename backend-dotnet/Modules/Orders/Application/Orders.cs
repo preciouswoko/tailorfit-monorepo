@@ -287,6 +287,9 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
     public Task<IReadOnlyList<string>> ListAwaitingRidersAsync(int limit, int skip = 0, CancellationToken ct = default) =>
         queries.ListAwaitingRidersAsync(limit, skip, ct);
 
+    public Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(string customerUserId, CancellationToken ct = default) =>
+        queries.CountCompletedOrdersByRiderUserAsync(customerUserId, ct);
+
     public Task<IReadOnlyList<string>> ListDeliveredBeforeAsync(DateTimeOffset deliveredBefore, int limit, CancellationToken ct = default) =>
         queries.ListInStatusSinceBeforeAsync(OrderStatus.Delivered, deliveredBefore, limit, ct);
 
@@ -302,7 +305,7 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
             riderDelivery ? d!.PickupTripMinor : 0, riderDelivery ? d!.PickupDistanceMeters : 0,
             riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0,
             riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0,
-            o.RemakeCount);
+            o.RemakeCount, o.PreferredRiderId);
     }
 
     private static DispatchPoint? Point(OrderAddress? a) =>

@@ -123,6 +123,7 @@ abstract final class ApiPaths {
   static const String payoutsMe = '/api/payouts/me';
   static const String payoutFabricInvoices = '/api/payouts/fabric-invoices';
 
+  static const String ridersAvailable = '/api/riders/available';
   static const String riderMe = '/api/riders/me';
   static const String riderMeDocuments = '/api/riders/me/documents';
   static String riderMeDocument(String documentId) =>

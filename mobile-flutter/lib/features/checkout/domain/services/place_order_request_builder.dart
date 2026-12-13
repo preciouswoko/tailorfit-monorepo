@@ -149,6 +149,7 @@ abstract final class PlaceOrderRequestBuilder {
     required bool express,
     String? notes,
     required bool acceptCancellationTerms,
+    String? preferredRiderId,
   }) {
     final hasDesign = designId != null && designId.trim().isNotEmpty;
     final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
@@ -199,6 +200,7 @@ abstract final class PlaceOrderRequestBuilder {
       );
     }
 
+    final trimmedPreferredRider = preferredRiderId?.trim();
     return PlaceOrderRequest(
       designId: hasDesign ? designId.trim() : null,
       customQuoteId: hasQuote ? customQuoteId.trim() : null,
@@ -211,6 +213,11 @@ abstract final class PlaceOrderRequestBuilder {
       deliveryMethod: deliveryMethod,
       express: isDelivery && express,
       acceptCancellationTerms: true,
+      preferredRiderId: isDelivery &&
+              trimmedPreferredRider != null &&
+              trimmedPreferredRider.isNotEmpty
+          ? trimmedPreferredRider
+          : null,
     );
   }
 

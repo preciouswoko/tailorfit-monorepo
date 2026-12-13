@@ -117,7 +117,7 @@ public interface IRiderLocations
 public sealed class RiderLocationUnavailableException(string message, Exception? innerException = null)
     : Exception(message, innerException);
 
-/// <summary>What other modules (dispatch) may ask about a rider.</summary>
+/// <summary>What other modules (dispatch, orders) may ask about a rider.</summary>
 public interface IRiderDirectory
 {
     Task<RiderReference?> FindByUserAsync(string userId, CancellationToken ct = default);
@@ -126,6 +126,24 @@ public interface IRiderDirectory
 
     /// <summary>The rider's last known position while online, or null (offline, no ping yet, or locations unavailable).</summary>
     Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default);
+
+    /// <summary>All verified riders, optionally filtered by operating city (case-insensitive).</summary>
+    Task<IReadOnlyList<VerifiedRiderEntry>> ListVerifiedAsync(string? city = null, CancellationToken ct = default);
 }
 
 public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType, DateOnly? LicenceExpiry = null);
+
+/// <summary>Minimal verified rider record for directory queries; never exposes plate, licence number or documents.</summary>
+public record VerifiedRiderEntry(string RiderId, string UserId, string VehicleType, string City, bool IsOnline, DateOnly? LicenceExpiry);
+
+/// <summary>
+/// Safe public summary of a verified rider that a customer may pick as their preferred rider at checkout.
+/// Never includes phone number, email, plate number, licence number, KYC documents or live coordinates (NDPA).
+/// </summary>
+public record AvailableRiderSummary(
+    string RiderId,
+    string DisplayName,
+    string VehicleType,
+    string City,
+    bool IsOnline,
+    int CompletedTripsWithYou);

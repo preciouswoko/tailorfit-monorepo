@@ -103,4 +103,19 @@ internal sealed class RiderDirectory(TailorFitDbContext db, IRiderLocations loca
             return null;
         }
     }
+
+    public async Task<IReadOnlyList<VerifiedRiderEntry>> ListVerifiedAsync(string? city = null, CancellationToken ct = default)
+    {
+        var query = db.Set<RiderProfile>().AsNoTracking()
+            .Where(p => p.Status == RiderVerificationStatus.Verified);
+
+        var trimmedCity = string.IsNullOrWhiteSpace(city) ? null : city.Trim().ToLower();
+        if (trimmedCity is not null)
+            query = query.Where(p => p.City.ToLower() == trimmedCity);
+
+        return await query
+            .Select(p => new VerifiedRiderEntry(
+                p.Id, p.UserId, p.VehicleType.ToString(), p.City, p.IsOnline, p.LicenceExpiry))
+            .ToListAsync(ct);
+    }
 }

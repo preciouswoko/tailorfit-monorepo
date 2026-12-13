@@ -27,9 +27,23 @@ public sealed class RiderMatcher(
     public const double SearchRadiusKm = 15;
     private const int Candidates = 20;
 
-    /// <summary>The rider to offer this trip to, or null when nobody suitable is nearby (or locations are down).</summary>
+    /// <summary>
+    /// The rider to offer this trip to, or null when nobody suitable is nearby (or locations are down).
+    /// When the customer chose a preferred rider, try that rider first; if offline, busy, ineligible, or already asked
+    /// (declined or expired), fall back seamlessly to nearest-online auto-dispatch.
+    /// </summary>
     public async Task<RiderReference?> FindAsync(DeliveryLeg leg, IReadOnlySet<string> skip, CancellationToken ct = default)
     {
+        if (leg.PreferredRiderId is { } preferredId && !skip.Contains(preferredId))
+        {
+            var busyPreferred = await legs.BusyRiderIdsAsync([preferredId], ct);
+            if (!busyPreferred.Contains(preferredId))
+            {
+                var preferred = await MayTakeWorkAsync(preferredId, ct);
+                if (preferred is not null) return preferred;
+            }
+        }
+
         if (!locations.IsAvailable) return null;
 
         IReadOnlyList<NearbyRider> nearby;
@@ -101,8 +115,11 @@ public sealed class LegDispatcher(
         leg.Offer(rider.RiderId, rider.UserId, now);
         if (!await legs.TrySaveChangesAsync(ct)) return false;
 
+        var preferredPrefix = string.Equals(rider.RiderId, leg.PreferredRiderId, StringComparison.Ordinal)
+            ? "A customer requested you! "
+            : string.Empty;
         await notifications.NotifyUserAsync(rider.UserId, "Rider", "New delivery job",
-            $"{Capitalise(Describe(leg.Kind))} from {leg.FromArea} to {leg.ToArea}, about {Money.Km(leg.DistanceMeters)}. " +
+            $"{preferredPrefix}{Capitalise(Describe(leg.Kind))} from {leg.FromArea} to {leg.ToArea}, about {Money.Km(leg.DistanceMeters)}. " +
             $"You'll earn {Money.Naira(leg.ExpectedRiderPayMinor)}. Tap to accept within {(int)DeliveryLeg.OfferWindow.TotalSeconds} seconds.",
             link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
         return true;
@@ -165,7 +182,7 @@ public sealed class LegPlanner(IDeliveryLegRepository legs, LegDispatcher dispat
         // the tailor was late (the only way a cancelled order still has its fabric at the tailor).
         var chargeTailor = kind is LegKind.Return or LegKind.FabricReturn || (kind == LegKind.Delivery && o.RemakeCount > 0);
         return new LegPlan(o.OrderId, kind, from.Latitude, from.Longitude, from.Area, to.Latitude, to.Longitude, to.Area,
-            meters, fee, o.RiderShareBps, o.Currency, chargeTailor);
+            meters, fee, o.RiderShareBps, o.Currency, chargeTailor, o.PreferredRiderId);
     }
 }
 

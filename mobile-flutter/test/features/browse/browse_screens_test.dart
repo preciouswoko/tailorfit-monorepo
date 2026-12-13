@@ -361,6 +361,10 @@ class _StubCheckoutRepo implements CheckoutRepository {
       );
 
   @override
+  Future<List<AvailableRider>> getAvailableRiders({String? city}) async =>
+      const [];
+
+  @override
   Future<OrderCharges> quoteOrder(
     PlaceOrderRequest request, {
     CheckoutCancelToken? cancelToken,

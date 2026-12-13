@@ -28,6 +28,7 @@ public static class RidersModule
         services.AddScoped<GoOnline>();
         services.AddScoped<GoOffline>();
         services.AddScoped<PingRiderLocation>();
+        services.AddScoped<ListAvailableRiders>();
         services.AddScoped<ListRidersForReview>();
         services.AddScoped<GetRiderForReview>();
         services.AddScoped<VerifyRider>();

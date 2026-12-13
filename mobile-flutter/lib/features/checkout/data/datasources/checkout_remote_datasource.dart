@@ -60,6 +60,29 @@ class CheckoutRemoteDatasource {
     }
   }
 
+  Future<List<AvailableRider>> getAvailableRiders({String? city}) async {
+    try {
+      final trimmedCity = city?.trim();
+      final response = await _dio.get<List<dynamic>>(
+        ApiPaths.ridersAvailable,
+        queryParameters: (trimmedCity != null && trimmedCity.isNotEmpty)
+            ? <String, dynamic>{'city': trimmedCity}
+            : null,
+      );
+      final raw = response.data ?? const <dynamic>[];
+      return raw
+          .whereType<Map>()
+          .map(
+            (e) => CheckoutModels.parseAvailableRider(
+              Map<String, dynamic>.from(e),
+            ),
+          )
+          .toList();
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
   Future<CustomerOrderDetail> placeOrder(PlaceOrderRequest request) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(

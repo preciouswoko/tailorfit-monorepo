@@ -50,6 +50,9 @@ public sealed class DeliveryLeg
     public string? RiderId { get; private set; }
     public string? RiderUserId { get; private set; }
 
+    /// <summary>The customer's optional preferred rider, offered first before falling back to nearest-online auto-dispatch.</summary>
+    public string? PreferredRiderId { get; private set; }
+
     /// <summary>The rider's pay for this trip, fixed when they accept. Paid out when the trip is completed (T24).</summary>
     public long? RiderPayMinor { get; private set; }
 
@@ -278,6 +281,7 @@ public sealed class DeliveryLeg
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
             ChargeTailor = plan.ChargeTailor,
+            PreferredRiderId = string.IsNullOrWhiteSpace(plan.PreferredRiderId) ? null : plan.PreferredRiderId.Trim(),
             AwaitingCustomer = awaitingCustomer,
             NextSearchAtUtc = awaitingCustomer ? null : now
         };
@@ -481,7 +485,7 @@ public sealed record LegPlan(
     string OrderId, LegKind Kind,
     double FromLatitude, double FromLongitude, string FromArea,
     double ToLatitude, double ToLongitude, string ToArea,
-    long DistanceMeters, long FeeMinor, int RiderShareBps, string Currency, bool ChargeTailor = false);
+    long DistanceMeters, long FeeMinor, int RiderShareBps, string Currency, bool ChargeTailor = false, string? PreferredRiderId = null);
 
 /// <summary>One rider asked to take a trip. A trip has at most one pending offer at a time.</summary>
 public sealed class LegOffer

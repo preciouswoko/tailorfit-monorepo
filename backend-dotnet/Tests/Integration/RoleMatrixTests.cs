@@ -122,6 +122,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", $"/api/admin/tailors/{AnyId}", "", AdminOnly },
         { "POST", $"/api/admin/tailors/{AnyId}/verify", "", AdminOnly },
         { "POST", $"/api/admin/tailors/{AnyId}/reject", """{"reason":"r"}""", AdminOnly },
+        { "GET", "/api/riders/available", "", CustomerOnly },
         { "GET", "/api/riders/me", "", RiderOnly },
         { "PUT", "/api/riders/me", RiderDetails, RiderOnly },
         { "POST", "/api/riders/me/documents", """{"type":"LicencePhoto","contentType":"image/jpeg"}""", RiderOnly },

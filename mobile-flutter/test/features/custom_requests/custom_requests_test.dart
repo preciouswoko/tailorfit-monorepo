@@ -258,6 +258,10 @@ class _FakeCheckoutRepository implements CheckoutRepository {
   }
 
   @override
+  Future<List<AvailableRider>> getAvailableRiders({String? city}) async =>
+      const [];
+
+  @override
   Future<FreeTripsBalance> getFreeTrips() async => const FreeTripsBalance(
         monthlyAllowance: 0,
         monthlyUsed: 0,

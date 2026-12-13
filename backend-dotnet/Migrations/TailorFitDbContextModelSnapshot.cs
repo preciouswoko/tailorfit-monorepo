@@ -393,6 +393,10 @@ namespace TailorFit.Api.Migrations
                     b.Property<int>("PickupCodeFailures")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PreferredRiderId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<bool>("ReturningToTailor")
                         .HasColumnType("boolean");
 
@@ -1793,6 +1797,10 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<DateTimeOffset>("PlacedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreferredRiderId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<long>("PriceMinor")
                         .HasColumnType("bigint");

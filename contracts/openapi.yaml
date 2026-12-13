@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.26.0
+  version: 1.27.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1044,6 +1044,7 @@ components:
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
+        preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider to offer delivery trips to first (Delivery only). Falls back automatically to nearest verified rider if offline, busy, or declined.' }
         acceptCancellationTerms:
           type: boolean
           description: >-
@@ -1177,7 +1178,19 @@ components:
             materialPickupAddress: { allOf: [{ $ref: '#/components/schemas/OrderAddress' }], nullable: true, description: Customer and rider and Admin only }
             charges: { allOf: [{ $ref: '#/components/schemas/OrderCharges' }], nullable: true, description: Customer and Admin only }
             deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
+            preferredRiderId: { type: string, nullable: true, description: 'Customer-chosen preferred rider offered trips first, if any' }
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
+    AvailableRiderSummary:
+      type: object
+      description: 'Public non-PII summary of a verified rider a customer may prefer at checkout. Never includes phone, email, plate, licence, documents, or live coordinates.'
+      required: [riderId, displayName, vehicleType, city, isOnline, completedTripsWithYou]
+      properties:
+        riderId: { type: string }
+        displayName: { type: string }
+        vehicleType: { type: string, enum: [Motorcycle, Bicycle, Car] }
+        city: { type: string }
+        isOnline: { type: boolean }
+        completedTripsWithYou: { type: integer, minimum: 0 }
     CustomRequestStatus:
       type: string
       enum: [Draft, Open, Awarded, Closed, Expired]
@@ -6115,3 +6128,19 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: Popup campaign not found }
+  /api/riders/available:
+    get:
+      summary: List verified, cleared riders a customer may prefer at checkout (Customer only, no PII or coordinates)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: city, in: query, schema: { type: string }, description: 'Optional city filter (case-insensitive)' }
+      responses:
+        '200':
+          description: Verified riders sorted by past trips with this customer first, then online status
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AvailableRiderSummary' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }

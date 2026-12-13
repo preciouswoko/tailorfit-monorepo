@@ -23,6 +23,7 @@ internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(l => l.Currency).HasMaxLength(3);
         builder.Property(l => l.RiderId).HasMaxLength(64);
         builder.Property(l => l.RiderUserId).HasMaxLength(64);
+        builder.Property(l => l.PreferredRiderId).HasMaxLength(16);
 
         // One open trip of each kind per order; cancelled or completed trips allow a new trip (for example after rework).
         builder.HasIndex(l => new { l.OrderId, l.Kind }).IsUnique().HasFilter("\"Status\" NOT IN ('Cancelled', 'Completed')");

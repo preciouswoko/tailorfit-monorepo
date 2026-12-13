@@ -105,6 +105,27 @@ class OrderAddress {
   }
 }
 
+/// Safe public summary of a verified rider that a customer may optionally
+/// choose as their preferred rider at checkout (NDPA-minimal: never contains
+/// phone, email, plate, licence or live coordinates).
+class AvailableRider {
+  final String riderId;
+  final String displayName;
+  final String vehicleType;
+  final String city;
+  final bool isOnline;
+  final int completedTripsWithYou;
+
+  const AvailableRider({
+    required this.riderId,
+    required this.displayName,
+    required this.vehicleType,
+    required this.city,
+    required this.isOnline,
+    required this.completedTripsWithYou,
+  });
+}
+
 /// Request payload for `POST /api/orders` and `POST /api/orders/quote`.
 class PlaceOrderRequest {
   final String? designId;
@@ -116,6 +137,7 @@ class PlaceOrderRequest {
   final DeliveryMethod deliveryMethod;
   final bool express;
   final bool acceptCancellationTerms;
+  final String? preferredRiderId;
 
   const PlaceOrderRequest({
     this.designId,
@@ -127,6 +149,7 @@ class PlaceOrderRequest {
     this.deliveryMethod = DeliveryMethod.delivery,
     this.express = false,
     required this.acceptCancellationTerms,
+    this.preferredRiderId,
   });
 
   Map<String, dynamic> toJson() {
@@ -134,6 +157,7 @@ class PlaceOrderRequest {
     final trimmedNotes = notes?.trim();
     final trimmedDesign = designId?.trim();
     final trimmedQuote = customQuoteId?.trim();
+    final trimmedPreferredRider = preferredRiderId?.trim();
     return <String, dynamic>{
       if (trimmedDesign != null && trimmedDesign.isNotEmpty)
         'designId': trimmedDesign,
@@ -148,6 +172,10 @@ class PlaceOrderRequest {
       'deliveryMethod': deliveryMethod.apiValue,
       'express': isSelfPickup ? false : express,
       'acceptCancellationTerms': acceptCancellationTerms,
+      if (!isSelfPickup &&
+          trimmedPreferredRider != null &&
+          trimmedPreferredRider.isNotEmpty)
+        'preferredRiderId': trimmedPreferredRider,
     };
   }
 }
@@ -360,6 +388,7 @@ class CustomerOrderDetail {
   final OrderAddress? materialPickupAddress;
   final OrderCharges? charges;
   final DateTime? cancellationTermsAcceptedAtUtc;
+  final String? preferredRiderId;
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
 
@@ -382,6 +411,7 @@ class CustomerOrderDetail {
     this.materialPickupAddress,
     this.charges,
     this.cancellationTermsAcceptedAtUtc,
+    this.preferredRiderId,
     required this.nextActions,
     required this.events,
   });
@@ -408,6 +438,7 @@ class CustomerOrderDetail {
       materialPickupAddress: materialPickupAddress,
       charges: charges,
       cancellationTermsAcceptedAtUtc: cancellationTermsAcceptedAtUtc,
+      preferredRiderId: preferredRiderId,
       nextActions: timeline.nextActions,
       events: timeline.events,
     );

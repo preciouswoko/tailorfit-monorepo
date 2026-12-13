@@ -4,6 +4,7 @@ using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Orders.Domain;
 using TailorFit.Modules.Pricing.Contracts;
+using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 
 namespace TailorFit.Modules.Orders.Application;
@@ -35,6 +36,9 @@ public interface IOrderQueries
 
     /// <summary>Every order matching the admin filters, most recently changed first, with its riders, untracked.</summary>
     Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default);
+
+    /// <summary>Number of completed orders for this customer grouped by assigned rider user id.</summary>
+    Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(string customerUserId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -90,7 +94,8 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             (order.Delivery?.Method ?? DeliveryMethod.Delivery).ToString(),
             order.CancellationTermsAcceptedAtUtc,
             order.CustomRequestId,
-            order.CustomQuoteId);
+            order.CustomQuoteId,
+            order.PreferredRiderId);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -138,6 +143,7 @@ public sealed class PlaceOrder(
     ICustomRequestRepository customRequests,
     IDesignCatalogue catalogue,
     ITailorDirectory tailors,
+    IRiderDirectory riders,
     IMeasurementSets measurementSets,
     IPricingRules pricing,
     IRoutePlanner routes,
@@ -162,7 +168,7 @@ public sealed class PlaceOrder(
         CustomRequestQuote? CustomQuote);
 
     private sealed record Prepared(
-        OrderSource Source, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot);
+        OrderSource Source, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot, string? PreferredRiderId);
 
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
@@ -170,7 +176,7 @@ public sealed class PlaceOrder(
         if (!request.AcceptCancellationTerms) return Error.Validation(OrderMessages.AcceptCancellationTerms);
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
-        var (source, delivery, pickup, quote, deliverySnapshot) = prepared.Value!;
+        var (source, delivery, pickup, quote, deliverySnapshot, preferredRiderId) = prepared.Value!;
 
         var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
         if (version is null) return Error.Validation("Choose one of your own measurement versions.");
@@ -190,7 +196,8 @@ public sealed class PlaceOrder(
             ToCharges(quote, delivery.CountryCode, deliverySnapshot.Trips),
             deliverySnapshot,
             source.CustomRequest?.Id,
-            source.CustomQuote?.Id),
+            source.CustomQuote?.Id,
+            preferredRiderId),
             now);
 
         if (source.CustomRequest is not null && source.CustomQuote is not null)
@@ -255,6 +262,16 @@ public sealed class PlaceOrder(
         if (method == DeliveryMethod.SelfPickup && request.Express)
             return Error.Validation("Express applies to rider delivery only.");
 
+        var preferredRiderId = string.IsNullOrWhiteSpace(request.PreferredRiderId) ? null : request.PreferredRiderId.Trim();
+        if (preferredRiderId is not null)
+        {
+            if (method == DeliveryMethod.SelfPickup)
+                return Error.Validation("preferredRiderId applies to rider delivery only.");
+            var preferredRider = await riders.FindAsync(preferredRiderId, ct);
+            if (preferredRider is not { IsVerified: true })
+                return Error.Validation("Choose a verified TailorFit rider, or leave preferredRiderId empty for automatic dispatch.");
+        }
+
         var sourceResult = hasDesign
             ? await ResolveDesignSourceAsync(request.DesignId!.Trim(), ct)
             : await ResolveQuoteSourceAsync(customerUserId, request.CustomQuoteId!.Trim(), ct);
@@ -303,7 +320,7 @@ public sealed class PlaceOrder(
         var snapshot = quote.Delivery is null
             ? OrderDelivery.SelfPickup(source.TailorLatitude, source.TailorLongitude)
             : ToSnapshot(quote.Delivery, request.Express, tailor, deliveryRoute!, pickupRoute);
-        return new Prepared(source, delivery, pickup, quote, snapshot);
+        return new Prepared(source, delivery, pickup, quote, snapshot, preferredRiderId);
     }
 
     private async Task<Result<OrderSource>> ResolveDesignSourceAsync(string designId, CancellationToken ct)
