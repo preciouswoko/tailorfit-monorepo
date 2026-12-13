@@ -231,7 +231,7 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
 
     public async Task<IReadOnlyList<string>> ListPastCompletionDateAsync(DateOnly before, int limit, CancellationToken ct = default) =>
         await db.Set<Order>().AsNoTracking()
-            .Where(o => MakingStages.Contains(o.Status) && o.CompletionDate < before && o.LateSinceUtc == null)
+            .Where(o => o.RemakeCount == 0 && MakingStages.Contains(o.Status) && o.CompletionDate < before && o.LateSinceUtc == null)
             .Where(o => o.Extension == null || o.Extension.Status != ExtensionStatus.Pending)
             .OrderBy(o => o.CompletionDate).ThenBy(o => o.Id)
             .Take(limit)

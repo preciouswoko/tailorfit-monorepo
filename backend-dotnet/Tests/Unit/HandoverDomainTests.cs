@@ -148,4 +148,35 @@ public class HandoverDomainTests
         Assert.False(HandoverCode.Matches("0042", "00420"));
         Assert.False(HandoverCode.Matches("0042", null));
     }
+
+    [Fact]
+    public void Returning_to_tailor_rotates_dropoff_code_and_clears_customer_door_lockout()
+    {
+        var leg = AssignedLeg(LegKind.Delivery);
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, Photo(leg, HandoverStage.Pickup), null, null, Now).Result);
+
+        // Customer has the drop-off code; trigger wrong-code lockout at the customer's door.
+        var dropoffPhoto = Photo(leg, HandoverStage.Dropoff);
+        for (var i = 0; i < DeliveryLeg.MaxHandoverAttempts; i++)
+            leg.RecordHandover(HandoverStage.Dropoff, "USR-1", Other(leg.DropoffCode), dropoffPhoto, null, null, Now);
+        Assert.NotNull(leg.HandoverLockedUntilUtc);
+
+        // One more failure counter check: capture the code the customer could read right before the rider marks them unavailable.
+        var codeVisibleToCustomer = leg.DropoffCode;
+        Assert.Equal(codeVisibleToCustomer, leg.CodeFor(HandoverParty.Customer));
+
+        Assert.True(leg.CustomerUnavailable(Now));
+        Assert.True(leg.ReturningToTailor);
+        Assert.NotEqual(codeVisibleToCustomer, leg.DropoffCode);
+        Assert.NotEqual(leg.PickupCode, leg.DropoffCode);
+        Assert.Null(leg.CodeFor(HandoverParty.Customer));
+        Assert.Equal(leg.DropoffCode, leg.CodeFor(HandoverParty.Tailor));
+        Assert.Equal(0, leg.DropoffCodeFailures);
+        Assert.Null(leg.HandoverLockedUntilUtc);
+
+        // The tailor can immediately confirm the return drop-off with the fresh code without waiting out the customer lockout.
+        Assert.Equal(HandoverResult.Verified,
+            leg.RecordHandover(HandoverStage.Dropoff, "USR-1", leg.DropoffCode, dropoffPhoto, null, null, Now).Result);
+    }
 }

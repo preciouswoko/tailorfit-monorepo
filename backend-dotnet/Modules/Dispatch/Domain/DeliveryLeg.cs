@@ -427,10 +427,15 @@ public sealed class DeliveryLeg
         }
 
         // Garment run with the garment on board: back to the tailor's workshop.
+        // Rotate the drop-off code and clear any prior door lockout so the customer's previously visible code cannot be reused.
         ReturningToTailor = true;
         ToLatitude = FromLatitude;
         ToLongitude = FromLongitude;
         ToArea = FromArea;
+        var previousDropoff = DropoffCode;
+        do { DropoffCode = HandoverCode.NewUnlike(PickupCode); } while (DropoffCode == previousDropoff);
+        DropoffCodeFailures = 0;
+        HandoverLockedUntilUtc = null;
         return true;
     }
 

@@ -128,4 +128,36 @@ public class OrderExceptionTests
         Assert.Equal(ExtensionStatus.Lapsed, order.Extension!.Status);
         Assert.Equal(Today.AddDays(3), order.CompletionDate);
     }
+
+    [Fact]
+    public void A_remake_after_the_original_completion_date_is_never_marked_late_or_cancellable_for_late_tailor()
+    {
+        // Case 1: on-time tailor finishes, customer asks for a remake after CompletionDate has passed.
+        var onTime = Making(Today.AddDays(1));
+        foreach (var to in new[] { OrderStatus.Sewing, OrderStatus.FittingQC, OrderStatus.ReadyForPickup })
+            Assert.Null(onTime.Apply(to, OrderActor.Tailor, "tlr", null, Now));
+        Assert.Null(onTime.Apply(OrderStatus.OutForDelivery, OrderActor.System, null, null, Now));
+        Assert.Null(onTime.Apply(OrderStatus.Delivered, OrderActor.System, null, null, Now));
+
+        var afterDue = Now.AddDays(2);
+        Assert.Null(onTime.Apply(OrderStatus.Rework, OrderActor.Customer, "cus", "Take in the waist", afterDue));
+        Assert.Null(onTime.Apply(OrderStatus.Sewing, OrderActor.Tailor, "tlr", null, afterDue));
+        Assert.False(onTime.IsOverdue(afterDue.AddDays(3)));
+        Assert.False(onTime.MarkLate(afterDue.AddDays(3)));
+        Assert.DoesNotContain(OrderStatus.Cancelled, OrderTransitions.NextFor(onTime, OrderActor.Customer));
+
+        // Case 2: previously late order where customer waited and later asks for a remake.
+        var waited = Making(Today.AddDays(-3));
+        Assert.True(waited.MarkLate(Now));
+        Assert.NotNull(waited.LateSinceUtc);
+        foreach (var to in new[] { OrderStatus.Sewing, OrderStatus.FittingQC, OrderStatus.ReadyForPickup })
+            Assert.Null(waited.Apply(to, OrderActor.Tailor, "tlr", null, Now));
+        Assert.Null(waited.LateSinceUtc);
+        Assert.Null(waited.Apply(OrderStatus.OutForDelivery, OrderActor.System, null, null, Now));
+        Assert.Null(waited.Apply(OrderStatus.Delivered, OrderActor.System, null, null, Now));
+        Assert.Null(waited.Apply(OrderStatus.Rework, OrderActor.Customer, "cus", "Adjust hem", Now.AddDays(1)));
+        Assert.Null(waited.Apply(OrderStatus.Sewing, OrderActor.Tailor, "tlr", null, Now.AddDays(1)));
+        Assert.False(waited.MarkLate(Now.AddDays(5)));
+        Assert.DoesNotContain(OrderStatus.Cancelled, OrderTransitions.NextFor(waited, OrderActor.Customer));
+    }
 }

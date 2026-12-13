@@ -210,6 +210,7 @@ public sealed class Order
 
         if (to == OrderStatus.Rework) RemakeCount++;
         if (to == OrderStatus.Delivered) DeliveredAtUtc = now;
+        if (to is OrderStatus.ReadyForPickup or OrderStatus.Delivered or OrderStatus.Rework) LateSinceUtc = null;
         if (to == OrderStatus.Cancelled && actor == OrderActor.Customer && IsBeingMade(Status)) CancelledForLateTailor = true;
         // A request nobody answered lapses once the tailor has finished: the date no longer matters.
         if (Extension is { Status: ExtensionStatus.Pending } && !IsBeingMade(to) && to != OrderStatus.Disputed)
@@ -265,11 +266,12 @@ public sealed class Order
     }
 
     /// <summary>
-    /// True once the final agreed date and <see cref="LateGrace"/> have passed while the garment is still being made and
-    /// no extension request is waiting for the customer.
+    /// True once the final agreed date and <see cref="LateGrace"/> have passed while the original garment is still
+    /// being made and no extension request is waiting for the customer. Remakes are excluded because
+    /// <see cref="CompletionDate"/> records the initial delivery deadline.
     /// </summary>
     public bool IsOverdue(DateTimeOffset now) =>
-        IsBeingMade(Status) && CompletionDate is { } date && Extension?.Status != ExtensionStatus.Pending
+        RemakeCount == 0 && IsBeingMade(Status) && CompletionDate is { } date && Extension?.Status != ExtensionStatus.Pending
         && now >= new DateTimeOffset(date.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) + LateGrace;
 
     /// <summary>Marks the order late; true only the first time, so everyone is told once.</summary>
