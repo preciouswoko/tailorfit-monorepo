@@ -32,6 +32,7 @@ public static class TailorsModule
         services.AddScoped<GetTailorForReview>();
         services.AddScoped<VerifyTailor>();
         services.AddScoped<RejectTailor>();
+        services.AddScoped<AdminTailorUploads>();
 
         services.AddScoped<IDesignRepository, DesignRepository>();
         services.AddScoped<IDesignCatalogue, DesignCatalogue>();
