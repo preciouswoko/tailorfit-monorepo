@@ -126,9 +126,9 @@ public sealed class TailorProfile
     public bool HasRoomFor(KycDocumentType type) =>
         _kycDocuments.Count(d => d.Type == type) < KycRules.MaxDocumentsOf(type);
 
-    public KycDocument AddKycDocument(KycDocumentType type, string contentType, DateTimeOffset now)
+    public KycDocument AddKycDocument(KycDocumentType type, string contentType, DateTimeOffset now, bool allowAnyStatus = false)
     {
-        if (!CanEditKyc) throw new InvalidOperationException($"KYC documents are locked while {Status}.");
+        if (!allowAnyStatus && !CanEditKyc) throw new InvalidOperationException($"KYC documents are locked while {Status}.");
         if (!HasRoomFor(type)) throw new InvalidOperationException($"At most {KycRules.MaxDocumentsOf(type)} {type} documents.");
 
         var document = KycDocument.Create(Id, type, contentType, now);
@@ -137,9 +137,9 @@ public sealed class TailorProfile
         return document;
     }
 
-    public KycDocument? RemoveKycDocument(string documentId, DateTimeOffset now)
+    public KycDocument? RemoveKycDocument(string documentId, DateTimeOffset now, bool allowAnyStatus = false)
     {
-        if (!CanEditKyc) throw new InvalidOperationException($"KYC documents are locked while {Status}.");
+        if (!allowAnyStatus && !CanEditKyc) throw new InvalidOperationException($"KYC documents are locked while {Status}.");
 
         var document = _kycDocuments.FirstOrDefault(d => d.Id == documentId);
         if (document is null) return null;

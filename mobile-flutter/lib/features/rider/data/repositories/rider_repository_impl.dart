@@ -125,4 +125,11 @@ class RiderRepositoryImpl implements RiderRepository {
         subject: subject,
         description: description,
       );
+
+  @override
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  }) =>
+      _remote.raiseOrderDispute(orderId: orderId, reason: reason);
 }

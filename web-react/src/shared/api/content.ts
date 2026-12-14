@@ -1,6 +1,8 @@
 import { apiRequest } from './client';
 
 export type PopupAudience = 'All' | 'Customer' | 'Tailor' | 'Rider' | 'SpecificUsers';
+export type PopupKind = 'Graphic' | 'Questionnaire';
+export type PopupQuestionKind = 'SingleChoice' | 'MultipleChoice' | 'Rating' | 'Text';
 
 export interface ContentUploadUrlResponse {
   objectKey: string;
@@ -29,11 +31,54 @@ export interface SaveOnboardingSlideRequest {
   isActive: boolean;
 }
 
+export interface PopupQuestionItem {
+  id: string;
+  prompt: string;
+  kind: PopupQuestionKind;
+  options: string[];
+  required: boolean;
+}
+
+export interface PopupAnswerItem {
+  questionId: string;
+  selectedOptions?: string[] | null;
+  ratingValue?: number | null;
+  textValue?: string | null;
+}
+
+export interface PopupQuestionAggregate {
+  questionId: string;
+  prompt: string;
+  kind: PopupQuestionKind;
+  totalAnswers: number;
+  optionCounts: Record<string, number>;
+  averageRating: number | null;
+  sampleTextAnswers: string[];
+}
+
+export interface PopupResponseEntry {
+  responseId: string;
+  userId: string;
+  userRole: string;
+  answers: PopupAnswerItem[];
+  submittedAtUtc: string;
+}
+
+export interface PopupResponsesSummary {
+  popupId: string;
+  name: string;
+  totalResponses: number;
+  questions: PopupQuestionAggregate[];
+  responses: PopupResponseEntry[];
+}
+
 export interface PopupCampaignItem {
   popupId: string;
   name: string;
+  kind: PopupKind;
   imageUrl: string | null;
   imageObjectKey: string | null;
+  questions: PopupQuestionItem[] | null;
   targetAudience: PopupAudience;
   targetUserIds: string[];
   title: string | null;
@@ -44,13 +89,16 @@ export interface PopupCampaignItem {
   endsAtUtc: string | null;
   isActive: boolean;
   dismissalCount: number;
+  responseCount: number;
   createdAtUtc: string;
   updatedAtUtc: string;
 }
 
 export interface SavePopupCampaignRequest {
   name: string;
-  imageObjectKey: string;
+  kind?: PopupKind;
+  imageObjectKey?: string | null;
+  questions?: PopupQuestionItem[] | null;
   targetAudience: PopupAudience;
   targetUserIds?: string[];
   title?: string | null;
@@ -98,6 +146,10 @@ export function deleteOnboardingSlide(slideId: string): Promise<void> {
 
 export function fetchPopupCampaigns(): Promise<PopupCampaignItem[]> {
   return apiRequest<PopupCampaignItem[]>('/api/admin/content/popups');
+}
+
+export function fetchPopupResponses(popupId: string): Promise<PopupResponsesSummary> {
+  return apiRequest<PopupResponsesSummary>(`/api/admin/content/popups/${encodeURIComponent(popupId)}/responses`);
 }
 
 export function requestPopupUploadUrl(contentType: string): Promise<ContentUploadUrlResponse> {

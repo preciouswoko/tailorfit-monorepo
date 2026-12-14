@@ -61,7 +61,7 @@ public class OrderTransitionTests
             case (OrderStatus.Disputed, OrderStatus.Sewing): return [A]; // resumes where it stopped
         }
         // System: a lost or damaged item claim (T29). A late order's customer cancel is covered by its own test.
-        if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, A, S];
+        if (Funded.Contains(from) && to == OrderStatus.Disputed) return [C, T, R, A, S];
         if (Funded.Contains(from) && to == OrderStatus.Cancelled && !OrderStatuses.TailorHasFabric(from)) return [A];
         return [];
     }
@@ -120,7 +120,7 @@ public class OrderTransitionTests
         var ready = OrderAt(OrderStatus.ReadyForPickup, riderTrips: true);
         ready.AddRider("rdr", Now);
         Assert.Equal(OrderRefusalKind.NotAllowed, ready.Apply(OrderStatus.OutForDelivery, R, "rdr", null, Now)!.Kind);
-        Assert.Empty(OrderTransitions.NextFor(ready, R));
+        Assert.Equal([OrderStatus.Disputed], OrderTransitions.NextFor(ready, R));
         Assert.Null(ready.Apply(OrderStatus.OutForDelivery, S, null, null, Now));
         Assert.Null(ready.Apply(OrderStatus.Delivered, S, null, null, Now));
     }
@@ -216,7 +216,7 @@ public class OrderTransitionTests
 
         Assert.Equal([OrderStatus.Completed, OrderStatus.Disputed, OrderStatus.Rework], OrderTransitions.NextFor(order, C).OrderBy(s => s));
         Assert.Equal([OrderStatus.Disputed], OrderTransitions.NextFor(order, T));
-        Assert.Empty(OrderTransitions.NextFor(order, R));
+        Assert.Equal([OrderStatus.Disputed], OrderTransitions.NextFor(order, R));
     }
 
     /// <summary>An order already at a state, built by setting its private fields (the table, not the path, is under test).</summary>

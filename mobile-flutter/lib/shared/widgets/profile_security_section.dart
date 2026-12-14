@@ -162,6 +162,27 @@ class ProfileSecuritySection extends ConsumerWidget {
                   onTap: () => context.push('/profile/privacy'),
                 ),
               ),
+              const SizedBox(height: 20),
+              Text(
+                'Help & Support',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  key: const Key('profile_support_tile'),
+                  leading: const Icon(
+                    Icons.support_agent_outlined,
+                    color: AppColors.oxblood,
+                  ),
+                  title: const Text('Help, Support & Disputes'),
+                  subtitle: const Text(
+                    'Contact TailorFit support, track tickets, or raise an order dispute',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/support'),
+                ),
+              ),
               if (footer != null) ...[
                 const SizedBox(height: 20),
                 footer!,

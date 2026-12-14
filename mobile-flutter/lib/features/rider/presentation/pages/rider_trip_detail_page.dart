@@ -132,6 +132,33 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
     }
   }
 
+  Future<void> _raiseOrderDispute() async {
+    final reason = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _RiderDisputeDialog(),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await ref
+          .read(riderTripDetailControllerProvider(widget.tripId).notifier)
+          .raiseOrderDispute(reason: reason);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Order dispute raised. Support has paused the order for review.',
+          ),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(riderTripDetailControllerProvider(widget.tripId));
@@ -315,6 +342,20 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
             icon: const Icon(Icons.flag_outlined, size: 18),
             label: const Text('Report an issue'),
           ),
+          if (trip.isAssigned) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('rider_raise_dispute_button'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.oxblood,
+                side: const BorderSide(color: AppColors.oxblood),
+                minimumSize: const Size(double.infinity, 48),
+              ),
+              onPressed: _raiseOrderDispute,
+              icon: const Icon(Icons.gavel_outlined, size: 18),
+              label: const Text('Raise order dispute'),
+            ),
+          ],
         ],
       ),
     );
@@ -612,6 +653,77 @@ class _ReportIssueDialogState extends State<_ReportIssueDialog> {
             ));
           },
           child: const Text('Send report'),
+        ),
+      ],
+    );
+  }
+}
+
+class _RiderDisputeDialog extends StatefulWidget {
+  const _RiderDisputeDialog();
+
+  @override
+  State<_RiderDisputeDialog> createState() => _RiderDisputeDialogState();
+}
+
+class _RiderDisputeDialogState extends State<_RiderDisputeDialog> {
+  final _reasonCtrl = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Raise order dispute'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This pauses the order and alerts TailorFit Support to review the handover or item issue.',
+              style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('rider_dispute_reason_field'),
+              controller: _reasonCtrl,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: InputDecoration(
+                labelText: 'Dispute reason',
+                hintText: 'Describe what went wrong at pickup or drop-off',
+                errorText: _errorText,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('confirm_rider_dispute_button'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.error,
+            foregroundColor: AppColors.ivory,
+          ),
+          onPressed: () {
+            final reason = _reasonCtrl.text.trim();
+            if (reason.isEmpty) {
+              setState(() => _errorText = 'Please enter a reason.');
+              return;
+            }
+            Navigator.of(context).pop(reason);
+          },
+          child: const Text('Raise dispute'),
         ),
       ],
     );

@@ -38,6 +38,7 @@ const ACTIONS = [
   'support.ticket_resolved',
   'tailor.verified',
   'tailor.rejected',
+  'tailor.admin_upload',
   'tailors.matching_settings_changed',
   'rider.verified',
   'rider.rejected',

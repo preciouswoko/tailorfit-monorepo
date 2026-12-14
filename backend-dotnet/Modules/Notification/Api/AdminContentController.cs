@@ -77,4 +77,11 @@ public sealed class AdminContentController(
         var result = await popups.DeleteAsync(User.UserId()!, popupId, ct);
         return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
     }
+
+    [HttpGet("popups/{popupId}/responses")]
+    public async Task<IActionResult> ListPopupResponses(string popupId, CancellationToken ct)
+    {
+        var result = await popups.GetResponsesAsync(popupId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
 }

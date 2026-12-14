@@ -18,7 +18,9 @@ public sealed record OrderTransitionRule(
 public static class OrderTransitions
 {
     // System: a lost or damaged item claim puts the order on hold for an admin (T29).
-    private static readonly OrderActor[] DisputeParties = [OrderActor.Customer, OrderActor.Tailor, OrderActor.Admin, OrderActor.System];
+    // Rider: assigned riders can also formally raise a dispute during pickup or delivery (T35).
+    private static readonly OrderActor[] DisputeParties =
+        [OrderActor.Customer, OrderActor.Tailor, OrderActor.Rider, OrderActor.Admin, OrderActor.System];
 
     public static readonly IReadOnlyList<OrderTransitionRule> Rules = Build();
 

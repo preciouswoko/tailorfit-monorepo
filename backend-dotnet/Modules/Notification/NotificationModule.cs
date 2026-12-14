@@ -30,6 +30,7 @@ public static class NotificationModule
         services.AddScoped<GetPublicOnboardingSlides>();
         services.AddScoped<GetMyActivePopups>();
         services.AddScoped<DismissPopup>();
+        services.AddScoped<SubmitPopupResponse>();
         services.AddScoped<ManageOnboardingSlides>();
         services.AddScoped<ManagePopupCampaigns>();
         return services;

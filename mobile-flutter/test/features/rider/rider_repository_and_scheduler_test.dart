@@ -893,4 +893,10 @@ class _BinderTestRiderRepo implements RiderRepository {
     required String subject,
     required String description,
   }) async {}
+
+  @override
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  }) async {}
 }
