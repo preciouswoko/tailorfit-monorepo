@@ -1,4 +1,5 @@
 import '../../../measure/data/models/measurement_models.dart';
+import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../tailor_orders/data/models/tailor_order_models.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/checkout_entities.dart';
@@ -120,6 +121,9 @@ abstract final class CheckoutModels {
       measurements = OrderMeasurements(
         versionId: m['versionId']?.toString() ?? '',
         setId: m['setId']?.toString() ?? '',
+        setName: m['setName']?.toString(),
+        relationship:
+            MeasurementRelationship.tryFromApi(m['relationship']?.toString()),
         number: (m['number'] as num?)?.toInt() ?? 1,
         isEstimate: m['isEstimate'] as bool? ?? false,
         values: MeasurementModels.parseMeasurementValues(rawValues),

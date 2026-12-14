@@ -48,12 +48,14 @@ class MeasurementRemoteDatasource {
 
   Future<MeasurementSet> createSet({
     String? name,
+    MeasurementRelationship relationship = MeasurementRelationship.self,
     required MeasurementValues values,
     String? notes,
   }) async {
     try {
       final body = <String, dynamic>{
         'values': values.toJson(),
+        'relationship': relationship.apiValue,
       };
       if (name != null && name.trim().isNotEmpty) {
         body['name'] = name.trim();
@@ -64,6 +66,26 @@ class MeasurementRemoteDatasource {
 
       final response = await _apiDio.post<Map<String, dynamic>>(
         ApiPaths.measurementSets,
+        data: body,
+      );
+      return MeasurementModels.parseSet(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<MeasurementSet> updateSet({
+    required String setId,
+    String? name,
+    MeasurementRelationship? relationship,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+        if (relationship != null) 'relationship': relationship.apiValue,
+      };
+      final response = await _apiDio.patch<Map<String, dynamic>>(
+        ApiPaths.measurementSet(setId),
         data: body,
       );
       return MeasurementModels.parseSet(response.data ?? const {});
@@ -148,6 +170,9 @@ class MeasurementRemoteDatasource {
   Future<CreateScanUploadUrls> createScan({
     required double heightCm,
     double? weightKg,
+    String? targetSetId,
+    String? targetName,
+    MeasurementRelationship? targetRelationship,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -155,6 +180,17 @@ class MeasurementRemoteDatasource {
       };
       if (weightKg != null) {
         body['weightKg'] = MeasurementUnit.roundOneDecimal(weightKg);
+      }
+      final trimmedSetId = targetSetId?.trim();
+      if (trimmedSetId != null && trimmedSetId.isNotEmpty) {
+        body['targetSetId'] = trimmedSetId;
+      }
+      final trimmedName = targetName?.trim();
+      if (trimmedName != null && trimmedName.isNotEmpty) {
+        body['targetName'] = trimmedName;
+      }
+      if (targetRelationship != null) {
+        body['targetRelationship'] = targetRelationship.apiValue;
       }
 
       final response = await _apiDio.post<Map<String, dynamic>>(

@@ -19,7 +19,9 @@ import '../widgets/estimate_badge.dart';
 import '../widgets/unit_toggle.dart';
 
 class QuickScanPage extends ConsumerStatefulWidget {
-  const QuickScanPage({super.key});
+  final MeasurementSetSummary? initialTargetSet;
+
+  const QuickScanPage({super.key, this.initialTargetSet});
 
   @override
   ConsumerState<QuickScanPage> createState() => _QuickScanPageState();
@@ -28,6 +30,12 @@ class QuickScanPage extends ConsumerStatefulWidget {
 class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
+  final _newProfileNameController = TextEditingController();
+
+  bool _creatingNewProfile = false;
+  String? _selectedTargetSetId;
+  MeasurementRelationship _newProfileRelationship = MeasurementRelationship.spouse;
+  bool _initialTargetApplied = false;
 
   CameraController? _cameraController;
   List<CameraDescription> _availableCameras = const [];
@@ -137,9 +145,39 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialTargetSet;
+    if (initial != null) {
+      _selectedTargetSetId = initial.setId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _initialTargetApplied = true;
+        ref.read(quickScanControllerProvider.notifier).setTargetProfile(
+              setId: initial.setId,
+            );
+      });
+    }
+  }
+
+  void _syncTargetProfile() {
+    final notifier = ref.read(quickScanControllerProvider.notifier);
+    if (_creatingNewProfile) {
+      final rawName = _newProfileNameController.text.trim();
+      notifier.setTargetProfile(
+        name: rawName.isEmpty ? _newProfileRelationship.defaultName : rawName,
+        relationship: _newProfileRelationship,
+      );
+    } else {
+      notifier.setTargetProfile(setId: _selectedTargetSetId);
+    }
+  }
+
+  @override
   void dispose() {
     _heightController.dispose();
     _weightController.dispose();
+    _newProfileNameController.dispose();
     _cameraController?.dispose();
     super.dispose();
   }
@@ -221,8 +259,20 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     final state = ref.watch(quickScanControllerProvider);
     final unit = ref.watch(measurementUnitProvider);
     final quota = ref.watch(scanQuotaProvider).valueOrNull;
+    final savedSets = ref.watch(measurementSetsProvider).valueOrNull ?? const [];
     final premiumAvailable =
         ref.watch(premiumStatusProvider).valueOrNull?.available ?? false;
+
+    if (!_initialTargetApplied &&
+        !_creatingNewProfile &&
+        _selectedTargetSetId == null &&
+        savedSets.isNotEmpty) {
+      _initialTargetApplied = true;
+      _selectedTargetSetId = savedSets.first.setId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncTargetProfile();
+      });
+    }
 
     ref.listen<QuickScanState>(quickScanControllerProvider, (prev, next) {
       final becameFailed =
@@ -297,6 +347,30 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             state: state,
             unit: unit,
             quota: quota,
+            savedSets: savedSets,
+            creatingNewProfile: _creatingNewProfile,
+            selectedTargetSetId: _selectedTargetSetId,
+            newProfileRelationship: _newProfileRelationship,
+            newProfileNameController: _newProfileNameController,
+            onSelectExistingTarget: (setId) {
+              setState(() {
+                _creatingNewProfile = false;
+                _selectedTargetSetId = setId;
+              });
+              _syncTargetProfile();
+            },
+            onSelectNewProfile: () {
+              setState(() {
+                _creatingNewProfile = true;
+                _selectedTargetSetId = null;
+              });
+              _syncTargetProfile();
+            },
+            onNewProfileRelationshipChanged: (rel) {
+              setState(() => _newProfileRelationship = rel);
+              _syncTargetProfile();
+            },
+            onNewProfileNameChanged: _syncTargetProfile,
             premiumAvailable: premiumAvailable,
             onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
             onEnterManually: _openManualEntryFromLimit,
@@ -316,6 +390,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             onCaptureFront: () => _capturePose(ScanPhotoPose.front),
             onCaptureSide: () => _capturePose(ScanPhotoPose.side),
             onSubmit: () {
+              _syncTargetProfile();
               _syncBodyMetrics(unit);
               ref.read(quickScanControllerProvider.notifier).submitScan();
             },
@@ -378,6 +453,15 @@ class _CaptureBody extends StatelessWidget {
   final MeasurementUnit unit;
   final ScanQuota? quota;
   final bool premiumAvailable;
+  final List<MeasurementSetSummary> savedSets;
+  final bool creatingNewProfile;
+  final String? selectedTargetSetId;
+  final MeasurementRelationship newProfileRelationship;
+  final TextEditingController newProfileNameController;
+  final ValueChanged<String> onSelectExistingTarget;
+  final VoidCallback onSelectNewProfile;
+  final ValueChanged<MeasurementRelationship> onNewProfileRelationshipChanged;
+  final VoidCallback onNewProfileNameChanged;
   final VoidCallback? onUpgrade;
   final VoidCallback onEnterManually;
   final TextEditingController heightController;
@@ -400,6 +484,15 @@ class _CaptureBody extends StatelessWidget {
     required this.state,
     required this.unit,
     this.quota,
+    required this.savedSets,
+    required this.creatingNewProfile,
+    required this.selectedTargetSetId,
+    required this.newProfileRelationship,
+    required this.newProfileNameController,
+    required this.onSelectExistingTarget,
+    required this.onSelectNewProfile,
+    required this.onNewProfileRelationshipChanged,
+    required this.onNewProfileNameChanged,
     required this.premiumAvailable,
     required this.onUpgrade,
     required this.onEnterManually,
@@ -446,13 +539,117 @@ class _CaptureBody extends StatelessWidget {
         const EstimateDisclaimerBanner(),
         const SizedBox(height: 16),
         Card(
+          key: const Key('scan_target_card'),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '1. Your Height',
+                  'Who are you scanning?',
+                  style: AppTextStyles.heading(fontSize: 18),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Save this scan to your own profile or create one for a spouse, child, or parent.',
+                  style: AppTextStyles.body(
+                    fontSize: 12.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in savedSets)
+                      ChoiceChip(
+                        key: Key('scan_target_set_${s.setId}'),
+                        selected:
+                            !creatingNewProfile && selectedTargetSetId == s.setId,
+                        selectedColor: AppColors.oxblood,
+                        backgroundColor: AppColors.ivory,
+                        label: Text(
+                          '${s.name} (${s.relationship.label})',
+                          style: AppTextStyles.label(
+                            fontSize: 12.5,
+                            color: (!creatingNewProfile &&
+                                    selectedTargetSetId == s.setId)
+                                ? AppColors.ivory
+                                : AppColors.ink,
+                          ),
+                        ),
+                        onSelected: (_) => onSelectExistingTarget(s.setId),
+                      ),
+                    ChoiceChip(
+                      key: const Key('scan_target_new_family'),
+                      selected: creatingNewProfile,
+                      selectedColor: AppColors.oxblood,
+                      backgroundColor: AppColors.ivory,
+                      label: Text(
+                        '+ New family profile',
+                        style: AppTextStyles.label(
+                          fontSize: 12.5,
+                          color: creatingNewProfile
+                              ? AppColors.ivory
+                              : AppColors.oxblood,
+                        ),
+                      ),
+                      onSelected: (_) => onSelectNewProfile(),
+                    ),
+                  ],
+                ),
+                if (creatingNewProfile) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final rel in MeasurementRelationship.values)
+                        ChoiceChip(
+                          key: Key('scan_new_rel_${rel.apiValue}'),
+                          selected: newProfileRelationship == rel,
+                          selectedColor: AppColors.oxblood,
+                          backgroundColor: AppColors.ivory,
+                          label: Text(
+                            rel.label,
+                            style: AppTextStyles.label(
+                              fontSize: 12,
+                              color: newProfileRelationship == rel
+                                  ? AppColors.ivory
+                                  : AppColors.ink,
+                            ),
+                          ),
+                          onSelected: (_) =>
+                              onNewProfileRelationshipChanged(rel),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('scan_new_profile_name_field'),
+                    controller: newProfileNameController,
+                    maxLength: 60,
+                    onChanged: (_) => onNewProfileNameChanged(),
+                    decoration: InputDecoration(
+                      labelText: 'Profile Name (optional)',
+                      hintText: newProfileRelationship.defaultName,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '1. Height (60–250 cm)',
                   style: AppTextStyles.heading(fontSize: 18),
                 ),
                 const SizedBox(height: 10),

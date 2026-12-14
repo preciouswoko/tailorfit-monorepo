@@ -846,7 +846,9 @@ class _MeasurementSheetCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Version ${measurements.number}',
+                        measurements.recipientLabel != null
+                            ? 'For: ${measurements.recipientLabel} · Version ${measurements.number}'
+                            : 'Version ${measurements.number}',
                         style: AppTextStyles.body(
                           fontSize: 12.5,
                           color: AppColors.muted,

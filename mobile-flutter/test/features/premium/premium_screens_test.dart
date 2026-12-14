@@ -201,6 +201,9 @@ class _FakeScanRepo implements ScanRepository {
   Future<CreateScanUploadUrls> createScan({
     required double heightCm,
     double? weightKg,
+    String? targetSetId,
+    String? targetName,
+    MeasurementRelationship? targetRelationship,
   }) async {
     if (createScanError != null) throw createScanError!;
     return const CreateScanUploadUrls(

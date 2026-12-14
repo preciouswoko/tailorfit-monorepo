@@ -219,6 +219,7 @@ void main() {
       expect(created.setId, 'set-new');
       expect(captured.last.data, {
         'values': {'chestCm': 101.6},
+        'relationship': 'Self',
         'name': 'Agbada Fit',
       });
 

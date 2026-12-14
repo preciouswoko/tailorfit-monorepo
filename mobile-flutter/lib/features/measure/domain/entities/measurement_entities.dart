@@ -304,6 +304,43 @@ class MeasurementValues {
   }
 }
 
+enum MeasurementRelationship {
+  self('Self', 'Me', 'My measurements'),
+  spouse('Spouse', 'Spouse', 'My spouse'),
+  child('Child', 'Child', 'My child'),
+  parent('Parent', 'Parent', 'My parent'),
+  other('Other', 'Other', 'Family member');
+
+  final String apiValue;
+  final String label;
+  final String defaultName;
+  const MeasurementRelationship(this.apiValue, this.label, this.defaultName);
+
+  static const int childRetakeDays = 90;
+
+  int retakeIntervalDays(int globalIntervalDays) {
+    if (this == MeasurementRelationship.child) {
+      return globalIntervalDays < childRetakeDays
+          ? globalIntervalDays
+          : childRetakeDays;
+    }
+    return globalIntervalDays;
+  }
+
+  static MeasurementRelationship fromApi(String? raw) {
+    return tryFromApi(raw) ?? MeasurementRelationship.self;
+  }
+
+  static MeasurementRelationship? tryFromApi(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final lower = raw.trim().toLowerCase();
+    for (final r in values) {
+      if (r.apiValue.toLowerCase() == lower) return r;
+    }
+    return null;
+  }
+}
+
 enum MeasurementSource {
   manual('Manual', 'Manual'),
   scan('Scan', 'Quick Scan (Estimate)'),
@@ -364,6 +401,7 @@ class MeasurementVersionSummary {
 class MeasurementSetSummary {
   final String setId;
   final String name;
+  final MeasurementRelationship relationship;
   final MeasurementVersion current;
   final int versionCount;
   final DateTime updatedAtUtc;
@@ -371,15 +409,23 @@ class MeasurementSetSummary {
   const MeasurementSetSummary({
     required this.setId,
     required this.name,
+    this.relationship = MeasurementRelationship.self,
     required this.current,
     required this.versionCount,
     required this.updatedAtUtc,
   });
+
+  bool isOverdue({int globalIntervalDays = 180, DateTime? now}) {
+    final reference = (now ?? DateTime.now()).toUtc();
+    final days = relationship.retakeIntervalDays(globalIntervalDays);
+    return reference.difference(updatedAtUtc.toUtc()).inDays >= days;
+  }
 }
 
 class MeasurementSet {
   final String setId;
   final String name;
+  final MeasurementRelationship relationship;
   final MeasurementVersion current;
   final List<MeasurementVersionSummary> versions;
   final DateTime createdAtUtc;
@@ -388,6 +434,7 @@ class MeasurementSet {
   const MeasurementSet({
     required this.setId,
     required this.name,
+    this.relationship = MeasurementRelationship.self,
     required this.current,
     required this.versions,
     required this.createdAtUtc,

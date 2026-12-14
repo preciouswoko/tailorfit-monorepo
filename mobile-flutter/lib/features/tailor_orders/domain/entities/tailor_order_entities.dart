@@ -195,6 +195,8 @@ class OrderEvent {
 class OrderMeasurements {
   final String versionId;
   final String setId;
+  final String? setName;
+  final MeasurementRelationship? relationship;
   final int number;
   final bool isEstimate;
   final MeasurementValues values;
@@ -203,11 +205,24 @@ class OrderMeasurements {
   const OrderMeasurements({
     required this.versionId,
     required this.setId,
+    this.setName,
+    this.relationship,
     required this.number,
     required this.isEstimate,
     required this.values,
     this.notes,
   });
+
+  String? get recipientLabel {
+    final trimmed = setName?.trim();
+    if ((trimmed == null || trimmed.isEmpty) && relationship == null) {
+      return null;
+    }
+    if (trimmed != null && trimmed.isNotEmpty && relationship != null) {
+      return '$trimmed (${relationship!.label})';
+    }
+    return trimmed ?? relationship!.label;
+  }
 }
 
 class OrderTimeline {

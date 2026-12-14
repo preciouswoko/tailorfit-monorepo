@@ -318,7 +318,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NewOrderPage), findsOneWidget);
-    expect(find.text('1. Measurements'), findsOneWidget);
+    expect(find.text('1. Who is this order for?'), findsOneWidget);
   });
 
   testWidgets('TailorProfilePage renders profile info and designs list',
