@@ -8,6 +8,7 @@ public sealed class MeasurementReminderSettings
 {
     public const string SingletonId = "reminders";
     public const int DefaultIntervalDays = 180;
+    public const int ChildIntervalDays = 90;
     public const int MinIntervalDays = 30;
     public const int MaxIntervalDays = 730;
     public const int MaxReasonLength = 500;
@@ -21,6 +22,12 @@ public sealed class MeasurementReminderSettings
     public DateTimeOffset? ChangedAtUtc { get; private set; }
 
     public TimeSpan Interval => TimeSpan.FromDays(IntervalDays);
+
+    /// <summary>Children grow faster than adults, so Child profiles use at most <see cref="ChildIntervalDays"/> days.</summary>
+    public TimeSpan ChildInterval => TimeSpan.FromDays(Math.Min(IntervalDays, ChildIntervalDays));
+
+    public TimeSpan IntervalFor(MeasurementRelationship relationship) =>
+        relationship == MeasurementRelationship.Child ? ChildInterval : Interval;
 
     public static MeasurementReminderSettings Default() => new();
 

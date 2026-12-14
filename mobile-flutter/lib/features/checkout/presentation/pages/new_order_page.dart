@@ -287,10 +287,13 @@ class _MeasurementsSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('1. Measurements', style: AppTextStyles.heading(fontSize: 18)),
+            Text(
+              '1. Who is this order for?',
+              style: AppTextStyles.heading(fontSize: 18),
+            ),
             const SizedBox(height: 4),
             Text(
-              'Pick a saved measurement set or add new ones.',
+              'Pick a saved profile — order for yourself, your spouse, child, or parent from any tailor.',
               style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
             ),
             const SizedBox(height: 12),
@@ -414,9 +417,33 @@ class _MeasurementSetCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    set.name,
-                    style: AppTextStyles.label(fontSize: 14.5),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        set.name,
+                        style: AppTextStyles.label(fontSize: 14.5),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.champagne.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          set.relationship.label,
+                          style: AppTextStyles.label(
+                            fontSize: 11,
+                            color: AppColors.oxblood,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 if (version.isEstimate) const EstimateBadge(),
@@ -431,6 +458,23 @@ class _MeasurementSetCard extends StatelessWidget {
                     AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
               ),
             ),
+            if (set.isOverdue()) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 28),
+                child: Text(
+                  set.relationship == MeasurementRelationship.child
+                      ? 'Over 3 months old — consider updating child measurements before ordering.'
+                      : 'Over 6 months old — consider updating measurements before ordering.',
+                  key: Key('measurement_overdue_hint_${set.setId}'),
+                  style: AppTextStyles.body(
+                    fontSize: 12,
+                    color: AppColors.gold,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
             if (version.isEstimate) ...[
               const SizedBox(height: 6),
               Padding(

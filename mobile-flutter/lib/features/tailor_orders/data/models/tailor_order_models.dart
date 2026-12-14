@@ -1,4 +1,5 @@
 import '../../../measure/data/models/measurement_models.dart';
+import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../domain/entities/tailor_order_entities.dart';
 
 abstract final class TailorOrderModels {
@@ -95,6 +96,9 @@ abstract final class TailorOrderModels {
     return OrderMeasurements(
       versionId: (raw['versionId'] ?? '').toString(),
       setId: (raw['setId'] ?? '').toString(),
+      setName: raw['setName']?.toString(),
+      relationship:
+          MeasurementRelationship.tryFromApi(raw['relationship']?.toString()),
       number: _toInt(raw['number'], fallback: 1),
       isEstimate: raw['isEstimate'] == true,
       values: MeasurementModels.parseMeasurementValues(valuesJson),

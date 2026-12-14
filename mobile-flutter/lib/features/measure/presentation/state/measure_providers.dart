@@ -89,6 +89,9 @@ class QuickScanState {
   final bool consentVerified;
   final double? heightCm;
   final double? weightKg;
+  final String? targetSetId;
+  final String? targetName;
+  final MeasurementRelationship? targetRelationship;
   final bool hasFrontPhoto;
   final bool hasSidePhoto;
   final bool submittingConsent;
@@ -101,6 +104,9 @@ class QuickScanState {
     this.consentVerified = false,
     this.heightCm,
     this.weightKg,
+    this.targetSetId,
+    this.targetName,
+    this.targetRelationship,
     this.hasFrontPhoto = false,
     this.hasSidePhoto = false,
     this.submittingConsent = false,
@@ -111,7 +117,7 @@ class QuickScanState {
 
   bool get canSubmitScan =>
       heightCm != null &&
-      heightCm! >= 100 &&
+      heightCm! >= 60 &&
       heightCm! <= 250 &&
       hasFrontPhoto &&
       hasSidePhoto;
@@ -123,6 +129,12 @@ class QuickScanState {
     bool clearHeight = false,
     double? weightKg,
     bool clearWeight = false,
+    String? targetSetId,
+    bool clearTargetSetId = false,
+    String? targetName,
+    bool clearTargetName = false,
+    MeasurementRelationship? targetRelationship,
+    bool clearTargetRelationship = false,
     bool? hasFrontPhoto,
     bool? hasSidePhoto,
     bool? submittingConsent,
@@ -138,6 +150,11 @@ class QuickScanState {
       consentVerified: consentVerified ?? this.consentVerified,
       heightCm: clearHeight ? null : (heightCm ?? this.heightCm),
       weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
+      targetSetId: clearTargetSetId ? null : (targetSetId ?? this.targetSetId),
+      targetName: clearTargetName ? null : (targetName ?? this.targetName),
+      targetRelationship: clearTargetRelationship
+          ? null
+          : (targetRelationship ?? this.targetRelationship),
       hasFrontPhoto: hasFrontPhoto ?? this.hasFrontPhoto,
       hasSidePhoto: hasSidePhoto ?? this.hasSidePhoto,
       submittingConsent: submittingConsent ?? this.submittingConsent,
@@ -238,6 +255,24 @@ class QuickScanController extends StateNotifier<QuickScanState> {
     );
   }
 
+  void setTargetProfile({
+    String? setId,
+    String? name,
+    MeasurementRelationship? relationship,
+  }) {
+    final trimmedId = setId?.trim();
+    final trimmedName = name?.trim();
+    state = state.copyWith(
+      targetSetId: trimmedId,
+      clearTargetSetId: trimmedId == null || trimmedId.isEmpty,
+      targetName: trimmedName,
+      clearTargetName: trimmedName == null || trimmedName.isEmpty,
+      targetRelationship: relationship,
+      clearTargetRelationship: relationship == null,
+      clearError: true,
+    );
+  }
+
   Future<void> setCapturedPhoto(CapturedScanPhoto photo) async {
     if (photo.pose == ScanPhotoPose.front) {
       await _frontPhoto?.deleteFromDevice();
@@ -271,10 +306,10 @@ class QuickScanController extends StateNotifier<QuickScanState> {
     final front = _frontPhoto;
     final side = _sidePhoto;
 
-    if (heightCm == null || heightCm < 100 || heightCm > 250) {
+    if (heightCm == null || heightCm < 60 || heightCm > 250) {
       state = state.copyWith(
         error: const ValidationFailure(
-          'Enter a valid height between 100 cm and 250 cm.',
+          'Enter a valid height between 60 cm and 250 cm.',
         ),
       );
       return;
@@ -300,6 +335,9 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       final uploadUrls = await _scanRepo.createScan(
         heightCm: heightCm,
         weightKg: state.weightKg,
+        targetSetId: state.targetSetId,
+        targetName: state.targetName,
+        targetRelationship: state.targetRelationship,
       );
       if (!mounted || _cancelled) return;
 

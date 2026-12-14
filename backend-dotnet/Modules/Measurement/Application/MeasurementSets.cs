@@ -43,7 +43,7 @@ internal static class MeasurementMapper
         v.Id, v.MeasurementSetId, v.Number, v.Source.ToString(), v.IsEstimate, v.Values.ToDto(), v.Notes, v.ScanId, v.CreatedAtUtc);
 
     public static MeasurementSetSummary ToSummary(this MeasurementSet s) =>
-        new(s.Id, s.Name, s.Current.ToResponse(), s.Versions.Count, s.UpdatedAtUtc);
+        new(s.Id, s.Name, s.Current.ToResponse(), s.Versions.Count, s.UpdatedAtUtc, s.Relationship.ToString());
 
     public static MeasurementSetResponse ToResponse(this MeasurementSet s) => new(
         s.Id,
@@ -54,7 +54,21 @@ internal static class MeasurementMapper
             .Select(v => new MeasurementVersionSummary(v.Id, v.Number, v.Source.ToString(), v.IsEstimate, v.CreatedAtUtc))
             .ToList(),
         s.CreatedAtUtc,
-        s.UpdatedAtUtc);
+        s.UpdatedAtUtc,
+        s.Relationship.ToString());
+
+    /// <summary>Parses an optional relationship string (null/blank -> null). Returns false when invalid.</summary>
+    public static bool TryParseRelationship(string? raw, out MeasurementRelationship? parsed)
+    {
+        parsed = null;
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        var match = Enum.GetValues<MeasurementRelationship>()
+            .Select(r => (MeasurementRelationship?)r)
+            .FirstOrDefault(r => string.Equals(r.ToString(), raw.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match is null) return false;
+        parsed = match;
+        return true;
+    }
 
     /// <summary>Validates request input; returns the values or a validation error.</summary>
     public static Result<MeasurementValues> Parse(MeasurementValuesDto? values, string? notes)
@@ -79,7 +93,11 @@ public sealed class CreateMeasurementSet(IMeasurementSetRepository sets, TimePro
 {
     public async Task<Result<MeasurementSetResponse>> HandleAsync(string userId, CreateMeasurementSetRequest request, CancellationToken ct = default)
     {
-        var name = string.IsNullOrWhiteSpace(request.Name) ? MeasurementSet.DefaultName : request.Name.Trim();
+        if (!MeasurementMapper.TryParseRelationship(request.Relationship, out var parsedRelationship))
+            return Error.Validation($"relationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
+        var relationship = parsedRelationship ?? MeasurementRelationship.Self;
+
+        var name = string.IsNullOrWhiteSpace(request.Name) ? MeasurementSet.DefaultNameFor(relationship) : request.Name.Trim();
         if (!MeasurementSet.IsValidName(name)) return Error.Validation($"name is at most {MeasurementSet.MaxNameLength} characters.");
 
         var values = MeasurementMapper.Parse(request.Values, request.Notes);
@@ -88,8 +106,33 @@ public sealed class CreateMeasurementSet(IMeasurementSetRepository sets, TimePro
         if (await sets.CountOwnedAsync(userId, ct) >= MeasurementSet.MaxSetsPerOwner)
             return Error.Conflict($"You can keep at most {MeasurementSet.MaxSetsPerOwner} measurement sets.");
 
-        var set = MeasurementSet.Create(userId, name, new MeasurementEntry(MeasurementSource.Manual, values.Value!, request.Notes, userId), clock.GetUtcNow());
+        var set = MeasurementSet.Create(
+            userId, name, new MeasurementEntry(MeasurementSource.Manual, values.Value!, request.Notes, userId),
+            clock.GetUtcNow(), relationship);
         sets.Add(set);
+        if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
+        return set.ToResponse();
+    }
+}
+
+public sealed class UpdateMeasurementSet(IMeasurementSetRepository sets)
+{
+    public async Task<Result<MeasurementSetResponse>> HandleAsync(
+        string userId, string setId, UpdateMeasurementSetRequest request, CancellationToken ct = default)
+    {
+        if (request.Name is null && request.Relationship is null)
+            return Error.Validation("Provide name or relationship to update.");
+        if (request.Name is not null && !MeasurementSet.IsValidName(request.Name))
+            return Error.Validation($"name must be 1 to {MeasurementSet.MaxNameLength} characters.");
+        if (request.Relationship is not null && string.IsNullOrWhiteSpace(request.Relationship))
+            return Error.Validation($"relationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
+        if (!MeasurementMapper.TryParseRelationship(request.Relationship, out var relationship))
+            return Error.Validation($"relationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
+
+        var set = await sets.FindOwnedAsync(setId, userId, ct);
+        if (set is null) return Error.NotFound();
+
+        set.UpdateProfile(request.Name, relationship);
         if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
         return set.ToResponse();
     }
@@ -140,6 +183,12 @@ public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, Tim
 
     public async Task<MeasurementVersionResponse?> FindVersionAsync(string versionId, CancellationToken ct = default) =>
         (await sets.FindVersionAsync(versionId, ct))?.ToResponse();
+
+    public async Task<MeasurementSetMeta?> FindSetMetaAsync(string setId, CancellationToken ct = default)
+    {
+        var set = await sets.FindAsync(setId, ct);
+        return set is null ? null : new MeasurementSetMeta(set.Id, set.Name, set.Relationship.ToString());
+    }
 
     public async Task<Result<MeasurementVersionResponse>> RecordTailorVersionAsync(
         string setId, string tailorUserId, MeasurementValuesDto values, string? notes, CancellationToken ct = default)

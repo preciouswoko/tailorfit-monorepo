@@ -8,8 +8,15 @@ abstract interface class MeasurementRepository {
 
   Future<MeasurementSet> createSet({
     String? name,
+    MeasurementRelationship relationship = MeasurementRelationship.self,
     required MeasurementValues values,
     String? notes,
+  });
+
+  Future<MeasurementSet> updateSet({
+    required String setId,
+    String? name,
+    MeasurementRelationship? relationship,
   });
 
   Future<MeasurementVersion> addVersion({
@@ -41,6 +48,9 @@ abstract interface class ScanRepository {
   Future<CreateScanUploadUrls> createScan({
     required double heightCm,
     double? weightKg,
+    String? targetSetId,
+    String? targetName,
+    MeasurementRelationship? targetRelationship,
   });
 
   /// Uploads front and side photos to pre-signed URLs and ALWAYS deletes any

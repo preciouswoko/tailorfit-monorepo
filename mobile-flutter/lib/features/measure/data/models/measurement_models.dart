@@ -82,6 +82,8 @@ abstract final class MeasurementModels {
     return MeasurementSetSummary(
       setId: (json['setId'] ?? '').toString(),
       name: (json['name'] ?? 'My measurements').toString(),
+      relationship:
+          MeasurementRelationship.fromApi(json['relationship']?.toString()),
       current: parseVersion(currentJson),
       versionCount: (json['versionCount'] as num?)?.toInt() ?? 1,
       updatedAtUtc: _parseDate(json['updatedAtUtc']),
@@ -98,6 +100,8 @@ abstract final class MeasurementModels {
     return MeasurementSet(
       setId: (json['setId'] ?? '').toString(),
       name: (json['name'] ?? 'My measurements').toString(),
+      relationship:
+          MeasurementRelationship.fromApi(json['relationship']?.toString()),
       current: parseVersion(currentJson),
       versions: rawVersions
           .whereType<Map<String, dynamic>>()

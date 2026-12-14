@@ -10,7 +10,12 @@ namespace TailorFit.Modules.Measurement.Application;
 /// month: free users have a monthly allowance plus any extra scans support granted; Premium is unlimited.
 /// </summary>
 public sealed class CreateScan(
-    IScanRepository scans, IScanQuotaRepository quota, ScanQuotaCalculator allowances, IObjectStorage storage, IConsentRegistry consents,
+    IScanRepository scans,
+    IScanQuotaRepository quota,
+    ScanQuotaCalculator allowances,
+    IMeasurementSetRepository sets,
+    IObjectStorage storage,
+    IConsentRegistry consents,
     TimeProvider clock)
 {
     public const string QuotaUsedMessage = "You've used this month's free scans. Upgrade to Premium for unlimited scans, or scan again next month.";
@@ -20,7 +25,20 @@ public sealed class CreateScan(
     public async Task<Result<CreateScanResponse>> HandleAsync(string userId, CreateScanRequest request, CancellationToken ct = default)
     {
         if (!ScanJob.IsValidHeight(request.HeightCm))
-            return Error.Validation("HeightCm must be between 100 and 250.");
+            return Error.Validation($"HeightCm must be between {ScanJob.MinHeightCm} and {ScanJob.MaxHeightCm}.");
+
+        var targetSetId = string.IsNullOrWhiteSpace(request.TargetSetId) ? null : request.TargetSetId.Trim();
+        var targetName = string.IsNullOrWhiteSpace(request.TargetName) ? null : request.TargetName.Trim();
+        if (targetName is not null && !MeasurementSet.IsValidName(targetName))
+            return Error.Validation($"targetName is at most {MeasurementSet.MaxNameLength} characters.");
+        if (!MeasurementMapper.TryParseRelationship(request.TargetRelationship, out var targetRelationship))
+            return Error.Validation($"targetRelationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
+        if (targetSetId is not null)
+        {
+            var owned = await sets.FindOwnedAsync(targetSetId, userId, ct);
+            if (owned is null)
+                return Error.Validation("targetSetId must be one of your own measurement profiles.");
+        }
 
         if (!await consents.HasCurrentConsentAsync(userId, ConsentPurposes.BodyScanProcessing, ct))
             return Error.PreconditionRequired("Consent to body-scan processing is required before scanning.");
@@ -41,7 +59,7 @@ public sealed class CreateScan(
                 if (slot is null) return Error.PaymentRequired(QuotaUsedMessage);
             }
 
-            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg);
+            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg, targetSetId, targetName, targetRelationship);
             scans.Add(started);
             quota.Add(ScanQuotaUse.Take(userId, started.Id, slot, now));
             if (await quota.TrySaveChangesAsync(ct)) scan = started;

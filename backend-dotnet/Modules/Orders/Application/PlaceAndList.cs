@@ -79,7 +79,12 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
         {
             var version = await measurementSets.FindVersionAsync(order.MeasurementVersionId, ct);
             if (version is not null)
-                measurements = new(version.VersionId, version.SetId, version.Number, version.IsEstimate, version.Values, version.Notes);
+            {
+                var meta = await measurementSets.FindSetMetaAsync(version.SetId, ct);
+                measurements = new(
+                    version.VersionId, version.SetId, version.Number, version.IsEstimate,
+                    version.Values, version.Notes, meta?.Name, meta?.Relationship);
+            }
         }
 
         return new OrderDetailResponse(

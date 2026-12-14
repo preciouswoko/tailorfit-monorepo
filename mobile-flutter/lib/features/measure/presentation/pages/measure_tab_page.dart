@@ -66,15 +66,16 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
     }
   }
 
-  Future<void> _openQuickScan() async {
-    final completed = await context.push<bool>('/customer/measure/scan');
+  Future<void> _openQuickScan({MeasurementSetSummary? targetSet}) async {
+    final completed = await context.push<bool>(
+      '/customer/measure/scan',
+      extra: targetSet,
+    );
     if (!mounted) return;
     ref.invalidate(hasBodyScanConsentProvider);
     await ref.read(scanQuotaProvider.notifier).refresh(silent: true);
     if (!mounted) return;
     if (completed == true) {
-      // Backend saves scan estimates to the oldest (first) measurement set.
-      setState(() => _selectedSetId = null);
       ref.invalidate(measurementSetsProvider);
       ref.invalidate(myScansProvider);
       ref.invalidate(measurementReminderProvider);
@@ -118,7 +119,9 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
             children: [
               _MeasureHeroCard(
                 quota: quota,
-                onQuickScan: quotaExhausted ? null : _openQuickScan,
+                onQuickScan: quotaExhausted
+                    ? null
+                    : () => _openQuickScan(targetSet: selectedSet),
                 onManualEntry: () => _openManualEntry(existingSet: selectedSet),
                 hasExistingSet: selectedSet != null,
               ),
@@ -152,7 +155,7 @@ class _MeasureTabPageState extends ConsumerState<MeasureTabPage> {
                   onSelectSet: (id) => setState(() => _selectedSetId = id),
                   onEdit: () => _openManualEntry(existingSet: selectedSet),
                   onCreateNewSet:
-                      sets.length < 10 ? () => _openManualEntry() : null,
+                      sets.length < 15 ? () => _openManualEntry() : null,
                   onOpenHistory: () => context.push(
                     '/customer/measure/sets/${selectedSet.setId}/history',
                   ),
@@ -280,7 +283,7 @@ class _MeasureHeroCard extends StatelessWidget {
   }
 }
 
-class _CurrentMeasurementsSection extends StatelessWidget {
+class _CurrentMeasurementsSection extends ConsumerWidget {
   final List<MeasurementSetSummary> sets;
   final MeasurementSetSummary selectedSet;
   final MeasurementUnit unit;
@@ -302,11 +305,15 @@ class _CurrentMeasurementsSection extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reminderIntervalDays =
+        ref.watch(measurementReminderProvider).valueOrNull?.intervalDays ?? 180;
     final current = selectedSet.current;
     final populated = MeasurementFieldSpec.all
         .where((spec) => current.values.valueFor(spec.key) != null)
         .toList();
+    final selectedOverdue =
+        selectedSet.isOverdue(globalIntervalDays: reminderIntervalDays);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,33 +322,65 @@ class _CurrentMeasurementsSection extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'Current Measurements',
+                'Saved Profiles',
                 style: AppTextStyles.heading(fontSize: 20),
               ),
             ),
             MeasurementUnitToggle(unit: unit, onChanged: onUnitChanged),
           ],
         ),
-        if (sets.length > 1) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: sets.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, index) {
-                final item = sets[index];
-                final isSelected = item.setId == selectedSet.setId;
-                return ChoiceChip(
-                  label: Text(item.name),
-                  selected: isSelected,
-                  onSelected: (_) => onSelectSet(item.setId),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: sets.length + (onCreateNewSet != null ? 1 : 0),
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, index) {
+              if (index == sets.length) {
+                return ActionChip(
+                  key: const Key('add_family_profile_chip'),
+                  avatar: const Icon(
+                    Icons.person_add_alt_1_outlined,
+                    size: 16,
+                    color: AppColors.oxblood,
+                  ),
+                  backgroundColor: AppColors.card,
+                  side: const BorderSide(color: AppColors.gold),
+                  label: Text(
+                    'Add family',
+                    style: AppTextStyles.label(
+                      fontSize: 12.5,
+                      color: AppColors.oxblood,
+                    ),
+                  ),
+                  onPressed: onCreateNewSet,
                 );
-              },
-            ),
+              }
+              final item = sets[index];
+              final isSelected = item.setId == selectedSet.setId;
+              final overdue =
+                  item.isOverdue(globalIntervalDays: reminderIntervalDays);
+              return ChoiceChip(
+                key: Key('profile_chip_${item.setId}'),
+                selected: isSelected,
+                selectedColor: AppColors.oxblood,
+                backgroundColor: AppColors.card,
+                side: BorderSide(
+                  color: isSelected ? AppColors.oxblood : AppColors.border,
+                ),
+                label: Text(
+                  '${item.name} · ${item.relationship.label}${overdue ? ' •' : ''}',
+                  style: AppTextStyles.label(
+                    fontSize: 12.5,
+                    color: isSelected ? AppColors.ivory : AppColors.ink,
+                  ),
+                ),
+                onSelected: (_) => onSelectSet(item.setId),
+              );
+            },
           ),
-        ],
+        ),
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -355,9 +394,34 @@ class _CurrentMeasurementsSection extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            selectedSet.name,
-                            style: AppTextStyles.heading(fontSize: 18),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                selectedSet.name,
+                                style: AppTextStyles.heading(fontSize: 18),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.champagne
+                                      .withValues(alpha: 0.4),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  selectedSet.relationship.label,
+                                  style: AppTextStyles.label(
+                                    fontSize: 11,
+                                    color: AppColors.oxblood,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -373,6 +437,30 @@ class _CurrentMeasurementsSection extends StatelessWidget {
                     if (current.isEstimate) const EstimateBadge(),
                   ],
                 ),
+                if (selectedOverdue) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    key: const Key('profile_overdue_banner'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.champagne.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Text(
+                      selectedSet.relationship == MeasurementRelationship.child
+                          ? 'Kids grow quickly — these measurements are over 3 months old. Consider updating before your next order.'
+                          : 'These measurements are due for a refresh. Updating helps your tailor get the fit right.',
+                      style: AppTextStyles.body(
+                        fontSize: 12.5,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
                 if (current.isEstimate) ...[
                   const SizedBox(height: 12),
                   const EstimateDisclaimerBanner(),
@@ -482,9 +570,10 @@ class _CurrentMeasurementsSection extends StatelessWidget {
                   const SizedBox(height: 8),
                   Center(
                     child: TextButton.icon(
+                      key: const Key('add_family_member_button'),
                       onPressed: onCreateNewSet,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Create Another Measurement Set'),
+                      icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                      label: const Text('Add Spouse, Child, or Parent Profile'),
                     ),
                   ),
                 ],

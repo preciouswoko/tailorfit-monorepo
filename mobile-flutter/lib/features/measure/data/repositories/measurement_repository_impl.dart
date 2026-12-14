@@ -18,10 +18,29 @@ class MeasurementRepositoryImpl
   @override
   Future<MeasurementSet> createSet({
     String? name,
+    MeasurementRelationship relationship = MeasurementRelationship.self,
     required MeasurementValues values,
     String? notes,
   }) {
-    return _remote.createSet(name: name, values: values, notes: notes);
+    return _remote.createSet(
+      name: name,
+      relationship: relationship,
+      values: values,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<MeasurementSet> updateSet({
+    required String setId,
+    String? name,
+    MeasurementRelationship? relationship,
+  }) {
+    return _remote.updateSet(
+      setId: setId,
+      name: name,
+      relationship: relationship,
+    );
   }
 
   @override
@@ -67,8 +86,17 @@ class MeasurementRepositoryImpl
   Future<CreateScanUploadUrls> createScan({
     required double heightCm,
     double? weightKg,
+    String? targetSetId,
+    String? targetName,
+    MeasurementRelationship? targetRelationship,
   }) {
-    return _remote.createScan(heightCm: heightCm, weightKg: weightKg);
+    return _remote.createScan(
+      heightCm: heightCm,
+      weightKg: weightKg,
+      targetSetId: targetSetId,
+      targetName: targetName,
+      targetRelationship: targetRelationship,
+    );
   }
 
   @override

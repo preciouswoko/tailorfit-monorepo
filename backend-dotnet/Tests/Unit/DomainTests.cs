@@ -37,11 +37,11 @@ public class DomainTests
     }
 
     [Theory]
-    [InlineData(99.9, false)]
-    [InlineData(100, true)]
+    [InlineData(59.9, false)]
+    [InlineData(60, true)]
     [InlineData(250, true)]
     [InlineData(250.1, false)]
-    public void Scan_height_must_be_between_100_and_250_cm(double height, bool valid) =>
+    public void Scan_height_must_be_between_60_and_250_cm(double height, bool valid) =>
         Assert.Equal(valid, ScanJob.IsValidHeight(height));
 
     [Fact]

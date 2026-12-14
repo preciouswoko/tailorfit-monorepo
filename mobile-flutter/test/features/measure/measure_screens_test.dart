@@ -45,6 +45,7 @@ class _FakeMeasurementRepo implements MeasurementRepository {
   @override
   Future<MeasurementSet> createSet({
     String? name,
+    MeasurementRelationship relationship = MeasurementRelationship.self,
     required MeasurementValues values,
     String? notes,
   }) async {
@@ -63,7 +64,8 @@ class _FakeMeasurementRepo implements MeasurementRepository {
     );
     return MeasurementSet(
       setId: 'set-1',
-      name: name ?? 'My measurements',
+      name: name ?? relationship.defaultName,
+      relationship: relationship,
       current: v,
       versions: [
         MeasurementVersionSummary(
@@ -77,6 +79,16 @@ class _FakeMeasurementRepo implements MeasurementRepository {
       createdAtUtc: now,
       updatedAtUtc: now,
     );
+  }
+
+  @override
+  Future<MeasurementSet> updateSet({
+    required String setId,
+    String? name,
+    MeasurementRelationship? relationship,
+  }) async {
+    if (error != null) throw error!;
+    return detailSet!;
   }
 
   @override
@@ -178,6 +190,9 @@ class _FakeScanRepo implements ScanRepository {
   Future<CreateScanUploadUrls> createScan({
     required double heightCm,
     double? weightKg,
+    String? targetSetId,
+    String? targetName,
+    MeasurementRelationship? targetRelationship,
   }) async {
     return const CreateScanUploadUrls(
       scanId: 'scan-99',
@@ -297,7 +312,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Current Measurements'), findsOneWidget);
+    expect(find.text('Saved Profiles'), findsOneWidget);
     expect(find.text('Estimate'), findsOneWidget);
     expect(find.text('101.6 cm'), findsOneWidget);
 
@@ -611,6 +626,8 @@ void main() {
 
       await tester.scrollUntilVisible(find.byType(Switch), 200,
           scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 

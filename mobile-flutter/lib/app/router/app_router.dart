@@ -230,7 +230,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/customer/measure/scan',
-        builder: (_, __) => const QuickScanPage(),
+        builder: (_, state) => QuickScanPage(
+          initialTargetSet: state.extra is MeasurementSetSummary
+              ? state.extra as MeasurementSetSummary
+              : null,
+        ),
       ),
       GoRoute(
         path: '/tailor',

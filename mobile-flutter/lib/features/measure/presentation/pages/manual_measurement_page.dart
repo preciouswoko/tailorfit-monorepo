@@ -36,6 +36,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   final Map<String, String> _fieldErrors = {};
 
   late MeasurementUnit _unit;
+  late MeasurementRelationship _relationship;
   bool _saving = false;
   String? _formError;
 
@@ -44,7 +45,8 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     super.initState();
     _unit = ref.read(measurementUnitProvider);
     final existing = widget.existingSet;
-    _nameController.text = existing?.name ?? 'My measurements';
+    _relationship = existing?.relationship ?? MeasurementRelationship.self;
+    _nameController.text = existing?.name ?? _relationship.defaultName;
     _notesController.text = existing?.current.notes ?? '';
 
     final seedValues = widget.initialValues ?? existing?.current.values;
@@ -65,6 +67,20 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _selectRelationship(MeasurementRelationship next) {
+    if (_relationship == next) return;
+    final currentName = _nameController.text.trim();
+    final isDefaultName = currentName.isEmpty ||
+        MeasurementRelationship.values
+            .any((r) => r.defaultName.toLowerCase() == currentName.toLowerCase());
+    setState(() {
+      _relationship = next;
+      if (widget.existingSet == null && isDefaultName) {
+        _nameController.text = next.defaultName;
+      }
+    });
   }
 
   void _switchUnit(MeasurementUnit nextUnit) {
@@ -196,9 +212,9 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     }
 
     final name = _nameController.text.trim();
-    if (widget.existingSet == null && name.length > 60) {
+    if (name.length > 60) {
       setState(() {
-        _formError = 'Set name must be 60 characters or fewer.';
+        _formError = 'Profile name must be 60 characters or fewer.';
       });
       return;
     }
@@ -222,12 +238,23 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
       if (widget.existingSet == null) {
         await repo.createSet(
           name: name.isEmpty ? null : name,
+          relationship: _relationship,
           values: values,
           notes: notes.isEmpty ? null : notes,
         );
       } else {
+        final existing = widget.existingSet!;
+        final nameChanged = name.isNotEmpty && name != existing.name;
+        final relationshipChanged = _relationship != existing.relationship;
+        if (nameChanged || relationshipChanged) {
+          await repo.updateSet(
+            setId: existing.setId,
+            name: nameChanged ? name : null,
+            relationship: relationshipChanged ? _relationship : null,
+          );
+        }
         await repo.addVersion(
-          setId: widget.existingSet!.setId,
+          setId: existing.setId,
           values: values,
           notes: notes.isEmpty ? null : notes,
         );
@@ -293,7 +320,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                 if (isEditing)
                   Container(
                     padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 16),
+                    margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
                       color: AppColors.champagne.withValues(alpha: 0.22),
                       borderRadius: BorderRadius.circular(12),
@@ -304,18 +331,53 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                       'Saving creates version ${widget.existingSet!.current.number + 1} for "${widget.existingSet!.name}". Earlier versions are preserved automatically.',
                       style: AppTextStyles.body(fontSize: 13),
                     ),
-                  )
-                else ...[
-                  TextField(
-                    controller: _nameController,
-                    maxLength: 60,
-                    decoration: const InputDecoration(
-                      labelText: 'Measurement Set Name',
-                      hintText: 'e.g. My measurements',
-                    ),
                   ),
-                  const SizedBox(height: 12),
-                ],
+                Text(
+                  'Who is this for?',
+                  style: AppTextStyles.label(fontSize: 13.5),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final rel in MeasurementRelationship.values)
+                      ChoiceChip(
+                        key: Key('relationship_chip_${rel.apiValue}'),
+                        selected: _relationship == rel,
+                        selectedColor: AppColors.oxblood,
+                        backgroundColor: AppColors.card,
+                        side: BorderSide(
+                          color: _relationship == rel
+                              ? AppColors.oxblood
+                              : AppColors.border,
+                        ),
+                        label: Text(
+                          rel.label,
+                          style: AppTextStyles.label(
+                            fontSize: 13,
+                            color: _relationship == rel
+                                ? AppColors.ivory
+                                : AppColors.ink,
+                          ),
+                        ),
+                        onSelected: (_) => _selectRelationship(rel),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('measurement_profile_name_field'),
+                  controller: _nameController,
+                  maxLength: 60,
+                  decoration: InputDecoration(
+                    labelText: 'Profile Name',
+                    hintText: _relationship == MeasurementRelationship.self
+                        ? 'e.g. My measurements'
+                        : 'e.g. Ada, Tobi, Mum',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (_formError != null)
                   Container(
                     padding: const EdgeInsets.all(12),

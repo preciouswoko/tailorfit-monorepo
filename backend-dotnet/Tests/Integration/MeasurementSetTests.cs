@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Measurement.Contracts;
+using TailorFit.Modules.Measurement.Domain;
 using TailorFit.Modules.Measurement.Infrastructure;
 using Xunit;
 
@@ -78,15 +79,15 @@ public class MeasurementSetTests(TailorFitApiFactory api)
     }
 
     [Fact]
-    public async Task A_user_keeps_at_most_ten_sets()
+    public async Task A_user_keeps_at_most_max_sets()
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < MeasurementSet.MaxSetsPerOwner; i++)
             await CreateAsync(customer, new CreateMeasurementSetRequest($"Person {i}", Values));
 
-        var eleventh = await customer.Http.PostAsJsonAsync("/api/measurements/sets", new CreateMeasurementSetRequest("One more", Values));
+        var overflow = await customer.Http.PostAsJsonAsync("/api/measurements/sets", new CreateMeasurementSetRequest("One more", Values));
 
-        Assert.Equal(HttpStatusCode.Conflict, eleventh.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, overflow.StatusCode);
     }
 
     [Fact]

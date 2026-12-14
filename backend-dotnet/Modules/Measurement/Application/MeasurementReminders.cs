@@ -22,15 +22,17 @@ public interface IMeasurementReminderRepository
     Task<DateTimeOffset?> LastMeasuredAtAsync(string userId, CancellationToken ct = default);
 
     /// <summary>
-    /// Up to <paramref name="limit"/> users, oldest measurements first, whose newest measurements and last reminder are
-    /// both at or before <paramref name="cutoff"/> and who have not turned reminders off.
+    /// Up to <paramref name="limit"/> users, oldest overdue profile first, who have at least one profile older than its
+    /// retake cutoff (<paramref name="childCutoff"/> for Child profiles, <paramref name="adultCutoff"/> for others) and
+    /// have not turned reminders off.
     /// </summary>
-    Task<IReadOnlyList<DueReminder>> ListDueAsync(DateTimeOffset cutoff, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<DueReminder>> ListDueAsync(
+        DateTimeOffset adultCutoff, DateTimeOffset childCutoff, int limit, CancellationToken ct = default);
 
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
-public sealed record DueReminder(string UserId, DateTimeOffset LastMeasuredAtUtc);
+public sealed record DueReminder(string UserId, DateTimeOffset LastMeasuredAtUtc, string? OverdueSetName = null);
 
 internal static class ReminderMapping
 {
@@ -144,7 +146,7 @@ public sealed class MeasurementReminderSweep(
         var settings = await reminders.GetSettingsAsync(ct);
         if (!settings.IsEnabled) return;
 
-        var due = await reminders.ListDueAsync(now - settings.Interval, BatchSize, ct);
+        var due = await reminders.ListDueAsync(now - settings.Interval, now - settings.ChildInterval, BatchSize, ct);
         var sent = 0;
         foreach (var item in due)
         {
@@ -162,18 +164,21 @@ public sealed class MeasurementReminderSweep(
 
             var canScan = await consents.HasCurrentConsentAsync(item.UserId, ConsentPurposes.BodyScanProcessing, ct);
             await notifications.NotifyUserAsync(item.UserId, ReminderMapping.CustomerRole, Title,
-                Body(now - item.LastMeasuredAtUtc, canScan), sendEmail: false, ct);
+                Body(now - item.LastMeasuredAtUtc, canScan, item.OverdueSetName), sendEmail: false, ct);
             sent++;
         }
 
         if (sent > 0) logger.LogInformation("Measurement reminder sweep: {Sent} retake reminders sent.", sent);
     }
 
-    public static string Body(TimeSpan age, bool canScan)
+    public static string Body(TimeSpan age, bool canScan, string? profileName = null)
     {
         var months = Math.Max(1, (int)Math.Round(age.TotalDays / 30));
         var how = canScan ? "Take a new Quick Scan or update them by hand" : "Update them by hand in the Measure tab";
-        return $"It's been about {months} month{(months == 1 ? "" : "s")} since you last updated your measurements. " +
+        var subject = string.IsNullOrWhiteSpace(profileName)
+            ? "your measurements"
+            : $"measurements for {profileName.Trim()}";
+        return $"It's been about {months} month{(months == 1 ? "" : "s")} since you last updated {subject}. " +
                $"Bodies change, so a fresh set helps your tailor get the fit right. {how}. " +
                "You can turn these reminders off in the Measure tab.";
     }
