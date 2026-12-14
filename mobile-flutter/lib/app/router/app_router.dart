@@ -44,6 +44,7 @@ import '../../features/rider/presentation/pages/rider_shell_page.dart';
 import '../../features/rider/presentation/pages/rider_trip_detail_page.dart';
 import '../../features/security/presentation/pages/devices_page.dart';
 import '../../features/security/presentation/pages/security_alerts_page.dart';
+import '../../features/support/presentation/pages/support_center_page.dart';
 import '../../features/tailor/presentation/pages/tailor_shell_page.dart';
 import '../../features/tailor_matching/presentation/pages/find_tailor_page.dart';
 import '../../features/tailor_orders/presentation/pages/tailor_order_detail_page.dart';
@@ -93,7 +94,8 @@ String? resolveAppRedirect({
       if (location == targetShell ||
           location.startsWith('$targetShell/') ||
           location.startsWith('/profile/') ||
-          location == '/notifications') {
+          location == '/notifications' ||
+          location == '/support') {
         return null;
       }
       return targetShell;
@@ -336,6 +338,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (_, __) => const NotificationsPage(),
+      ),
+      GoRoute(
+        path: '/support',
+        builder: (_, __) => const SupportCenterPage(),
       ),
       GoRoute(
         path: '/profile/privacy',

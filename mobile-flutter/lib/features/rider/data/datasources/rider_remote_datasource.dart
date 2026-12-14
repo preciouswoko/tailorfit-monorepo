@@ -298,6 +298,23 @@ class RiderRemoteDatasource {
     }
   }
 
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  }) async {
+    try {
+      await _dio.post<void>(
+        ApiPaths.orderTransitions(orderId),
+        data: {
+          'to': 'Disputed',
+          'reason': reason.trim(),
+        },
+      );
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
   /// Uploads raw bytes directly to a pre-signed R2 URL without auth headers,
   /// matching the exact [contentType] requested when creating the upload URL.
   Future<void> uploadPresignedBytes({

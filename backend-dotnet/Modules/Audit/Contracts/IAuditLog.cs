@@ -44,6 +44,7 @@ public static class AuditActions
 {
     public const string TailorVerified = "tailor.verified";
     public const string TailorRejected = "tailor.rejected";
+    public const string TailorAdminUpload = "tailor.admin_upload";
     public const string TailorMatchingSettingsChanged = "tailors.matching_settings_changed";
     public const string PricingRuleCreated = "pricing.rule_created";
     public const string PricingRuleRetired = "pricing.rule_retired";
@@ -89,6 +90,7 @@ public static class AuditActions
     [
         TailorVerified,
         TailorRejected,
+        TailorAdminUpload,
         TailorMatchingSettingsChanged,
         PricingRuleCreated,
         PricingRuleRetired,

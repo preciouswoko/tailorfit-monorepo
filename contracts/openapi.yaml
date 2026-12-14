@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.28.0
+  version: 1.30.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1374,12 +1374,83 @@ components:
         description: { type: string, maxLength: 300, nullable: true }
         sortOrder: { type: integer, minimum: 0, maximum: 1000, default: 0 }
         isActive: { type: boolean, default: true }
-    PopupCampaignItem:
+    PopupKind:
+      type: string
+      enum: [Graphic, Questionnaire]
+      description: Graphic shows an uploaded image banner; Questionnaire collects structured answers from targeted users.
+    PopupQuestionKind:
+      type: string
+      enum: [SingleChoice, MultipleChoice, Rating, Text]
+    PopupQuestion:
       type: object
-      required: [popupId, name, targetAudience, targetUserIds, isActive, dismissalCount, createdAtUtc, updatedAtUtc]
+      required: [id, prompt, kind, required]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 40 }
+        prompt: { type: string, minLength: 2, maxLength: 200 }
+        kind: { $ref: '#/components/schemas/PopupQuestionKind' }
+        required: { type: boolean, default: true }
+        options:
+          type: array
+          items: { type: string, maxLength: 100 }
+    PopupAnswerInput:
+      type: object
+      required: [questionId]
+      properties:
+        questionId: { type: string }
+        selectedOptions: { type: array, items: { type: string }, nullable: true }
+        rating: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        text: { type: string, maxLength: 500, nullable: true }
+    SubmitPopupResponseRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          items: { $ref: '#/components/schemas/PopupAnswerInput' }
+    PopupQuestionAggregate:
+      type: object
+      required: [questionId, prompt, kind, answerCount]
+      properties:
+        questionId: { type: string }
+        prompt: { type: string }
+        kind: { $ref: '#/components/schemas/PopupQuestionKind' }
+        answerCount: { type: integer }
+        optionCounts:
+          type: object
+          additionalProperties: { type: integer }
+        averageRating: { type: number, nullable: true }
+        recentTexts: { type: array, items: { type: string } }
+    PopupResponseEntry:
+      type: object
+      required: [responseId, userId, userRole, answers, submittedAtUtc]
+      properties:
+        responseId: { type: string }
+        userId: { type: string }
+        userRole: { type: string }
+        answers:
+          type: array
+          items: { $ref: '#/components/schemas/PopupAnswerInput' }
+        submittedAtUtc: { type: string, format: date-time }
+    PopupResponsesSummary:
+      type: object
+      required: [popupId, name, totalResponses, questions, responses]
       properties:
         popupId: { type: string }
         name: { type: string }
+        totalResponses: { type: integer }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/PopupQuestionAggregate' }
+        responses:
+          type: array
+          items: { $ref: '#/components/schemas/PopupResponseEntry' }
+    PopupCampaignItem:
+      type: object
+      required: [popupId, name, kind, targetAudience, targetUserIds, questions, isActive, dismissalCount, responseCount, createdAtUtc, updatedAtUtc]
+      properties:
+        popupId: { type: string }
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/PopupKind' }
         imageUrl: { type: string, format: uri, nullable: true }
         imageObjectKey: { type: string, nullable: true, description: 'Returned only on Admin endpoints' }
         targetAudience: { $ref: '#/components/schemas/PopupAudience' }
@@ -1388,24 +1459,33 @@ components:
         body: { type: string, maxLength: 400, nullable: true }
         ctaLabel: { type: string, maxLength: 40, nullable: true }
         ctaRoute: { type: string, maxLength: 200, nullable: true, description: 'Optional in-app route starting with /' }
+        questions:
+          type: array
+          items: { $ref: '#/components/schemas/PopupQuestion' }
         startsAtUtc: { type: string, format: date-time, nullable: true }
         endsAtUtc: { type: string, format: date-time, nullable: true }
         isActive: { type: boolean }
         dismissalCount: { type: integer }
+        responseCount: { type: integer }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
     SavePopupCampaignRequest:
       type: object
-      required: [name, imageObjectKey, targetAudience]
+      required: [name, targetAudience]
       properties:
         name: { type: string, minLength: 2, maxLength: 100 }
-        imageObjectKey: { type: string }
+        kind: { $ref: '#/components/schemas/PopupKind', default: Graphic }
+        imageObjectKey: { type: string, nullable: true, description: 'Required for Graphic popups; optional banner image for Questionnaires' }
         targetAudience: { $ref: '#/components/schemas/PopupAudience' }
         targetUserIds: { type: array, items: { type: string }, nullable: true }
         title: { type: string, maxLength: 100, nullable: true }
         body: { type: string, maxLength: 400, nullable: true }
         ctaLabel: { type: string, maxLength: 40, nullable: true }
         ctaRoute: { type: string, maxLength: 200, nullable: true }
+        questions:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/PopupQuestion' }
         startsAtUtc: { type: string, format: date-time, nullable: true }
         endsAtUtc: { type: string, format: date-time, nullable: true }
         isActive: { type: boolean, default: true }
@@ -4853,6 +4933,150 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No tailor with this id }
         '409': { description: Not Pending }
+  /api/admin/tailors/{tailorId}/photos:
+    post:
+      summary: Issue a pre-signed upload URL for a tailor's studio portfolio photo on their behalf (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+        '409': { description: Maximum studio photos reached }
+  /api/admin/tailors/{tailorId}/photos/{photoId}:
+    delete:
+      summary: Remove a tailor's studio portfolio photo (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Photo removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor or photo not found }
+  /api/admin/tailors/{tailorId}/kyc-documents:
+    post:
+      summary: Issue a pre-signed upload URL for a tailor's KYC document on their behalf (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KycUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KycUploadResponse' }
+        '400': { description: Invalid document type or contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+  /api/admin/tailors/{tailorId}/kyc-documents/{documentId}:
+    delete:
+      summary: Remove a tailor's KYC document (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: KYC document removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor or document not found }
+  /api/admin/tailors/{tailorId}/designs:
+    get:
+      summary: List all catalogue designs belonging to a tailor, including drafts (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Tailor's catalogue designs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DesignSummary' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+    post:
+      summary: Create a draft catalogue design on behalf of a tailor (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveDesignRequest' }
+      responses:
+        '201':
+          description: Draft design created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDetail' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No tailor with this id }
+  /api/admin/tailors/{tailorId}/designs/{designId}/photos:
+    post:
+      summary: Issue a pre-signed upload URL for a photo on a tailor's design (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor or design not found }
+        '409': { description: Maximum design photos reached }
+  /api/admin/tailors/{tailorId}/designs/{designId}/publish:
+    post:
+      summary: Publish a tailor's design on their behalf (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Published design
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDetail' }
+        '400': { description: Design needs at least one uploaded photo }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor or design not found }
   /api/admin/tailor-matching/settings:
     get:
       summary: Current tailor matching weights and radius settings (Admin only)
@@ -6004,6 +6228,28 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer, Tailor or Rider role required }
         '404': { description: Popup campaign not found }
+  /api/content/popups/{popupId}/respond:
+    post:
+      summary: Submit answers to an active popup questionnaire and mark it dismissed (Customer, Tailor, or Rider)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: popupId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitPopupResponseRequest' }
+      responses:
+        '201':
+          description: Response recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PopupResponseEntry' }
+        '400': { description: Missing required answers or invalid option/rating }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Rider role required }
+        '404': { description: Popup questionnaire not found }
+        '409': { description: Already answered or not a questionnaire }
   /api/admin/content/onboarding:
     get:
       summary: List all onboarding slides (Admin only)
@@ -6163,6 +6409,21 @@ paths:
         - { name: popupId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Popup campaign deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Popup campaign not found }
+  /api/admin/content/popups/{popupId}/responses:
+    get:
+      summary: View aggregated results and individual submissions for a popup questionnaire (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: popupId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Aggregated questionnaire results and responses
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PopupResponsesSummary' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: Popup campaign not found }

@@ -84,6 +84,8 @@ abstract final class ApiPaths {
   static const String contentPopupsMe = '/api/content/popups/me';
   static String contentPopupDismiss(String popupId) =>
       '/api/content/popups/$popupId/dismiss';
+  static String contentPopupRespond(String popupId) =>
+      '/api/content/popups/$popupId/respond';
 
   static const String orders = '/api/orders';
   static const String ordersQuote = '/api/orders/quote';

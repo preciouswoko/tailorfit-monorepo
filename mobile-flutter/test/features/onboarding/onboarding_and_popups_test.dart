@@ -37,6 +37,12 @@ class _FakePopupRepo implements PopupRepository {
   Future<void> dismissPopup(String popupId) async {
     dismissedIds.add(popupId);
   }
+
+  @override
+  Future<void> submitResponse(
+    String popupId,
+    List<PopupAnswerInput> answers,
+  ) async {}
 }
 
 void main() {

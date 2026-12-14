@@ -7,6 +7,7 @@ import {
   deletePopupCampaign,
   fetchOnboardingSlides,
   fetchPopupCampaigns,
+  fetchPopupResponses,
   requestOnboardingUploadUrl,
   requestPopupUploadUrl,
   updateOnboardingSlide,
@@ -15,7 +16,36 @@ import {
   type OnboardingSlideItem,
   type PopupAudience,
   type PopupCampaignItem,
+  type PopupKind,
+  type PopupQuestionItem,
+  type PopupQuestionKind,
+  type PopupResponsesSummary,
 } from '../../shared/api/content';
+
+interface EditableQuestion {
+  id: string;
+  prompt: string;
+  kind: PopupQuestionKind;
+  optionsText: string;
+  required: boolean;
+}
+
+const QUESTION_KINDS: Array<{ value: PopupQuestionKind; label: string }> = [
+  { value: 'SingleChoice', label: 'Single choice' },
+  { value: 'MultipleChoice', label: 'Multiple choice' },
+  { value: 'Rating', label: 'Rating (1–5 stars)' },
+  { value: 'Text', label: 'Open text' },
+];
+
+function createEmptyQuestion(index: number): EditableQuestion {
+  return {
+    id: `q${index + 1}`,
+    prompt: '',
+    kind: 'SingleChoice',
+    optionsText: 'Yes\nNo',
+    required: true,
+  };
+}
 
 type ContentTab = 'onboarding' | 'popups';
 
@@ -500,8 +530,10 @@ function PopupCampaignsManager() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<PopupKind>('Graphic');
   const [imageObjectKey, setImageObjectKey] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<EditableQuestion[]>([createEmptyQuestion(0)]);
   const [targetAudience, setTargetAudience] = useState<PopupAudience>('All');
   const [targetUserIdsText, setTargetUserIdsText] = useState('');
   const [title, setTitle] = useState('');
@@ -513,6 +545,9 @@ function PopupCampaignsManager() {
   const [isActive, setIsActive] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const [selectedResponses, setSelectedResponses] = useState<PopupResponsesSummary | null>(null);
+  const [responsesLoading, setResponsesLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -533,8 +568,10 @@ function PopupCampaignsManager() {
   const resetForm = () => {
     setEditingId(null);
     setName('');
+    setKind('Graphic');
     setImageObjectKey('');
     setPreviewUrl(null);
+    setQuestions([createEmptyQuestion(0)]);
     setTargetAudience('All');
     setTargetUserIdsText('');
     setTitle('');
@@ -568,9 +605,43 @@ function PopupCampaignsManager() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!imageObjectKey) {
+    if (kind === 'Graphic' && !imageObjectKey) {
       setError('Upload a popup design image first.');
       return;
+    }
+    let payloadQuestions: PopupQuestionItem[] | null = null;
+    if (kind === 'Questionnaire') {
+      if (questions.length === 0) {
+        setError('Add at least one question to the questionnaire.');
+        return;
+      }
+      payloadQuestions = [];
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        const prompt = q.prompt.trim();
+        if (!prompt) {
+          setError(`Question #${i + 1} needs a prompt.`);
+          return;
+        }
+        const options =
+          q.kind === 'SingleChoice' || q.kind === 'MultipleChoice'
+            ? q.optionsText
+                .split(/[\n,]+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [];
+        if ((q.kind === 'SingleChoice' || q.kind === 'MultipleChoice') && options.length < 2) {
+          setError(`Question #${i + 1} needs at least 2 options.`);
+          return;
+        }
+        payloadQuestions.push({
+          id: q.id.trim() || `q${i + 1}`,
+          prompt,
+          kind: q.kind,
+          options,
+          required: q.required,
+        });
+      }
     }
     const parsedUserIds = targetUserIdsText
       .split(/[\s,]+/)
@@ -586,23 +657,25 @@ function PopupCampaignsManager() {
     try {
       const payload = {
         name: name.trim(),
-        imageObjectKey,
+        kind,
+        imageObjectKey: imageObjectKey || null,
+        questions: payloadQuestions,
         targetAudience,
         targetUserIds: targetAudience === 'SpecificUsers' ? parsedUserIds : [],
         title: title.trim() || null,
         body: body.trim() || null,
         ctaLabel: ctaLabel.trim() || null,
-        ctaRoute: ctaRoute.trim() || null,
+        ctaRoute: kind === 'Graphic' ? ctaRoute.trim() || null : null,
         startsAtUtc: fromLocalInputValue(startsAtLocal),
         endsAtUtc: fromLocalInputValue(endsAtLocal),
         isActive,
       };
       if (editingId) {
         await updatePopupCampaign(editingId, payload);
-        setNotice('Popup campaign updated.');
+        setNotice(kind === 'Questionnaire' ? 'Questionnaire updated.' : 'Popup campaign updated.');
       } else {
         await createPopupCampaign(payload);
-        setNotice('Popup campaign published.');
+        setNotice(kind === 'Questionnaire' ? 'Questionnaire published.' : 'Popup campaign published.');
       }
       resetForm();
       await load();
@@ -616,8 +689,20 @@ function PopupCampaignsManager() {
   const startEdit = (popup: PopupCampaignItem) => {
     setEditingId(popup.popupId);
     setName(popup.name);
+    setKind(popup.kind ?? 'Graphic');
     setImageObjectKey(popup.imageObjectKey ?? '');
     setPreviewUrl(popup.imageUrl);
+    setQuestions(
+      popup.questions && popup.questions.length > 0
+        ? popup.questions.map((q) => ({
+            id: q.id,
+            prompt: q.prompt,
+            kind: q.kind,
+            optionsText: q.options.join('\n'),
+            required: q.required,
+          }))
+        : [createEmptyQuestion(0)],
+    );
     setTargetAudience(popup.targetAudience);
     setTargetUserIdsText(popup.targetUserIds.join(', '));
     setTitle(popup.title ?? '');
@@ -632,12 +717,14 @@ function PopupCampaignsManager() {
   };
 
   const toggleActive = async (popup: PopupCampaignItem) => {
-    if (!popup.imageObjectKey) return;
+    if (popup.kind === 'Graphic' && !popup.imageObjectKey) return;
     setError(null);
     try {
       await updatePopupCampaign(popup.popupId, {
         name: popup.name,
+        kind: popup.kind,
         imageObjectKey: popup.imageObjectKey,
+        questions: popup.questions,
         targetAudience: popup.targetAudience,
         targetUserIds: popup.targetUserIds,
         title: popup.title,
@@ -660,6 +747,7 @@ function PopupCampaignsManager() {
     try {
       await deletePopupCampaign(popupId);
       if (editingId === popupId) resetForm();
+      if (selectedResponses?.popupId === popupId) setSelectedResponses(null);
       setNotice('Popup campaign deleted.');
       await load();
     } catch (e) {
@@ -667,18 +755,65 @@ function PopupCampaignsManager() {
     }
   };
 
+  const openResponses = async (popupId: string) => {
+    setResponsesLoading(true);
+    setError(null);
+    try {
+      setSelectedResponses(await fetchPopupResponses(popupId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load questionnaire responses.');
+    } finally {
+      setResponsesLoading(false);
+    }
+  };
+
+  const updateQuestion = (index: number, patch: Partial<EditableQuestion>) => {
+    setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+  };
+
+  const removeQuestion = (index: number) => {
+    setQuestions((prev) => prev.filter((_, i) => i !== index));
+  };
+
   return (
     <div className="tf-grid-2">
       <section className="tf-card">
-        <h2>{editingId ? 'Edit popup campaign' : 'Upload in-app popup design'}</h2>
+        <h2>
+          {editingId
+            ? 'Edit popup campaign'
+            : kind === 'Questionnaire'
+              ? 'Create pop-up questionnaire'
+              : 'Upload in-app popup design'}
+        </h2>
         <p className="tf-muted">
-          Upload a promo flyer or announcement graphic and target it to all users, a specific role, or individual user IDs. Each user sees it once until dismissed.
+          Publish either a promo graphic or an interactive survey questionnaire targeted to all users, a specific role, or individual user IDs.
         </p>
 
         {error && <div className="tf-alert tf-alert-error">{error}</div>}
         {notice && <div className="tf-alert tf-alert-success">{notice}</div>}
 
         <form onSubmit={handleSave} className="tf-form">
+          <div className="tf-tabs" role="tablist" aria-label="Popup campaign type" style={{ marginBottom: 8 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === 'Graphic'}
+              className={`tf-tab ${kind === 'Graphic' ? 'is-active' : ''}`}
+              onClick={() => setKind('Graphic')}
+            >
+              Graphic promo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={kind === 'Questionnaire'}
+              className={`tf-tab ${kind === 'Questionnaire' ? 'is-active' : ''}`}
+              onClick={() => setKind('Questionnaire')}
+            >
+              Questionnaire survey
+            </button>
+          </div>
+
           <label className="tf-field">
             <span>Campaign name (internal)</span>
             <input
@@ -688,12 +823,12 @@ function PopupCampaignsManager() {
               maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. December Festive Promo"
+              placeholder={kind === 'Questionnaire' ? 'e.g. Post-Delivery Feedback Survey' : 'e.g. December Festive Promo'}
             />
           </label>
 
           <label className="tf-field">
-            <span>Popup design image</span>
+            <span>{kind === 'Questionnaire' ? 'Optional banner image' : 'Popup design image'}</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -717,6 +852,18 @@ function PopupCampaignsManager() {
                   background: 'var(--tf-ivory)',
                 }}
               />
+              {kind === 'Questionnaire' && (
+                <button
+                  type="button"
+                  className="tf-link-button"
+                  onClick={() => {
+                    setImageObjectKey('');
+                    setPreviewUrl(null);
+                  }}
+                >
+                  Remove banner image
+                </button>
+              )}
             </div>
           )}
 
@@ -747,18 +894,18 @@ function PopupCampaignsManager() {
           )}
 
           <label className="tf-field">
-            <span>Optional headline below image</span>
+            <span>{kind === 'Questionnaire' ? 'Questionnaire headline' : 'Optional headline below image'}</span>
             <input
               type="text"
               maxLength={100}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Leave empty if text is already in your design"
+              placeholder={kind === 'Questionnaire' ? 'e.g. Quick 30-second survey' : 'Leave empty if text is already in your design'}
             />
           </label>
 
           <label className="tf-field">
-            <span>Optional message</span>
+            <span>{kind === 'Questionnaire' ? 'Intro message (optional)' : 'Optional message'}</span>
             <textarea
               rows={2}
               maxLength={400}
@@ -767,45 +914,144 @@ function PopupCampaignsManager() {
             />
           </label>
 
-          <div className="tf-row">
-            <label className="tf-field" style={{ flex: 1 }}>
-              <span>CTA button label (optional)</span>
-              <input
-                type="text"
-                maxLength={40}
-                value={ctaLabel}
-                onChange={(e) => setCtaLabel(e.target.value)}
-                placeholder="e.g. Explore Now"
-              />
-            </label>
-            <label className="tf-field" style={{ flex: 1 }}>
-              <span>Quick destination</span>
-              <select
-                value={QUICK_CTA_ROUTES.some((r) => r.route === ctaRoute) ? ctaRoute : '__custom'}
-                onChange={(e) => {
-                  if (e.target.value !== '__custom') setCtaRoute(e.target.value);
-                }}
-              >
-                {QUICK_CTA_ROUTES.map((r) => (
-                  <option key={r.label} value={r.route}>
-                    {r.label}
-                  </option>
-                ))}
-                <option value="__custom">Custom route…</option>
-              </select>
-            </label>
-          </div>
+          {kind === 'Questionnaire' ? (
+            <div className="tf-stack" style={{ gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>Questions ({questions.length}/10)</strong>
+                <button
+                  type="button"
+                  className="tf-btn tf-btn-secondary"
+                  disabled={questions.length >= 10}
+                  onClick={() => setQuestions((prev) => [...prev, createEmptyQuestion(prev.length)])}
+                >
+                  + Add question
+                </button>
+              </div>
+              {questions.map((q, idx) => (
+                <div
+                  key={`${q.id}-${idx}`}
+                  style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    border: '1px solid var(--tf-border)',
+                    background: 'var(--tf-ivory)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong>Question #{idx + 1}</strong>
+                    {questions.length > 1 && (
+                      <button
+                        type="button"
+                        className="tf-link-button"
+                        onClick={() => removeQuestion(idx)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <label className="tf-field">
+                    <span>Prompt</span>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      value={q.prompt}
+                      onChange={(e) => updateQuestion(idx, { prompt: e.target.value })}
+                      placeholder="e.g. How satisfied are you with TailorFit delivery?"
+                    />
+                  </label>
+                  <div className="tf-row" style={{ gap: 8 }}>
+                    <label className="tf-field" style={{ flex: 1 }}>
+                      <span>Answer type</span>
+                      <select
+                        value={q.kind}
+                        onChange={(e) => updateQuestion(idx, { kind: e.target.value as PopupQuestionKind })}
+                      >
+                        {QUESTION_KINDS.map((k) => (
+                          <option key={k.value} value={k.value}>
+                            {k.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="tf-checkbox" style={{ alignSelf: 'end', paddingBottom: 10 }}>
+                      <input
+                        type="checkbox"
+                        checked={q.required}
+                        onChange={(e) => updateQuestion(idx, { required: e.target.checked })}
+                      />
+                      <span>Required</span>
+                    </label>
+                  </div>
+                  {(q.kind === 'SingleChoice' || q.kind === 'MultipleChoice') && (
+                    <label className="tf-field">
+                      <span>Options (one per line, 2–8 options)</span>
+                      <textarea
+                        rows={3}
+                        value={q.optionsText}
+                        onChange={(e) => updateQuestion(idx, { optionsText: e.target.value })}
+                        placeholder={'Instagram\nFriend referral\nSearch'}
+                      />
+                    </label>
+                  )}
+                </div>
+              ))}
+              <label className="tf-field">
+                <span>Submit button label (optional)</span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={ctaLabel}
+                  onChange={(e) => setCtaLabel(e.target.value)}
+                  placeholder="Submit answers"
+                />
+              </label>
+            </div>
+          ) : (
+            <>
+              <div className="tf-row">
+                <label className="tf-field" style={{ flex: 1 }}>
+                  <span>CTA button label (optional)</span>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={ctaLabel}
+                    onChange={(e) => setCtaLabel(e.target.value)}
+                    placeholder="e.g. Explore Now"
+                  />
+                </label>
+                <label className="tf-field" style={{ flex: 1 }}>
+                  <span>Quick destination</span>
+                  <select
+                    value={QUICK_CTA_ROUTES.some((r) => r.route === ctaRoute) ? ctaRoute : '__custom'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom') setCtaRoute(e.target.value);
+                    }}
+                  >
+                    {QUICK_CTA_ROUTES.map((r) => (
+                      <option key={r.label} value={r.route}>
+                        {r.label}
+                      </option>
+                    ))}
+                    <option value="__custom">Custom route…</option>
+                  </select>
+                </label>
+              </div>
 
-          <label className="tf-field">
-            <span>In-app route (optional, starts with /)</span>
-            <input
-              type="text"
-              maxLength={200}
-              value={ctaRoute}
-              onChange={(e) => setCtaRoute(e.target.value)}
-              placeholder="/customer/custom-requests/new"
-            />
-          </label>
+              <label className="tf-field">
+                <span>In-app route (optional, starts with /)</span>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={ctaRoute}
+                  onChange={(e) => setCtaRoute(e.target.value)}
+                  placeholder="/customer/custom-requests/new"
+                />
+              </label>
+            </>
+          )}
 
           <div className="tf-row">
             <label className="tf-field" style={{ flex: 1 }}>
@@ -837,7 +1083,13 @@ function PopupCampaignsManager() {
 
           <div className="tf-actions">
             <button type="submit" className="tf-btn tf-btn-primary" disabled={uploading || saving}>
-              {saving ? 'Saving…' : editingId ? 'Save popup changes' : 'Publish popup'}
+              {saving
+                ? 'Saving…'
+                : editingId
+                  ? 'Save popup changes'
+                  : kind === 'Questionnaire'
+                    ? 'Publish questionnaire'
+                    : 'Publish popup'}
             </button>
             {editingId && (
               <button type="button" className="tf-btn tf-btn-secondary" onClick={resetForm}>
@@ -848,97 +1100,192 @@ function PopupCampaignsManager() {
         </form>
       </section>
 
-      <section className="tf-card">
-        <h2>Popup campaigns ({popups.length})</h2>
-        <p className="tf-muted">
-          Track active campaigns, target audiences, and how many users have already seen and dismissed each design.
-        </p>
+      <div className="tf-stack">
+        <section className="tf-card">
+          <h2>Popup campaigns ({popups.length})</h2>
+          <p className="tf-muted">
+            Track active campaigns, target audiences, dismissals, and questionnaire responses.
+          </p>
 
-        {loading ? (
-          <div className="tf-center"><RingTLoader size={48} /></div>
-        ) : popups.length === 0 ? (
-          <p className="tf-muted">No popup campaigns created yet.</p>
-        ) : (
-          <div className="tf-stack">
-            {popups.map((popup) => (
-              <div
-                key={popup.popupId}
-                style={{
-                  display: 'flex',
-                  gap: 14,
-                  padding: 12,
-                  borderRadius: 12,
-                  border: '1px solid var(--tf-border)',
-                  background: 'var(--tf-card)',
-                  alignItems: 'center',
-                }}
-              >
-                {popup.imageUrl ? (
-                  <img
-                    src={popup.imageUrl}
-                    alt={popup.name}
-                    style={{
-                      width: 72,
-                      height: 96,
-                      objectFit: 'cover',
-                      borderRadius: 8,
-                      border: '1px solid var(--tf-border)',
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 72,
-                      height: 96,
-                      borderRadius: 8,
-                      background: 'var(--tf-ivory)',
-                      border: '1px solid var(--tf-border)',
-                    }}
-                  />
-                )}
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{popup.name}</strong>
-                    <span className={`tf-pill ${popup.isActive ? 'tf-pill-success' : ''}`}>
-                      {popup.isActive ? 'Active' : 'Paused'}
-                    </span>
-                    <span className="tf-pill">
-                      {formatAudience(popup.targetAudience, popup.targetUserIds.length)}
-                    </span>
-                  </div>
-                  <div className="tf-muted" style={{ fontSize: 13, marginTop: 4 }}>
-                    Dismissed by {popup.dismissalCount} {popup.dismissalCount === 1 ? 'user' : 'users'}
-                    {popup.ctaRoute ? ` • Links to ${popup.ctaRoute}` : ''}
-                  </div>
-                  <div className="tf-actions" style={{ marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="tf-btn tf-btn-secondary"
-                      onClick={() => startEdit(popup)}
+          {loading ? (
+            <div className="tf-center"><RingTLoader size={48} /></div>
+          ) : popups.length === 0 ? (
+            <p className="tf-muted">No popup campaigns created yet.</p>
+          ) : (
+            <div className="tf-stack">
+              {popups.map((popup) => (
+                <div
+                  key={popup.popupId}
+                  style={{
+                    display: 'flex',
+                    gap: 14,
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '1px solid var(--tf-border)',
+                    background: 'var(--tf-card)',
+                    alignItems: 'center',
+                  }}
+                >
+                  {popup.imageUrl ? (
+                    <img
+                      src={popup.imageUrl}
+                      alt={popup.name}
+                      style={{
+                        width: 72,
+                        height: 96,
+                        objectFit: 'cover',
+                        borderRadius: 8,
+                        border: '1px solid var(--tf-border)',
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 72,
+                        height: 96,
+                        borderRadius: 8,
+                        background: 'var(--tf-ivory)',
+                        border: '1px solid var(--tf-border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 11,
+                        textAlign: 'center',
+                        padding: 4,
+                        color: 'var(--tf-ink-muted)',
+                      }}
                     >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="tf-btn tf-btn-secondary"
-                      onClick={() => void toggleActive(popup)}
-                    >
-                      {popup.isActive ? 'Pause' : 'Activate'}
-                    </button>
-                    <button
-                      type="button"
-                      className="tf-btn tf-btn-danger"
-                      onClick={() => void handleDelete(popup.popupId)}
-                    >
-                      Delete
-                    </button>
+                      {popup.kind === 'Questionnaire' ? 'Survey' : 'Graphic'}
+                    </div>
+                  )}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong>{popup.name}</strong>
+                      <span className="tf-pill">
+                        {popup.kind === 'Questionnaire' ? 'Questionnaire' : 'Graphic'}
+                      </span>
+                      <span className={`tf-pill ${popup.isActive ? 'tf-pill-success' : ''}`}>
+                        {popup.isActive ? 'Active' : 'Paused'}
+                      </span>
+                      <span className="tf-pill">
+                        {formatAudience(popup.targetAudience, popup.targetUserIds.length)}
+                      </span>
+                    </div>
+                    <div className="tf-muted" style={{ fontSize: 13, marginTop: 4 }}>
+                      Dismissed by {popup.dismissalCount} {popup.dismissalCount === 1 ? 'user' : 'users'}
+                      {popup.kind === 'Questionnaire'
+                        ? ` • ${popup.responseCount} ${popup.responseCount === 1 ? 'response' : 'responses'}`
+                        : popup.ctaRoute
+                          ? ` • Links to ${popup.ctaRoute}`
+                          : ''}
+                    </div>
+                    <div className="tf-actions" style={{ marginTop: 8 }}>
+                      {popup.kind === 'Questionnaire' && (
+                        <button
+                          type="button"
+                          className="tf-btn tf-btn-primary"
+                          onClick={() => void openResponses(popup.popupId)}
+                        >
+                          View responses ({popup.responseCount})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="tf-btn tf-btn-secondary"
+                        onClick={() => startEdit(popup)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="tf-btn tf-btn-secondary"
+                        onClick={() => void toggleActive(popup)}
+                      >
+                        {popup.isActive ? 'Pause' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        className="tf-btn tf-btn-danger"
+                        onClick={() => void handleDelete(popup.popupId)}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {(responsesLoading || selectedResponses) && (
+          <section className="tf-card" aria-label="Questionnaire responses">
+            <div className="tf-section-head">
+              <h3>
+                {selectedResponses ? `Responses: ${selectedResponses.name}` : 'Loading responses…'}
+              </h3>
+              <button
+                type="button"
+                className="tf-link-button"
+                onClick={() => setSelectedResponses(null)}
+              >
+                Close
+              </button>
+            </div>
+            {responsesLoading ? (
+              <div className="tf-center"><RingTLoader size={36} /></div>
+            ) : selectedResponses ? (
+              <div className="tf-stack" style={{ gap: 14 }}>
+                <p className="tf-muted">
+                  Total submissions: <strong>{selectedResponses.totalResponses}</strong>
+                </p>
+                {selectedResponses.questions.map((q) => (
+                  <div
+                    key={q.questionId}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      border: '1px solid var(--tf-border)',
+                      background: 'var(--tf-ivory)',
+                    }}
+                  >
+                    <strong>{q.prompt}</strong>
+                    <div className="tf-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                      {q.kind} · {q.totalAnswers} {q.totalAnswers === 1 ? 'answer' : 'answers'}
+                    </div>
+                    {(q.kind === 'SingleChoice' || q.kind === 'MultipleChoice') && (
+                      <ul className="tf-plain-list" style={{ marginTop: 8 }}>
+                        {Object.entries(q.optionCounts).map(([opt, count]) => (
+                          <li key={opt}>
+                            {opt}: <strong>{count}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {q.kind === 'Rating' && (
+                      <p style={{ marginTop: 8 }}>
+                        Average rating:{' '}
+                        <strong>{q.averageRating != null ? `${q.averageRating} / 5` : 'No ratings yet'}</strong>
+                      </p>
+                    )}
+                    {q.kind === 'Text' && (
+                      q.sampleTextAnswers.length === 0 ? (
+                        <p className="tf-muted" style={{ marginTop: 8 }}>No text responses yet.</p>
+                      ) : (
+                        <ul className="tf-plain-list" style={{ marginTop: 8 }}>
+                          {q.sampleTextAnswers.map((ans, idx) => (
+                            <li key={idx}>“{ans}”</li>
+                          ))}
+                        </ul>
+                      )
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            ) : null}
+          </section>
         )}
-      </section>
+      </div>
     </div>
   );
 }

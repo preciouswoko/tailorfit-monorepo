@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/api_paths.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/dio_error_mapper.dart';
 import '../../domain/entities/app_popup.dart';
 
 abstract interface class PopupRepository {
   Future<List<AppPopup>> getMyActivePopups();
   Future<void> dismissPopup(String popupId);
+  Future<void> submitResponse(String popupId, List<PopupAnswerInput> answers);
 }
 
 class RemotePopupRepository implements PopupRepository {
@@ -29,6 +31,23 @@ class RemotePopupRepository implements PopupRepository {
   @override
   Future<void> dismissPopup(String popupId) async {
     await _dio.post<void>(ApiPaths.contentPopupDismiss(popupId));
+  }
+
+  @override
+  Future<void> submitResponse(
+    String popupId,
+    List<PopupAnswerInput> answers,
+  ) async {
+    try {
+      await _dio.post<void>(
+        ApiPaths.contentPopupRespond(popupId),
+        data: {
+          'answers': answers.map((a) => a.toJson()).toList(),
+        },
+      );
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
   }
 }
 
@@ -61,6 +80,15 @@ class ActivePopupsController extends StateNotifier<List<AppPopup>> {
     } catch (_) {
       // Best-effort server record; local list already removed it for this session.
     }
+  }
+
+  Future<void> submitResponse(
+    String popupId,
+    List<PopupAnswerInput> answers,
+  ) async {
+    await _repo.submitResponse(popupId, answers);
+    if (!mounted) return;
+    state = state.where((p) => p.popupId != popupId).toList();
   }
 }
 

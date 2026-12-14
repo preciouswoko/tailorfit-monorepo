@@ -404,6 +404,12 @@ class _EmptyRiderRepository implements RiderRepository {
     required String subject,
     required String description,
   }) async {}
+
+  @override
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  }) async {}
 }
 
 class _EmptyPremiumRepository implements PremiumRepository {
@@ -450,6 +456,12 @@ class _EmptyPopupRepository implements PopupRepository {
 
   @override
   Future<void> dismissPopup(String popupId) async {}
+
+  @override
+  Future<void> submitResponse(
+    String popupId,
+    List<PopupAnswerInput> answers,
+  ) async {}
 }
 
 const _status = DueDiligenceStatus(

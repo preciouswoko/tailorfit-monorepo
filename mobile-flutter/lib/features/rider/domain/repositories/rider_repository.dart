@@ -61,4 +61,9 @@ abstract interface class RiderRepository {
     required String subject,
     required String description,
   });
+
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  });
 }

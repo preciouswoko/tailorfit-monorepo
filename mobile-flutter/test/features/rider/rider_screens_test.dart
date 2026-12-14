@@ -297,6 +297,12 @@ class _FakeRiderRepo implements RiderRepository {
   }) async {
     lastTicket = (orderId: orderId, subject: subject, description: description);
   }
+
+  @override
+  Future<void> raiseOrderDispute({
+    required String orderId,
+    required String reason,
+  }) async {}
 }
 
 class _FakeLegalRepo implements LegalRepository {

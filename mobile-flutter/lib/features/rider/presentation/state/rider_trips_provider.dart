@@ -359,6 +359,23 @@ class RiderTripDetailController extends StateNotifier<RiderTripDetailState> {
       rethrow;
     }
   }
+
+  Future<void> raiseOrderDispute({required String reason}) async {
+    final orderId = state.trip?.orderId;
+    if (orderId == null || orderId.isEmpty) return;
+    state = state.copyWith(isSubmitting: true);
+    try {
+      await _repository.raiseOrderDispute(orderId: orderId, reason: reason);
+      if (!mounted) return;
+      state = state.copyWith(isSubmitting: false);
+      await load(silent: true);
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+      }
+      rethrow;
+    }
+  }
 }
 
 final riderTripDetailControllerProvider = StateNotifierProvider.autoDispose
