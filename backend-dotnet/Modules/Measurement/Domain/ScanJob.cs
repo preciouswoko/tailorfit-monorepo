@@ -6,7 +6,7 @@ namespace TailorFit.Modules.Measurement.Domain;
 /// </summary>
 public sealed class ScanJob
 {
-    public const double MinHeightCm = 100;
+    public const double MinHeightCm = 60;
     public const double MaxHeightCm = 250;
 
     private ScanJob() { }
@@ -15,6 +15,12 @@ public sealed class ScanJob
     public string UserId { get; private set; } = string.Empty;
     public double HeightCm { get; private set; }
     public double? WeightKg { get; private set; }
+    /// <summary>Optional existing measurement set to append this scan estimate to instead of the user's first set.</summary>
+    public string? TargetSetId { get; private set; }
+    /// <summary>Optional name for a new family measurement profile when <see cref="TargetSetId"/> is null.</summary>
+    public string? TargetName { get; private set; }
+    /// <summary>Optional relationship for a new family measurement profile when <see cref="TargetSetId"/> is null.</summary>
+    public MeasurementRelationship? TargetRelationship { get; private set; }
     public string FrontObjectKey { get; private set; } = string.Empty;
     public string SideObjectKey { get; private set; } = string.Empty;
     public string Status { get; private set; } = ScanStatus.AwaitingUpload;
@@ -33,9 +39,23 @@ public sealed class ScanJob
 
     public static bool IsValidHeight(double heightCm) => heightCm is >= MinHeightCm and <= MaxHeightCm;
 
-    public static ScanJob Start(string userId, double heightCm, double? weightKg)
+    public static ScanJob Start(
+        string userId,
+        double heightCm,
+        double? weightKg,
+        string? targetSetId = null,
+        string? targetName = null,
+        MeasurementRelationship? targetRelationship = null)
     {
-        var scan = new ScanJob { UserId = userId, HeightCm = heightCm, WeightKg = weightKg };
+        var scan = new ScanJob
+        {
+            UserId = userId,
+            HeightCm = heightCm,
+            WeightKg = weightKg,
+            TargetSetId = string.IsNullOrWhiteSpace(targetSetId) ? null : targetSetId.Trim(),
+            TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName.Trim(),
+            TargetRelationship = targetRelationship
+        };
         scan.FrontObjectKey = $"uploads/{scan.Id}/front.jpg";
         scan.SideObjectKey = $"uploads/{scan.Id}/side.jpg";
         return scan;

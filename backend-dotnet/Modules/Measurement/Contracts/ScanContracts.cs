@@ -1,6 +1,11 @@
 namespace TailorFit.Modules.Measurement.Contracts;
 
-public record CreateScanRequest(double HeightCm, double? WeightKg);
+public record CreateScanRequest(
+    double HeightCm,
+    double? WeightKg,
+    string? TargetSetId = null,
+    string? TargetName = null,
+    string? TargetRelationship = null);
 public record CreateScanResponse(string ScanId, string FrontUploadUrl, string SideUploadUrl, string Status);
 public record ScanDispatchedResponse(string ScanId, string Status);
 public record ScanCompletedResponse(string ScanId, string Status, bool IsEstimate);

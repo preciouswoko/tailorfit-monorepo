@@ -1,14 +1,24 @@
 namespace TailorFit.Modules.Measurement.Domain;
 
+/// <summary>Who a measurement profile belongs to, so a customer can order for themselves or family from any tailor.</summary>
+public enum MeasurementRelationship
+{
+    Self,
+    Spouse,
+    Child,
+    Parent,
+    Other
+}
+
 /// <summary>
-/// A named body profile (for example "My measurements" or "My son") that is reused across orders. Its values live in
-/// immutable <see cref="MeasurementVersion"/>s: every edit adds a version, so an order can point at the exact numbers
-/// the tailor cut from.
+/// A named body profile (for example "My measurements", "Ada" (Spouse) or "Tobi" (Child)) reused across orders. Its
+/// values live in immutable <see cref="MeasurementVersion"/>s: every edit adds a version, so an order can point at the
+/// exact numbers the tailor cut from.
 /// </summary>
 public sealed class MeasurementSet
 {
     public const int MaxNameLength = 60;
-    public const int MaxSetsPerOwner = 10;
+    public const int MaxSetsPerOwner = 15;
     public const string DefaultName = "My measurements";
 
     private readonly List<MeasurementVersion> _versions = [];
@@ -18,6 +28,7 @@ public sealed class MeasurementSet
     public string Id { get; private set; } = $"MST-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
     public string OwnerUserId { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
+    public MeasurementRelationship Relationship { get; private set; } = MeasurementRelationship.Self;
     public int CurrentVersionNumber { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -28,14 +39,46 @@ public sealed class MeasurementSet
 
     public static bool IsValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= MaxNameLength;
 
+    public static string DefaultNameFor(MeasurementRelationship relationship) => relationship switch
+    {
+        MeasurementRelationship.Spouse => "My spouse",
+        MeasurementRelationship.Child => "My child",
+        MeasurementRelationship.Parent => "My parent",
+        MeasurementRelationship.Other => "Family member",
+        _ => DefaultName
+    };
+
     /// <summary>A new set always starts with its first version, so a set is never empty.</summary>
-    public static MeasurementSet Create(string ownerUserId, string name, MeasurementEntry first, DateTimeOffset now)
+    public static MeasurementSet Create(
+        string ownerUserId,
+        string name,
+        MeasurementEntry first,
+        DateTimeOffset now,
+        MeasurementRelationship relationship = MeasurementRelationship.Self)
     {
         if (!IsValidName(name)) throw new ArgumentException("Invalid set name.", nameof(name));
 
-        var set = new MeasurementSet { OwnerUserId = ownerUserId, Name = name.Trim(), CreatedAtUtc = now };
+        var set = new MeasurementSet
+        {
+            OwnerUserId = ownerUserId,
+            Name = name.Trim(),
+            Relationship = relationship,
+            CreatedAtUtc = now
+        };
         set.AddVersion(first, now);
         return set;
+    }
+
+    /// <summary>Updates the profile's display name and/or relationship without touching version history or last-measured time.</summary>
+    public void UpdateProfile(string? name, MeasurementRelationship? relationship)
+    {
+        if (name is not null)
+        {
+            if (!IsValidName(name)) throw new ArgumentException("Invalid set name.", nameof(name));
+            Name = name.Trim();
+        }
+        if (relationship is { } rel)
+            Relationship = rel;
     }
 
     /// <summary>Adds the next version and makes it current. Earlier versions never change.</summary>

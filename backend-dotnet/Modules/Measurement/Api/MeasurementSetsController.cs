@@ -14,6 +14,7 @@ public sealed class MeasurementSetsController(
     ListMyMeasurementSets list,
     CreateMeasurementSet create,
     GetMyMeasurementSet get,
+    UpdateMeasurementSet update,
     AddMyMeasurementVersion addVersion,
     GetMyMeasurementVersion getVersion) : ControllerBase
 {
@@ -33,6 +34,13 @@ public sealed class MeasurementSetsController(
     public async Task<IActionResult> Get(string setId, CancellationToken ct)
     {
         var result = await get.HandleAsync(User.UserId()!, setId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPatch("{setId}")]
+    public async Task<IActionResult> Update(string setId, [FromBody] UpdateMeasurementSetRequest request, CancellationToken ct)
+    {
+        var result = await update.HandleAsync(User.UserId()!, setId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

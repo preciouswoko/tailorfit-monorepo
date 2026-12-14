@@ -17,6 +17,7 @@ internal sealed class MeasurementReminderSettingsConfiguration : IEntityTypeConf
         builder.Property(s => s.ChangedByUserId).HasMaxLength(64);
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.Interval);
+        builder.Ignore(s => s.ChildInterval);
         builder.HasData(new
         {
             Id = MeasurementReminderSettings.SingletonId,
@@ -61,24 +62,38 @@ internal sealed class MeasurementReminderRepository(TailorFitDbContext db) : IMe
             .Where(s => s.OwnerUserId == userId)
             .MaxAsync(s => (DateTimeOffset?)s.UpdatedAtUtc, ct);
 
-    public async Task<IReadOnlyList<DueReminder>> ListDueAsync(DateTimeOffset cutoff, int limit, CancellationToken ct = default)
+    public async Task<IReadOnlyList<DueReminder>> ListDueAsync(
+        DateTimeOffset adultCutoff, DateTimeOffset childCutoff, int limit, CancellationToken ct = default)
     {
-        // A set's UpdatedAtUtc is the time of its newest version, so the newest across a user's sets is when they last measured.
-        var latest = db.Set<MeasurementSet>()
-            .GroupBy(s => s.OwnerUserId)
-            .Select(g => new { UserId = g.Key, LastMeasuredAtUtc = g.Max(s => s.UpdatedAtUtc) })
-            .Where(m => m.LastMeasuredAtUtc <= cutoff);
-
-        return await (
-            from m in latest
-            join r in Reminders on m.UserId equals r.UserId into matched
+        // A user is reminded when any saved profile passes its retake interval (Child profiles use childCutoff, others use adultCutoff).
+        var overdueSets = await (
+            from s in db.Set<MeasurementSet>().AsNoTracking()
+            where (s.Relationship == MeasurementRelationship.Child && s.UpdatedAtUtc <= childCutoff)
+               || (s.Relationship != MeasurementRelationship.Child && s.UpdatedAtUtc <= adultCutoff)
+            join r in Reminders on s.OwnerUserId equals r.UserId into matched
             from r in matched.DefaultIfEmpty()
-            where r == null || (r.IsEnabled && (r.LastRemindedAtUtc == null || r.LastRemindedAtUtc <= cutoff))
-            orderby m.LastMeasuredAtUtc
-            select new DueReminder(m.UserId, m.LastMeasuredAtUtc))
-            .Take(limit)
-            .AsNoTracking()
+            where r == null
+               || (r.IsEnabled && (r.LastRemindedAtUtc == null
+                   || (s.Relationship == MeasurementRelationship.Child && r.LastRemindedAtUtc <= childCutoff)
+                   || (s.Relationship != MeasurementRelationship.Child && r.LastRemindedAtUtc <= adultCutoff)))
+            orderby s.UpdatedAtUtc
+            select new { s.OwnerUserId, s.UpdatedAtUtc, s.Name, s.Relationship })
+            .Take(limit * 4)
             .ToListAsync(ct);
+
+        return overdueSets
+            .GroupBy(x => x.OwnerUserId)
+            .Select(g =>
+            {
+                var oldest = g.First();
+                var profileName = oldest.Relationship == MeasurementRelationship.Self
+                    && string.Equals(oldest.Name, MeasurementSet.DefaultName, StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : oldest.Name;
+                return new DueReminder(oldest.OwnerUserId, oldest.UpdatedAtUtc, profileName);
+            })
+            .Take(limit)
+            .ToList();
     }
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)

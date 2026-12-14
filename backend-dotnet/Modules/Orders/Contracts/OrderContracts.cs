@@ -61,7 +61,14 @@ public record PlaceOrderRequest(
     string? PreferredRiderId = null);
 
 public record OrderMeasurementsResponse(
-    string VersionId, string SetId, int Number, bool IsEstimate, MeasurementValuesDto Values, string? Notes);
+    string VersionId,
+    string SetId,
+    int Number,
+    bool IsEstimate,
+    MeasurementValuesDto Values,
+    string? Notes,
+    string? SetName = null,
+    string? Relationship = null);
 
 public record OrderSummaryResponse(
     string OrderId,

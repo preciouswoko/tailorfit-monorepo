@@ -45,6 +45,7 @@ public static class MeasurementModule
         services.AddScoped<ListMyMeasurementSets>();
         services.AddScoped<CreateMeasurementSet>();
         services.AddScoped<GetMyMeasurementSet>();
+        services.AddScoped<UpdateMeasurementSet>();
         services.AddScoped<AddMyMeasurementVersion>();
         services.AddScoped<GetMyMeasurementVersion>();
 

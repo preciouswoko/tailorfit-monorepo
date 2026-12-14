@@ -82,6 +82,31 @@ public sealed class CompleteScan(
 
         var entry = new MeasurementEntry(MeasurementSource.Scan, values, null, scan.UserId, scan.Id);
         var now = clock.GetUtcNow();
+
+        if (!string.IsNullOrWhiteSpace(scan.TargetSetId))
+        {
+            var targeted = await sets.FindOwnedAsync(scan.TargetSetId, scan.UserId, ct);
+            if (targeted is not null)
+            {
+                targeted.AddVersion(entry, now);
+                return;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(scan.TargetName) || scan.TargetRelationship is not null)
+        {
+            var count = await sets.CountOwnedAsync(scan.UserId, ct);
+            if (count < MeasurementSet.MaxSetsPerOwner)
+            {
+                var rel = scan.TargetRelationship ?? MeasurementRelationship.Self;
+                var name = string.IsNullOrWhiteSpace(scan.TargetName)
+                    ? MeasurementSet.DefaultNameFor(rel)
+                    : scan.TargetName.Trim();
+                sets.Add(MeasurementSet.Create(scan.UserId, name, entry, now, rel));
+                return;
+            }
+        }
+
         var set = await sets.FindFirstOwnedAsync(scan.UserId, ct);
         if (set is null)
             sets.Add(MeasurementSet.Create(scan.UserId, MeasurementSet.DefaultName, entry, now));

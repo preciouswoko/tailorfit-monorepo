@@ -21,8 +21,11 @@ public record MeasurementValuesDto(
     double? AnkleCm = null,
     double? HeightCm = null);
 
-/// <summary>Creates a set with its first (Manual) version. <see cref="Name"/> defaults to "My measurements".</summary>
-public record CreateMeasurementSetRequest(string? Name, MeasurementValuesDto Values, string? Notes = null);
+/// <summary>Creates a set with its first (Manual) version. <see cref="Name"/> defaults from <see cref="Relationship"/> ("My measurements" for Self).</summary>
+public record CreateMeasurementSetRequest(string? Name, MeasurementValuesDto Values, string? Notes = null, string? Relationship = null);
+
+/// <summary>Renames a saved profile or updates its relationship (Self, Spouse, Child, Parent, Other) without adding a version.</summary>
+public record UpdateMeasurementSetRequest(string? Name = null, string? Relationship = null);
 
 /// <summary>Adds a new Manual version. It replaces every value, so send all of them, not just the changed ones.</summary>
 public record AddMeasurementVersionRequest(MeasurementValuesDto Values, string? Notes = null);
@@ -41,7 +44,13 @@ public record MeasurementVersionResponse(
 
 public record MeasurementVersionSummary(string VersionId, int Number, string Source, bool IsEstimate, DateTimeOffset CreatedAtUtc);
 
-public record MeasurementSetSummary(string SetId, string Name, MeasurementVersionResponse Current, int VersionCount, DateTimeOffset UpdatedAtUtc);
+public record MeasurementSetSummary(
+    string SetId,
+    string Name,
+    MeasurementVersionResponse Current,
+    int VersionCount,
+    DateTimeOffset UpdatedAtUtc,
+    string Relationship = "Self");
 
 /// <summary>A set with its current values and its full history, newest first.</summary>
 public record MeasurementSetResponse(
@@ -50,7 +59,11 @@ public record MeasurementSetResponse(
     MeasurementVersionResponse Current,
     IReadOnlyList<MeasurementVersionSummary> Versions,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string Relationship = "Self");
+
+/// <summary>Minimal profile identity (name + relationship) so orders can show who a garment is being tailored for.</summary>
+public record MeasurementSetMeta(string SetId, string Name, string Relationship);
 
 /// <summary>
 /// For the orders module. Measurement has no idea who is on which order, so it offers no tailor endpoint: orders check
@@ -64,6 +77,9 @@ public interface IMeasurementSets
 
     /// <summary>Any version by id. The caller must already have checked that the requester may see it.</summary>
     Task<MeasurementVersionResponse?> FindVersionAsync(string versionId, CancellationToken ct = default);
+
+    /// <summary>The profile name and relationship for a set id, or null when missing.</summary>
+    Task<MeasurementSetMeta?> FindSetMetaAsync(string setId, CancellationToken ct = default);
 
     /// <summary>
     /// A tailor's corrected measurements, added as a new version of the customer's set. The caller must already have

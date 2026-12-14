@@ -14,6 +14,9 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.HasKey(s => s.Id);
         builder.HasIndex(s => s.UserId);
         builder.HasIndex(s => new { s.Status, s.CreatedAtUtc });
+        builder.Property(s => s.TargetSetId).HasMaxLength(16);
+        builder.Property(s => s.TargetName).HasMaxLength(MeasurementSet.MaxNameLength);
+        builder.Property(s => s.TargetRelationship).HasConversion<string>().HasMaxLength(16);
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.IsFinalized);
     }

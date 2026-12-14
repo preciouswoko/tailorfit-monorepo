@@ -67,6 +67,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/measurements/sets", "", AnyRole },
         { "POST", "/api/measurements/sets", """{"values":{"chestCm":96}}""", AnyRole },
         { "GET", $"/api/measurements/sets/{AnyId}", "", AnyRole },
+        { "PATCH", $"/api/measurements/sets/{AnyId}", """{"name":"Ada","relationship":"Spouse"}""", AnyRole },
         { "POST", $"/api/measurements/sets/{AnyId}/versions", """{"values":{"chestCm":96}}""", AnyRole },
         { "GET", $"/api/measurements/sets/{AnyId}/versions/1", "", AnyRole },
         { "GET", "/api/measurements/reminder", "", CustomerOnly },
