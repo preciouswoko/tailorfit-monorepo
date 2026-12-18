@@ -14,6 +14,7 @@ import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
+import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
@@ -405,6 +406,10 @@ class _CustomerOrderDetailPageState
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           _OrderStatusHeader(detail: detail, status: status),
+          if (detail.designSpec != null) ...[
+            const SizedBox(height: 12),
+            DesignSpecCard(spec: detail.designSpec!),
+          ],
           if (state.paymentPhase == PaymentUiPhase.succeeded &&
               state.paymentMessage != null) ...[
             const SizedBox(height: 12),

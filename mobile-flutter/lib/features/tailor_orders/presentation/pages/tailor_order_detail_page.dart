@@ -11,6 +11,7 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
 import '../../../measure/presentation/widgets/unit_toggle.dart';
@@ -438,6 +439,10 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
               onSelectAction: (target) =>
                   _handleAction(detail, timeline, target),
             ),
+          ],
+          if (detail.designSpec != null) ...[
+            const SizedBox(height: 14),
+            DesignSpecCard(spec: detail.designSpec!),
           ],
           if (detail.measurements != null) ...[
             const SizedBox(height: 14),

@@ -25,6 +25,8 @@ import '../../features/custom_requests/presentation/pages/tailor_custom_request_
 import '../../features/custom_requests/presentation/pages/tailor_custom_requests_board_page.dart';
 import '../../features/customer_orders/presentation/pages/customer_order_detail_page.dart';
 import '../../features/customer_orders/presentation/pages/delivery_code_setting_page.dart';
+import '../../features/design_ideas/domain/entities/design_idea_entities.dart';
+import '../../features/design_ideas/presentation/pages/fabric_design_ideas_page.dart';
 import '../../features/earnings/presentation/pages/payout_account_form_page.dart';
 import '../../features/legal/presentation/pages/terms_reaccept_page.dart';
 import '../../features/measure/domain/entities/measurement_entities.dart';
@@ -174,7 +176,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/customer/custom-requests/new',
-        builder: (_, __) => const CreateCustomRequestPage(),
+        builder: (_, state) => CreateCustomRequestPage(
+          designIdea: state.extra is DesignIdeaRequestDraft
+              ? state.extra as DesignIdeaRequestDraft
+              : null,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/design-ideas',
+        builder: (_, __) => const FabricDesignIdeasPage(),
       ),
       GoRoute(
         path: '/customer/custom-requests/:requestId',
@@ -186,6 +196,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/customer/designs/:designId',
         builder: (_, state) => ProductDetailPage(
           designId: state.pathParameters['designId']!,
+          designIdeaId: state.uri.queryParameters['designIdeaId'],
         ),
       ),
       GoRoute(
@@ -197,8 +208,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/orders/new',
         builder: (_, state) => NewOrderPage(
-          design:
-              state.extra is DesignDetail ? state.extra as DesignDetail : null,
+          design: state.extra is DesignIdeaOrderArgs
+              ? (state.extra as DesignIdeaOrderArgs).design
+              : state.extra is DesignDetail
+                  ? state.extra as DesignDetail
+                  : null,
+          designIdeaId: state.extra is DesignIdeaOrderArgs
+              ? (state.extra as DesignIdeaOrderArgs).designIdeaId
+              : null,
           customQuote: state.extra is CustomQuoteCheckoutArgs
               ? state.extra as CustomQuoteCheckoutArgs
               : null,

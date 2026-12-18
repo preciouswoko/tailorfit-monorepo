@@ -90,6 +90,13 @@ abstract final class ApiPaths {
   static const String orders = '/api/orders';
   static const String ordersQuote = '/api/orders/quote';
   static const String ordersMe = '/api/orders/me';
+  static const String designIdeas = '/api/design-ideas';
+  static const String designIdeaQuestions = '/api/design-ideas/questions';
+  static String designIdea(String ideaId) => '/api/design-ideas/$ideaId';
+  static String designIdeaSubmit(String ideaId) =>
+      '/api/design-ideas/$ideaId/submit';
+  static String designIdeaChoose(String ideaId) =>
+      '/api/design-ideas/$ideaId/choose';
   static const String customRequests = '/api/custom-requests';
   static const String customRequestsMe = '/api/custom-requests/me';
   static const String customRequestsBoard = '/api/custom-requests/board';

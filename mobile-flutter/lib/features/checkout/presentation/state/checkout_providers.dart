@@ -45,6 +45,7 @@ final defaultCountryCodeProvider = Provider<String>((ref) {
 class CheckoutState {
   final String? designId;
   final String? customQuoteId;
+  final String? designIdeaId;
   final bool requiresMaterialPickup;
   final String designTitle;
   final String tailorBusinessName;
@@ -81,6 +82,7 @@ class CheckoutState {
   const CheckoutState({
     this.designId,
     this.customQuoteId,
+    this.designIdeaId,
     this.requiresMaterialPickup = true,
     required this.designTitle,
     required this.tailorBusinessName,
@@ -152,6 +154,7 @@ class CheckoutState {
     return CheckoutState(
       designId: designId,
       customQuoteId: customQuoteId,
+      designIdeaId: designIdeaId,
       requiresMaterialPickup: requiresMaterialPickup,
       designTitle: designTitle,
       tailorBusinessName: tailorBusinessName,
@@ -194,6 +197,7 @@ class CheckoutState {
 class CheckoutControllerArgs {
   final String? designId;
   final String? customQuoteId;
+  final String? designIdeaId;
   final bool requiresMaterialPickup;
   final String designTitle;
   final String tailorBusinessName;
@@ -202,6 +206,7 @@ class CheckoutControllerArgs {
   const CheckoutControllerArgs({
     this.designId,
     this.customQuoteId,
+    this.designIdeaId,
     this.requiresMaterialPickup = true,
     required this.designTitle,
     required this.tailorBusinessName,
@@ -214,6 +219,7 @@ class CheckoutControllerArgs {
       other is CheckoutControllerArgs &&
           other.designId == designId &&
           other.customQuoteId == customQuoteId &&
+          other.designIdeaId == designIdeaId &&
           other.requiresMaterialPickup == requiresMaterialPickup &&
           other.designTitle == designTitle &&
           other.tailorBusinessName == tailorBusinessName &&
@@ -223,6 +229,7 @@ class CheckoutControllerArgs {
   int get hashCode => Object.hash(
         designId,
         customQuoteId,
+        designIdeaId,
         requiresMaterialPickup,
         designTitle,
         tailorBusinessName,
@@ -263,6 +270,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
           CheckoutState(
             designId: args.designId,
             customQuoteId: args.customQuoteId,
+            designIdeaId: args.designIdeaId,
             requiresMaterialPickup: args.requiresMaterialPickup,
             designTitle: args.designTitle,
             tailorBusinessName: args.tailorBusinessName,
@@ -625,6 +633,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         notes: state.notes,
         acceptCancellationTerms: state.acceptCancellationTerms,
         preferredRiderId: state.selectedPreferredRiderId,
+        designIdeaId: state.designIdeaId,
       );
     } on AppFailure catch (failure) {
       state = state.copyWith(placeOrderError: failure);

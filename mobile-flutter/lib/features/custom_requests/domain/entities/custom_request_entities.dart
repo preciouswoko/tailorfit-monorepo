@@ -1,3 +1,5 @@
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
+
 enum CustomRequestStatus {
   draft('Draft', 'Draft'),
   open('Open', 'Open for quotes'),
@@ -206,6 +208,9 @@ class CustomRequestDetail {
   final double? distanceKm;
   final List<CustomRequestPhoto> photos;
   final List<CustomRequestQuote> quotes;
+
+  /// The design chosen in design ideas (T38), when the request has one.
+  final DesignSpec? designSpec;
   final DateTime? expiresAtUtc;
   final DateTime? publishedAtUtc;
   final DateTime createdAtUtc;
@@ -227,6 +232,7 @@ class CustomRequestDetail {
     this.distanceKm,
     required this.photos,
     required this.quotes,
+    this.designSpec,
     this.expiresAtUtc,
     this.publishedAtUtc,
     required this.createdAtUtc,
@@ -256,6 +262,7 @@ class CustomRequestDetail {
             .whereType<Map<String, dynamic>>()
             .map(CustomRequestQuote.fromJson)
             .toList(),
+        designSpec: DesignSpec.tryParse(json['designSpec']),
         expiresAtUtc: json['expiresAtUtc'] != null
             ? DateTime.tryParse(json['expiresAtUtc'].toString())
             : null,
@@ -392,6 +399,9 @@ class CreateCustomRequestInput {
   final String city;
   final String countryCode;
 
+  /// A design chosen in design ideas (T38); saved on the request as its spec.
+  final String? designIdeaId;
+
   const CreateCustomRequestInput({
     required this.title,
     required this.description,
@@ -402,6 +412,7 @@ class CreateCustomRequestInput {
     required this.longitude,
     required this.city,
     required this.countryCode,
+    this.designIdeaId,
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -416,6 +427,7 @@ class CreateCustomRequestInput {
         'longitude': longitude,
         'city': city.trim(),
         'countryCode': countryCode.trim().toUpperCase(),
+        if (designIdeaId != null) 'designIdeaId': designIdeaId,
       };
 }
 

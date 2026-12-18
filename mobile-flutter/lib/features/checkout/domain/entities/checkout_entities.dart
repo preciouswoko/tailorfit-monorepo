@@ -1,3 +1,4 @@
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 
 /// Address with optional map pin matching `OrderAddress` in `contracts/openapi.yaml`.
@@ -139,6 +140,10 @@ class PlaceOrderRequest {
   final bool acceptCancellationTerms;
   final String? preferredRiderId;
 
+  /// The design idea whose chosen catalogue option is [designId] (T38), so the
+  /// order keeps the customer's fabric, answers and choice as its design spec.
+  final String? designIdeaId;
+
   const PlaceOrderRequest({
     this.designId,
     this.customQuoteId,
@@ -150,6 +155,7 @@ class PlaceOrderRequest {
     this.express = false,
     required this.acceptCancellationTerms,
     this.preferredRiderId,
+    this.designIdeaId,
   });
 
   Map<String, dynamic> toJson() {
@@ -158,6 +164,7 @@ class PlaceOrderRequest {
     final trimmedDesign = designId?.trim();
     final trimmedQuote = customQuoteId?.trim();
     final trimmedPreferredRider = preferredRiderId?.trim();
+    final trimmedIdea = designIdeaId?.trim();
     return <String, dynamic>{
       if (trimmedDesign != null && trimmedDesign.isNotEmpty)
         'designId': trimmedDesign,
@@ -176,6 +183,11 @@ class PlaceOrderRequest {
           trimmedPreferredRider != null &&
           trimmedPreferredRider.isNotEmpty)
         'preferredRiderId': trimmedPreferredRider,
+      if (trimmedDesign != null &&
+          trimmedDesign.isNotEmpty &&
+          trimmedIdea != null &&
+          trimmedIdea.isNotEmpty)
+        'designIdeaId': trimmedIdea,
     };
   }
 }
@@ -384,6 +396,9 @@ class CustomerOrderDetail {
   final DateTime placedAtUtc;
   final String? notes;
   final OrderMeasurements? measurements;
+
+  /// The design chosen in design ideas (T38), when the order has one.
+  final DesignSpec? designSpec;
   final OrderAddress? deliveryAddress;
   final OrderAddress? materialPickupAddress;
   final OrderCharges? charges;
@@ -407,6 +422,7 @@ class CustomerOrderDetail {
     required this.placedAtUtc,
     this.notes,
     this.measurements,
+    this.designSpec,
     this.deliveryAddress,
     this.materialPickupAddress,
     this.charges,
@@ -434,6 +450,7 @@ class CustomerOrderDetail {
       placedAtUtc: placedAtUtc,
       notes: notes,
       measurements: measurements,
+      designSpec: designSpec,
       deliveryAddress: deliveryAddress,
       materialPickupAddress: materialPickupAddress,
       charges: charges,

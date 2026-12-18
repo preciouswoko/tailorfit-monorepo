@@ -1,3 +1,4 @@
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../measure/data/models/measurement_models.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../tailor_orders/data/models/tailor_order_models.dart';
@@ -148,6 +149,7 @@ abstract final class CheckoutModels {
           _parseDateTime(json['placedAtUtc']) ?? DateTime.now().toUtc(),
       notes: json['notes']?.toString(),
       measurements: measurements,
+      designSpec: DesignSpec.tryParse(json['designSpec']),
       deliveryAddress: rawDeliveryAddr is Map
           ? OrderAddress.fromJson(Map<String, dynamic>.from(rawDeliveryAddr))
           : null,

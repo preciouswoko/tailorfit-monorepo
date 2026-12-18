@@ -150,6 +150,7 @@ abstract final class PlaceOrderRequestBuilder {
     String? notes,
     required bool acceptCancellationTerms,
     String? preferredRiderId,
+    String? designIdeaId,
   }) {
     final hasDesign = designId != null && designId.trim().isNotEmpty;
     final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
@@ -213,6 +214,7 @@ abstract final class PlaceOrderRequestBuilder {
       deliveryMethod: deliveryMethod,
       express: isDelivery && express,
       acceptCancellationTerms: true,
+      designIdeaId: hasDesign ? designIdeaId : null,
       preferredRiderId: isDelivery &&
               trimmedPreferredRider != null &&
               trimmedPreferredRider.isNotEmpty
