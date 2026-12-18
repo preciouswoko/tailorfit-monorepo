@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.30.0
+  version: 1.31.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1048,6 +1048,7 @@ components:
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
         preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider to offer delivery trips to first (Delivery only). Falls back automatically to nearest verified rider if offline, busy, or declined.' }
+        designIdeaId: { type: string, nullable: true, description: 'Optional (T38, designId orders only): the customer''s design idea whose chosen option is this same catalogue design. Its spec is copied onto the order as designSpec. 400 when nothing is chosen, the choice is a concept or another design. Orders from a quote inherit the custom request''s designSpec instead.' }
         acceptCancellationTerms:
           type: boolean
           description: >-
@@ -1064,7 +1065,7 @@ components:
       properties:
         versionId: { type: string }
         setId: { type: string }
-        setName: { type: string, nullable: true, description: Name of the measurement profile this order is for (e.g. "My measurements", "Ada", "Tobi") }
+        setName: { type: string, nullable: true, description: 'Name of the measurement profile this order is for (e.g. "My measurements", "Ada", "Tobi")' }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Who the garment is for (Self, Spouse, Child, Parent, Other) }
         number: { type: integer }
         isEstimate: { type: boolean }
@@ -1185,6 +1186,7 @@ components:
             deliveryMethod: { $ref: '#/components/schemas/DeliveryMethod' }
             preferredRiderId: { type: string, nullable: true, description: 'Customer-chosen preferred rider offered trips first, if any' }
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
+            designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38). Customer, tailor and Admin only.' }
     AvailableRiderSummary:
       type: object
       description: 'Public non-PII summary of a verified rider a customer may prefer at checkout. Never includes phone, email, plate, licence, documents, or live coordinates.'
@@ -1196,6 +1198,143 @@ components:
         city: { type: string }
         isOnline: { type: boolean }
         completedTripsWithYou: { type: integer, minimum: 0 }
+    DesignQuestionOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: { type: string, description: What the API takes }
+        label: { type: string, description: What the app shows }
+    DesignQuestion:
+      type: object
+      required: [id, prompt, options]
+      properties:
+        id: { type: string, enum: [occasion, fit, length, sleeve, lining] }
+        prompt: { type: string }
+        options: { type: array, items: { $ref: '#/components/schemas/DesignQuestionOption' } }
+    DesignQuestionnaire:
+      type: object
+      required: [garments, questions, maxQuestions]
+      properties:
+        garments: { type: array, items: { $ref: '#/components/schemas/DesignQuestionOption' }, description: 'Garment choices; values are design categories' }
+        questions: { type: array, items: { $ref: '#/components/schemas/DesignQuestion' }, description: 'Optional follow-up questions, at most maxQuestions (5)' }
+        maxQuestions: { type: integer }
+    StartDesignIdeaRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    StartDesignIdeaResponse:
+      type: object
+      required: [ideaId, uploadUrl, questionnaire]
+      properties:
+        ideaId: { type: string }
+        uploadUrl: { type: string, description: 'Pre-signed PUT URL for the fabric photo (15 minutes); send the same Content-Type' }
+        questionnaire: { $ref: '#/components/schemas/DesignQuestionnaire' }
+    SubmitDesignIdeaRequest:
+      type: object
+      required: [category]
+      properties:
+        category: { $ref: '#/components/schemas/DesignCategory' }
+        answers:
+          type: object
+          nullable: true
+          description: 'Answers keyed by question id, each value one of that question''s option values. Leave out questions the customer skipped.'
+          additionalProperties: { type: string }
+    ChooseDesignOptionRequest:
+      type: object
+      required: [optionId]
+      properties:
+        optionId: { type: string }
+    DesignAnswer:
+      type: object
+      required: [questionId, question, value, answer]
+      properties:
+        questionId: { type: string }
+        question: { type: string, description: The question as the customer saw it }
+        value: { type: string }
+        answer: { type: string, description: The answer as the customer saw it }
+    DesignOption:
+      type: object
+      description: >-
+        Catalogue options are real designs from verified tailors and can be ordered as they are. Concept options
+        (isConcept) are AI-generated pictures (FLUX.1 [schnell]); apps must label them as concepts. A concept is made
+        through a custom request (designIdeaId), never ordered directly.
+      required: [optionId, kind, isConcept, title]
+      properties:
+        optionId: { type: string }
+        kind: { type: string, enum: [Catalogue, Concept] }
+        isConcept: { type: boolean }
+        title: { type: string }
+        imageUrl: { type: string, nullable: true, description: Pre-signed GET URL (60 minutes) }
+        designId: { type: string, nullable: true, description: Catalogue only }
+        tailorId: { type: string, nullable: true, description: Catalogue only }
+        tailorBusinessName: { type: string, nullable: true, description: Catalogue only }
+        priceMinor: { type: integer, format: int64, nullable: true, description: 'Catalogue only, kobo' }
+        currency: { type: string, nullable: true }
+        turnaroundDays: { type: integer, nullable: true }
+    DesignIdea:
+      type: object
+      required: [ideaId, status, answers, conceptStatus, conceptsRequested, options, createdAtUtc, updatedAtUtc]
+      properties:
+        ideaId: { type: string }
+        status: { type: string, enum: [AwaitingPhoto, Ready, Chosen] }
+        category: { type: string, nullable: true }
+        fabricPhotoUrl: { type: string, nullable: true }
+        answers: { type: array, items: { $ref: '#/components/schemas/DesignAnswer' } }
+        fabric:
+          type: object
+          nullable: true
+          description: Set once the worker analysed the photo
+          properties:
+            colours: { type: array, items: { type: string, pattern: '^#[0-9A-F]{6}$' }, description: Main colours, most dominant first (up to 5) }
+            pattern: { type: string, enum: [Solid, Patterned], nullable: true }
+        conceptStatus:
+          type: string
+          enum: [NotRequested, Pending, Completed, Failed]
+          description: 'NotRequested: concept images are switched off. Pending: still drawing, poll every few seconds (counts as Failed after 10 minutes). Catalogue options are listed whatever this says.'
+        conceptsRequested: { type: integer, minimum: 0, maximum: 4 }
+        options: { type: array, items: { $ref: '#/components/schemas/DesignOption' }, description: 'Catalogue matches first (at least 4 when the catalogue has them), then concepts by slot' }
+        chosenOptionId: { type: string, nullable: true }
+        spec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    DesignSpec:
+      type: object
+      description: The chosen design as a structured spec, copied onto orders and custom requests when they are made.
+      required: [ideaId, source, isConcept, title, category, answers, fabricColours, chosenAtUtc]
+      properties:
+        ideaId: { type: string }
+        source: { type: string, enum: [Catalogue, Concept] }
+        isConcept: { type: boolean }
+        title: { type: string }
+        category: { type: string }
+        answers: { type: array, items: { $ref: '#/components/schemas/DesignAnswer' } }
+        fabricColours: { type: array, items: { type: string } }
+        fabricPattern: { type: string, nullable: true }
+        fabricPhotoUrl: { type: string, nullable: true }
+        imageUrl: { type: string, nullable: true, description: The chosen design's picture (catalogue cover or concept image) }
+        catalogueDesignId: { type: string, nullable: true }
+        conceptPrompt: { type: string, nullable: true, description: What the concept image was drawn from }
+        chosenAtUtc: { type: string, format: date-time }
+    DesignIdeaJobCallback:
+      type: object
+      required: [ideaId, status]
+      properties:
+        ideaId: { type: string, description: Must match the URL }
+        status: { type: string, enum: [Completed, Failed] }
+        fabricColours: { type: array, items: { type: string }, nullable: true }
+        fabricPattern: { type: string, enum: [Solid, Patterned], nullable: true }
+        concepts:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [slot]
+            properties:
+              slot: { type: integer, minimum: 1, maximum: 4 }
+              prompt: { type: string, nullable: true }
+        model: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true }
     CustomRequestStatus:
       type: string
       enum: [Draft, Open, Awarded, Closed, Expired]
@@ -1215,6 +1354,7 @@ components:
         longitude: { type: number, format: double, minimum: -180, maximum: 180 }
         city: { type: string, maxLength: 80 }
         countryCode: { type: string, minLength: 2, maxLength: 2, description: ISO alpha-2 country code }
+        designIdeaId: { type: string, nullable: true, description: 'Optional (T38): one of the customer''s design ideas with a chosen option (catalogue or concept). Its spec is copied as designSpec, its garment fills an empty category, and its fabric photo and chosen picture count as the request''s photos when publishing. 400 when nothing is chosen.' }
     CustomRequestPhoto:
       type: object
       required: [photoId, url, createdAtUtc]
@@ -1293,6 +1433,7 @@ components:
         publishedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
+        designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38), seen by the customer and matched tailors' }
     CustomRequestPage:
       type: object
       required: [items, page, pageSize, total]
@@ -6021,6 +6162,121 @@ paths:
         '400': { description: customerUserId or tailorUserId missing }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
+  /api/design-ideas/questions:
+    get:
+      summary: Garments and follow-up questions for fabric photo design ideas (Customer only, T38)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Questionnaire
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignQuestionnaire' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/design-ideas:
+    post:
+      summary: Start design ideas from a fabric photo (Customer only, T38)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartDesignIdeaRequest' }
+      responses:
+        '201':
+          description: Upload the fabric photo to uploadUrl, then submit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartDesignIdeaResponse' }
+        '400': { description: Unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '503': { description: Photo storage unavailable }
+  /api/design-ideas/{ideaId}:
+    get:
+      summary: Read one of the customer's design ideas; poll while conceptStatus is Pending (Customer only, T38)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ideaId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Design idea
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignIdea' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Not found or not the caller's }
+  /api/design-ideas/{ideaId}/submit:
+    post:
+      summary: Give the garment and answers; lists catalogue matches and starts fabric analysis and concepts (Customer only, T38)
+      description: >-
+        Catalogue options are returned at once. When the worker is configured the fabric is analysed, and when
+        DESIGN_CONCEPTS_ENABLED is on FLUX.1 [schnell] concept images are added later (conceptStatus Pending). If the
+        worker is off or fails the catalogue options stand alone. Submitted once.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ideaId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitDesignIdeaRequest' }
+      responses:
+        '200':
+          description: Options so far
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignIdea' }
+        '400': { description: Unknown garment, question or answer, or the fabric photo isn't uploaded yet }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Not found or not the caller's }
+        '409': { description: Already submitted }
+  /api/design-ideas/{ideaId}/choose:
+    post:
+      summary: Choose one option; it becomes the design spec for an order or custom request (Customer only, T38)
+      description: The choice can be changed; orders and custom requests copy it when they are made (designIdeaId).
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ideaId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChooseDesignOptionRequest' }
+      responses:
+        '200':
+          description: Design idea with spec
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignIdea' }
+        '400': { description: Unknown option }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Not found or not the caller's }
+        '409': { description: Not submitted yet }
+  /api/design-ideas/{ideaId}/complete:
+    post:
+      summary: Design ideas worker callback; fail-closed HMAC signature with 5-minute replay window (T38)
+      description: Same secret and scheme as the scan callback. A concept counts only when its image is in storage. Recorded once.
+      parameters:
+        - { name: ideaId, in: path, required: true, schema: { type: string } }
+        - { name: X-TailorFit-Timestamp, in: header, required: true, schema: { type: string } }
+        - { name: X-TailorFit-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DesignIdeaJobCallback' }
+      responses:
+        '200': { description: Recorded }
+        '400': { description: Invalid body, ideaId mismatch or slot not requested }
+        '401': { description: Invalid or expired HMAC signature }
+        '404': { description: Unknown idea }
+        '409': { description: Already recorded (replay rejected) }
+        '503': { description: Webhook secret not configured }
   /api/custom-requests:
     post:
       summary: Create a draft custom design request (Customer only)
