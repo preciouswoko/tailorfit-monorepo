@@ -8,7 +8,7 @@ Decisions still to record (from the standards and the build planner):
 - When customers pay and commission split — before T16
 - Maps and geocoding provider — before T20
 - One multi-role app or separate apps — before T05
-- AI model/provider for design suggestions and images — before T31
+- ~~AI model/provider for design suggestions and images~~ — recorded in [0001](0001-design-idea-images.md) (T38)
 - Body-measurement model, licence and accuracy criteria — before T32
 - Hosting/cloud provider and region, backups — before T35
 - Message broker and delivery semantics, if any — when first needed
