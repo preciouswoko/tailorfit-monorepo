@@ -11,7 +11,29 @@ public interface IDesignCatalogue
 
     /// <summary>Adds a 1 to 5 star rating to the design's average.</summary>
     Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default);
+
+    /// <summary>
+    /// Orderable designs for a design idea (T38), best first: in <see cref="DesignSuggestionQuery.Category"/> when given,
+    /// ranked by how many keywords their title or description contains, then by best sellers.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueSuggestion>> SuggestAsync(DesignSuggestionQuery query, CancellationToken ct = default);
 }
+
+/// <summary>Category is a design category name or null for any; designs in ExcludeDesignIds are left out.</summary>
+public record DesignSuggestionQuery(
+    string? Category, IReadOnlyList<string> Keywords, int Limit, IReadOnlyCollection<string>? ExcludeDesignIds = null);
+
+/// <summary>A suggested design with what an option card shows. The cover photo is a private storage key.</summary>
+public record CatalogueSuggestion(
+    string DesignId,
+    string TailorId,
+    string TailorBusinessName,
+    string Title,
+    string Category,
+    long PriceMinor,
+    string Currency,
+    int TurnaroundDays,
+    string? CoverPhotoObjectKey);
 
 /// <summary>A design a customer can order now, with where its tailor works (delivery is priced from there).</summary>
 public record OrderableDesign(

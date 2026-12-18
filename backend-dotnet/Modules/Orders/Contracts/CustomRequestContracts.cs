@@ -1,3 +1,5 @@
+using TailorFit.Modules.DesignIdeas.Contracts;
+
 namespace TailorFit.Modules.Orders.Contracts;
 
 public record CreateCustomRequestRequest(
@@ -9,7 +11,8 @@ public record CreateCustomRequestRequest(
     double? Latitude,
     double? Longitude,
     string? City,
-    string? CountryCode);
+    string? CountryCode,
+    string? DesignIdeaId = null);
 
 public record CustomRequestPhotoUploadRequest(string? ContentType);
 
@@ -78,7 +81,8 @@ public record CustomRequestDetailResponse(
     DateTimeOffset? ExpiresAtUtc,
     DateTimeOffset? PublishedAtUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    DesignSpecResponse? DesignSpec = null);
 
 public record TailorCustomRequestItemResponse(
     string RequestId,

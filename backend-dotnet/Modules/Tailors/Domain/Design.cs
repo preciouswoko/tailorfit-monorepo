@@ -178,3 +178,14 @@ public sealed class DesignPhoto
         return photo;
     }
 }
+
+/// <summary>Scores how well a design's text matches keywords from a customer's design idea answers (T38).</summary>
+public static class DesignKeywords
+{
+    /// <summary>How many of the keywords appear in the text, ignoring case.</summary>
+    public static int Hits(string? text, IEnumerable<string> keywords)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        return keywords.Count(k => !string.IsNullOrWhiteSpace(k) && text.Contains(k.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+}

@@ -1,3 +1,4 @@
+using TailorFit.Modules.DesignIdeas.Contracts;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Measurement.Contracts;
 
@@ -58,7 +59,7 @@ public record OrderAddressDto(
 public record PlaceOrderRequest(
     string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
     string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false, string? CustomQuoteId = null,
-    string? PreferredRiderId = null);
+    string? PreferredRiderId = null, string? DesignIdeaId = null);
 
 public record OrderMeasurementsResponse(
     string VersionId,
@@ -134,7 +135,8 @@ public record OrderDetailResponse(
     DateTimeOffset? CancellationTermsAcceptedAtUtc = null,
     string? CustomRequestId = null,
     string? CustomQuoteId = null,
-    string? PreferredRiderId = null);
+    string? PreferredRiderId = null,
+    DesignSpecResponse? DesignSpec = null);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 

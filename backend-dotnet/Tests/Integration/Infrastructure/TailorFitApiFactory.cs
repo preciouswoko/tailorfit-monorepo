@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.DesignIdeas.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Riders.Contracts;
@@ -39,6 +40,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
     public FakeGoogleRoutes Routes { get; } = new();
     public InMemoryRiderLocations RiderLocations { get; } = new();
     public CapturingLiveUpdates LiveUpdates { get; } = new();
+    public FakeDesignIdeaWorker DesignIdeaWorker { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -76,6 +78,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
             services.AddSingleton<IRiderLocations>(RiderLocations);
             services.RemoveAll<ILiveUpdates>();
             services.AddSingleton<ILiveUpdates>(LiveUpdates);
+            services.RemoveAll<IDesignIdeaWorker>();
+            services.AddSingleton<IDesignIdeaWorker>(DesignIdeaWorker);
         });
     }
 

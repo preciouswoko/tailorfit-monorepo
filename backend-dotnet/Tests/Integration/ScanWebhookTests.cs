@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Measurement.Contracts;
+using TailorFit.BuildingBlocks.Infrastructure.Security;
 using TailorFit.Modules.Measurement.Infrastructure;
 using Xunit;
 

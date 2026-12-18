@@ -15,6 +15,7 @@ public static class OrdersModule
         services.AddScoped<IOrderQueries, OrderQueries>();
         services.AddScoped<ICustomRequestRepository, CustomRequestRepository>();
         services.AddScoped<ICustomRequestQueries, CustomRequestQueries>();
+        services.AddScoped<DesignSpecs>();
         services.AddScoped<CustomRequestMapper>();
         services.AddScoped<CreateCustomRequest>();
         services.AddScoped<ManageCustomRequestPhotos>();

@@ -9,6 +9,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Storage;
 using TailorFit.Modules.Admin;
 using TailorFit.Modules.Audit;
 using TailorFit.Modules.Compliance;
+using TailorFit.Modules.DesignIdeas;
 using TailorFit.Modules.Dispatch;
 using TailorFit.Modules.Identity;
 using TailorFit.Modules.Measurement;
@@ -42,6 +43,7 @@ builder.Services
     .AddPricingModule(builder.Configuration)
     .AddComplianceModule()
     .AddRidersModule(builder.Configuration)
+    .AddDesignIdeasModule()
     .AddOrdersModule()
     .AddPaymentsModule(builder.Configuration)
     .AddDispatchModule()
