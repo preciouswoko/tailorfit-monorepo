@@ -22,10 +22,17 @@ public static class RateLimits
     public const string Session = "session";
 
     /// <summary>
-    /// Calls that reach Paystack (start a payment, check a payment, Premium checkout, set a payout account), per signed-in
-    /// user (PAYMENT_RATE_LIMIT_PER_MINUTE, default 10). Stops card-testing loops and bank account lookups by brute force.
+    /// Calls that start a Paystack checkout or look up a bank account (start a payment, Premium checkout, set a payout
+    /// account), per signed-in user (PAYMENT_RATE_LIMIT_PER_MINUTE, default 10). Stops card-testing loops and bank
+    /// account lookups by brute force.
     /// </summary>
     public const string Payments = "payments";
+
+    /// <summary>
+    /// Checking a payment's status, per signed-in user (PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE, default 60). Its own bucket,
+    /// because the app polls it every 2 seconds for up to a minute after checkout; it must not use up <see cref="Payments"/>.
+    /// </summary>
+    public const string PaymentStatus = "payment-status";
 
     public const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
 
@@ -34,6 +41,7 @@ public static class RateLimits
         var auth = PerMinute(config, "AUTH_RATE_LIMIT_PER_MINUTE", 10);
         var session = PerMinute(config, "SESSION_RATE_LIMIT_PER_MINUTE", 60);
         var payments = PerMinute(config, "PAYMENT_RATE_LIMIT_PER_MINUTE", 10);
+        var paymentStatus = PerMinute(config, "PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", 60);
 
         return services.AddRateLimiter(options =>
         {
@@ -50,6 +58,7 @@ public static class RateLimits
             options.AddPolicy(Session, http => Window($"session:{ClientAddress(http)}", session));
             // Payment endpoints need a token, so the user id is always there; the address is only a fallback.
             options.AddPolicy(Payments, http => Window($"payments:{http.User.UserId() ?? ClientAddress(http)}", payments));
+            options.AddPolicy(PaymentStatus, http => Window($"payment-status:{http.User.UserId() ?? ClientAddress(http)}", paymentStatus));
         });
     }
 

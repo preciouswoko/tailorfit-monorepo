@@ -62,10 +62,27 @@ public class RateLimitTests(TailorFitApiFactory api)
 
         var firstClient = SignedIn(limited, first);
         for (var attempt = 1; attempt <= 2; attempt++)
-            Assert.Equal(HttpStatusCode.NotFound, (await firstClient.GetAsync("/api/payments/PAY-UNKNOWN")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await firstClient.PostAsync("/api/orders/ORD-UNKNOWN/payments", null)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await firstClient.GetAsync("/api/payments/PAY-UNKNOWN")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SignedIn(limited, second).GetAsync("/api/payments/PAY-UNKNOWN")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await firstClient.PostAsync("/api/orders/ORD-UNKNOWN/payments", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SignedIn(limited, second).PostAsync("/api/orders/ORD-UNKNOWN/payments", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Polling_a_payment_for_a_minute_never_uses_up_the_payment_limit()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        using var limited = api.WithWebHostBuilder(builder =>
+            builder.UseSetting("PAYMENT_RATE_LIMIT_PER_MINUTE", "2").UseSetting("PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", "60"));
+        var client = SignedIn(limited, customer);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/orders/ORD-UNKNOWN/payments", null)).StatusCode);
+        // The app polls every 2 seconds for up to 60 seconds: 31 checks.
+        for (var poll = 1; poll <= 31; poll++)
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/payments/PAY-UNKNOWN")).StatusCode);
+
+        // "Try again" still works afterwards.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/orders/ORD-UNKNOWN/payments", null)).StatusCode);
     }
 
     private static HttpClient SignedIn(WebApplicationFactory<Program> factory, TestUserClient user)

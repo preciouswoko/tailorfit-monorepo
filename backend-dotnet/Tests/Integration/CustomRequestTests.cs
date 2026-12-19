@@ -6,6 +6,8 @@ using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
+using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.Identity.Contracts;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Integration;
@@ -119,6 +121,17 @@ public class CustomRequestTests(TailorFitApiFactory api)
             AcceptCancellationTerms: true,
             CustomQuoteId: q1!.QuoteId));
         Assert.Equal(HttpStatusCode.BadRequest, badQuoteOrder.StatusCode);
+
+        // T41: a tailor blacklisted after quoting can't take the order.
+        var q2 = (await q2Resp.Content.ReadFromJsonAsync<CustomRequestQuoteResponse>())!;
+        var tailor2Email = (await tailor2.Client.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.Email;
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        (await admin.Http.PostAsJsonAsync("/api/admin/compliance/blacklist",
+            new CreateBlacklistEntryRequest("Email", tailor2Email, "Fake identity documents found after quoting", "Case 88"))).EnsureSuccessStatusCode();
+        var blockedOrder = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+            DesignId: null, MeasurementVersionId: versionId, DeliveryAddress: deliveryAddr, MaterialPickupAddress: null, Notes: null,
+            DeliveryMethod: "SelfPickup", Express: false, AcceptCancellationTerms: true, CustomQuoteId: q2.QuoteId));
+        Assert.Equal(HttpStatusCode.Conflict, blockedOrder.StatusCode);
 
         var placeResp = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
             DesignId: null,

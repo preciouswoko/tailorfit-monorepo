@@ -22,7 +22,7 @@ public sealed class PaymentsController(StartOrderPayment start, GetPayment getPa
     }
 
     [HttpGet("api/payments/{reference}")]
-    [EnableRateLimiting(RateLimits.Payments)]
+    [EnableRateLimiting(RateLimits.PaymentStatus)]
     public async Task<IActionResult> Get(string reference, CancellationToken ct)
     {
         var result = await getPayment.HandleAsync(User.UserId()!, User.RoleOrDefault(), reference, ct);

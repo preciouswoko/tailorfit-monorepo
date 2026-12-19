@@ -11,7 +11,8 @@ info:
     letters, digits, - or _) on every call, and may send X-TailorFit-Location ("latitude,longitude") when the user
     allows location. Without a device id, the device is identified by its User-Agent.
     Rate limits (T41): sign-in, sign-up and password reset are limited per client address (10 a minute by default),
-    session refresh per address (60 a minute), and calls that reach the payment provider per user (10 a minute).
+    session refresh per address (60 a minute), starting a checkout or setting a payout account per user (10 a minute),
+    and payment status checks per user (60 a minute, enough to poll every 2 seconds).
     A throttled call gets 429 with Retry-After: 60.
 servers:
   - url: https://api.tailorfit.app
@@ -4172,7 +4173,7 @@ paths:
               schema: { $ref: '#/components/schemas/Payment' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: 'No such payment, or it isn''t the caller''s' }
-        '429': { description: 'More than 10 payment calls by this user in a minute (Retry-After: 60)' }
+        '429': { description: 'More than 60 status checks by this user in a minute (Retry-After: 60); enough for polling every 2 seconds' }
   /api/payments/paystack/webhook:
     post:
       summary: Paystack events (no JWT; signed)
