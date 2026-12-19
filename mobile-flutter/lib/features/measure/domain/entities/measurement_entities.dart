@@ -478,6 +478,8 @@ class CreateScanUploadUrls {
   });
 }
 
+/// Scan estimates in centimetres. Scans since T39 return all 15; older scans
+/// return only the first seven, so the rest are null for them.
 class BodyScanMeasurements {
   final double? chestCm;
   final double? waistCm;
@@ -486,6 +488,14 @@ class BodyScanMeasurements {
   final double? sleeveCm;
   final double? neckCm;
   final double? inseamCm;
+  final double? bicepCm;
+  final double? wristCm;
+  final double? backLengthCm;
+  final double? topLengthCm;
+  final double? outseamCm;
+  final double? thighCm;
+  final double? kneeCm;
+  final double? ankleCm;
 
   const BodyScanMeasurements({
     this.chestCm,
@@ -495,6 +505,14 @@ class BodyScanMeasurements {
     this.sleeveCm,
     this.neckCm,
     this.inseamCm,
+    this.bicepCm,
+    this.wristCm,
+    this.backLengthCm,
+    this.topLengthCm,
+    this.outseamCm,
+    this.thighCm,
+    this.kneeCm,
+    this.ankleCm,
   });
 
   MeasurementValues toMeasurementValues({double? heightCm}) =>
@@ -506,11 +524,22 @@ class BodyScanMeasurements {
         sleeveCm: sleeveCm,
         neckCm: neckCm,
         inseamCm: inseamCm,
+        bicepCm: bicepCm,
+        wristCm: wristCm,
+        backLengthCm: backLengthCm,
+        topLengthCm: topLengthCm,
+        outseamCm: outseamCm,
+        thighCm: thighCm,
+        kneeCm: kneeCm,
+        ankleCm: ankleCm,
         heightCm: heightCm,
       );
 }
 
 class ScanResult {
+  /// Below this consistency score the API asks for a retake (T39).
+  static const int retakeBelow = 70;
+
   final String scanId;
   final String status;
   final bool isEstimate;
@@ -520,6 +549,14 @@ class ScanResult {
   final String? errorMessage;
   final DateTime createdAtUtc;
   final DateTime? completedAtUtc;
+
+  /// 0 to 100: how well this scan agrees with the person's recent scans.
+  /// Null for a first scan.
+  final int? consistencyScore;
+
+  /// The API asks for a retake; this scan didn't use up a monthly scan.
+  final bool retakeRecommended;
+  final List<String> retakeReasons;
 
   const ScanResult({
     required this.scanId,
@@ -531,6 +568,9 @@ class ScanResult {
     this.errorMessage,
     required this.createdAtUtc,
     this.completedAtUtc,
+    this.consistencyScore,
+    this.retakeRecommended = false,
+    this.retakeReasons = const [],
   });
 
   bool get isCompleted => status.toLowerCase() == 'completed';

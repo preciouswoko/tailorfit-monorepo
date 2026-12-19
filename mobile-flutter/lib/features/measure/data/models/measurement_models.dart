@@ -145,6 +145,14 @@ abstract final class MeasurementModels {
       sleeveCm: _toDouble(raw['sleeveCm']),
       neckCm: _toDouble(raw['neckCm']),
       inseamCm: _toDouble(raw['inseamCm']),
+      bicepCm: _toDouble(raw['bicepCm']),
+      wristCm: _toDouble(raw['wristCm']),
+      backLengthCm: _toDouble(raw['backLengthCm']),
+      topLengthCm: _toDouble(raw['topLengthCm']),
+      outseamCm: _toDouble(raw['outseamCm']),
+      thighCm: _toDouble(raw['thighCm']),
+      kneeCm: _toDouble(raw['kneeCm']),
+      ankleCm: _toDouble(raw['ankleCm']),
     );
   }
 
@@ -160,6 +168,11 @@ abstract final class MeasurementModels {
       errorMessage: json['errorMessage'] as String?,
       createdAtUtc: _parseDate(json['createdAtUtc']),
       completedAtUtc: _parseNullableDate(json['completedAtUtc']),
+      consistencyScore: (json['consistencyScore'] as num?)?.toInt(),
+      retakeRecommended: json['retakeRecommended'] as bool? ?? false,
+      retakeReasons: (json['retakeReasons'] as List<dynamic>? ?? const [])
+          .map((r) => r.toString())
+          .toList(),
     );
   }
 

@@ -16,6 +16,7 @@ import '../../domain/services/scan_photo_capture_service.dart';
 import '../state/measure_providers.dart';
 import '../widgets/body_scan_consent_sheet.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
 
 class QuickScanPage extends ConsumerStatefulWidget {
@@ -34,7 +35,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
 
   bool _creatingNewProfile = false;
   String? _selectedTargetSetId;
-  MeasurementRelationship _newProfileRelationship = MeasurementRelationship.spouse;
+  MeasurementRelationship _newProfileRelationship =
+      MeasurementRelationship.spouse;
   bool _initialTargetApplied = false;
 
   CameraController? _cameraController;
@@ -259,7 +261,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     final state = ref.watch(quickScanControllerProvider);
     final unit = ref.watch(measurementUnitProvider);
     final quota = ref.watch(scanQuotaProvider).valueOrNull;
-    final savedSets = ref.watch(measurementSetsProvider).valueOrNull ?? const [];
+    final savedSets =
+        ref.watch(measurementSetsProvider).valueOrNull ?? const [];
     final premiumAvailable =
         ref.watch(premiumStatusProvider).valueOrNull?.available ?? false;
 
@@ -275,8 +278,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     }
 
     ref.listen<QuickScanState>(quickScanControllerProvider, (prev, next) {
-      final becameFailed =
-          prev?.step != QuickScanStep.failed && next.step == QuickScanStep.failed;
+      final becameFailed = prev?.step != QuickScanStep.failed &&
+          next.step == QuickScanStep.failed;
       final becameCompleted = prev?.step != QuickScanStep.completed &&
           next.step == QuickScanStep.completed;
 
@@ -406,6 +409,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               ref.invalidate(myScansProvider);
               context.pop(true);
             },
+            onRetake: () =>
+                ref.read(quickScanControllerProvider.notifier).restartCapture(),
             onRefineManually: () async {
               ref.invalidate(measurementSetsProvider);
               ref.invalidate(myScansProvider);
@@ -565,8 +570,8 @@ class _CaptureBody extends StatelessWidget {
                     for (final s in savedSets)
                       ChoiceChip(
                         key: Key('scan_target_set_${s.setId}'),
-                        selected:
-                            !creatingNewProfile && selectedTargetSetId == s.setId,
+                        selected: !creatingNewProfile &&
+                            selectedTargetSetId == s.setId,
                         selectedColor: AppColors.oxblood,
                         backgroundColor: AppColors.ivory,
                         label: Text(
@@ -930,26 +935,23 @@ class _ScanResultView extends StatelessWidget {
   final ScanResult result;
   final MeasurementUnit unit;
   final VoidCallback onDone;
+  final VoidCallback onRetake;
   final VoidCallback onRefineManually;
 
   const _ScanResultView({
     required this.result,
     required this.unit,
     required this.onDone,
+    required this.onRetake,
     required this.onRefineManually,
   });
 
   @override
   Widget build(BuildContext context) {
-    final m = result.measurements;
+    final values = result.measurements?.toMeasurementValues();
     final rows = <(String, double?)>[
-      ('Chest / Bust', m?.chestCm),
-      ('Waist', m?.waistCm),
-      ('Hips', m?.hipsCm),
-      ('Shoulder', m?.shoulderCm),
-      ('Sleeve Length', m?.sleeveCm),
-      ('Neck', m?.neckCm),
-      ('Inseam', m?.inseamCm),
+      for (final spec in MeasurementFieldSpec.all)
+        if (spec.key != 'heightCm') (spec.label, values?.valueFor(spec.key)),
     ].where((r) => r.$2 != null).toList();
 
     return ListView(
@@ -967,6 +969,13 @@ class _ScanResultView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        if (result.retakeRecommended) ...[
+          ScanRetakeCard(result: result, onRetake: onRetake),
+          const SizedBox(height: 12),
+        ] else if (result.consistencyScore != null) ...[
+          ScanConsistencyNote(score: result.consistencyScore!),
+          const SizedBox(height: 12),
+        ],
         const EstimateDisclaimerBanner(),
         const SizedBox(height: 16),
         Card(
@@ -1002,10 +1011,21 @@ class _ScanResultView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        ElevatedButton(
-          onPressed: onDone,
-          child: const Text('View in Current Measurements'),
-        ),
+        if (result.retakeRecommended) ...[
+          ElevatedButton(
+            onPressed: onRetake,
+            child: const Text('Retake Scan'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: onDone,
+            child: const Text('Keep This Estimate'),
+          ),
+        ] else
+          ElevatedButton(
+            onPressed: onDone,
+            child: const Text('View in Current Measurements'),
+          ),
         const SizedBox(height: 10),
         OutlinedButton(
           onPressed: onRefineManually,
