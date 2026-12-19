@@ -57,6 +57,21 @@ public class DesignIdeaTests
     }
 
     [Fact]
+    public void The_retention_sweep_deletes_the_fabric_photo_and_every_requested_concept_slot_but_never_catalogue_covers()
+    {
+        var idea = Started();
+        idea.Submit(Gown, [], Catalogue(4), Now);
+        idea.StartJob(2, Now);
+
+        var keys = idea.OwnedObjectKeys();
+
+        Assert.Equal(
+            [$"design-ideas/{idea.Id}/fabric.jpg", $"design-ideas/{idea.Id}/concepts/1.jpg", $"design-ideas/{idea.Id}/concepts/2.jpg"],
+            keys);
+        Assert.DoesNotContain(keys, k => k.StartsWith("designs/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Catalogue_options_come_first_and_concepts_follow_by_slot()
     {
         var idea = Started();

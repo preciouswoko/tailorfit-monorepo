@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Payments.Application;
@@ -30,6 +31,7 @@ public sealed class PayoutsController(
     }
 
     [HttpPut("account")]
+    [EnableRateLimiting(RateLimits.Payments)]
     public async Task<IActionResult> SetAccount([FromBody] SetPayoutAccountRequest request, CancellationToken ct)
     {
         var result = await setAccount.HandleAsync(User.UserId()!, User.RoleOrDefault(), request, HttpContext.ClientOrigin(), ct);

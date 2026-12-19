@@ -23,6 +23,10 @@ public static class DesignIdeasModule
         services.AddScoped<ChooseDesignOption>();
         services.AddScoped<CompleteDesignIdeaJob>();
         services.AddScoped<IDesignIdeas, DesignIdeaLookup>();
+        services.AddSingleton(sp => new DesignIdeaRetention(
+            Math.Max(1, sp.GetRequiredService<IConfiguration>().GetValue("DESIGN_IDEA_RETENTION_DAYS", Domain.DesignIdea.DefaultRetentionDays))));
+        services.AddScoped<DesignIdeaRetentionSweep>();
+        services.AddHostedService<DesignIdeaRetentionWorker>();
         return services;
     }
 }

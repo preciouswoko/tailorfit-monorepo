@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Support.Application;
 using TailorFit.Modules.Support.Contracts;
 using TailorFit.Modules.Support.Domain;
@@ -84,4 +85,16 @@ internal sealed class TicketRepository(TailorFitDbContext db) : ITicketRepositor
             return false;
         }
     }
+}
+
+/// <summary>An open ticket about an order keeps that order's handover photos (T41): they may be evidence.</summary>
+internal sealed class OpenTicketHandoverPhotoHold(TailorFitDbContext db) : IHandoverPhotoHold
+{
+    public async Task<IReadOnlySet<string>> HeldOrderIdsAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>
+        (await db.Set<SupportTicket>().AsNoTracking()
+            .Where(t => t.OrderId != null && orderIds.Contains(t.OrderId) && t.Status == TicketStatus.Open)
+            .Select(t => t.OrderId!)
+            .Distinct()
+            .ToListAsync(ct))
+        .ToHashSet(StringComparer.Ordinal);
 }

@@ -17,6 +17,9 @@ public interface ITailorDirectory
 
     /// <summary>How many tailors are waiting for a KYC decision.</summary>
     Task<int> CountPendingVerificationAsync(CancellationToken ct = default);
+
+    /// <summary>True when the tailor with this account is blacklisted by account email, phone or business phone (T41).</summary>
+    Task<bool> IsBlacklistedAsync(string userId, CancellationToken ct = default);
 }
 
 public record TailorReference(string TailorId, string UserId, bool IsVerified);

@@ -23,6 +23,7 @@ public sealed class AuthController(
     ResetPassword resetPassword) : ControllerBase
 {
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimits.Account)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
         var result = await registerUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
@@ -32,7 +33,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("login")]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var result = await loginUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
@@ -42,7 +43,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("login/verify")]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<IActionResult> VerifyLogin([FromBody] VerifyLoginRequest request, CancellationToken ct)
     {
         var result = await verifyLogin.HandleAsync(request, HttpContext.ClientOrigin(), ct);
@@ -50,6 +51,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimits.Session)]
     public async Task<IActionResult> Refresh([FromBody] RefreshSessionRequest request, CancellationToken ct)
     {
         var result = await refreshSession.HandleAsync(request, HttpContext.ClientOrigin(), ct);
@@ -66,6 +68,7 @@ public sealed class AuthController(
 
     /// <summary>Always 202, whether or not the email has an account, so accounts can't be discovered.</summary>
     [HttpPost("password-reset/request")]
+    [EnableRateLimiting(RateLimits.Account)]
     public async Task<IActionResult> RequestReset([FromBody] PasswordResetRequest request, CancellationToken ct)
     {
         await requestPasswordReset.HandleAsync(request, ct);
@@ -73,6 +76,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("password-reset/confirm")]
+    [EnableRateLimiting(RateLimits.Account)]
     public async Task<IActionResult> ConfirmReset([FromBody] PasswordResetConfirmRequest request, CancellationToken ct)
     {
         var result = await resetPassword.HandleAsync(request, ct);

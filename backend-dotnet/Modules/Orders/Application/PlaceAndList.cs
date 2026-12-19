@@ -384,7 +384,9 @@ public sealed class PlaceOrder(
 
         var tailorRef = await tailors.FindByUserAsync(customQuote.TailorUserId, ct);
         var tailorLocation = await tailors.FindLocationAsync(customQuote.TailorUserId, ct);
-        if (tailorRef is null || !tailorRef.IsVerified || tailorLocation is null)
+        // A tailor blacklisted after quoting can't take the order either (T41).
+        if (tailorRef is null || !tailorRef.IsVerified || tailorLocation is null
+            || await tailors.IsBlacklistedAsync(customQuote.TailorUserId, ct))
             return Error.Conflict("This tailor isn't currently available to take orders.");
 
         return new OrderSource(

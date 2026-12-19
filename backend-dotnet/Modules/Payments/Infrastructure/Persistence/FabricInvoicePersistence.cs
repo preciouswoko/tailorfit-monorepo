@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Npgsql;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Payments.Application;
 using TailorFit.Modules.Payments.Domain;
 
@@ -78,4 +79,16 @@ internal sealed class FabricInvoiceRepository(TailorFitDbContext db) : IFabricIn
             return false;
         }
     }
+}
+
+/// <summary>An unpaid fabric damage invoice keeps its order's handover photos (T41): they show who held the fabric.</summary>
+internal sealed class UnpaidInvoiceHandoverPhotoHold(TailorFitDbContext db) : IHandoverPhotoHold
+{
+    public async Task<IReadOnlySet<string>> HeldOrderIdsAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>
+        (await db.Set<FabricDamageInvoice>().AsNoTracking()
+            .Where(i => orderIds.Contains(i.OrderId) && i.Status == FabricInvoiceStatus.Unpaid)
+            .Select(i => i.OrderId)
+            .Distinct()
+            .ToListAsync(ct))
+        .ToHashSet(StringComparer.Ordinal);
 }

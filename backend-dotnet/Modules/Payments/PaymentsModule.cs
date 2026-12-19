@@ -64,6 +64,7 @@ public static class PaymentsModule
         // Fabric damage invoices under the fabric liability agreement tailors and riders accept.
         services.AddSingleton(new FabricInvoiceOptions(config["FABRIC_INVOICE_PAY_TO"]));
         services.AddScoped<IFabricInvoiceRepository, FabricInvoiceRepository>();
+        services.AddScoped<TailorFit.Modules.Dispatch.Contracts.IHandoverPhotoHold, UnpaidInvoiceHandoverPhotoHold>();
         services.AddScoped<GetFabricCustody>();
         services.AddScoped<IssueFabricInvoice>();
         services.AddScoped<RecordFabricInvoicePayment>();

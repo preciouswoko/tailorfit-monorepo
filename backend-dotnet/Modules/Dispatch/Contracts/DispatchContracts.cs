@@ -218,3 +218,13 @@ public interface IFabricCustody
     /// <summary>The order's trips, oldest first; empty for self-pickup orders and orders without trips.</summary>
     Task<IReadOnlyList<TripCustody>> ListForOrderAsync(string orderId, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Another module's reason to keep an order's handover photos past the 90-day retention period (T41), such as an
+/// open support ticket or an unpaid fabric damage invoice. Every registered hold is asked; any one keeps the photos.
+/// </summary>
+public interface IHandoverPhotoHold
+{
+    /// <summary>The ids among <paramref name="orderIds"/> whose handover photos must be kept for now.</summary>
+    Task<IReadOnlySet<string>> HeldOrderIdsAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default);
+}

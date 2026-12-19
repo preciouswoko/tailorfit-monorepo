@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.32.0
+  version: 1.33.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -10,6 +10,10 @@ info:
     Device headers: apps send X-TailorFit-Device-Id (a random id created once per install, 8-64 characters of
     letters, digits, - or _) on every call, and may send X-TailorFit-Location ("latitude,longitude") when the user
     allows location. Without a device id, the device is identified by its User-Agent.
+    Rate limits (T41): sign-in, sign-up and password reset are limited per client address (10 a minute by default),
+    session refresh per address (60 a minute), starting a checkout or setting a payout account per user (10 a minute),
+    and payment status checks per user (60 a minute, enough to poll every 2 seconds).
+    A throttled call gets 429 with Retry-After: 60.
 servers:
   - url: https://api.tailorfit.app
     description: Production VM (Caddy HTTPS)
@@ -2893,6 +2897,7 @@ paths:
         '400': { description: 'Invalid email, password, name, role or phone number, or the current terms for the role were not accepted' }
         '403': { description: 'The email, phone or device is blacklisted' }
         '409': { description: Email or phone number already registered }
+        '429': { description: 'Too many sign-up or password-reset attempts from this address (Retry-After: 60)' }
   /api/auth/login:
     post:
       summary: Sign in with email or phone number and start a session
@@ -2950,6 +2955,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { description: 'Refresh token unknown, expired, revoked or reused; sign in again' }
         '403': { description: 'The account''s email, phone or device is blacklisted' }
+        '429': { description: 'Too many refreshes from this address (Retry-After: 60)' }
   /api/auth/logout:
     post:
       summary: End this device's session by revoking its refresh token
@@ -2973,6 +2979,7 @@ paths:
             schema: { $ref: '#/components/schemas/PasswordResetRequest' }
       responses:
         '202': { description: 'If the account exists, a link has been emailed' }
+        '429': { description: 'Too many sign-up or password-reset attempts from this address (Retry-After: 60)' }
   /api/auth/password-reset/confirm:
     post:
       summary: Set a new password from a reset link
@@ -2985,6 +2992,7 @@ paths:
       responses:
         '204': { description: Password changed }
         '400': { description: 'Link invalid, used or expired, or new password too short' }
+        '429': { description: 'Too many sign-up or password-reset attempts from this address (Retry-After: 60)' }
   /api/security/me/devices:
     get:
       summary: Devices that have signed in to the caller's account
@@ -4148,6 +4156,7 @@ paths:
         '403': { description: Customer role required }
         '404': { description: 'No such order, or it isn''t the caller''s' }
         '409': { description: 'The tailor hasn''t accepted the order yet, or it is already paid' }
+        '429': { description: 'More than 10 payment calls by this user in a minute (Retry-After: 60)' }
         '502': { description: 'The payment provider didn''t respond' }
         '503': { description: Payments are not configured }
   /api/payments/{reference}:
@@ -4164,6 +4173,7 @@ paths:
               schema: { $ref: '#/components/schemas/Payment' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: 'No such payment, or it isn''t the caller''s' }
+        '429': { description: 'More than 60 status checks by this user in a minute (Retry-After: 60); enough for polling every 2 seconds' }
   /api/payments/paystack/webhook:
     post:
       summary: Paystack events (no JWT; signed)
@@ -4213,6 +4223,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PremiumCheckout' }
+        '429': { description: 'More than 10 payment calls by this user in a minute (Retry-After: 60)' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
         '409': { description: 'Already Premium with renewal on, or Premium is not on sale' }
@@ -4648,6 +4659,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PayoutAccount' }
         '400': { description: 'Bad bank code or account number, or the bank couldn''t find the account' }
+        '429': { description: 'More than 10 payment calls by this user in a minute (Retry-After: 60)' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: 'Tailor or Rider role required, or the account is blacklisted' }
         '502': { description: 'The bank or payment provider didn''t respond' }

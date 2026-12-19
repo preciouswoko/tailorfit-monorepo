@@ -3,7 +3,10 @@ namespace TailorFit.Modules.DesignIdeas.Contracts;
 /// <summary>What orders and custom requests may ask of design ideas (T38).</summary>
 public interface IDesignIdeas
 {
-    /// <summary>The customer's chosen design as a spec to copy, or null when the idea isn't theirs or nothing is chosen.</summary>
+    /// <summary>
+    /// The customer's chosen design as a spec to copy, or null when the idea isn't theirs, nothing is chosen or it has
+    /// expired. The idea is marked as used, so its fabric photo and concept image are kept (T41 retention).
+    /// </summary>
     Task<ChosenDesignSpec?> FindChosenAsync(string customerUserId, string ideaId, CancellationToken ct = default);
 }
 

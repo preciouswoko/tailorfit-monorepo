@@ -62,8 +62,15 @@ internal sealed class TailorProfileRepository(TailorFitDbContext db) : ITailorPr
 }
 
 /// <summary>Read-only answers for other modules; never exposes the entity.</summary>
-internal sealed class TailorDirectory(TailorFitDbContext db) : ITailorDirectory
+internal sealed class TailorDirectory(TailorFitDbContext db, TailorBlacklistScreen screen) : ITailorDirectory
 {
+    public async Task<bool> IsBlacklistedAsync(string userId, CancellationToken ct = default)
+    {
+        var businessPhone = await db.Set<TailorProfile>().AsNoTracking()
+            .Where(p => p.UserId == userId).Select(p => p.BusinessPhone).FirstOrDefaultAsync(ct);
+        return (await screen.BlockedAsync([new TailorToScreen(userId, businessPhone)], ct)).Count > 0;
+    }
+
     public Task<TailorReference?> FindByUserAsync(string userId, CancellationToken ct = default) =>
         db.Set<TailorProfile>().AsNoTracking()
             .Where(p => p.UserId == userId)

@@ -97,6 +97,11 @@ public class HandoverTests(TailorFitApiFactory api)
         var trip = (await admin.Http.GetFromJsonAsync<AdminTripResponse>($"/api/admin/dispatch/trips/{tracking.TripId}"))!;
         Assert.Equal(["Pickup", "Dropoff"], trip.Handovers!.Select(h => h.Stage));
         Assert.All(trip.Handovers!, h => Assert.NotNull(h.PhotoUrl));
+
+        // T41 retention: a year on, the photos of an order that is still running are kept as evidence.
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<HandoverPhotoRetentionSweep>().RunAsync(DateTimeOffset.UtcNow.AddDays(365));
+        Assert.All((await TrackingAsync(customer, orderId)).Trips.Single().Handovers, h => Assert.NotNull(h.PhotoUrl));
     }
 
     [Fact]

@@ -230,7 +230,8 @@ public interface IOrderStatusChangedHandler
 /// <param name="Split">How the checkout splits between the tailor, riders and TailorFit; null for orders from before T16.</param>
 public record OrderPaymentInfo(
     string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
-    long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null, bool CancelledForLateTailor = false);
+    long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null, bool CancelledForLateTailor = false,
+    DateTimeOffset? LastChangedAtUtc = null);
 
 /// <summary>
 /// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every

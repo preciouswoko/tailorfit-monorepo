@@ -40,6 +40,9 @@ public sealed class LegHandover
 
     public DateTimeOffset RecordedAtUtc { get; private set; }
 
+    /// <summary>When the photo was deleted under the retention schedule (T41); <see cref="PhotoObjectKey"/> is then null.</summary>
+    public DateTimeOffset? PhotoDeletedAtUtc { get; private set; }
+
     internal static LegHandover Record(
         string legId, HandoverStage stage, string riderUserId, string? photoObjectKey, double? latitude, double? longitude, DateTimeOffset now) =>
         new()

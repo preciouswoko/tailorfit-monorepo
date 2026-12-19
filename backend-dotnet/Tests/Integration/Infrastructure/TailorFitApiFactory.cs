@@ -48,6 +48,9 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
         builder.UseSetting("JWT_SECRET", JwtSecret);
         builder.UseSetting("AUTH_RATE_LIMIT_PER_MINUTE", "100000");
+        builder.UseSetting("SESSION_RATE_LIMIT_PER_MINUTE", "100000");
+        builder.UseSetting("PAYMENT_RATE_LIMIT_PER_MINUTE", "100000");
+        builder.UseSetting("PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("BOOTSTRAP_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("BOOTSTRAP_ADMIN_PASSWORD", Password);
         builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);
@@ -58,6 +61,9 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");
         // Dispatch tests run the sweep themselves with a chosen clock.
         builder.UseSetting("DISPATCH_SWEEP_SECONDS", "0");
+        // Retention tests run the design idea sweep themselves with a chosen clock.
+        builder.UseSetting("DESIGN_IDEA_SWEEP_MINUTES", "0");
+        builder.UseSetting("HANDOVER_PHOTO_SWEEP_HOURS", "0");
         // Payout tests run the payout sweep themselves; new bank accounts can be paid at once (the hold is unit-tested).
         builder.UseSetting("PAYOUT_SWEEP_SECONDS", "0");
         builder.UseSetting("PAYOUT_NEW_ACCOUNT_HOLD_HOURS", "0");

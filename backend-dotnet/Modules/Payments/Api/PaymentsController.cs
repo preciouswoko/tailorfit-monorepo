@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.Modules.Payments.Application;
 using TailorFit.Modules.Payments.Infrastructure;
@@ -12,6 +13,7 @@ namespace TailorFit.Modules.Payments.Api;
 public sealed class PaymentsController(StartOrderPayment start, GetPayment getPayment) : ControllerBase
 {
     [HttpPost("api/orders/{orderId}/payments")]
+    [EnableRateLimiting(RateLimits.Payments)]
     [Authorize(Roles = "Customer")]
     public async Task<IActionResult> Start(string orderId, CancellationToken ct)
     {
@@ -20,6 +22,7 @@ public sealed class PaymentsController(StartOrderPayment start, GetPayment getPa
     }
 
     [HttpGet("api/payments/{reference}")]
+    [EnableRateLimiting(RateLimits.PaymentStatus)]
     public async Task<IActionResult> Get(string reference, CancellationToken ct)
     {
         var result = await getPayment.HandleAsync(User.UserId()!, User.RoleOrDefault(), reference, ct);

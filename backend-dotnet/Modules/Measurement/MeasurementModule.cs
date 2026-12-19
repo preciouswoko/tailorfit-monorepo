@@ -30,6 +30,8 @@ public static class MeasurementModule
                 Math.Clamp(config.GetValue("SCAN_UPLOAD_TIMEOUT_MINUTES", ScanTimeouts.DefaultUploadMinutes), 20, 24 * 60));
         });
         services.AddScoped<StaleScanSweep>();
+        services.AddScoped<IScanPhotoRetentionStore, ScanPhotoRetentionStore>();
+        services.AddScoped<ScanPhotoRetentionSweep>();
         services.AddHostedService<StaleScanWorker>();
 
         // Scan allowance (T25): free scans per month plus support grants; Premium (from Payments) is unlimited.
