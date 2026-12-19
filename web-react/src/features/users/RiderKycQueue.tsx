@@ -10,6 +10,7 @@ import {
   type RiderReviewSummary,
 } from '../../shared/api/client';
 import { notifyKycChanged } from '../../shared/events';
+import { KycConfirmationAttachments } from './KycConfirmationAttachments';
 
 const STATUSES = ['Pending', 'Verified', 'Rejected', 'Draft'];
 const PAGE_SIZE = 20;
@@ -241,8 +242,13 @@ function ReviewPanel({
         const updated = await verifyRider(riderId);
         onDecided(`${updated.plateNumber} is verified and may go online.`);
       } else {
+        const wasVerified = profile?.status === 'Verified';
         const updated = await rejectRider(riderId, trimmed);
-        onDecided(`${updated.plateNumber} was rejected and the rider was told why.`);
+        onDecided(
+          wasVerified
+            ? `Revoked verification for ${updated.plateNumber}. The rider has been taken offline.`
+            : `${updated.plateNumber} was rejected and the rider was told why.`,
+        );
       }
     } catch (err) {
       setDecisionError(errorText(err, 'The decision could not be saved.'));
@@ -322,6 +328,8 @@ function ReviewPanel({
               ))}
             </ul>
           )}
+
+          <KycConfirmationAttachments subjectType="Rider" subjectId={riderId} disabled={busy} />
 
           {profile.status === 'Pending' ? (
             <div className="tf-decision">
@@ -422,11 +430,76 @@ function ReviewPanel({
                 </p>
               )}
             </div>
+          ) : profile.status === 'Verified' ? (
+            <div className="tf-decision">
+              {decision !== 'reject' ? (
+                <div className="tf-decision-buttons">
+                  <button
+                    className="tf-button tf-button-danger tf-button-inline"
+                    type="button"
+                    onClick={() => {
+                      setDecision('reject');
+                      setDecisionError(null);
+                    }}
+                  >
+                    Revoke verification
+                  </button>
+                </div>
+              ) : (
+                <div className="tf-confirm" role="group" aria-label="Confirm revoke rider verification">
+                  <p>
+                    Revoke verification for <strong>{profile.plateNumber}</strong>? The rider will be
+                    taken offline immediately and cannot accept trips until re-verified.
+                  </p>
+                  <label className="tf-field">
+                    <span>Reason (required, shown to rider)</span>
+                    <textarea
+                      className="tf-textarea"
+                      maxLength={REJECTION_MAX}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      placeholder="Tell the rider why verification is being revoked."
+                      rows={4}
+                    />
+                  </label>
+                  <div className="tf-field-hint">
+                    {reason.trim().length}/{REJECTION_MAX} characters
+                  </div>
+                  <div className="tf-decision-buttons">
+                    <button
+                      className="tf-button tf-button-danger tf-button-inline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide()}
+                    >
+                      {busy ? 'Saving…' : 'Confirm revoke'}
+                    </button>
+                    <button
+                      className="tf-button tf-button-secondary tf-button-inline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDecision(null);
+                        setDecisionError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {decisionError && (
+                <p className="tf-form-error" role="alert">
+                  {decisionError}
+                </p>
+              )}
+            </div>
           ) : (
             <p className="tf-notice">
               {profile.status === 'Rejected' && profile.rejectionReason
                 ? `Rejected: ${profile.rejectionReason}`
-                : `This rider is ${profile.status.toLowerCase()}; only Pending riders can be decided.`}
+                : `This rider is ${profile.status.toLowerCase()}.`}
             </p>
           )}
         </>

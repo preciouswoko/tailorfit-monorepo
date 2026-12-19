@@ -24,6 +24,7 @@ import {
   type TailorDesignItem,
 } from '../../shared/api/tailorUploads';
 import { notifyKycChanged } from '../../shared/events';
+import { KycConfirmationAttachments } from './KycConfirmationAttachments';
 
 const STATUSES = ['Pending', 'Verified', 'Rejected', 'Draft'];
 const PAGE_SIZE = 20;
@@ -255,8 +256,13 @@ function ReviewPanel({
         const updated = await verifyTailor(tailorId);
         onDecided(`${updated.businessName} is verified and visible to customers.`);
       } else {
+        const wasVerified = profile?.status === 'Verified';
         const updated = await rejectTailor(tailorId, trimmed);
-        onDecided(`${updated.businessName} was rejected and the tailor was told why.`);
+        onDecided(
+          wasVerified
+            ? `Revoked verification for ${updated.businessName}. Their profile is now hidden from customers.`
+            : `${updated.businessName} was rejected and the tailor was told why.`,
+        );
       }
     } catch (err) {
       setDecisionError(errorText(err, 'The decision could not be saved.'));
@@ -400,6 +406,8 @@ function ReviewPanel({
             </ul>
           )}
 
+          <KycConfirmationAttachments subjectType="Tailor" subjectId={tailorId} disabled={busy} />
+
           {profile.status === 'Pending' ? (
             <div className="tf-decision">
               {decision === null && (
@@ -499,11 +507,76 @@ function ReviewPanel({
                 </p>
               )}
             </div>
+          ) : profile.status === 'Verified' ? (
+            <div className="tf-decision">
+              {decision !== 'reject' ? (
+                <div className="tf-decision-buttons">
+                  <button
+                    className="tf-button tf-button-danger tf-button-inline"
+                    type="button"
+                    onClick={() => {
+                      setDecision('reject');
+                      setDecisionError(null);
+                    }}
+                  >
+                    Revoke verification
+                  </button>
+                </div>
+              ) : (
+                <div className="tf-confirm" role="group" aria-label="Confirm revoke tailor verification">
+                  <p>
+                    Revoke verification for <strong>{profile.businessName}</strong>? Their profile will
+                    be hidden from customers until re-verified.
+                  </p>
+                  <label className="tf-field">
+                    <span>Reason (required, shown to tailor)</span>
+                    <textarea
+                      className="tf-textarea"
+                      maxLength={REJECTION_MAX}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      placeholder="Tell the tailor why verification is being revoked."
+                      rows={4}
+                    />
+                  </label>
+                  <div className="tf-field-hint">
+                    {reason.trim().length}/{REJECTION_MAX} characters
+                  </div>
+                  <div className="tf-decision-buttons">
+                    <button
+                      className="tf-button tf-button-danger tf-button-inline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide()}
+                    >
+                      {busy ? 'Saving…' : 'Confirm revoke'}
+                    </button>
+                    <button
+                      className="tf-button tf-button-secondary tf-button-inline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDecision(null);
+                        setDecisionError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {decisionError && (
+                <p className="tf-form-error" role="alert">
+                  {decisionError}
+                </p>
+              )}
+            </div>
           ) : (
             <p className="tf-notice">
               {profile.status === 'Rejected' && profile.rejectionReason
                 ? `Rejected: ${profile.rejectionReason}`
-                : `This profile is ${profile.status.toLowerCase()}; only Pending profiles can be decided.`}
+                : `This profile is ${profile.status.toLowerCase()}.`}
             </p>
           )}
 
