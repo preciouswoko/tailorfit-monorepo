@@ -303,6 +303,22 @@ class _FakeRiderRepo implements RiderRepository {
     required String orderId,
     required String reason,
   }) async {}
+
+  @override
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _FakeLegalRepo implements LegalRepository {
@@ -384,6 +400,14 @@ class _FakeEarningsRepo implements EarningsRepository {
     required String subject,
     required String description,
   }) async {}
+
+  @override
+  Future<TailorDebt> getTailorDebt() async => const TailorDebt(
+        tailorUserId: 'tailor-1',
+        owedMinor: 0,
+        currency: 'NGN',
+        entries: [],
+      );
 }
 
 RiderProfile _profile({

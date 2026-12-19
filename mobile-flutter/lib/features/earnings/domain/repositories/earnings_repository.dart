@@ -29,4 +29,6 @@ abstract class EarningsRepository {
     required String subject,
     required String description,
   });
+
+  Future<TailorDebt> getTailorDebt();
 }

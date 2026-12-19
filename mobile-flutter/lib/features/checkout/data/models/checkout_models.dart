@@ -164,6 +164,7 @@ abstract final class CheckoutModels {
       preferredRiderId: json['preferredRiderId']?.toString(),
       nextActions: timeline.nextActions,
       events: timeline.events,
+      exceptions: timeline.exceptions,
     );
   }
 

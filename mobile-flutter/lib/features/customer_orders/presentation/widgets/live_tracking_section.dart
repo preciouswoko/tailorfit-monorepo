@@ -14,20 +14,31 @@ import 'live_tracking_map.dart';
 class LiveTrackingSection extends StatelessWidget {
   final CustomerOrderDetail detail;
   final OrderTracking tracking;
+  final Future<void> Function(TripTracking trip)? onRescheduleTrip;
+  final bool isBusy;
 
   const LiveTrackingSection({
     super.key,
     required this.detail,
     required this.tracking,
+    this.onRescheduleTrip,
+    this.isBusy = false,
   });
 
   static String stageLabelForCustomer(TripTracking trip) {
-    final isFabricRun = trip.kind == TripKind.materialPickup;
+    if (trip.returningToTailor) {
+      return "Going back to your tailor's workshop";
+    }
+    if (trip.isAwaitingCustomer) {
+      return 'We missed you';
+    }
+    final fromCustomer = trip.kind.goesFromCustomerToTailor;
     return switch (trip.stage) {
+      TripStage.awaitingCustomer => 'We missed you',
       TripStage.findingRider => 'Finding a rider',
       TripStage.headingToPickup =>
-        isFabricRun ? 'Rider heading to you' : 'Rider heading to your tailor',
-      TripStage.headingToDropoff => isFabricRun
+        fromCustomer ? 'Rider heading to you' : 'Rider heading to your tailor',
+      TripStage.headingToDropoff => fromCustomer
           ? 'Rider bringing it to your tailor'
           : 'Rider bringing it to you',
       TripStage.handedOver => 'Handed over',
@@ -67,6 +78,10 @@ class LiveTrackingSection extends StatelessWidget {
               detail: detail,
               trip: tracking.trips[i],
               customerPinRequired: tracking.customerPinRequired,
+              onReschedule: onRescheduleTrip == null
+                  ? null
+                  : () => onRescheduleTrip!(tracking.trips[i]),
+              isBusy: isBusy,
             )
           else
             _FinishedTripRow(trip: tracking.trips[i]),
@@ -80,11 +95,15 @@ class _ActiveTripCard extends StatelessWidget {
   final CustomerOrderDetail detail;
   final TripTracking trip;
   final bool customerPinRequired;
+  final VoidCallback? onReschedule;
+  final bool isBusy;
 
   const _ActiveTripCard({
     required this.detail,
     required this.trip,
     required this.customerPinRequired,
+    this.onReschedule,
+    this.isBusy = false,
   });
 
   @override
@@ -98,12 +117,13 @@ class _ActiveTripCard extends StatelessWidget {
         isStale ? 'Last seen ${riderLoc!.ageSeconds}s ago' : null;
     final vehicle = trip.riderVehicleType?.trim();
 
-    final address = trip.kind == TripKind.materialPickup
+    final usesFabricAddress = trip.kind == TripKind.materialPickup ||
+        trip.kind == TripKind.fabricReturn;
+    final address = usesFabricAddress
         ? (detail.materialPickupAddress ?? detail.deliveryAddress)
         : detail.deliveryAddress;
-    final customerPinTitle = trip.kind == TripKind.materialPickup
-        ? 'Fabric pickup'
-        : 'Delivery address';
+    final customerPinTitle =
+        usesFabricAddress ? 'Fabric address' : 'Delivery address';
 
     final photos = trip.handovers
         .where((h) => h.photoUrl != null && h.photoUrl!.trim().isNotEmpty)
@@ -157,6 +177,60 @@ class _ActiveTripCard extends StatelessWidget {
               key: Key('trip_stage_text_${trip.tripId}'),
               style: AppTextStyles.label(fontSize: 14.5, color: AppColors.ink),
             ),
+            if (trip.returningToTailor) ...[
+              const SizedBox(height: 8),
+              Container(
+                key: Key('trip_returning_to_tailor_${trip.tripId}'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.champagne.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.storefront_outlined,
+                      size: 18,
+                      color: AppColors.oxblood,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Going back to your tailor's workshop. You can choose a new delivery time once it's ready.",
+                        style: AppTextStyles.body(
+                          fontSize: 13,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (trip.isAwaitingCustomer) ...[
+              const SizedBox(height: 10),
+              _MissedTripRescheduleBanner(
+                trip: trip,
+                onPickTime: isBusy ? null : onReschedule,
+              ),
+            ],
+            if (!trip.isAwaitingCustomer && trip.searchStartsAtUtc != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Rider search starts at ${_formatDateTime(trip.searchStartsAtUtc!.toLocal())}',
+                key: Key('trip_search_starts_${trip.tripId}'),
+                style: AppTextStyles.body(
+                  fontSize: 13,
+                  color: AppColors.oxblood,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
             if (etaText != null) ...[
               const SizedBox(height: 4),
               Text(
@@ -190,7 +264,8 @@ class _ActiveTripCard extends StatelessWidget {
                 ],
               ),
             ],
-            if (trip.stage != TripStage.findingRider) ...[
+            if (trip.stage != TripStage.findingRider &&
+                !trip.isAwaitingCustomer) ...[
               const SizedBox(height: 12),
               LiveTrackingMap(
                 tripId: trip.tripId,
@@ -203,7 +278,9 @@ class _ActiveTripCard extends StatelessWidget {
                 freshnessText: freshnessText,
               ),
             ],
-            if (!customerPinRequired) ...[
+            if (!customerPinRequired &&
+                !trip.isAwaitingCustomer &&
+                !trip.returningToTailor) ...[
               const SizedBox(height: 12),
               _PinOffBanner(tripId: trip.tripId),
             ] else if (trip.shouldShowCustomerHandoverCode) ...[
@@ -219,6 +296,90 @@ class _ActiveTripCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _MissedTripRescheduleBanner extends StatelessWidget {
+  final TripTracking trip;
+  final VoidCallback? onPickTime;
+
+  const _MissedTripRescheduleBanner({
+    required this.trip,
+    required this.onPickTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: Key('trip_awaiting_customer_banner_${trip.tripId}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.champagne.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.event_busy_outlined,
+                size: 18,
+                color: AppColors.oxblood,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'We missed you',
+                  style: AppTextStyles.label(
+                    fontSize: 14,
+                    color: AppColors.oxblood,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (trip.customerUnavailableAtUtc != null)
+            Text(
+              'Missed on ${_formatDateTime(trip.customerUnavailableAtUtc!.toLocal())}. Choose a new time for the rider.',
+              style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
+            )
+          else
+            Text(
+              'Nobody was available when the rider arrived. Choose a new time for the rider.',
+              style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
+            ),
+          if (trip.kind == TripKind.materialPickup) ...[
+            const SizedBox(height: 4),
+            Text(
+              '3 missed pickups cancel the order.',
+              key: Key('trip_missed_pickup_warning_${trip.tripId}'),
+              style: AppTextStyles.body(
+                fontSize: 12.5,
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          if (onPickTime != null) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              key: Key('reschedule_trip_button_${trip.tripId}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.oxblood,
+                foregroundColor: AppColors.champagne,
+              ),
+              onPressed: onPickTime,
+              icon: const Icon(Icons.schedule_outlined, size: 18),
+              label: const Text('Pick a time'),
+            ),
+          ],
+        ],
       ),
     );
   }

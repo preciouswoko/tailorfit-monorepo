@@ -285,10 +285,12 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
     final partyRole = handoverPartyRoleName(
       kind: trip.kind,
       stage: widget.stage,
+      stopParty: trip.stopForStage(widget.stage)?.party,
     );
     final dropoffExplanation = handoverStageExplanation(
       kind: trip.kind,
       stage: widget.stage,
+      returningToTailor: trip.isReturningToTailor,
     );
     final needsPin = trip.nextHandoverNeedsPin ?? true;
     final canSubmit =

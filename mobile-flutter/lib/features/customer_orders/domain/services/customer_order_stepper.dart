@@ -124,8 +124,12 @@ CustomerOrderStepperModel buildCustomerOrderSteps(CustomerOrderDetail detail) {
     _ => null,
   };
 
+  final exceptions = detail.exceptions;
   final completionText = detail.completionDate != null
-      ? _formatDate(detail.completionDate!)
+      ? (exceptions != null &&
+              exceptions.hasMovedCompletionDate(detail.completionDate)
+          ? '${_formatDate(detail.completionDate!)} · Originally ${_formatDate(exceptions.originalCompletionDate!)}'
+          : _formatDate(detail.completionDate!))
       : null;
 
   final steps = <CustomerOrderStep>[];

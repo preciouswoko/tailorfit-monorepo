@@ -899,4 +899,20 @@ class _BinderTestRiderRepo implements RiderRepository {
     required String orderId,
     required String reason,
   }) async {}
+
+  @override
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }

@@ -406,6 +406,7 @@ class CustomerOrderDetail {
   final String? preferredRiderId;
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
+  final OrderExceptions? exceptions;
 
   const CustomerOrderDetail({
     required this.orderId,
@@ -430,6 +431,7 @@ class CustomerOrderDetail {
     this.preferredRiderId,
     required this.nextActions,
     required this.events,
+    this.exceptions,
   });
 
   int get payableTotalMinor => charges?.totalMinor ?? priceMinor;
@@ -458,6 +460,7 @@ class CustomerOrderDetail {
       preferredRiderId: preferredRiderId,
       nextActions: timeline.nextActions,
       events: timeline.events,
+      exceptions: timeline.exceptions ?? exceptions,
     );
   }
 }

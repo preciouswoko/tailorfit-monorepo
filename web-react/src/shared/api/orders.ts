@@ -124,6 +124,26 @@ export interface OrderCharges {
   currency: string;
 }
 
+export interface CompletionExtension {
+  previousDate: string;
+  requestedDate: string;
+  reason: string;
+  requestedAtUtc: string;
+  status: 'Pending' | 'Accepted' | 'Rejected' | 'Lapsed' | (string & {});
+  answeredAtUtc: string | null;
+}
+
+export interface OrderExceptions {
+  originalCompletionDate: string | null;
+  extension: CompletionExtension | null;
+  canRequestExtension: boolean;
+  lateSinceUtc: string | null;
+  remakesUsed: number;
+  remakesLeft: number;
+  remakeAllowedUntilUtc: string | null;
+  cancelledForLateTailor: boolean;
+}
+
 export interface OrderDetail {
   orderId: string;
   title: string;
@@ -135,6 +155,7 @@ export interface OrderDetail {
   completionDate: string | null;
   nextActions: OrderStatus[];
   events: OrderEvent[];
+  exceptions?: OrderExceptions | null;
   designId: string | null;
   tailorId: string;
   placedAtUtc: string;
@@ -163,7 +184,7 @@ export interface TripHandover {
 export interface AdminTrip {
   tripId: string;
   orderId: string;
-  kind: 'MaterialPickup' | 'Delivery';
+  kind: 'MaterialPickup' | 'Delivery' | 'Return' | 'FabricReturn' | (string & {});
   status: string;
   fromArea: string;
   toArea: string;

@@ -73,6 +73,47 @@ abstract final class TailorOrderModels {
     return actions;
   }
 
+  static CompletionExtension? parseCompletionExtension(Object? raw) {
+    if (raw is! Map) return null;
+    final json = Map<String, dynamic>.from(raw);
+    final previous = _parseNullableDate(json['previousDate']);
+    final requested = _parseNullableDate(json['requestedDate']);
+    if (previous == null || requested == null) return null;
+    return CompletionExtension(
+      previousDate: previous,
+      requestedDate: requested,
+      reason: (json['reason'] ?? '').toString(),
+      requestedAtUtc: _parseDate(json['requestedAtUtc']),
+      status: ExtensionStatus.fromApi(json['status']?.toString()),
+      answeredAtUtc: _parseNullableDate(json['answeredAtUtc'])?.toUtc(),
+    );
+  }
+
+  static OrderExceptions? parseOrderExceptions(Object? raw) {
+    if (raw is! Map) return null;
+    final json = Map<String, dynamic>.from(raw);
+    return OrderExceptions(
+      originalCompletionDate:
+          _parseNullableDate(json['originalCompletionDate']),
+      extension: parseCompletionExtension(json['extension']),
+      canRequestExtension: json['canRequestExtension'] == true,
+      lateSinceUtc: _parseNullableDate(json['lateSinceUtc'])?.toUtc(),
+      remakesUsed: _toInt(json['remakesUsed']),
+      remakesLeft: _toInt(json['remakesLeft'], fallback: 2),
+      remakeAllowedUntilUtc:
+          _parseNullableDate(json['remakeAllowedUntilUtc'])?.toUtc(),
+      cancelledForLateTailor: json['cancelledForLateTailor'] == true,
+    );
+  }
+
+  static OrderClaimResult parseClaimResult(Map<String, dynamic> json) {
+    return OrderClaimResult(
+      ticketId: (json['ticketId'] ?? '').toString(),
+      orderId: (json['orderId'] ?? '').toString(),
+      orderStatus: OrderStatus.fromApi(json['orderStatus']?.toString()),
+    );
+  }
+
   static OrderTimeline parseTimeline(Map<String, dynamic> json) {
     final rawEvents = json['events'] as List<dynamic>? ?? const [];
     return OrderTimeline(
@@ -86,6 +127,7 @@ abstract final class TailorOrderModels {
       nextActions: _parseNextActions(json['nextActions']),
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
+      exceptions: parseOrderExceptions(json['exceptions']),
     );
   }
 
@@ -129,6 +171,7 @@ abstract final class TailorOrderModels {
       nextActions: _parseNextActions(json['nextActions']),
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
+      exceptions: parseOrderExceptions(json['exceptions']),
     );
   }
 
@@ -191,6 +234,11 @@ abstract final class TailorOrderModels {
           .whereType<Map<String, dynamic>>()
           .map(parseHandover)
           .toList(),
+      awaitingCustomer: json['awaitingCustomer'] == true,
+      searchStartsAtUtc: _parseNullableDate(json['searchStartsAtUtc'])?.toUtc(),
+      customerUnavailableAtUtc:
+          _parseNullableDate(json['customerUnavailableAtUtc'])?.toUtc(),
+      returningToTailor: json['returningToTailor'] == true,
     );
   }
 

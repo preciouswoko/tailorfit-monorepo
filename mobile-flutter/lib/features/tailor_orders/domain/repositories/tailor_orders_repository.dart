@@ -17,4 +17,15 @@ abstract class TailorOrdersRepository {
   });
 
   Future<OrderTracking> getOrderTracking(String orderId);
+
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  });
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  });
 }

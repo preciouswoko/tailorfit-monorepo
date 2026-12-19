@@ -77,11 +77,16 @@ abstract final class NotificationRouteResolver {
     'Changes requested',
     'Order disputed',
     'Order cancelled',
+    'New date accepted',
+    'New date rejected',
+    'Order is late',
+    'Coming back to you',
   };
 
   static const Set<String> trackingRefreshTitles = {
     'New handover code',
     'Rider on the way',
+    'Coming back to you',
   };
 
   static const Set<String> customerTrackingRefreshTitles = {
@@ -92,6 +97,7 @@ abstract final class NotificationRouteResolver {
     'Fabric collected',
     'Out for delivery',
     'Delivered',
+    'We missed you',
   };
 
   static const Set<String> customerOrderRefreshTitles = {
@@ -116,6 +122,9 @@ abstract final class NotificationRouteResolver {
     'Order disputed',
     'Changes requested',
     'New handover code',
+    'Your tailor asks for more time',
+    'Your order is late',
+    'We missed you',
   };
 
   static bool isTailorOrderNotificationTitle(String? title, UserRole? role) {

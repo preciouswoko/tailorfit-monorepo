@@ -226,6 +226,140 @@ class OrderMeasurements {
   }
 }
 
+/// Status of a tailor's one-time completion date extension request (T29).
+enum ExtensionStatus {
+  pending('Pending', 'Pending'),
+  accepted('Accepted', 'Accepted'),
+  rejected('Rejected', 'Rejected'),
+  lapsed('Lapsed', 'Lapsed');
+
+  final String apiValue;
+  final String label;
+  const ExtensionStatus(this.apiValue, this.label);
+
+  static ExtensionStatus fromApi(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final value in values) {
+      if (value.apiValue.toLowerCase() == normalized) return value;
+    }
+    return ExtensionStatus.pending;
+  }
+}
+
+/// The tailor's one request to move the completion date matching
+/// `CompletionExtension` in `contracts/openapi.yaml`.
+class CompletionExtension {
+  final DateTime previousDate;
+  final DateTime requestedDate;
+  final String reason;
+  final DateTime requestedAtUtc;
+  final ExtensionStatus status;
+  final DateTime? answeredAtUtc;
+
+  const CompletionExtension({
+    required this.previousDate,
+    required this.requestedDate,
+    required this.reason,
+    required this.requestedAtUtc,
+    required this.status,
+    this.answeredAtUtc,
+  });
+}
+
+/// Exception state on an order matching `OrderExceptions` in
+/// `contracts/openapi.yaml` (deadlines, extension request, lateness, remakes).
+class OrderExceptions {
+  final DateTime? originalCompletionDate;
+  final CompletionExtension? extension;
+  final bool canRequestExtension;
+  final DateTime? lateSinceUtc;
+  final int remakesUsed;
+  final int remakesLeft;
+  final DateTime? remakeAllowedUntilUtc;
+  final bool cancelledForLateTailor;
+
+  const OrderExceptions({
+    this.originalCompletionDate,
+    this.extension,
+    this.canRequestExtension = false,
+    this.lateSinceUtc,
+    this.remakesUsed = 0,
+    this.remakesLeft = 2,
+    this.remakeAllowedUntilUtc,
+    this.cancelledForLateTailor = false,
+  });
+
+  /// True when [originalCompletionDate] is set and falls on a different
+  /// calendar day from [currentCompletionDate].
+  bool hasMovedCompletionDate(DateTime? currentCompletionDate) {
+    final orig = originalCompletionDate;
+    if (orig == null || currentCompletionDate == null) return false;
+    return orig.year != currentCompletionDate.year ||
+        orig.month != currentCompletionDate.month ||
+        orig.day != currentCompletionDate.day;
+  }
+
+  /// True when the customer can still request a remake within the 3-day window.
+  bool canRequestRemakeAt(DateTime nowUtc) {
+    if (remakesLeft <= 0) return false;
+    final until = remakeAllowedUntilUtc;
+    if (until == null) return true;
+    return nowUtc.toUtc().isBefore(until.toUtc());
+  }
+}
+
+/// Item type for `POST /api/orders/{orderId}/claims`.
+enum OrderClaimItem {
+  fabric('Fabric', 'Fabric'),
+  garment('Garment', 'Garment');
+
+  final String apiValue;
+  final String label;
+  const OrderClaimItem(this.apiValue, this.label);
+}
+
+/// Problem type for `POST /api/orders/{orderId}/claims`.
+enum OrderClaimProblem {
+  lost('Lost', 'Lost'),
+  damaged('Damaged', 'Damaged');
+
+  final String apiValue;
+  final String label;
+  const OrderClaimProblem(this.apiValue, this.label);
+}
+
+/// Request body for `POST /api/orders/{orderId}/claims`.
+class OrderClaimRequest {
+  final OrderClaimItem item;
+  final OrderClaimProblem problem;
+  final String description;
+
+  const OrderClaimRequest({
+    required this.item,
+    required this.problem,
+    required this.description,
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'item': item.apiValue,
+        'problem': problem.apiValue,
+        'description': description.trim(),
+      };
+}
+
+/// Response body (`201`) from `POST /api/orders/{orderId}/claims`.
+class OrderClaimResult {
+  final String ticketId;
+  final String orderId;
+  final OrderStatus orderStatus;
+
+  const OrderClaimResult({
+    required this.ticketId,
+    required this.orderId,
+    required this.orderStatus,
+  });
+}
+
 class OrderTimeline {
   final String orderId;
   final String title;
@@ -236,6 +370,7 @@ class OrderTimeline {
   final DateTime? completionDate;
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
+  final OrderExceptions? exceptions;
 
   const OrderTimeline({
     required this.orderId,
@@ -247,6 +382,7 @@ class OrderTimeline {
     this.completionDate,
     required this.nextActions,
     required this.events,
+    this.exceptions,
   });
 
   /// True once the fabric is with the tailor (including disputes raised afterward).
@@ -293,6 +429,7 @@ class OrderDetail {
   final DesignSpec? designSpec;
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
+  final OrderExceptions? exceptions;
 
   const OrderDetail({
     required this.orderId,
@@ -312,6 +449,7 @@ class OrderDetail {
     this.designSpec,
     required this.nextActions,
     required this.events,
+    this.exceptions,
   });
 
   OrderDetail withTimeline(OrderTimeline timeline) {
@@ -333,6 +471,7 @@ class OrderDetail {
       designSpec: designSpec,
       nextActions: timeline.nextActions,
       events: timeline.events,
+      exceptions: timeline.exceptions ?? exceptions,
     );
   }
 }
@@ -365,21 +504,33 @@ class OrderTransitionRequest {
 
 enum TripKind {
   materialPickup('MaterialPickup', 'Fabric collection'),
-  delivery('Delivery', 'Garment pickup');
+  delivery('Delivery', 'Garment pickup'),
+  returnTrip('Return', 'Remake collection'),
+  fabricReturn('FabricReturn', 'Fabric return'),
+  unknown('Unknown', 'Delivery trip');
 
   final String apiValue;
   final String label;
   const TripKind(this.apiValue, this.label);
 
   static TripKind fromApi(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
     for (final k in values) {
-      if (k.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) return k;
+      if (k != TripKind.unknown && k.apiValue.toLowerCase() == normalized) {
+        return k;
+      }
     }
-    return TripKind.delivery;
+    return TripKind.unknown;
   }
+
+  /// True for trips where the rider collects from the customer and drops off
+  /// at the tailor's workshop (`MaterialPickup` and `Return`).
+  bool get goesFromCustomerToTailor =>
+      this == TripKind.materialPickup || this == TripKind.returnTrip;
 }
 
 enum TripStage {
+  awaitingCustomer('AwaitingCustomer'),
   findingRider('FindingRider'),
   headingToPickup('HeadingToPickup'),
   headingToDropoff('HeadingToDropoff'),
@@ -391,8 +542,9 @@ enum TripStage {
   const TripStage(this.apiValue);
 
   static TripStage fromApi(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
     for (final s in values) {
-      if (s.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) return s;
+      if (s.apiValue.toLowerCase() == normalized) return s;
     }
     return TripStage.findingRider;
   }
@@ -463,6 +615,10 @@ class TripTracking {
   final DateTime? pickedUpAtUtc;
   final DateTime? completedAtUtc;
   final List<TripHandover> handovers;
+  final bool awaitingCustomer;
+  final DateTime? searchStartsAtUtc;
+  final DateTime? customerUnavailableAtUtc;
+  final bool returningToTailor;
 
   const TripTracking({
     required this.tripId,
@@ -476,33 +632,57 @@ class TripTracking {
     this.pickedUpAtUtc,
     this.completedAtUtc,
     required this.handovers,
+    this.awaitingCustomer = false,
+    this.searchStartsAtUtc,
+    this.customerUnavailableAtUtc,
+    this.returningToTailor = false,
   });
 
+  bool get _hasPickedUp =>
+      pickedUpAtUtc != null || stage == TripStage.headingToDropoff;
+
   /// Tailor-side handover code visibility:
-  /// - `MaterialPickup`: tailor receives fabric at dropoff.
-  /// - `Delivery`: tailor hands garment to rider at pickup (hidden after pickup).
+  /// - `MaterialPickup`: tailor receives fabric at **drop-off** (shown while active).
+  /// - `Delivery`: tailor hands garment to rider at **pickup** (hidden once
+  ///   picked up), UNLESS `returningToTailor` is true (missed delivery coming
+  ///   back to the workshop, where the tailor holds the **drop-off** code).
+  /// - `Return` (remake collection): tailor receives the garment at **drop-off**
+  ///   (shown while active).
+  /// - `FabricReturn` (fabric return): tailor hands fabric to rider at
+  ///   **pickup** (hidden once picked up), UNLESS `returningToTailor` is true
+  ///   (coming back to the workshop, where the tailor holds the **drop-off** code).
   bool get shouldShowHandoverCode {
     if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
-    if (!isActive) return false;
-    if (kind == TripKind.delivery &&
-        (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
-      return false;
-    }
-    return true;
+    if (!isActive || stage == TripStage.awaitingCustomer) return false;
+    return switch (kind) {
+      TripKind.materialPickup || TripKind.returnTrip => true,
+      TripKind.delivery || TripKind.fabricReturn =>
+        returningToTailor || !_hasPickedUp,
+      TripKind.unknown => true,
+    };
   }
 
   /// Customer-side handover code visibility:
-  /// - `MaterialPickup`: customer hands fabric to rider at pickup (hidden after pickup).
-  /// - `Delivery`: customer receives garment at dropoff (hidden once finished).
+  /// - `MaterialPickup`: customer hands fabric to rider at **pickup** (hidden
+  ///   once picked up).
+  /// - `Delivery`: customer receives garment at **drop-off** (hidden when
+  ///   `returningToTailor` is true or once finished).
+  /// - `Return` (remake collection): customer hands garment to rider at
+  ///   **pickup** (hidden once picked up).
+  /// - `FabricReturn` (fabric return): customer receives fabric at **drop-off**
+  ///   (hidden when `returningToTailor` is true or once finished).
   bool get shouldShowCustomerHandoverCode {
     if (handoverCode == null || handoverCode!.trim().isEmpty) return false;
-    if (!isActive) return false;
-    if (kind == TripKind.materialPickup &&
-        (pickedUpAtUtc != null || stage == TripStage.headingToDropoff)) {
-      return false;
-    }
-    return true;
+    if (!isActive || stage == TripStage.awaitingCustomer) return false;
+    return switch (kind) {
+      TripKind.materialPickup || TripKind.returnTrip => !_hasPickedUp,
+      TripKind.delivery || TripKind.fabricReturn => !returningToTailor,
+      TripKind.unknown => true,
+    };
   }
+
+  bool get isAwaitingCustomer =>
+      awaitingCustomer || stage == TripStage.awaitingCustomer;
 
   bool get isActive =>
       stage != TripStage.handedOver &&
@@ -527,6 +707,10 @@ class TripTracking {
       pickedUpAtUtc: pickedUpAtUtc,
       completedAtUtc: completedAtUtc,
       handovers: handovers,
+      awaitingCustomer: awaitingCustomer,
+      searchStartsAtUtc: searchStartsAtUtc,
+      customerUnavailableAtUtc: customerUnavailableAtUtc,
+      returningToTailor: returningToTailor,
     );
   }
 }

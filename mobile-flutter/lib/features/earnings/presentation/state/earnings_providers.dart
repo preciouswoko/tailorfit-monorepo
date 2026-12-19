@@ -54,6 +54,10 @@ final payoutBanksProvider = FutureProvider<List<PayoutBank>>((ref) async {
   return ref.watch(earningsRepositoryProvider).listBanks();
 });
 
+final tailorDebtProvider = FutureProvider<TailorDebt>((ref) async {
+  return ref.watch(earningsRepositoryProvider).getTailorDebt();
+});
+
 class EarningsFeedState {
   final List<PayoutItem> payouts;
   final int payoutsPage;

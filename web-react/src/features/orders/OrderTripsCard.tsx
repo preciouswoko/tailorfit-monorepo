@@ -4,9 +4,11 @@ import { fetchOrderTrips, reassignTrip, TRIP_REASON_MAX, type AdminTrip } from '
 import { errorText, formatDate, formatMinor } from '../payouts/format';
 import { ReasonAction } from '../payouts/shared';
 
-const KIND_LABELS: Record<AdminTrip['kind'], string> = {
+const KIND_LABELS: Record<string, string> = {
   MaterialPickup: 'Fabric run (customer to tailor)',
   Delivery: 'Garment run (tailor to customer)',
+  Return: 'Remake collection (customer to tailor)',
+  FabricReturn: 'Fabric return (tailor to customer)',
 };
 
 const STAGE_LABELS: Record<string, string> = {

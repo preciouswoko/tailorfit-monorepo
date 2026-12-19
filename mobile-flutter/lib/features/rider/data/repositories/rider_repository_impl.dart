@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/repositories/rider_repository.dart';
 import '../datasources/rider_remote_datasource.dart';
@@ -132,4 +133,25 @@ class RiderRepositoryImpl implements RiderRepository {
     required String reason,
   }) =>
       _remote.raiseOrderDispute(orderId: orderId, reason: reason);
+
+  @override
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) =>
+      _remote.reportCustomerUnavailable(
+        tripId: tripId,
+        latitude: latitude,
+        longitude: longitude,
+        note: note,
+      );
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      _remote.fileClaim(orderId: orderId, request: request);
 }

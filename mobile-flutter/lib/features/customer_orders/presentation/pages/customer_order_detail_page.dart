@@ -9,6 +9,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../../shared/widgets/report_item_claim_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
@@ -32,10 +33,12 @@ const bool kEnableOrderRatings = false;
 /// post-delivery actions, charges breakdown, and full timeline.
 class CustomerOrderDetailPage extends ConsumerStatefulWidget {
   final String orderId;
+  final DateTime Function()? nowProvider;
 
   const CustomerOrderDetailPage({
     super.key,
     required this.orderId,
+    this.nowProvider,
   });
 
   @override
@@ -129,6 +132,146 @@ class _CustomerOrderDetailPageState
     await controller.confirmPayment(checkout.reference);
   }
 
+  DateTime _now() => (widget.nowProvider ?? DateTime.now)();
+
+  Future<void> _answerExtension(
+    CustomerOrderDetailController controller,
+    CompletionExtension extension, {
+    required bool accept,
+  }) async {
+    if (!accept) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            'Keep original date?',
+            style: AppTextStyles.heading(fontSize: 20),
+          ),
+          content: Text(
+            'The tailor must finish by ${_formatDateOnly(extension.previousDate)}.',
+            style: AppTextStyles.body(fontSize: 14),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('confirm_keep_original_date_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.oxblood,
+                foregroundColor: AppColors.champagne,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Keep original date'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    try {
+      await controller.answerExtension(accept: accept);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? 'New completion date accepted.'
+                : 'Original completion date kept.',
+          ),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _cancelLateOrder(
+    CustomerOrderDetailController controller,
+  ) async {
+    final reason = await _promptReasonDialog(
+      title: 'Cancel for a full refund',
+      subtitle:
+          "You'll get everything you paid back. If a rider collected your fabric, we'll bring it back to you.",
+      fieldKey: const Key('cancel_late_order_reason_field'),
+      confirmKey: const Key('confirm_cancel_late_order_button'),
+      confirmLabel: 'Cancel for a full refund',
+      cancelLabel: 'Keep waiting',
+      destructive: true,
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await controller.cancelOrder(reason);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Order cancelled. Your full refund is on the way.'),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _pickRescheduleTime(
+    CustomerOrderDetailController controller,
+    TripTracking trip,
+  ) async {
+    final now = _now();
+    final chosen = await showModalBottomSheet<DateTime?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _RescheduleTripSheet(
+        now: now,
+        isMaterialPickup: trip.kind == TripKind.materialPickup,
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    try {
+      final tracking = await controller.rescheduleTrip(
+        startAtUtc: chosen.toUtc(),
+      );
+      if (!mounted) return;
+      DateTime? searchStarts;
+      for (final updated in tracking.trips) {
+        if (updated.searchStartsAtUtc != null) {
+          searchStarts = updated.searchStartsAtUtc;
+        }
+      }
+      final msg = searchStarts != null
+          ? 'Rider search starts at ${_formatDateTime(searchStarts.toLocal())}'
+          : 'New rider time saved.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _reportItemClaim(
+    CustomerOrderDetailController controller,
+  ) async {
+    await showReportItemClaimSheet(
+      context,
+      onSubmit: (request) => controller.fileClaim(request),
+    );
+  }
+
   Future<void> _cancelOrder(CustomerOrderDetailController controller) async {
     final reason = await _promptReasonDialog(
       title: 'Cancel order',
@@ -200,12 +343,12 @@ class _CustomerOrderDetailPageState
 
   Future<void> _askForChanges(CustomerOrderDetailController controller) async {
     final reason = await _promptReasonDialog(
-      title: 'Ask for changes',
+      title: 'Request a remake',
       subtitle:
           'Describe the adjustments needed so your tailor can rework the garment.',
       fieldKey: const Key('rework_reason_field'),
       confirmKey: const Key('confirm_rework_button'),
-      confirmLabel: 'Request changes',
+      confirmLabel: 'Request a remake',
       cancelLabel: 'Cancel',
     );
     if (reason == null || !mounted) return;
@@ -213,7 +356,7 @@ class _CustomerOrderDetailPageState
       await controller.requestRework(reason);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Change request sent to your tailor.')),
+        const SnackBar(content: Text('Remake request sent to your tailor.')),
       );
     } on AppFailure catch (failure) {
       if (!mounted) return;
@@ -356,7 +499,26 @@ class _CustomerOrderDetailPageState
                 : 'Updating order...';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Order details')),
+      appBar: AppBar(
+        title: const Text('Order details'),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('order_menu_button'),
+            onSelected: (value) {
+              if (value == 'claim') {
+                _reportItemClaim(controller);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                key: Key('order_menu_report_claim'),
+                value: 'claim',
+                child: Text('Report lost or damaged item'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: LoadingOverlay(
         isLoading: overlayLoading,
         message: overlayMessage,
@@ -390,10 +552,20 @@ class _CustomerOrderDetailPageState
     }
 
     final status = timeline.status;
+    final exceptions = timeline.exceptions ?? detail.exceptions;
     final canCancel = timeline.nextActions.contains(OrderStatus.cancelled);
     final canRequestRework = timeline.nextActions.contains(OrderStatus.rework);
+    final isMakingStage = status == OrderStatus.timelineIssued ||
+        status == OrderStatus.cutting ||
+        status == OrderStatus.sewing ||
+        status == OrderStatus.fittingQc;
+    final showLateBanner =
+        exceptions?.lateSinceUtc != null && isMakingStage;
+    final allowRemake = canRequestRework &&
+        (exceptions == null || exceptions.canRequestRemakeAt(_now().toUtc()));
     final canDispute = timeline.nextActions.contains(OrderStatus.disputed);
     final showNoCancelNotice = !canCancel &&
+        !showLateBanner &&
         timeline.tailorHasFabric &&
         status != OrderStatus.completed &&
         status != OrderStatus.cancelled;
@@ -405,7 +577,36 @@ class _CustomerOrderDetailPageState
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          _OrderStatusHeader(detail: detail, status: status),
+          _OrderStatusHeader(
+            detail: detail,
+            status: status,
+            exceptions: exceptions,
+          ),
+          if (exceptions?.extension != null) ...[
+            const SizedBox(height: 12),
+            _ExtensionRequestCard(
+              extension: exceptions!.extension!,
+              isBusy: state.isActionBusy,
+              onAccept: () => _answerExtension(
+                controller,
+                exceptions.extension!,
+                accept: true,
+              ),
+              onKeepOriginal: () => _answerExtension(
+                controller,
+                exceptions.extension!,
+                accept: false,
+              ),
+            ),
+          ],
+          if (showLateBanner) ...[
+            const SizedBox(height: 12),
+            _LateOrderBanner(
+              lateSinceUtc: exceptions!.lateSinceUtc!,
+              isBusy: state.isActionBusy,
+              onCancelForFullRefund: () => _cancelLateOrder(controller),
+            ),
+          ],
           if (detail.designSpec != null) ...[
             const SizedBox(height: 12),
             DesignSpecCard(spec: detail.designSpec!),
@@ -493,7 +694,11 @@ class _CustomerOrderDetailPageState
           if (status == OrderStatus.delivered) ...[
             const SizedBox(height: 14),
             _AfterDeliveryCard(
-              canRequestRework: canRequestRework,
+              canRequestRework: allowRemake,
+              remakesLeft: exceptions?.remakesLeft,
+              remakeAllowedUntilUtc: exceptions?.remakeAllowedUntilUtc,
+              isRiderDelivery:
+                  detail.deliveryMethod == DeliveryMethod.delivery,
               isBusy: state.isActionBusy,
               onConfirmReceipt: () => _confirmReceipt(controller),
               onAskForChanges: () => _askForChanges(controller),
@@ -503,7 +708,13 @@ class _CustomerOrderDetailPageState
               state.tracking != null &&
               state.tracking!.trips.isNotEmpty) ...[
             const SizedBox(height: 14),
-            LiveTrackingSection(detail: detail, tracking: state.tracking!),
+            LiveTrackingSection(
+              detail: detail,
+              tracking: state.tracking!,
+              isBusy: state.isActionBusy,
+              onRescheduleTrip: (trip) =>
+                  _pickRescheduleTime(controller, trip),
+            ),
           ],
           const SizedBox(height: 14),
           OrderStepperCard(detail: detail),
@@ -511,7 +722,7 @@ class _CustomerOrderDetailPageState
             const SizedBox(height: 14),
             const _RateOrderSlotCard(),
           ],
-          if (canCancel) ...[
+          if (canCancel && !showLateBanner) ...[
             const SizedBox(height: 12),
             OutlinedButton(
               key: const Key('cancel_order_button'),
@@ -637,6 +848,20 @@ class _CustomerOrderDetailPageState
                     const SizedBox(height: 10),
                   ],
                   OutlinedButton.icon(
+                    key: const Key('report_claim_button'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      side: const BorderSide(color: AppColors.error),
+                      minimumSize: const Size(double.infinity, 46),
+                    ),
+                    onPressed: state.isActionBusy
+                        ? null
+                        : () => _reportItemClaim(controller),
+                    icon: const Icon(Icons.report_problem_outlined, size: 18),
+                    label: const Text('Report lost or damaged item'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
                     key: const Key('get_help_button'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.oxblood,
@@ -660,12 +885,18 @@ class _CustomerOrderDetailPageState
 
 class _AfterDeliveryCard extends StatelessWidget {
   final bool canRequestRework;
+  final int? remakesLeft;
+  final DateTime? remakeAllowedUntilUtc;
+  final bool isRiderDelivery;
   final bool isBusy;
   final VoidCallback onConfirmReceipt;
   final VoidCallback onAskForChanges;
 
   const _AfterDeliveryCard({
     required this.canRequestRework,
+    this.remakesLeft,
+    this.remakeAllowedUntilUtc,
+    this.isRiderDelivery = true,
     required this.isBusy,
     required this.onConfirmReceipt,
     required this.onAskForChanges,
@@ -673,6 +904,14 @@ class _AfterDeliveryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final left = remakesLeft;
+    final until = remakeAllowedUntilUtc;
+    final remakeSummary = left != null
+        ? (until != null
+            ? '$left of 2 remakes left · until ${_formatDateOnly(until.toLocal())}'
+            : '$left of 2 remakes left')
+        : null;
+
     return Card(
       key: const Key('after_delivery_card'),
       margin: EdgeInsets.zero,
@@ -702,8 +941,30 @@ class _AfterDeliveryCard extends StatelessWidget {
                   minimumSize: const Size(double.infinity, 48),
                 ),
                 onPressed: isBusy ? null : onAskForChanges,
-                child: const Text('Ask for changes'),
+                child: const Text('Request a remake'),
               ),
+              if (remakeSummary != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  remakeSummary,
+                  key: const Key('remake_allowance_text'),
+                  style: AppTextStyles.label(
+                    fontSize: 12.5,
+                    color: AppColors.oxblood,
+                  ),
+                ),
+              ],
+              if (isRiderDelivery) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'A rider will collect the garment.',
+                  key: const Key('remake_rider_note'),
+                  style: AppTextStyles.body(
+                    fontSize: 12.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 10),
             Text(
@@ -746,10 +1007,12 @@ class _RateOrderSlotCard extends StatelessWidget {
 class _OrderStatusHeader extends StatelessWidget {
   final CustomerOrderDetail detail;
   final OrderStatus status;
+  final OrderExceptions? exceptions;
 
   const _OrderStatusHeader({
     required this.detail,
     required this.status,
+    this.exceptions,
   });
 
   String _customerStatusLabel(OrderStatus status) => switch (status) {
@@ -763,6 +1026,9 @@ class _OrderStatusHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasMovedDate = exceptions != null &&
+        exceptions!.hasMovedCompletionDate(detail.completionDate);
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -804,11 +1070,411 @@ class _OrderStatusHeader extends StatelessWidget {
                 ),
               ),
             ),
+            if (detail.completionDate != null) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.event_available_outlined,
+                    size: 16,
+                    color: AppColors.gold,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      hasMovedDate
+                          ? 'Completion date: ${_formatDateOnly(detail.completionDate!)} · Originally ${_formatDateOnly(exceptions!.originalCompletionDate!)}'
+                          : 'Completion date: ${_formatDateOnly(detail.completionDate!)}',
+                      key: const Key('customer_completion_date_text'),
+                      style: AppTextStyles.body(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (exceptions?.cancelledForLateTailor == true) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Cancelled for late tailor · Full refund',
+                key: const Key('cancelled_for_late_tailor_badge'),
+                style: AppTextStyles.label(
+                  fontSize: 12.5,
+                  color: AppColors.error,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+class _ExtensionRequestCard extends StatelessWidget {
+  final CompletionExtension extension;
+  final bool isBusy;
+  final VoidCallback onAccept;
+  final VoidCallback onKeepOriginal;
+
+  const _ExtensionRequestCard({
+    required this.extension,
+    required this.isBusy,
+    required this.onAccept,
+    required this.onKeepOriginal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final prev = _formatDateOnly(extension.previousDate);
+    final req = _formatDateOnly(extension.requestedDate);
+
+    if (extension.status == ExtensionStatus.pending) {
+      return Card(
+        key: const Key('customer_extension_request_card'),
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.gold.withValues(alpha: 0.7)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.schedule_outlined,
+                    size: 20,
+                    color: AppColors.oxblood,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Date change request',
+                      style: AppTextStyles.heading(fontSize: 18),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your tailor asks to move the date from $prev to $req',
+                style: AppTextStyles.body(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              if (extension.reason.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  extension.reason.trim(),
+                  style: AppTextStyles.body(
+                    fontSize: 13.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              TailorFitPrimaryButton(
+                key: const Key('accept_extension_button'),
+                label: 'Accept new date',
+                isLoading: isBusy,
+                onPressed: isBusy ? null : onAccept,
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                key: const Key('reject_extension_button'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.oxblood,
+                  side: const BorderSide(color: AppColors.oxblood),
+                  minimumSize: const Size(double.infinity, 46),
+                ),
+                onPressed: isBusy ? null : onKeepOriginal,
+                child: const Text('Keep original date'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final statusText = switch (extension.status) {
+      ExtensionStatus.accepted =>
+        'Extension accepted: moved from $prev to $req.',
+      ExtensionStatus.rejected =>
+        'Extension rejected: kept original date ($prev).',
+      ExtensionStatus.lapsed =>
+        'Extension request lapsed (the order moved on before an answer).',
+      ExtensionStatus.pending => '',
+    };
+
+    return Container(
+      key: Key('customer_extension_result_${extension.status.apiValue}'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            extension.status == ExtensionStatus.accepted
+                ? Icons.check_circle_outline
+                : Icons.info_outline,
+            size: 18,
+            color: extension.status == ExtensionStatus.accepted
+                ? AppColors.success
+                : AppColors.muted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              statusText,
+              style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LateOrderBanner extends StatelessWidget {
+  final DateTime lateSinceUtc;
+  final bool isBusy;
+  final VoidCallback onCancelForFullRefund;
+
+  const _LateOrderBanner({
+    required this.lateSinceUtc,
+    required this.isBusy,
+    required this.onCancelForFullRefund,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('customer_late_order_banner'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.errorSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: AppColors.error,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Your tailor has missed the agreed date.',
+                  style: AppTextStyles.label(
+                    fontSize: 14,
+                    color: AppColors.error,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Late since ${_formatDateTime(lateSinceUtc.toLocal())}. You can keep waiting, or cancel now for a full refund.',
+            style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const Key('cancel_late_order_button'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: AppColors.ivory,
+              minimumSize: const Size(double.infinity, 46),
+            ),
+            onPressed: isBusy ? null : onCancelForFullRefund,
+            child: const Text('Cancel for a full refund'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RescheduleTripSheet extends StatefulWidget {
+  final DateTime now;
+  final bool isMaterialPickup;
+
+  const _RescheduleTripSheet({
+    required this.now,
+    required this.isMaterialPickup,
+  });
+
+  @override
+  State<_RescheduleTripSheet> createState() => _RescheduleTripSheetState();
+}
+
+class _RescheduleTripSheetState extends State<_RescheduleTripSheet> {
+  late DateTime _selectedDateTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDateTime = widget.now.add(const Duration(hours: 2));
+  }
+
+  Future<void> _pickDate() async {
+    final first = DateTime(widget.now.year, widget.now.month, widget.now.day);
+    final last = first.add(const Duration(days: 14));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDateTime.isAfter(last) ? last : _selectedDateTime,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDateTime = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        _selectedDateTime.hour,
+        _selectedDateTime.minute,
+      );
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDateTime = DateTime(
+        _selectedDateTime.year,
+        _selectedDateTime.month,
+        _selectedDateTime.day,
+        picked.hour,
+        picked.minute,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxAllowed = widget.now.add(const Duration(days: 14));
+    final clamped = _selectedDateTime.isAfter(maxAllowed)
+        ? maxAllowed
+        : _selectedDateTime;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        key: const Key('reschedule_trip_sheet'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Pick a new time',
+            style: AppTextStyles.heading(fontSize: 21),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Choose when we should look for a rider (from now up to 14 days ahead).',
+            style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
+          ),
+          if (widget.isMaterialPickup) ...[
+            const SizedBox(height: 6),
+            Text(
+              '3 missed pickups cancel the order.',
+              style: AppTextStyles.body(
+                fontSize: 12.5,
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('reschedule_pick_date_button'),
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  label: Text(_formatDateOnly(clamped)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('reschedule_pick_time_button'),
+                  onPressed: _pickTime,
+                  icon: const Icon(Icons.access_time_outlined, size: 16),
+                  label: Text(
+                    '${clamped.hour.toString().padLeft(2, '0')}:${clamped.minute.toString().padLeft(2, '0')}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TailorFitPrimaryButton(
+            key: const Key('confirm_reschedule_trip_button'),
+            label: 'Confirm time',
+            onPressed: () => Navigator.of(context).pop(clamped),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const Key('reschedule_now_button'),
+            onPressed: () => Navigator.of(context).pop(widget.now),
+            child: const Text('Send a rider now'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatDateOnly(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
 }
 
 class _DeliveryDetailsCard extends StatelessWidget {

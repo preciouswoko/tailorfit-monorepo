@@ -86,17 +86,91 @@ export function OrderDetailPage() {
           <Mini label="Garment price" value={formatMinor(order.priceMinor, order.currency)} />
           <Mini label="Delivery" value={order.deliveryMethod === 'SelfPickup' ? 'Customer collects' : 'TailorFit rider'} />
           <Mini label="Fabric to collect" value={order.requiresMaterialPickup ? 'Yes' : 'No'} />
-          <Mini label="Ready by" value={order.completionDate ?? '—'} />
+          <Mini
+            label="Ready by"
+            value={
+              order.completionDate &&
+              order.exceptions?.originalCompletionDate &&
+              order.exceptions.originalCompletionDate !== order.completionDate
+                ? `${order.completionDate} (originally ${order.exceptions.originalCompletionDate})`
+                : (order.completionDate ?? '—')
+            }
+          />
           <Mini label="Placed" value={formatDate(order.placedAtUtc)} />
         </div>
       </div>
+
+      {order.exceptions && (
+        <div className="tf-card">
+          <div className="tf-section-head">
+            <h3 className="tf-panel-heading">Deadlines, remakes and exceptions</h3>
+            {order.exceptions.cancelledForLateTailor && (
+              <span className="tf-chip tf-chip-rejected">Cancelled for late tailor</span>
+            )}
+            {order.exceptions.lateSinceUtc && !order.exceptions.cancelledForLateTailor && (
+              <span className="tf-chip tf-chip-warning">Late</span>
+            )}
+          </div>
+          <dl className="tf-detail-list">
+            <dt>Current completion date</dt>
+            <dd>{order.completionDate ?? '—'}</dd>
+            <dt>Original completion date</dt>
+            <dd>{order.exceptions.originalCompletionDate ?? '—'}</dd>
+            <dt>Late since</dt>
+            <dd>{order.exceptions.lateSinceUtc ? formatDate(order.exceptions.lateSinceUtc) : 'On time'}</dd>
+            <dt>Remakes used</dt>
+            <dd>
+              {order.exceptions.remakesUsed} of 2 ({order.exceptions.remakesLeft} left)
+              {order.exceptions.remakeAllowedUntilUtc && (
+                <span className="tf-muted">
+                  {' · '}window until {formatDate(order.exceptions.remakeAllowedUntilUtc)}
+                </span>
+              )}
+            </dd>
+            <dt>Cancelled for late tailor</dt>
+            <dd>{order.exceptions.cancelledForLateTailor ? 'Yes (full refund to customer; tailor charged)' : 'No'}</dd>
+            <dt>Extension request</dt>
+            <dd>
+              {order.exceptions.extension ? (
+                <div className="tf-stack">
+                  <div className="tf-inline-row">
+                    <span>
+                      {order.exceptions.extension.previousDate} → {order.exceptions.extension.requestedDate}
+                    </span>
+                    <span
+                      className={
+                        order.exceptions.extension.status === 'Accepted'
+                          ? 'tf-chip tf-chip-verified'
+                          : order.exceptions.extension.status === 'Rejected'
+                            ? 'tf-chip tf-chip-rejected'
+                            : 'tf-chip tf-chip-warning'
+                      }
+                    >
+                      {order.exceptions.extension.status}
+                    </span>
+                  </div>
+                  {order.exceptions.extension.reason && <div>{order.exceptions.extension.reason}</div>}
+                  <div className="tf-muted">
+                    Requested {formatDate(order.exceptions.extension.requestedAtUtc)}
+                    {order.exceptions.extension.answeredAtUtc
+                      ? ` · Answered ${formatDate(order.exceptions.extension.answeredAtUtc)}`
+                      : ''}
+                  </div>
+                </div>
+              ) : (
+                'None'
+              )}
+            </dd>
+          </dl>
+        </div>
+      )}
 
       <div className="tf-overview-grid">
         <div className="tf-card">
           <h3 className="tf-panel-heading">People on this order</h3>
           <dl className="tf-detail-list">
             <Contact label="Customer" contact={detail.customer} />
-            <Contact label="Tailor" contact={detail.tailor} />
+            <Contact label="Tailor" contact={detail.tailor} linkToUser />
             {detail.riders.length === 0 ? (
               <>
                 <dt>Rider</dt>
@@ -164,14 +238,30 @@ function Mini({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Contact({ label, contact }: { label: string; contact: AdminOrderDetail['customer'] }) {
+function Contact({
+  label,
+  contact,
+  linkToUser = false,
+}: {
+  label: string;
+  contact: AdminOrderDetail['customer'];
+  linkToUser?: boolean;
+}) {
   return (
     <>
       <dt>{label}</dt>
       <dd>
         <div>{contact.fullName ?? 'Unknown user'}</div>
         <div className="tf-muted">{[contact.email, contact.phoneNumber].filter(Boolean).join(' · ') || '—'}</div>
-        <div className="tf-muted tf-mono">{contact.userId}</div>
+        <div className="tf-muted tf-mono">
+          {linkToUser ? (
+            <Link className="tf-table-link" to={`/users?user=${encodeURIComponent(contact.userId)}`}>
+              {contact.userId}
+            </Link>
+          ) : (
+            contact.userId
+          )}
+        </div>
       </dd>
     </>
   );

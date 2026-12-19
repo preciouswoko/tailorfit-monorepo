@@ -217,6 +217,27 @@ class _FakeCustomerOrdersRepository implements CustomerOrdersRepository {
     }
     return result;
   }
+
+  @override
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 DesignDetail _sampleDesign() => const DesignDetail(
