@@ -15,6 +15,7 @@ import '../../features/browse/presentation/pages/product_detail_page.dart';
 import '../../features/browse/presentation/pages/tailor_profile_page.dart';
 import '../../features/checkout/presentation/pages/new_order_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
+import '../../features/compliance/presentation/pages/customer_kyc_page.dart';
 import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
@@ -171,6 +172,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/delivery-code',
         builder: (_, __) => const DeliveryCodeSettingPage(),
+      ),
+      GoRoute(
+        path: '/customer/kyc',
+        builder: (_, __) => const CustomerKycPage(),
       ),
       GoRoute(
         path: '/customer/premium',
