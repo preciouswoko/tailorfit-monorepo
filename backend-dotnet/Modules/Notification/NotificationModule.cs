@@ -19,6 +19,7 @@ public static class NotificationModule
         services.AddSingleton<IPushChannel, FirebasePushChannel>();
         services.AddSingleton<IEmailChannel, ResendEmailChannel>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, NotificationAccountErasure>();
         services.AddSingleton<ITransactionalEmail, TransactionalEmail>();
         services.AddScoped<ListMyNotifications>();
         services.AddScoped<MarkNotificationRead>();

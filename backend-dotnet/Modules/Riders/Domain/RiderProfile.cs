@@ -198,6 +198,29 @@ public sealed class RiderProfile
         UpdatedAtUtc = now;
     }
 
+    /// <summary>
+    /// The rider deleted their account (T41b): offline, and no longer Verified, so no trip is ever offered again. The
+    /// plate, licence and documents are identity records and stay until <see cref="PurgeIdentityRecords"/>.
+    /// </summary>
+    public void CloseForDeletedAccount(DateTimeOffset now)
+    {
+        SetOffline();
+        Status = RiderVerificationStatus.Rejected;
+        RejectionReason = "Account deleted";
+        UpdatedAtUtc = now;
+    }
+
+    /// <summary>The identity records' retention period has ended; the caller deletes the document files it returns.</summary>
+    public IReadOnlyList<RiderDocument> PurgeIdentityRecords(DateTimeOffset now)
+    {
+        PlateNumber = string.Empty;
+        LicenceNumber = string.Empty;
+        var removed = _documents.ToList();
+        _documents.Clear();
+        UpdatedAtUtc = now;
+        return removed;
+    }
+
     public static bool IsValidRejectionReason(string? reason) =>
         !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= MaxRejectionReasonLength;
 }

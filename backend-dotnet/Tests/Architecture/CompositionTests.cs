@@ -57,7 +57,7 @@ public class CompositionTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
 
-        Assert.Equal(51, controllerTypes.Count);
+        Assert.Equal(52, controllerTypes.Count);
         foreach (var type in controllerTypes)
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
     }

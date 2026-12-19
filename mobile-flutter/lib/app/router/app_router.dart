@@ -41,6 +41,7 @@ import '../../features/notifications/presentation/pages/notifications_page.dart'
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/onboarding/presentation/state/onboarding_provider.dart';
 import '../../features/premium/presentation/pages/premium_page.dart';
+import '../../features/privacy/presentation/pages/delete_account_page.dart';
 import '../../features/privacy/presentation/pages/privacy_page.dart';
 import '../../features/rider/domain/entities/rider_entities.dart';
 import '../../features/rider/presentation/pages/rider_handover_page.dart';
@@ -378,6 +379,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/privacy',
         builder: (_, __) => const PrivacyPage(),
+      ),
+      GoRoute(
+        path: '/profile/privacy/delete-account',
+        builder: (_, __) => const DeleteAccountPage(),
       ),
       GoRoute(
         path: '/profile/security',

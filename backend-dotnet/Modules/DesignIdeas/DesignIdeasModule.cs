@@ -14,6 +14,7 @@ public static class DesignIdeasModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpClient(ModalDesignIdeaWorkerClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddScoped<IDesignIdeaRepository, DesignIdeaRepository>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, DesignIdeaAccountErasure>();
         services.AddSingleton<IDesignIdeaWorker, ModalDesignIdeaWorkerClient>();
         services.AddSingleton<IDesignIdeaCallbackVerifier, DesignIdeaCallbackVerifier>();
         services.AddScoped<DesignIdeaMapper>();

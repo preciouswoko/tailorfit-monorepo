@@ -117,6 +117,18 @@ public static class IdentityModule
         services.AddScoped<ISecurityEvents, SecurityEvents>();
         services.AddScoped<IAccountStatus, AccountStatus>();
         services.AddHostedService<AccountSecurityWorker>();
+
+        // Account deletion (T41b): requested in the app, erased after a cooling-off period by every module's IAccountErasure.
+        services.AddSingleton(new AccountDeletionOptions(
+            TimeSpan.FromDays(Math.Max(0, config.GetValue("ACCOUNT_DELETION_COOLING_OFF_DAYS", 14))),
+            AccountDeletionOptions.DefaultRetainedFor));
+        services.AddScoped<IAccountDeletionStore, AccountDeletionStore>();
+        services.AddScoped<AccountDeletionBlockers>();
+        services.AddScoped<GetAccountDeletionStatus>();
+        services.AddScoped<RequestAccountDeletion>();
+        services.AddScoped<CancelAccountDeletion>();
+        services.AddScoped<AccountDeletionSweep>();
+        services.AddHostedService<AccountDeletionWorker>();
         return services;
     }
 

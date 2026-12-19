@@ -16,6 +16,7 @@ public static class OrdersModule
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderQueries, OrderQueries>();
         services.AddScoped<ICustomRequestRepository, CustomRequestRepository>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, OrdersAccountErasure>();
         services.AddScoped<ICustomRequestQueries, CustomRequestQueries>();
         services.AddScoped<DesignSpecs>();
         services.AddScoped<CustomRequestMapper>();

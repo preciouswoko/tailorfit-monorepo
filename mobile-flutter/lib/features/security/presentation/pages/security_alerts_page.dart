@@ -165,6 +165,7 @@ class _SecurityEventCard extends StatelessWidget {
       'RepeatedFailedSignIns',
       'DormantAlert',
       'SignInFailed',
+      'DeletionRequested',
     }.contains(event.type);
 
     final meta = [

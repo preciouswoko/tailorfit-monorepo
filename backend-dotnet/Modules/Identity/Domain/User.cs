@@ -25,6 +25,60 @@ public sealed class User
 
     public bool IsDormant => DormantAlertedAtUtc is not null;
 
+    /// <summary>When the user asked to delete their account; null when no deletion is pending.</summary>
+    public DateTimeOffset? DeletionRequestedAtUtc { get; private set; }
+
+    /// <summary>When the deletion sweep erases the account, unless the user cancels first.</summary>
+    public DateTimeOffset? DeletionScheduledForUtc { get; private set; }
+
+    /// <summary>When the account was erased. Its personal details are gone; the row stays so retained records keep a reference.</summary>
+    public DateTimeOffset? DeletedAtUtc { get; private set; }
+
+    /// <summary>When the records kept after deletion (identity checks, guarantors, payout accounts) were purged.</summary>
+    public DateTimeOffset? RetainedRecordsPurgedAtUtc { get; private set; }
+
+    public bool IsDeleted => DeletedAtUtc is not null;
+    public bool IsDeletionPending => DeletionScheduledForUtc is not null && DeletedAtUtc is null;
+
+    /// <summary>The name every erased account shows from now on.</summary>
+    public const string DeletedName = "Deleted user";
+
+    /// <summary>Schedules deletion after the cooling-off period. Asking again keeps the first date.</summary>
+    public void RequestDeletion(DateTimeOffset now, TimeSpan coolingOff)
+    {
+        if (IsDeleted || IsDeletionPending) return;
+        DeletionRequestedAtUtc = now;
+        DeletionScheduledForUtc = now + coolingOff;
+    }
+
+    public void CancelDeletion()
+    {
+        if (IsDeleted) return;
+        DeletionRequestedAtUtc = null;
+        DeletionScheduledForUtc = null;
+    }
+
+    /// <summary>
+    /// Erases the account's personal details. The email becomes a unique address on the reserved .invalid domain, so the
+    /// real address can sign up again and nothing is ever sent to it; <paramref name="unusablePasswordHash"/> is the hash of
+    /// a random secret nobody knows, so the account can never be signed in to.
+    /// </summary>
+    public void Erase(DateTimeOffset now, string unusablePasswordHash)
+    {
+        if (IsDeleted) return;
+        Email = DeletedEmailFor(Id);
+        FullName = DeletedName;
+        PhoneNumber = null;
+        PasswordHash = unusablePasswordHash;
+        DormantAlertedAtUtc = null;
+        DeletionScheduledForUtc = null;
+        DeletedAtUtc = now;
+    }
+
+    public void MarkRetainedRecordsPurged(DateTimeOffset now) => RetainedRecordsPurgedAtUtc ??= now;
+
+    public static string DeletedEmailFor(string userId) => $"deleted-{userId.ToLowerInvariant()}@deleted.tailorfit.invalid";
+
     public void MarkActive(DateTimeOffset now)
     {
         LastActiveAtUtc = now;

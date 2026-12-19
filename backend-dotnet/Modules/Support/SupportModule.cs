@@ -13,6 +13,7 @@ public static class SupportModule
         services.AddScoped<TicketRepository>();
         services.AddScoped<ITicketRepository>(sp => sp.GetRequiredService<TicketRepository>());
         services.AddScoped<ISupportStats>(sp => sp.GetRequiredService<TicketRepository>());
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, SupportAccountErasure>();
         services.AddScoped<IHandoverPhotoHold, OpenTicketHandoverPhotoHold>();
         services.AddScoped<ListTickets>();
         services.AddScoped<OpenTicket>();

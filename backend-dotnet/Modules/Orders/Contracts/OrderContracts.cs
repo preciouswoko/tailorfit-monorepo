@@ -184,6 +184,9 @@ public interface IOrderWorkflow
 
     /// <summary>Number of completed orders for this customer grouped by assigned rider user id.</summary>
     Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(string customerUserId, CancellationToken ct = default);
+
+    /// <summary>Ids of every order this customer placed, in any status (T41b account deletion).</summary>
+    Task<IReadOnlyList<string>> ListCustomerOrderIdsAsync(string customerUserId, CancellationToken ct = default);
 }
 
 /// <summary>

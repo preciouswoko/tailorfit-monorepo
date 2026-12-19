@@ -30,6 +30,7 @@ public static class PaymentsModule
         services.AddSingleton<ISubscriptionProvider>(sp => sp.GetRequiredService<PaystackProvider>());
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IPayoutRepository, PayoutRepository>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, PaymentsAccountErasure>();
         services.AddScoped<ILedgerQueries, LedgerQueries>();
         services.AddScoped<IEscrow, Escrow>();
         services.AddScoped<StartOrderPayment>();

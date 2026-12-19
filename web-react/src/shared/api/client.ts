@@ -601,7 +601,9 @@ export type SecurityEventType =
   | 'SignedOutEverywhere'
   | 'DormantAlert'
   | 'KycSubmitted'
-  | 'PayoutAccountChanged';
+  | 'PayoutAccountChanged'
+  | 'DeletionRequested'
+  | 'DeletionCancelled';
 
 export interface KnownDevice {
   id: string;

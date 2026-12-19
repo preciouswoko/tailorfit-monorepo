@@ -7,6 +7,7 @@ export const ALERT_EVENT_TYPES: SecurityEventType[] = [
   'RepeatedFailedSignIns',
   'DormantAlert',
   'PayoutAccountChanged',
+  'DeletionRequested',
 ];
 
 export const SECURITY_EVENT_TYPES: SecurityEventType[] = [
@@ -22,6 +23,8 @@ export const SECURITY_EVENT_TYPES: SecurityEventType[] = [
   'DormantAlert',
   'KycSubmitted',
   'PayoutAccountChanged',
+  'DeletionRequested',
+  'DeletionCancelled',
 ];
 
 export function isAlertEvent(type: SecurityEventType): boolean {

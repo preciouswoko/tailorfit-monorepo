@@ -17,6 +17,7 @@ public static class RidersModule
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IRiderProfileRepository, RiderProfileRepository>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, RiderAccountErasure>();
         services.AddScoped<IRiderDirectory, RiderDirectory>();
         services.AddScoped<RiderMapper>();
 

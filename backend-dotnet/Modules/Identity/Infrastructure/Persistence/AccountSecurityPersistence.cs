@@ -128,9 +128,39 @@ internal sealed class DormancyQueries(TailorFitDbContext db) : IDormancyQueries
     public async Task<IReadOnlyList<User>> ListNewlyDormantAsync(DateTimeOffset inactiveSince, int limit, CancellationToken ct = default) =>
         await db.Set<User>()
             .Where(u => u.Role != Roles.Admin
+                && u.DeletedAtUtc == null
                 && u.DormantAlertedAtUtc == null
                 && (u.LastActiveAtUtc ?? u.CreatedAtUtc) < inactiveSince)
             .OrderBy(u => u.LastActiveAtUtc ?? u.CreatedAtUtc)
             .Take(limit)
             .ToListAsync(ct);
+}
+
+internal sealed class AccountDeletionStore(TailorFitDbContext db) : IAccountDeletionStore
+{
+    public async Task<IReadOnlyList<User>> ListDueForErasureAsync(DateTimeOffset now, int limit, CancellationToken ct = default) =>
+        await db.Set<User>()
+            .Where(u => u.DeletedAtUtc == null && u.DeletionScheduledForUtc != null && u.DeletionScheduledForUtc <= now)
+            .OrderBy(u => u.DeletionScheduledForUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<User>> ListDueForRetainedPurgeAsync(DateTimeOffset deletedBefore, int limit, CancellationToken ct = default) =>
+        await db.Set<User>()
+            .Where(u => u.DeletedAtUtc != null && u.DeletedAtUtc <= deletedBefore && u.RetainedRecordsPurgedAtUtc == null)
+            .OrderBy(u => u.DeletedAtUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task DeleteSignInDataAsync(string userId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        await db.Set<RefreshToken>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<PasswordResetToken>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<LoginChallenge>().Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<KnownDevice>().Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<SecurityEvent>().Where(e => e.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<ConsentRecord>()
+            .Where(c => c.UserId == userId && c.WithdrawnAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.WithdrawnAtUtc, now), ct);
+    }
 }

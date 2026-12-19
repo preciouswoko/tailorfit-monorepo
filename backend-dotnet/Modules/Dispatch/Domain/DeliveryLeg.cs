@@ -122,6 +122,19 @@ public sealed class DeliveryLeg
 
     public IReadOnlyList<LegHandover> Handovers => _handovers;
 
+    /// <summary>
+    /// The customer deleted their account (T41b): both ends of the trip are rounded to about a kilometre and the
+    /// handover pins are cleared, so the trip no longer shows where they live. Distances and fees stay as recorded.
+    /// </summary>
+    public void BlurLocations()
+    {
+        FromLatitude = Math.Round(FromLatitude, 2);
+        FromLongitude = Math.Round(FromLongitude, 2);
+        ToLatitude = Math.Round(ToLatitude, 2);
+        ToLongitude = Math.Round(ToLongitude, 2);
+        foreach (var handover in _handovers) handover.ClearLocation();
+    }
+
     /// <summary>The handover the rider has to record next, or null when the trip has no rider or is finished.</summary>
     public HandoverStage? NextHandover => Status != LegStatus.Assigned ? null
         : PickedUpAtUtc is null ? HandoverStage.Pickup

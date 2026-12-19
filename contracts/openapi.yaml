@@ -99,6 +99,32 @@ components:
           type: array
           description: Consents the user currently holds
           items: { $ref: '#/components/schemas/Consent' }
+    RequestAccountDeletionRequest:
+      type: object
+      required: [password, confirmation]
+      properties:
+        password: { type: string, description: The account password, checked again }
+        confirmation: { type: string, description: 'Must be DELETE (any case)' }
+    AccountDeletionBlocker:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [OpenOrders, ActiveTrips, UnpaidInvoices, PayoutsInProgress, PremiumRenewing, OpenSupportTickets]
+        message: { type: string, description: What to do, in words the user can act on }
+    AccountDeletionStatus:
+      type: object
+      required: [status, coolingOffDays, blockers]
+      properties:
+        status: { type: string, enum: [None, Scheduled] }
+        requestedAtUtc: { type: string, format: date-time, nullable: true }
+        scheduledForUtc: { type: string, format: date-time, nullable: true, description: When the account will be erased }
+        coolingOffDays: { type: integer }
+        blockers:
+          type: array
+          description: What must be finished first. A scheduled deletion waits for these too.
+          items: { $ref: '#/components/schemas/AccountDeletionBlocker' }
     UpdateProfileRequest:
       type: object
       description: Omitted or null fields are unchanged. An empty phoneNumber removes the number.
@@ -450,7 +476,7 @@ components:
         code: { type: string, pattern: '^[0-9]{6}$' }
     SecurityEventType:
       type: string
-      enum: [SignUp, SignIn, SignInFailed, SignInChallenged, NewDevice, NewCountry, RepeatedFailedSignIns, DeviceRemoved, SignedOutEverywhere, DormantAlert, KycSubmitted, PayoutAccountChanged]
+      enum: [SignUp, SignIn, SignInFailed, SignInChallenged, NewDevice, NewCountry, RepeatedFailedSignIns, DeviceRemoved, SignedOutEverywhere, DormantAlert, KycSubmitted, PayoutAccountChanged, DeletionRequested, DeletionCancelled]
     KnownDevice:
       type: object
       required: [id, label, firstSeenAtUtc, lastSeenAtUtc]
@@ -3258,6 +3284,51 @@ paths:
         '204': { description: Withdrawn }
         '401': { description: Missing or invalid bearer token }
         '404': { description: Unknown purpose }
+  /api/users/me/deletion:
+    get:
+      summary: Where the caller's account deletion stands, and what must be finished first (T41b)
+      description: Customers, tailors and riders only. Not held back by the terms gate (428).
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Deletion status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountDeletionStatus' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin accounts are not deleted from the app }
+    post:
+      summary: Ask to delete the caller's account after the cooling-off period (T41b)
+      description: >-
+        Needs the account password and the word DELETE. Refused with 409 while anything blocks it (an order in
+        progress, a trip under way, an unpaid fabric invoice, money still on its way, a renewing Premium plan, an open
+        support ticket). The account is erased by a daily sweep once the cooling-off period
+        (ACCOUNT_DELETION_COOLING_OFF_DAYS, 14 by default) ends and nothing blocks it any more. Asking again while a
+        deletion is scheduled keeps the first date. Shares the sign-in rate limit.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestAccountDeletionRequest' }
+      responses:
+        '200':
+          description: Deletion scheduled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountDeletionStatus' }
+        '400': { description: Wrong password, or the confirmation isn't DELETE }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin accounts are not deleted from the app }
+        '409': { description: Something must be finished first; the message lists what }
+        '429': { description: 'Too many attempts from this address (Retry-After: 60)' }
+    delete:
+      summary: Cancel a scheduled deletion (T41b)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: Cancelled, or nothing was scheduled }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin accounts are not deleted from the app }
   /api/auth/device-token:
     post:
       summary: Register an FCM push token for the signed-in user
