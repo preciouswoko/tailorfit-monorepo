@@ -54,6 +54,26 @@ _LM_LEFT_FOOT_INDEX = 31
 _LM_RIGHT_FOOT_INDEX = 32
 
 
+# The 15 measurements every successful scan returns, named as in the TailorFit API (height comes from the customer).
+MEASUREMENT_FIELDS = (
+    "chestCm",
+    "waistCm",
+    "hipsCm",
+    "shoulderCm",
+    "sleeveCm",
+    "neckCm",
+    "inseamCm",
+    "bicepCm",
+    "wristCm",
+    "backLengthCm",
+    "topLengthCm",
+    "outseamCm",
+    "thighCm",
+    "kneeCm",
+    "ankleCm",
+)
+
+
 class BodyScanDetectionError(ValueError):
     """Raised when a front or side photo cannot be reliably measured."""
 
@@ -419,12 +439,137 @@ def _safe_depth_cm(width_cm: float, raw_depth_cm: Optional[float], default_ratio
     return _clamp(raw_depth_cm, width_cm * 0.45, width_cm * 1.15)
 
 
+def _limb_circumference_cm(
+    view: AnalyzedView,
+    cm_per_px: float,
+    y: float,
+    center_x: float,
+    x_min: float,
+    x_max: float,
+    depth_ratio: float,
+    axis: tuple[float, float] = (0.0, 1.0),
+) -> Optional[float]:
+    """Estimates a limb's girth from its silhouette width on one row band, assuming an elliptical cross-section.
+
+    The search corridor [x_min, x_max] keeps the run to one limb: for legs it stops at the body midline, for arms it
+    stays clear of the torso. `axis` is the limb's direction (dx, dy) in the photo: a row cuts a slanted limb at an
+    angle, so the horizontal run is foreshortened back to the limb's true width.
+    """
+    span_px = view.mask.band_span_around(
+        y,
+        center_x,
+        int(math.floor(x_min)),
+        int(math.ceil(x_max)),
+        half_band_px=1,
+    )
+    if span_px is None:
+        return None
+    length = math.hypot(axis[0], axis[1])
+    cos_tilt = abs(axis[1]) / length if length > 0 else 1.0
+    width_cm = span_px * cm_per_px * max(0.5, cos_tilt)
+    return ramanujan_ellipse_circumference(width_cm, width_cm * depth_ratio)
+
+
+def _mean_or(values: list[float], fallback: float) -> float:
+    return statistics.mean(values) if values else fallback
+
+
+def _arm_girths_cm(front: AnalyzedView, cm_front: float, shoulder_joint_px: float) -> tuple[list[float], list[float]]:
+    """Bicep and wrist girths for each clearly visible arm in the front photo."""
+    lm = front.landmarks
+    biceps: list[float] = []
+    wrists: list[float] = []
+    for shoulder, elbow, wrist in (
+        (lm.left_shoulder, lm.left_elbow, lm.left_wrist),
+        (lm.right_shoulder, lm.right_elbow, lm.right_wrist),
+    ):
+        if min(shoulder.visibility, elbow.visibility) >= MIN_VISIBILITY:
+            # Fullest part of the upper arm, ~40% of the way from shoulder to elbow.
+            px = shoulder.x + (elbow.x - shoulder.x) * 0.40
+            py = shoulder.y + (elbow.y - shoulder.y) * 0.40
+            half = shoulder_joint_px * 0.20
+            girth = _limb_circumference_cm(
+                front, cm_front, py, px, px - half, px + half, depth_ratio=0.95,
+                axis=(elbow.x - shoulder.x, elbow.y - shoulder.y),
+            )
+            if girth is not None:
+                biceps.append(girth)
+        if min(elbow.visibility, wrist.visibility) >= MIN_VISIBILITY:
+            # Just above the wrist bone, clear of the hand.
+            px = wrist.x + (elbow.x - wrist.x) * 0.08
+            py = wrist.y + (elbow.y - wrist.y) * 0.08
+            half = shoulder_joint_px * 0.10
+            girth = _limb_circumference_cm(
+                front, cm_front, py, px, px - half, px + half, depth_ratio=0.70,
+                axis=(wrist.x - elbow.x, wrist.y - elbow.y),
+            )
+            if girth is not None:
+                wrists.append(girth)
+    return biceps, wrists
+
+
+def _leg_girths_cm(
+    front: AnalyzedView,
+    cm_front: float,
+    crotch_y: float,
+    hip_joint_px: float,
+) -> tuple[list[float], list[float], list[float]]:
+    """Thigh, knee and ankle girths for each clearly visible leg, measured on its own side of the body midline."""
+    lm = front.landmarks
+    mid_x = (lm.left_hip.x + lm.right_hip.x) / 2.0
+    reach = max(10.0, hip_joint_px * 1.2)
+    thighs: list[float] = []
+    knees: list[float] = []
+    ankles: list[float] = []
+    for hip, knee, ankle in (
+        (lm.left_hip, lm.left_knee, lm.left_ankle),
+        (lm.right_hip, lm.right_knee, lm.right_ankle),
+    ):
+        if min(hip.visibility, knee.visibility) < MIN_VISIBILITY:
+            continue
+        outward = -1.0 if hip.x < mid_x else 1.0
+
+        def corridor(x: float) -> tuple[float, float]:
+            inner = mid_x - outward  # one pixel short of the midline, so the other leg never joins the run
+            outer = x + outward * reach
+            return (min(inner, outer), max(inner, outer))
+
+        # Upper thigh, just below the crotch.
+        ty = crotch_y + (knee.y - crotch_y) * 0.10
+        tx = hip.x + (knee.x - hip.x) * ((ty - hip.y) / max(1.0, knee.y - hip.y))
+        thigh_axis = (knee.x - hip.x, knee.y - hip.y)
+        girth = _limb_circumference_cm(front, cm_front, ty, tx, *corridor(tx), depth_ratio=0.95, axis=thigh_axis)
+        if girth is not None:
+            thighs.append(girth)
+
+        girth = _limb_circumference_cm(
+            front, cm_front, knee.y, knee.x, *corridor(knee.x), depth_ratio=0.95, axis=thigh_axis
+        )
+        if girth is not None:
+            knees.append(girth)
+
+        if ankle.visibility >= MIN_VISIBILITY:
+            # Narrowest part above the ankle bone.
+            ay = ankle.y - (ankle.y - knee.y) * 0.08
+            ax = ankle.x + (knee.x - ankle.x) * 0.08
+            girth = _limb_circumference_cm(
+                front, cm_front, ay, ax, *corridor(ax), depth_ratio=0.85,
+                axis=(ankle.x - knee.x, ankle.y - knee.y),
+            )
+            if girth is not None:
+                ankles.append(girth)
+    return thighs, knees, ankles
+
+
 def estimate_measurements_from_views(
     front: AnalyzedView,
     side: AnalyzedView,
     height_cm: float,
 ) -> dict[str, float]:
-    """Computes TailorFit body measurement estimates (in cm) from front & side views."""
+    """Computes the 15 TailorFit body measurement estimates (in cm) from front & side views.
+
+    Height is the customer's own input, so with it the result covers all 16 fields of a measurement set.
+    """
     if not (100.0 <= height_cm <= 250.0):
         raise BodyScanDetectionError("Height must be between 100 and 250 cm.")
 
@@ -539,17 +684,49 @@ def estimate_measurements_from_views(
     ankle_mid = _mid(flm.left_ankle, flm.right_ankle)
     # Crotch sits ~12% of hip-to-ankle length below the hip joint midpoint
     hip_to_ankle_px = max(10.0, ankle_mid.y - f_hp.y)
+    crotch_y = f_hp.y + hip_to_ankle_px * 0.12
     inseam_cm = (hip_to_ankle_px * 0.88) * cm_front
 
-    # Clamp to anatomically valid TailorFit MeasurementValues bounds (1..300 cm)
+    # 8. Back length (nape to natural waist) and top length (nape to crotch level)
+    # The nape (7th cervical vertebra) sits about a third of the way from the shoulder joints up to the ears.
+    nape_y = f_sh.y - abs(f_sh.y - ear_mid.y) * 0.35
+    waist_y = f_sh.y + torso_px * waist_frac
+    back_length_cm = (waist_y - nape_y) * cm_front
+    top_length_cm = (crotch_y - nape_y) * cm_front
+
+    # 9. Outseam (natural waist to the floor at the side of the leg)
+    floor_y = max(flm.left_heel.y, flm.right_heel.y, flm.left_foot_index.y, flm.right_foot_index.y, ankle_mid.y)
+    outseam_cm = (floor_y - waist_y) * cm_front
+
+    # 10. Limb girths from the front silhouette, averaged over the limbs that are visible
+    biceps, wrists = _arm_girths_cm(front, cm_front, shoulder_joint_px)
+    thighs, knees, ankles = _leg_girths_cm(front, cm_front, crotch_y, hip_joint_px)
+    bicep_cm = _mean_or(biceps, height_cm * 0.17)
+    wrist_cm = _mean_or(wrists, height_cm * 0.095)
+    thigh_cm = _mean_or(thighs, height_cm * 0.32)
+    knee_cm = _mean_or(knees, height_cm * 0.215)
+    ankle_cm = _mean_or(ankles, height_cm * 0.13)
+
+    # Clamp to anatomically plausible proportions of stature (all within MeasurementValues' 1..300 cm)
+    def bounded(value: float, lo: float, hi: float) -> float:
+        return round(_clamp(value, height_cm * lo, height_cm * hi), 1)
+
     return {
-        "chestCm": round(_clamp(chest_cm, height_cm * 0.35, height_cm * 0.95), 1),
-        "waistCm": round(_clamp(waist_cm, height_cm * 0.28, height_cm * 0.90), 1),
-        "hipsCm": round(_clamp(hips_cm, height_cm * 0.38, height_cm * 0.95), 1),
-        "shoulderCm": round(_clamp(shoulder_cm, height_cm * 0.18, height_cm * 0.36), 1),
-        "sleeveCm": round(_clamp(sleeve_cm, height_cm * 0.24, height_cm * 0.46), 1),
-        "neckCm": round(_clamp(neck_cm, height_cm * 0.15, height_cm * 0.32), 1),
-        "inseamCm": round(_clamp(inseam_cm, height_cm * 0.34, height_cm * 0.56), 1),
+        "chestCm": bounded(chest_cm, 0.35, 0.95),
+        "waistCm": bounded(waist_cm, 0.28, 0.90),
+        "hipsCm": bounded(hips_cm, 0.38, 0.95),
+        "shoulderCm": bounded(shoulder_cm, 0.18, 0.36),
+        "sleeveCm": bounded(sleeve_cm, 0.24, 0.46),
+        "neckCm": bounded(neck_cm, 0.15, 0.32),
+        "inseamCm": bounded(inseam_cm, 0.34, 0.56),
+        "bicepCm": bounded(bicep_cm, 0.12, 0.26),
+        "wristCm": bounded(wrist_cm, 0.075, 0.12),
+        "backLengthCm": bounded(back_length_cm, 0.20, 0.30),
+        "topLengthCm": bounded(top_length_cm, 0.33, 0.48),
+        "outseamCm": bounded(outseam_cm, 0.52, 0.68),
+        "thighCm": bounded(thigh_cm, 0.26, 0.42),
+        "kneeCm": bounded(knee_cm, 0.18, 0.27),
+        "ankleCm": bounded(ankle_cm, 0.11, 0.17),
     }
 
 
