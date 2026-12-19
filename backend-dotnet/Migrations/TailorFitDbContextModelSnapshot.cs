@@ -280,6 +280,158 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("NextOfKin", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdea", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Answers")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("ChosenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChosenOptionId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ConceptModel")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ConceptsRequested")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FabricColours")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("FabricContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("FabricObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FabricPattern")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("JobError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("JobFinishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("JobStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("JobStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId", "CreatedAtUtc");
+
+                    b.ToTable("DesignIdeas", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdeaOption", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("DesignId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("DesignIdeaId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ImageObjectKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("PriceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Prompt")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<string>("TailorBusinessName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("TailorId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int?>("TurnaroundDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DesignIdeaId", "Kind", "Position")
+                        .IsUnique();
+
+                    b.ToTable("DesignIdeaOptions", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.CustomerHandoverSettings", b =>
                 {
                     b.Property<string>("CustomerUserId")
@@ -1606,6 +1758,9 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(1500)
                         .HasColumnType("character varying(1500)");
 
+                    b.Property<string>("DesignSpec")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1839,6 +1994,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("DesignId")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("DesignSpec")
+                        .HasColumnType("jsonb");
 
                     b.Property<int>("LastSequence")
                         .HasColumnType("integer");
@@ -3653,6 +3811,15 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("TailorProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdeaOption", b =>
+                {
+                    b.HasOne("TailorFit.Modules.DesignIdeas.Domain.DesignIdea", null)
+                        .WithMany("_options")
+                        .HasForeignKey("DesignIdeaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.LegHandover", b =>
                 {
                     b.HasOne("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", null)
@@ -4301,6 +4468,11 @@ namespace TailorFit.Api.Migrations
                         .HasForeignKey("TailorProfileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdea", b =>
+                {
+                    b.Navigation("_options");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Dispatch.Domain.DeliveryLeg", b =>

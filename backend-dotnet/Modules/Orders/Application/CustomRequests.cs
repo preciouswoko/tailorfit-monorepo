@@ -28,7 +28,7 @@ public interface ICustomRequestQueries
         string tailorId, bool? hasMaterial, string? category, bool quotedOnly, DateTimeOffset now, PageRequest page, CancellationToken ct = default);
 }
 
-public sealed class CustomRequestMapper(IObjectStorage storage)
+public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs designSpecs)
 {
     public string? PhotoUrl(CustomRequestPhoto photo) =>
         storage.IsConfigured ? storage.CreatePresignedGetUrl(photo.ObjectKey) : null;
@@ -72,7 +72,7 @@ public sealed class CustomRequestMapper(IObjectStorage storage)
             request.CountryCode,
             request.NeededBy,
             request.EffectiveStatus(now).ToString(),
-            cover is null ? null : PhotoUrl(cover),
+            cover is null ? designSpecs.CoverUrl(request.DesignSpec) : PhotoUrl(cover),
             activeQuoteCount,
             request.Matches.Count,
             request.SelectedQuoteId,
@@ -117,7 +117,8 @@ public sealed class CustomRequestMapper(IObjectStorage storage)
             request.ExpiresAtUtc,
             request.PublishedAtUtc,
             request.CreatedAtUtc,
-            request.UpdatedAtUtc);
+            request.UpdatedAtUtc,
+            designSpecs.ToResponse(request.DesignSpec));
     }
 
     public TailorCustomRequestItemResponse ToBoardItem(CustomRequest request, string tailorId, DateTimeOffset now)
@@ -137,7 +138,7 @@ public sealed class CustomRequestMapper(IObjectStorage storage)
             match?.DistanceKm ?? 0,
             request.NeededBy,
             request.EffectiveStatus(now).ToString(),
-            cover is null ? null : PhotoUrl(cover),
+            cover is null ? designSpecs.CoverUrl(request.DesignSpec) : PhotoUrl(cover),
             request.Photos.Count,
             myQuote is not null,
             myQuote is null ? null : ToQuote(request, myQuote),
@@ -148,12 +149,20 @@ public sealed class CustomRequestMapper(IObjectStorage storage)
 
 public sealed class CreateCustomRequest(
     ICustomRequestRepository repository,
+    DesignSpecs designSpecs,
     CustomRequestMapper mapper,
     TimeProvider clock)
 {
     public async Task<Result<CustomRequestDetailResponse>> HandleAsync(
         string customerUserId, CreateCustomRequestRequest request, CancellationToken ct = default)
     {
+        DesignSpec? spec = null;
+        if (!string.IsNullOrWhiteSpace(request.DesignIdeaId))
+        {
+            spec = await designSpecs.FindChosenAsync(customerUserId, request.DesignIdeaId.Trim(), ct);
+            if (spec is null) return Error.Validation(DesignSpecs.NotChosen);
+        }
+
         var now = clock.GetUtcNow();
         var (entity, problem) = CustomRequest.Create(
             customerUserId,
@@ -166,7 +175,8 @@ public sealed class CreateCustomRequest(
             request.Longitude,
             request.City,
             request.CountryCode,
-            now);
+            now,
+            spec);
         if (entity is null) return Error.Validation(problem!);
 
         repository.Add(entity);
@@ -237,7 +247,7 @@ public sealed class PublishCustomRequest(
         if (entity is null || entity.CustomerUserId != customerUserId) return Error.NotFound();
         if (entity.Status != CustomRequestStatus.Draft)
             return Error.Conflict("Only a Draft request can be published.");
-        if (entity.Photos.Count == 0)
+        if (!entity.HasPictures)
             return Error.Validation("Upload at least one design photo before publishing.");
 
         var matchQuery = new TailorMatchQuery(

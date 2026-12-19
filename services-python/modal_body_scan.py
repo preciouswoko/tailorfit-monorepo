@@ -83,10 +83,15 @@ def _normalized_port(parsed) -> Optional[int]:
 
 def validate_callback_url(callback_url: str, scan_id: str, allowed_origin: str) -> str:
     """Validates callback_url against the configured API origin and exact scan callback path."""
-    if not allowed_origin or not allowed_origin.strip():
-        raise ValueError("ALLOWED_CALLBACK_ORIGIN (or API_PUBLIC_URL) is not configured.")
     if not scan_id or not SCAN_ID_PATTERN.match(scan_id):
         raise ValueError("Invalid scan_id.")
+    return validate_callback_target(callback_url, f"/api/scans/{scan_id}/complete", allowed_origin)
+
+
+def validate_callback_target(callback_url: str, route: str, allowed_origin: str) -> str:
+    """Validates callback_url is exactly `route` under the configured API origin (same scheme, host and port)."""
+    if not allowed_origin or not allowed_origin.strip():
+        raise ValueError("ALLOWED_CALLBACK_ORIGIN (or API_PUBLIC_URL) is not configured.")
 
     origin = urlparse(allowed_origin.strip())
     if origin.scheme not in ("https", "http") or not origin.hostname:
@@ -106,10 +111,9 @@ def validate_callback_url(callback_url: str, scan_id: str, allowed_origin: str) 
     if _normalized_port(target) != _normalized_port(origin):
         raise ValueError("callback_url port does not match allowed origin.")
 
-    base_path = origin.path.rstrip("/")
-    expected_path = f"{base_path}/api/scans/{scan_id}/complete"
+    expected_path = f"{origin.path.rstrip('/')}{route}"
     if target.path != expected_path:
-        raise ValueError("callback_url path does not match expected scan completion route.")
+        raise ValueError("callback_url path does not match expected completion route.")
 
     return callback_url
 

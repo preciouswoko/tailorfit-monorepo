@@ -7,7 +7,10 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../checkout/presentation/state/checkout_providers.dart';
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
+import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../tailor_studio/domain/entities/tailor_studio_entities.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../domain/entities/custom_request_entities.dart';
@@ -15,8 +18,12 @@ import '../state/custom_requests_providers.dart';
 
 /// Customer screen to drop a custom design photo, describe what they want,
 /// tick whether they have material (Yes / No), and post to matched tailors.
+/// When opened from design ideas (T38) with a chosen concept, the concept is
+/// the design picture, so own photos become optional.
 class CreateCustomRequestPage extends ConsumerStatefulWidget {
-  const CreateCustomRequestPage({super.key});
+  final DesignIdeaRequestDraft? designIdea;
+
+  const CreateCustomRequestPage({super.key, this.designIdea});
 
   @override
   ConsumerState<CreateCustomRequestPage> createState() =>
@@ -48,6 +55,12 @@ class _CreateCustomRequestPageState
   @override
   void initState() {
     super.initState();
+    final idea = widget.designIdea;
+    if (idea != null) {
+      _titleController.text = idea.title;
+      _descriptionController.text = idea.description;
+      _category = DesignCategory.fromApi(idea.category);
+    }
     Future.microtask(_prefillLocation);
   }
 
@@ -168,7 +181,7 @@ class _CreateCustomRequestPageState
     final city = _cityController.text.trim();
     final country = _countryController.text.trim().toUpperCase();
 
-    if (_photos.isEmpty) {
+    if (_photos.isEmpty && widget.designIdea == null) {
       setState(() => _errorMessage = 'Add at least one design photo first.');
       return;
     }
@@ -184,11 +197,13 @@ class _CreateCustomRequestPageState
       return;
     }
     if (city.isEmpty) {
-      setState(() => _errorMessage = 'Enter your city so we can match nearby tailors.');
+      setState(() =>
+          _errorMessage = 'Enter your city so we can match nearby tailors.');
       return;
     }
     if (!RegExp(r'^[A-Z]{2}$').hasMatch(country)) {
-      setState(() => _errorMessage = 'Enter a 2-letter country code (e.g. NG).');
+      setState(
+          () => _errorMessage = 'Enter a 2-letter country code (e.g. NG).');
       return;
     }
     if (_latitude == null || _longitude == null) {
@@ -217,6 +232,7 @@ class _CreateCustomRequestPageState
           longitude: _longitude!,
           city: city,
           countryCode: country,
+          designIdeaId: widget.designIdea?.ideaId,
         ),
       );
 
@@ -259,7 +275,8 @@ class _CreateCustomRequestPageState
     } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Could not post your design request. Please try again.';
+          _errorMessage =
+              'Could not post your design request. Please try again.';
           _isSubmitting = false;
         });
       }
@@ -284,18 +301,43 @@ class _CreateCustomRequestPageState
               ],
               _SectionCard(
                 title: '1. Design photos (${_photos.length}/$_maxPhotos)',
-                subtitle:
-                    'Drop inspiration photos, sketches, or fabric pictures so tailors can quote accurately.',
+                subtitle: widget.designIdea == null
+                    ? 'Drop inspiration photos, sketches, or fabric pictures so tailors can quote accurately.'
+                    : 'Your chosen design and fabric photo go with this request. Extra photos are optional.',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (widget.designIdea?.imageUrl != null) ...[
+                      SizedBox(
+                        key: const Key('custom_request_design_idea_image'),
+                        width: 120,
+                        height: 150,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: LazyNetworkImage(
+                                url: widget.designIdea!.imageUrl,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            const Positioned(
+                              top: 6,
+                              left: 6,
+                              child: ConceptBadge(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (_photos.isNotEmpty) ...[
                       SizedBox(
                         height: 100,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _photos.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 10),
                           itemBuilder: (_, index) {
                             final photo = _photos[index];
                             return Stack(
@@ -579,10 +621,9 @@ class _CreateCustomRequestPageState
                         Expanded(
                           child: OutlinedButton.icon(
                             key: const Key('custom_request_use_gps_button'),
-                            onPressed:
-                                _isLocating || _isSubmitting
-                                    ? null
-                                    : _useCurrentLocation,
+                            onPressed: _isLocating || _isSubmitting
+                                ? null
+                                : _useCurrentLocation,
                             icon: const Icon(Icons.my_location_outlined,
                                 size: 18),
                             label: Text(
@@ -659,7 +700,8 @@ class _SectionCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle!,
-                style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+                style:
+                    AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
               ),
             ],
             const SizedBox(height: 12),

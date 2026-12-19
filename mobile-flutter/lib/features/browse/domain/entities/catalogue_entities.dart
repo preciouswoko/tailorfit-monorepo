@@ -344,3 +344,12 @@ class TailorSearchFilter {
     return params;
   }
 }
+
+/// A catalogue design the customer chose in their fabric design ideas (T38),
+/// passed to checkout so the order keeps the choice as its design spec.
+class DesignIdeaOrderArgs {
+  final DesignDetail design;
+  final String designIdeaId;
+
+  const DesignIdeaOrderArgs({required this.design, required this.designIdeaId});
+}

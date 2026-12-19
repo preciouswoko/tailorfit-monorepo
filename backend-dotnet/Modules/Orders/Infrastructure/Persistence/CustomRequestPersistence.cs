@@ -24,6 +24,8 @@ internal sealed class CustomRequestConfiguration : IEntityTypeConfiguration<Cust
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(r => r.SelectedQuoteId).HasMaxLength(16);
         builder.Property(r => r.OrderId).HasMaxLength(16);
+        builder.Property(r => r.DesignSpec).HasJsonConversion();
+        builder.Ignore(r => r.HasPictures);
 
         builder.HasIndex(r => new { r.CustomerUserId, r.Status, r.CreatedAtUtc });
         builder.HasIndex(r => new { r.Status, r.ExpiresAtUtc });

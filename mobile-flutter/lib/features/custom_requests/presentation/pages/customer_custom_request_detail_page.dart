@@ -10,6 +10,7 @@ import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../domain/entities/custom_request_entities.dart';
 import '../state/custom_requests_providers.dart';
 
@@ -110,6 +111,10 @@ class _CustomerCustomRequestDetailPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (detail.designSpec != null) ...[
+                  DesignSpecCard(spec: detail.designSpec!),
+                  const SizedBox(height: 16),
+                ],
                 if (detail.photos.isNotEmpty) ...[
                   SizedBox(
                     height: 190,

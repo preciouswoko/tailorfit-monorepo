@@ -1,3 +1,4 @@
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 
 /// Order list group filter matching `OrderGroup` in `contracts/openapi.yaml`.
@@ -287,6 +288,9 @@ class OrderDetail {
   final DateTime placedAtUtc;
   final String? notes;
   final OrderMeasurements? measurements;
+
+  /// The design chosen in design ideas (T38), when the order has one.
+  final DesignSpec? designSpec;
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
 
@@ -305,6 +309,7 @@ class OrderDetail {
     required this.placedAtUtc,
     this.notes,
     this.measurements,
+    this.designSpec,
     required this.nextActions,
     required this.events,
   });
@@ -325,6 +330,7 @@ class OrderDetail {
       placedAtUtc: placedAtUtc,
       notes: notes,
       measurements: measurements,
+      designSpec: designSpec,
       nextActions: timeline.nextActions,
       events: timeline.events,
     );

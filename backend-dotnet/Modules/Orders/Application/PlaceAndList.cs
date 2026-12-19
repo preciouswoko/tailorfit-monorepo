@@ -66,7 +66,7 @@ public static class OrderGroups
 }
 
 /// <summary>Builds what each role may see of an order (data minimisation, NDPA).</summary>
-public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
+public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSpecs designSpecs)
 {
     public async Task<OrderDetailResponse> ToDetailAsync(Order order, OrderActor viewer, CancellationToken ct = default)
     {
@@ -100,7 +100,8 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets)
             order.CancellationTermsAcceptedAtUtc,
             order.CustomRequestId,
             order.CustomQuoteId,
-            order.PreferredRiderId);
+            order.PreferredRiderId,
+            seesWork ? designSpecs.ToResponse(order.DesignSpec) : null);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -154,6 +155,7 @@ public sealed class PlaceOrder(
     IRoutePlanner routes,
     IFreeTrips freeTrips,
     INotificationPublisher notifications,
+    DesignSpecs designSpecs,
     OrderDetailMapper mapper,
     TimeProvider clock)
 {
@@ -183,6 +185,9 @@ public sealed class PlaceOrder(
         if (!prepared.IsSuccess) return prepared.Error!;
         var (source, delivery, pickup, quote, deliverySnapshot, preferredRiderId) = prepared.Value!;
 
+        var spec = await ResolveDesignSpecAsync(customerUserId, request, source, ct);
+        if (!spec.IsSuccess) return spec.Error!;
+
         var version = await measurementSets.FindOwnedVersionAsync(customerUserId, request.MeasurementVersionId.Trim(), ct);
         if (version is null) return Error.Validation("Choose one of your own measurement versions.");
 
@@ -202,7 +207,8 @@ public sealed class PlaceOrder(
             deliverySnapshot,
             source.CustomRequest?.Id,
             source.CustomQuote?.Id,
-            preferredRiderId),
+            preferredRiderId,
+            spec.Value),
             now);
 
         if (source.CustomRequest is not null && source.CustomQuote is not null)
@@ -326,6 +332,29 @@ public sealed class PlaceOrder(
             ? OrderDelivery.SelfPickup(source.TailorLatitude, source.TailorLongitude)
             : ToSnapshot(quote.Delivery, request.Express, tailor, deliveryRoute!, pickupRoute);
         return new Prepared(source, delivery, pickup, quote, snapshot, preferredRiderId);
+    }
+
+    /// <summary>
+    /// The design spec the order keeps (T38): a quote's order takes its custom request's spec; a design order may name the
+    /// design idea it was chosen in, whose choice must be that same catalogue design.
+    /// </summary>
+    private async Task<Result<DesignSpec?>> ResolveDesignSpecAsync(
+        string customerUserId, PlaceOrderRequest request, OrderSource source, CancellationToken ct)
+    {
+        var ideaId = string.IsNullOrWhiteSpace(request.DesignIdeaId) ? null : request.DesignIdeaId.Trim();
+        if (source.CustomRequest is not null)
+        {
+            if (ideaId is not null)
+                return Error.Validation("A quote's order uses its custom request's design: leave designIdeaId empty.");
+            return Result<DesignSpec?>.Success(source.CustomRequest.DesignSpec);
+        }
+        if (ideaId is null) return Result<DesignSpec?>.Success(null);
+
+        var spec = await designSpecs.FindChosenAsync(customerUserId, ideaId, ct);
+        if (spec is null) return Error.Validation(DesignSpecs.NotChosen);
+        if (spec.IsConcept || spec.CatalogueDesignId != source.DesignId)
+            return Error.Validation("The design chosen in these design ideas isn't this design. Concept designs are made through a custom request.");
+        return Result<DesignSpec?>.Success(spec);
     }
 
     private async Task<Result<OrderSource>> ResolveDesignSourceAsync(string designId, CancellationToken ct)

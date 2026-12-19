@@ -1,3 +1,4 @@
+import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../measure/data/models/measurement_models.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../domain/entities/tailor_order_entities.dart';
@@ -124,6 +125,7 @@ abstract final class TailorOrderModels {
       placedAtUtc: _parseDate(json['placedAtUtc']),
       notes: json['notes'] as String?,
       measurements: parseMeasurements(json['measurements']),
+      designSpec: DesignSpec.tryParse(json['designSpec']),
       nextActions: _parseNextActions(json['nextActions']),
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),

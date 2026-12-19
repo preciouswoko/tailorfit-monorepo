@@ -1,3 +1,4 @@
+using TailorFit.BuildingBlocks.Infrastructure.Security;
 using TailorFit.Modules.Measurement.Infrastructure;
 using Xunit;
 

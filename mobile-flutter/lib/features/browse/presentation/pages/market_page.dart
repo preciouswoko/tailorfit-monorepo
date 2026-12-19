@@ -326,6 +326,36 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              InkWell(
+                key: const Key('market_design_ideas_button'),
+                onTap: () => context.push('/customer/design-ideas'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_outlined,
+                        size: 15,
+                        color: AppColors.champagne,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Design from my fabric',
+                        style: AppTextStyles.label(
+                          fontSize: 12,
+                          color: AppColors.champagne,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

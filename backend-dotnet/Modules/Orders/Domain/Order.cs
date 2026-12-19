@@ -100,6 +100,9 @@ public sealed class Order
     /// <summary>The exact measurement version ordered with. Versions never change, so the tailor sees these numbers.</summary>
     public string? MeasurementVersionId { get; private set; }
 
+    /// <summary>The design the customer chose from their fabric photo (T38), when the order started from one.</summary>
+    public DesignSpec? DesignSpec { get; private set; }
+
     /// <summary>Fit or style notes from the customer, for the tailor.</summary>
     public string? Notes { get; private set; }
 
@@ -143,6 +146,7 @@ public sealed class Order
             MeasurementSetId = placement.MeasurementSetId,
             MeasurementVersionId = placement.MeasurementVersionId,
             Notes = string.IsNullOrWhiteSpace(placement.Notes) ? null : placement.Notes.Trim(),
+            DesignSpec = placement.DesignSpec,
             // Copies: the same address object can't be stored twice (an owned value belongs to one place).
             DeliveryAddress = placement.DeliveryAddress with { },
             MaterialPickupAddress = placement.MaterialPickupAddress is null ? null : placement.MaterialPickupAddress with { },

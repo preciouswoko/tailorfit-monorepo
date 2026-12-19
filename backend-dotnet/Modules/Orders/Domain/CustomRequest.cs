@@ -70,6 +70,9 @@ public sealed partial class CustomRequest
     public string City { get; private set; } = string.Empty;
     public string CountryCode { get; private set; } = string.Empty;
     public CustomRequestStatus Status { get; private set; }
+    /// <summary>The design chosen from the customer's fabric photo (T38). Its pictures stand in for uploaded photos.</summary>
+    public DesignSpec? DesignSpec { get; private set; }
+
     public string? SelectedQuoteId { get; private set; }
     public string? OrderId { get; private set; }
     public DateTimeOffset? PublishedAtUtc { get; private set; }
@@ -80,6 +83,9 @@ public sealed partial class CustomRequest
     public IReadOnlyList<CustomRequestPhoto> Photos => _photos;
     public IReadOnlyList<CustomRequestMatch> Matches => _matches;
     public IReadOnlyList<CustomRequestQuote> Quotes => _quotes;
+
+    /// <summary>Uploaded photos, or the fabric photo and chosen design picture from a design idea.</summary>
+    public bool HasPictures => _photos.Count > 0 || DesignSpec is not null;
 
     public bool CanAddPhoto => Status == CustomRequestStatus.Draft && _photos.Count < MaxPhotos;
 
@@ -107,7 +113,8 @@ public sealed partial class CustomRequest
         double? longitude,
         string? city,
         string? countryCode,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        DesignSpec? designSpec = null)
     {
         var cleanTitle = title?.Trim() ?? string.Empty;
         if (cleanTitle.Length is < MinTitleLength or > MaxTitleLength)
@@ -118,6 +125,8 @@ public sealed partial class CustomRequest
             return (null, $"description must be between {MinDescriptionLength} and {MaxDescriptionLength} characters.");
 
         string? cleanCategory = null;
+        if (string.IsNullOrWhiteSpace(category) && designSpec is not null)
+            category = designSpec.Category;
         if (!string.IsNullOrWhiteSpace(category))
         {
             cleanCategory = NormalizeCategory(category);
@@ -152,6 +161,7 @@ public sealed partial class CustomRequest
             City = cleanCity,
             CountryCode = cleanCountry,
             Status = CustomRequestStatus.Draft,
+            DesignSpec = designSpec,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         }, null);
@@ -187,7 +197,7 @@ public sealed partial class CustomRequest
     {
         if (Status != CustomRequestStatus.Draft)
             return "Only a Draft request can be published.";
-        if (_photos.Count == 0)
+        if (!HasPictures)
             return "Upload at least one design photo before publishing.";
 
         _matches.Clear();

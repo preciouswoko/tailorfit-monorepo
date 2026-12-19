@@ -26,7 +26,15 @@ class NewOrderPage extends ConsumerStatefulWidget {
   final DesignDetail? design;
   final CustomQuoteCheckoutArgs? customQuote;
 
-  const NewOrderPage({super.key, this.design, this.customQuote});
+  /// Set when the design was chosen in fabric photo design ideas (T38).
+  final String? designIdeaId;
+
+  const NewOrderPage({
+    super.key,
+    this.design,
+    this.customQuote,
+    this.designIdeaId,
+  });
 
   @override
   ConsumerState<NewOrderPage> createState() => _NewOrderPageState();
@@ -46,6 +54,7 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
     if (design != null) {
       return CheckoutControllerArgs(
         designId: design.designId,
+        designIdeaId: widget.designIdeaId,
         designTitle: design.title,
         tailorBusinessName: design.tailorBusinessName,
         basePriceMinor: design.priceMinor,

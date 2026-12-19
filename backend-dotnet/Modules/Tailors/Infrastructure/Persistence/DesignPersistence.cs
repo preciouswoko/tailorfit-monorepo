@@ -170,6 +170,47 @@ internal sealed class DesignCatalogue(TailorFitDbContext db) : IDesignCatalogue
         db.Set<Design>().Where(d => d.Id == designId)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.CompletedOrders, d => d.CompletedOrders + 1), ct);
 
+    /// <summary>How many top sellers are scored for keywords; enough for a good pick, small enough to rank in memory.</summary>
+    private const int SuggestionPool = 60;
+
+    public async Task<IReadOnlyList<CatalogueSuggestion>> SuggestAsync(DesignSuggestionQuery query, CancellationToken ct = default)
+    {
+        var limit = Math.Clamp(query.Limit, 1, 50);
+        var exclude = query.ExcludeDesignIds?.ToList() ?? [];
+        var candidates =
+            from d in db.Set<Design>().AsNoTracking()
+            join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
+            where d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
+                && !exclude.Contains(d.Id)
+            select new { Design = d, p.BusinessName };
+        if (query.Category is not null && Enum.TryParse<DesignCategory>(query.Category, ignoreCase: true, out var category))
+            candidates = candidates.Where(c => c.Design.Category == category);
+
+        var pool = await candidates
+            .OrderByDescending(c => c.Design.CompletedOrders)
+            .ThenByDescending(c => c.Design.AverageRating ?? 0)
+            .ThenByDescending(c => c.Design.PublishedAtUtc)
+            .ThenBy(c => c.Design.Id)
+            .Take(SuggestionPool)
+            .Select(c => new
+            {
+                c.Design.Id, c.Design.TailorProfileId, c.BusinessName, c.Design.Title, c.Design.Description, c.Design.Category,
+                c.Design.PriceMinor, c.Design.TurnaroundDays,
+                Cover = c.Design.Photos.OrderBy(ph => ph.CreatedAtUtc).Select(ph => ph.ObjectKey).FirstOrDefault()
+            })
+            .ToListAsync(ct);
+
+        // The pool is already in best-seller order, and OrderByDescending is stable, so ties keep it.
+        return pool
+            .Select(d => (Design: d, Hits: DesignKeywords.Hits($"{d.Title} {d.Description}", query.Keywords)))
+            .OrderByDescending(x => x.Hits)
+            .Take(limit)
+            .Select(x => new CatalogueSuggestion(
+                x.Design.Id, x.Design.TailorProfileId, x.Design.BusinessName, x.Design.Title, x.Design.Category.ToString(),
+                x.Design.PriceMinor, Design.Currency, x.Design.TurnaroundDays, x.Design.Cover))
+            .ToList();
+    }
+
     public Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default)
     {
         var value = Math.Clamp(stars, 1, 5);

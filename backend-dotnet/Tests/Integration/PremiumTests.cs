@@ -9,6 +9,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Measurement.Contracts;
+using TailorFit.BuildingBlocks.Infrastructure.Security;
 using TailorFit.Modules.Measurement.Infrastructure;
 using TailorFit.Modules.Payments.Contracts;
 using TailorFit.Modules.Payments.Domain;

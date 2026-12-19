@@ -7,6 +7,7 @@ using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Measurement.Application;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Measurement.Domain;
+using TailorFit.BuildingBlocks.Infrastructure.Security;
 using TailorFit.Modules.Measurement.Infrastructure;
 using TailorFit.Modules.Notification.Contracts;
 using Xunit;

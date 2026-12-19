@@ -9,11 +9,20 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../state/catalogue_providers.dart';
+import '../../domain/entities/catalogue_entities.dart';
 
 class ProductDetailPage extends ConsumerStatefulWidget {
   final String designId;
 
-  const ProductDetailPage({super.key, required this.designId});
+  /// Set when the customer chose this design in their fabric design ideas
+  /// (T38); the order then keeps that choice as its design spec.
+  final String? designIdeaId;
+
+  const ProductDetailPage({
+    super.key,
+    required this.designId,
+    this.designIdeaId,
+  });
 
   @override
   ConsumerState<ProductDetailPage> createState() => _ProductDetailPageState();
@@ -243,7 +252,12 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                     onPressed: design.isAvailable
                         ? () => context.push(
                               '/customer/orders/new',
-                              extra: design,
+                              extra: widget.designIdeaId == null
+                                  ? design
+                                  : DesignIdeaOrderArgs(
+                                      design: design,
+                                      designIdeaId: widget.designIdeaId!,
+                                    ),
                             )
                         : null,
                   ),
