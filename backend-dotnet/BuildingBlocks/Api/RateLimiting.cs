@@ -1,0 +1,69 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace TailorFit.BuildingBlocks.Api;
+
+/// <summary>
+/// Named rate-limit policies (T41). Controllers opt in with <c>[EnableRateLimiting(RateLimits.X)]</c>. Each limit is a
+/// fixed one-minute window with no queue, so a throttled caller gets 429 at once.
+/// </summary>
+public static class RateLimits
+{
+    /// <summary>Password sign-in and the emailed sign-in code, per client address (AUTH_RATE_LIMIT_PER_MINUTE, default 10).</summary>
+    public const string Login = "login";
+
+    /// <summary>Sign-up and both password-reset steps, per client address (AUTH_RATE_LIMIT_PER_MINUTE, default 10).</summary>
+    public const string Account = "account";
+
+    /// <summary>Session refresh, per client address (SESSION_RATE_LIMIT_PER_MINUTE, default 60): apps refresh often, attackers guess tokens.</summary>
+    public const string Session = "session";
+
+    /// <summary>
+    /// Calls that reach Paystack (start a payment, check a payment, Premium checkout, set a payout account), per signed-in
+    /// user (PAYMENT_RATE_LIMIT_PER_MINUTE, default 10). Stops card-testing loops and bank account lookups by brute force.
+    /// </summary>
+    public const string Payments = "payments";
+
+    public const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
+
+    public static IServiceCollection AddTailorFitRateLimits(this IServiceCollection services, IConfiguration config)
+    {
+        var auth = PerMinute(config, "AUTH_RATE_LIMIT_PER_MINUTE", 10);
+        var session = PerMinute(config, "SESSION_RATE_LIMIT_PER_MINUTE", 60);
+        var payments = PerMinute(config, "PAYMENT_RATE_LIMIT_PER_MINUTE", 10);
+
+        return services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, ct) =>
+            {
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                context.HttpContext.Response.Headers.RetryAfter = "60";
+                await context.HttpContext.Response.WriteAsJsonAsync(new { error = RejectedMessage }, ct);
+            };
+
+            options.AddPolicy(Login, http => Window($"login:{ClientAddress(http)}", auth));
+            options.AddPolicy(Account, http => Window($"account:{ClientAddress(http)}", auth));
+            options.AddPolicy(Session, http => Window($"session:{ClientAddress(http)}", session));
+            // Payment endpoints need a token, so the user id is always there; the address is only a fallback.
+            options.AddPolicy(Payments, http => Window($"payments:{http.User.UserId() ?? ClientAddress(http)}", payments));
+        });
+    }
+
+    private static int PerMinute(IConfiguration config, string key, int fallback) => Math.Max(1, config.GetValue(key, fallback));
+
+    /// <summary>The address set by the forwarded-headers middleware (Caddy's entry), never a raw client header.</summary>
+    private static string ClientAddress(HttpContext http) => http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private static RateLimitPartition<string> Window(string key, int permits) =>
+        RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permits,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+}

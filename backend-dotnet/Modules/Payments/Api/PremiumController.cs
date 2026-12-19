@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.Modules.Payments.Application;
 using TailorFit.Modules.Payments.Contracts;
@@ -17,6 +18,7 @@ public sealed class MyPremiumController(
     public async Task<IActionResult> Get(CancellationToken ct) => Ok(await get.HandleAsync(User.UserId()!, ct));
 
     [HttpPost("checkout")]
+    [EnableRateLimiting(RateLimits.Payments)]
     public async Task<IActionResult> Checkout(CancellationToken ct)
     {
         var result = await checkout.HandleAsync(User.UserId()!, ct);
