@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.31.0
+  version: 1.32.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -492,6 +492,10 @@ components:
         status: { type: string }
     BodyMeasurements:
       type: object
+      description: >-
+        Scan estimates in centimetres. Since T39 every scan returns all 15 (height comes from the customer, so a
+        scan fills all 16 fields of a measurement set). The last eight are null on scans processed before T39.
+      required: [chestCm, waistCm, hipsCm, shoulderCm, sleeveCm, neckCm, inseamCm]
       properties:
         chestCm: { type: number }
         waistCm: { type: number }
@@ -500,6 +504,14 @@ components:
         sleeveCm: { type: number }
         neckCm: { type: number }
         inseamCm: { type: number }
+        bicepCm: { type: number, nullable: true }
+        wristCm: { type: number, nullable: true }
+        backLengthCm: { type: number, nullable: true, description: Nape to natural waist }
+        topLengthCm: { type: number, nullable: true, description: Nape to crotch level }
+        outseamCm: { type: number, nullable: true, description: Natural waist to the floor }
+        thighCm: { type: number, nullable: true }
+        kneeCm: { type: number, nullable: true }
+        ankleCm: { type: number, nullable: true }
     ScanResult:
       type: object
       required: [scanId, status, isEstimate, createdAtUtc]
@@ -516,6 +528,23 @@ components:
         errorMessage: { type: string, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         completedAtUtc: { type: string, format: date-time, nullable: true }
+        consistencyScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: >-
+            T39. How well this completed scan agrees with the best match among the same person's last 3 scans
+            (same measurement set, last 365 days). Null for a first scan or a scan that hasn't completed.
+        retakeRecommended:
+          type: boolean
+          description: >-
+            True when consistencyScore is below 70 or the height entered differs by more than 2% from the matched
+            scan. The app asks for a retake; this scan's allowance slot is given back. The estimate is still saved.
+        retakeReasons:
+          type: array
+          items: { type: string }
+          description: Up to 3 plain sentences naming the measurements that disagree most. Empty unless retakeRecommended.
     ScanCompleteWebhook:
       type: object
       required: [scanId, userId, status, isEstimate]
