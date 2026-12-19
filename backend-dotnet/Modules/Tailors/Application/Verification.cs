@@ -112,15 +112,22 @@ public sealed class RejectTailor(
 
         var profile = await profiles.FindAsync(tailorId, ct);
         if (profile is null) return Error.NotFound();
-        if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be rejected; this one is {profile.Status}.");
+        if (!profile.CanReject) return Error.Conflict($"Only a Pending or Verified profile can be rejected; this one is {profile.Status}.");
 
+        var wasVerified = profile.Status == VerificationStatus.Verified;
         profile.Reject(request.Reason, clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
         await audit.RecordAsync(
-            adminUserId, AuditActions.TailorRejected, AuditSubjectTypes.Tailor, profile.Id, $"reason: {profile.RejectionReason}", ct);
+            adminUserId, AuditActions.TailorRejected, AuditSubjectTypes.Tailor, profile.Id,
+            wasVerified ? $"revoked verification; reason: {profile.RejectionReason}" : $"reason: {profile.RejectionReason}", ct);
         await notifications.NotifyUserAsync(
-            profile.UserId, "Tailor", "Verification needs changes", $"Your KYC review was not approved: {profile.RejectionReason}", sendEmail: true, ct);
+            profile.UserId, "Tailor",
+            wasVerified ? "Verification revoked" : "Verification needs changes",
+            wasVerified
+                ? $"Your tailor verification was revoked: {profile.RejectionReason} Your profile is hidden from customers until you resubmit and are re-verified."
+                : $"Your KYC review was not approved: {profile.RejectionReason}",
+            sendEmail: true, ct);
         return mapper.ToProfile(profile, includeKycLinks: true);
     }
 }

@@ -104,3 +104,90 @@ public interface IDueDiligence
     /// <summary>True when the rider has at least one Verified guarantor.</summary>
     Task<bool> CanRiderGoOnlineAsync(string userId, CancellationToken ct = default);
 }
+
+public record SaveCustomerKycRequest(string? IdType, string? IdNumber);
+
+public record CustomerKycDocumentUploadRequest(string? Type, string? ContentType);
+
+public record CustomerKycDocumentUploadResponse(
+    string DocumentId,
+    string Type,
+    string UploadUrl,
+    DateTimeOffset ExpiresAtUtc);
+
+public record CustomerKycDocumentResponse(
+    string DocumentId,
+    string Type,
+    string ContentType,
+    DateTimeOffset UploadedAtUtc,
+    string? DownloadUrl);
+
+public record CustomerKycResponse(
+    string KycId,
+    string UserId,
+    string IdType,
+    string IdNumber,
+    string Status,
+    string? RejectionReason,
+    IReadOnlyList<CustomerKycDocumentResponse> Documents,
+    IReadOnlyList<string> MissingDocuments,
+    DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? ReviewedAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public record AdminCustomerKycSummaryResponse(
+    string KycId,
+    string UserId,
+    string UserEmail,
+    string? UserPhone,
+    string IdType,
+    string Status,
+    int DocumentCount,
+    DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? ReviewedAtUtc);
+
+public record AdminCustomerKycResponse(
+    string KycId,
+    string UserId,
+    string IdType,
+    string IdNumber,
+    string Status,
+    string? RejectionReason,
+    IReadOnlyList<CustomerKycDocumentResponse> Documents,
+    IReadOnlyList<string> MissingDocuments,
+    DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? ReviewedAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    string UserEmail,
+    string? UserPhone,
+    string? ReviewNotes,
+    string? ReviewedBy);
+
+public record VerifyCustomerKycRequest(string? Notes);
+
+public record RejectCustomerKycRequest(string? Reason, string? Notes);
+
+public record RequestKycConfirmationUploadRequest(
+    string? SubjectType,
+    string? SubjectId,
+    string? ContentType,
+    string? FileName,
+    string? Note);
+
+public record KycConfirmationUploadResponse(
+    string AttachmentId,
+    string UploadUrl,
+    DateTimeOffset ExpiresAtUtc);
+
+public record KycConfirmationAttachmentResponse(
+    string AttachmentId,
+    string SubjectType,
+    string SubjectId,
+    string FileName,
+    string ContentType,
+    string? Note,
+    string UploadedBy,
+    DateTimeOffset UploadedAtUtc,
+    string? DownloadUrl);

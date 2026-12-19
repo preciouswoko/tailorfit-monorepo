@@ -45,7 +45,7 @@ public class ComplianceTests(TailorFitApiFactory api)
 
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Assert.Equal("Basic", status.Level);
-        Assert.Empty(status.Missing);
+        Assert.Equal(["Verify your identity (KYC)."], status.Missing);
         Assert.Equal("Mother", status.NextOfKin!.Relationship);
 
         // Saving again replaces it.

@@ -43,6 +43,7 @@ internal sealed class GuarantorConfiguration : IEntityTypeConfiguration<Guaranto
         builder.Property(g => g.RejectionReason).HasMaxLength(Guarantor.MaxReasonLength);
         builder.Property(g => g.DecidedBy).HasMaxLength(64);
         builder.Ignore(g => g.IsEditableByUser);
+        builder.Ignore(g => g.CanReject);
 
         // One guarantor per slot per user: two racing adds can't both take the last slot.
         builder.HasIndex(g => new { g.UserId, g.Slot }).IsUnique().HasFilter("\"RemovedAtUtc\" IS NULL");

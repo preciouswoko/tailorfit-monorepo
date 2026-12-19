@@ -39,6 +39,7 @@ public sealed class RiderProfile
 
     public bool CanEditKyc => Status is RiderVerificationStatus.Draft or RiderVerificationStatus.Rejected;
     public bool IsAwaitingReview => Status == RiderVerificationStatus.Pending;
+    public bool CanReject => Status is RiderVerificationStatus.Pending or RiderVerificationStatus.Verified;
     public bool IsLicenceExpired(DateOnly today) => LicenceExpiry < today;
     public bool CanGoOnline(DateOnly today) => Status == RiderVerificationStatus.Verified && !IsLicenceExpired(today);
     public DateTimeOffset? NextPingAfterUtc => LastLocationPingAtUtc?.Add(LocationPingInterval);
@@ -148,11 +149,12 @@ public sealed class RiderProfile
 
     public void Reject(string reason, DateTimeOffset now)
     {
-        if (!IsAwaitingReview) throw new InvalidOperationException($"Only a Pending profile can be rejected, not {Status}.");
+        if (!CanReject) throw new InvalidOperationException($"Only a Pending or Verified profile can be rejected, not {Status}.");
         if (!IsValidRejectionReason(reason)) throw new ArgumentException("A rejection needs a reason.", nameof(reason));
 
         Status = RiderVerificationStatus.Rejected;
         RejectionReason = reason.Trim();
+        SetOffline();
         ReviewedAtUtc = now;
         UpdatedAtUtc = now;
     }

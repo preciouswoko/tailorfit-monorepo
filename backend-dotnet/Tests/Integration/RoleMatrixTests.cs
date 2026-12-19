@@ -248,6 +248,18 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/admin/compliance/blacklist", "", AdminOnly },
         { "POST", "/api/admin/compliance/blacklist", "{}", AdminOnly },
         { "POST", $"/api/admin/compliance/blacklist/{AnyId}/remove", "{}", AdminOnly },
+        { "GET", "/api/compliance/me/kyc", "", CustomerOnly },
+        { "PUT", "/api/compliance/me/kyc", "{}", CustomerOnly },
+        { "POST", "/api/compliance/me/kyc/documents", "{}", CustomerOnly },
+        { "DELETE", $"/api/compliance/me/kyc/documents/{AnyId}", "", CustomerOnly },
+        { "POST", "/api/compliance/me/kyc/submit", "", CustomerOnly },
+        { "GET", "/api/admin/compliance/customer-kyc", "", AdminOnly },
+        { "GET", $"/api/admin/compliance/customer-kyc/{AnyId}", "", AdminOnly },
+        { "POST", $"/api/admin/compliance/customer-kyc/{AnyId}/verify", "{}", AdminOnly },
+        { "POST", $"/api/admin/compliance/customer-kyc/{AnyId}/reject", "{}", AdminOnly },
+        { "GET", "/api/admin/compliance/kyc-confirmations", "", AdminOnly },
+        { "POST", "/api/admin/compliance/kyc-confirmations", "{}", AdminOnly },
+        { "DELETE", $"/api/admin/compliance/kyc-confirmations/{AnyId}", "", AdminOnly },
     };
 
     [Theory]

@@ -82,7 +82,12 @@ public class TailorDomainTests
         Assert.Equal(VerificationStatus.Verified, profile.Status);
         Assert.Equal(Now.AddHours(3), profile.ReviewedAtUtc);
         Assert.Throws<InvalidOperationException>(() => profile.Verify(Now));
-        Assert.Throws<InvalidOperationException>(() => profile.Reject("late", Now));
+
+        // Verified tailors can be revoked back to Rejected, while already-Rejected profiles cannot be rejected again.
+        profile.Reject("Revoked on audit", Now.AddHours(4));
+        Assert.Equal(VerificationStatus.Rejected, profile.Status);
+        Assert.Equal("Revoked on audit", profile.RejectionReason);
+        Assert.Throws<InvalidOperationException>(() => profile.Reject("again", Now.AddHours(5)));
     }
 
     [Fact]

@@ -42,10 +42,31 @@ public interface IBlacklistRepository
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
 }
 
+public interface ICustomerKycRepository
+{
+    Task<CustomerKyc?> FindByUserAsync(string userId, CancellationToken ct = default);
+    Task<CustomerKyc?> FindAsync(string kycId, CancellationToken ct = default);
+    Task<PagedResponse<CustomerKyc>> ListByStatusAsync(CustomerKycStatus status, PageRequest page, CancellationToken ct = default);
+    void Add(CustomerKyc kyc);
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
+public interface IKycConfirmationAttachmentRepository
+{
+    Task<IReadOnlyList<KycConfirmationAttachment>> ListAsync(
+        KycConfirmationSubjectType subjectType, string subjectId, CancellationToken ct = default);
+    Task<KycConfirmationAttachment?> FindAsync(string attachmentId, CancellationToken ct = default);
+    void Add(KycConfirmationAttachment attachment);
+    void Remove(KycConfirmationAttachment attachment);
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
 internal static class Messages
 {
     public const string ChangedConcurrently = "This was changed by another request. Reload and try again.";
     public const string GuarantorBlacklisted = "This guarantor can't be accepted. Contact support.";
+    public const string StorageUnavailable = "Document storage is not configured.";
+    public const string NoCustomerKyc = "Save your ID details first (PUT /api/compliance/me/kyc).";
 }
 
 internal static class WireEnum

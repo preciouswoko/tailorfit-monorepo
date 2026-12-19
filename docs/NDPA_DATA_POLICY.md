@@ -10,15 +10,15 @@ Under the **Nigeria Data Protection Act (NDPA)**, full-body scan photographs are
 4. **Right to Erasure:** Provide a "Delete My Scan Data" button in the Customer Profile screen that purges `ScanJobs` and associated R2 objects.
    - *Open:* numeric measurement sets (`MeasurementSets`, `MeasurementVersions`, including versions copied from scans) are not erased by `DELETE /api/scans/me`. Versions may be attached to orders, so erasing them needs an order-aware rule. The T41 review moved this into the account deletion task (see "Retention schedule" below).
 
-## Tailor KYC documents
+## Tailor, rider and customer KYC documents
 
-Identity documents, business registration certificates and portfolio files uploaded for tailor verification are personal data too.
+Identity documents, business registration certificates, portfolio files, customer ID uploads and optional admin confirmation attachments uploaded for KYC verification are personal data too.
 
-- They live under the R2 prefix `kyc/`, separate from public-facing tailor photos (`tailors/`). Keep the bucket private; don't add a lifecycle rule that deletes `kyc/` objects while a tailor is active.
-- Optional social media handles and a website are stored with the profile as KYC evidence, under the same rule.
-- Only the tailor and admins can reach them. Customers never see KYC data, social handles, street addresses or coordinates (`GET /api/tailors/{id}` returns city, region and country only).
-- Admins open documents through pre-signed links that expire after 10 minutes (`GET /api/admin/tailors/{id}`).
-- A tailor can delete a document while their profile is Draft or Rejected; the R2 object is deleted before the record.
+- Tailor KYC documents live under `kyc/`, rider documents under `riders/{riderId}/kyc/`, customer KYC documents under `kyc/customers/{kycId}/`, and optional admin confirmation attachments under `kyc-confirmations/{subjectType}/{subjectId}/`, separate from public-facing tailor photos (`tailors/`). Keep the bucket private; don't add a lifecycle rule that deletes KYC objects while an account is active.
+- Optional social media handles and a website are stored with the tailor profile as KYC evidence, under the same rule.
+- Only the account owner and admins can reach a user's KYC documents (customer ID numbers are masked to the last 4 characters for the customer; full for admins). Admin confirmation attachments are strictly admin-only and never returned to customers, tailors or riders.
+- Admins open KYC documents and confirmation attachments through pre-signed links that expire after 10 minutes.
+- A user can delete a KYC document while their submission is Draft or Rejected, and admins can delete confirmation attachments; in every case the R2 object is deleted before the database record.
 
 ## Account security data (devices, sign-in locations, sign-in codes)
 
@@ -62,7 +62,7 @@ A customer's fabric photo and the AI concept images drawn from it (FLUX.1 [schne
 | Known devices | `KnownDevices` | While the account is open | Removed by the user; open: delete with the account |
 | Rider live location | Redis GEO set | Only while the rider is online | Removed when the rider goes offline or the presence sweep takes them offline; no history is stored |
 | Guarantors and next of kin | `Guarantors`, `NextOfKin` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Restricted to admins; permanently deleted when the 2 years end. Needs account deletion (T41b) |
-| Tailor and rider KYC documents and identity checks | R2 `kyc/`, rider documents | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Removed by the user while Draft or Rejected; restricted to admins after closure and permanently deleted when the 2 years end. Needs account deletion (T41b) |
+| Tailor, rider and customer KYC documents, identity checks and admin confirmation attachments | R2 `kyc/`, `riders/*/kyc/`, `kyc-confirmations/` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Removed by the user while Draft or Rejected (or by an admin for confirmation attachments); restricted to admins after closure and permanently deleted when the 2 years end. Needs account deletion (T41b) |
 | Handover photos | R2 `handovers/` | 90 days after the order is Completed or Cancelled (decided 19 Dec 2026) | `HandoverPhotoRetentionSweep` daily (`HANDOVER_PHOTO_SWEEP_HOURS`). Kept while the order is running or Disputed, has an open support ticket, or has an unpaid fabric damage invoice. The handover record stays as custody history |
 | Orders, payments, ledger | Database | As long as the law requires (period to confirm with an accountant) | Account deletion never removes transaction history, reconciliation, refunds or disputes; the person's name and contact details on them are restricted or anonymised instead (decided 19 Dec 2026) |
 

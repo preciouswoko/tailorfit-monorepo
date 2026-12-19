@@ -25,6 +25,8 @@ public static class AuditSubjectTypes
     public const string ScanQuota = "ScanQuota";
     public const string OnboardingSlide = "OnboardingSlide";
     public const string PopupCampaign = "PopupCampaign";
+    public const string CustomerKyc = "CustomerKyc";
+    public const string KycConfirmation = "KycConfirmation";
 
     /// <summary>What a tailor owes TailorFit (T29); the subject id is the tailor's user id.</summary>
     public const string TailorDebt = "TailorDebt";
@@ -32,7 +34,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, CustomerKyc, KycConfirmation, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -85,6 +87,10 @@ public static class AuditActions
     public const string OnboardingSlideDeleted = "content.onboarding_deleted";
     public const string PopupCampaignSaved = "content.popup_saved";
     public const string PopupCampaignDeleted = "content.popup_deleted";
+    public const string CustomerKycVerified = "customer_kyc.verified";
+    public const string CustomerKycRejected = "customer_kyc.rejected";
+    public const string KycConfirmationUploaded = "kyc_confirmation.uploaded";
+    public const string KycConfirmationRemoved = "kyc_confirmation.removed";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -130,6 +136,10 @@ public static class AuditActions
         OnboardingSlideDeleted,
         PopupCampaignSaved,
         PopupCampaignDeleted,
+        CustomerKycVerified,
+        CustomerKycRejected,
+        KycConfirmationUploaded,
+        KycConfirmationRemoved,
     ];
 }
 
