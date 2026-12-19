@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.33.0
+  version: 1.34.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -203,8 +203,136 @@ components:
         notes: { type: string, maxLength: 2000, nullable: true, description: Admin only }
     DueDiligenceLevel:
       type: string
-      description: 'None, then Basic (phone number on the account and a next of kin), then Verified (role checks passed: tailor KYC verified; rider gave 2 guarantors and at least one is verified). Customers stop at Basic until ID checks exist.'
+      description: 'None, then Basic (phone number on the account and a next of kin), then Verified (role checks passed: customer KYC verified; tailor KYC verified; rider gave 2 guarantors and at least one is verified).'
       enum: [None, Basic, Verified]
+    CustomerIdType:
+      type: string
+      enum: [Nin, Bvn, Passport, DriversLicence, VotersCard]
+    CustomerKycStatus:
+      type: string
+      enum: [Draft, Pending, Verified, Rejected]
+    CustomerKycDocumentType:
+      type: string
+      description: IdDocument is required to submit for review; Selfie is optional.
+      enum: [IdDocument, Selfie]
+    SaveCustomerKycRequest:
+      type: object
+      required: [idType, idNumber]
+      properties:
+        idType: { $ref: '#/components/schemas/CustomerIdType' }
+        idNumber: { type: string, minLength: 4, maxLength: 40 }
+    CustomerKycDocumentUploadRequest:
+      type: object
+      required: [type, contentType]
+      properties:
+        type: { $ref: '#/components/schemas/CustomerKycDocumentType' }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, application/pdf] }
+    CustomerKycDocumentUploadResponse:
+      type: object
+      required: [documentId, type, uploadUrl, expiresAtUtc]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/CustomerKycDocumentType' }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+        expiresAtUtc: { type: string, format: date-time }
+    CustomerKycDocument:
+      type: object
+      required: [documentId, type, contentType, uploadedAtUtc]
+      properties:
+        documentId: { type: string }
+        type: { $ref: '#/components/schemas/CustomerKycDocumentType' }
+        contentType: { type: string }
+        uploadedAtUtc: { type: string, format: date-time }
+        downloadUrl: { type: string, format: uri, nullable: true, description: Pre-signed GET link valid for 10 minutes; owner and admins only }
+    CustomerKyc:
+      type: object
+      required: [kycId, userId, idType, idNumber, status, documents, missingDocuments, createdAtUtc, updatedAtUtc]
+      properties:
+        kycId: { type: string }
+        userId: { type: string }
+        idType: { $ref: '#/components/schemas/CustomerIdType' }
+        idNumber: { type: string, description: Masked to the last 4 characters for the customer; full for admins }
+        status: { $ref: '#/components/schemas/CustomerKycStatus' }
+        rejectionReason: { type: string, nullable: true }
+        documents: { type: array, items: { $ref: '#/components/schemas/CustomerKycDocument' } }
+        missingDocuments: { type: array, items: { $ref: '#/components/schemas/CustomerKycDocumentType' } }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+        reviewedAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    AdminCustomerKycSummary:
+      type: object
+      required: [kycId, userId, userEmail, idType, status, documentCount]
+      properties:
+        kycId: { type: string }
+        userId: { type: string }
+        userEmail: { type: string }
+        userPhone: { type: string, nullable: true }
+        idType: { $ref: '#/components/schemas/CustomerIdType' }
+        status: { $ref: '#/components/schemas/CustomerKycStatus' }
+        documentCount: { type: integer }
+        submittedAtUtc: { type: string, format: date-time, nullable: true }
+        reviewedAtUtc: { type: string, format: date-time, nullable: true }
+    AdminCustomerKycPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminCustomerKycSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    AdminCustomerKyc:
+      allOf:
+        - { $ref: '#/components/schemas/CustomerKyc' }
+        - type: object
+          required: [userEmail]
+          properties:
+            userEmail: { type: string }
+            userPhone: { type: string, nullable: true }
+            reviewNotes: { type: string, nullable: true }
+            reviewedBy: { type: string, nullable: true }
+    VerifyCustomerKycRequest:
+      type: object
+      properties:
+        notes: { type: string, maxLength: 2000, nullable: true, description: Admin only }
+    RejectCustomerKycRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500, description: Shown to the customer }
+        notes: { type: string, maxLength: 2000, nullable: true, description: Admin only }
+    KycConfirmationSubjectType:
+      type: string
+      enum: [Customer, Tailor, Rider, Guarantor]
+    KycConfirmationAttachment:
+      type: object
+      required: [attachmentId, subjectType, subjectId, fileName, contentType, uploadedBy, uploadedAtUtc]
+      properties:
+        attachmentId: { type: string }
+        subjectType: { $ref: '#/components/schemas/KycConfirmationSubjectType' }
+        subjectId: { type: string }
+        fileName: { type: string }
+        contentType: { type: string }
+        note: { type: string, nullable: true }
+        uploadedBy: { type: string }
+        uploadedAtUtc: { type: string, format: date-time }
+        downloadUrl: { type: string, format: uri, nullable: true, description: Pre-signed GET link valid for 10 minutes; admins only }
+    RequestKycConfirmationUploadRequest:
+      type: object
+      required: [subjectType, subjectId, contentType, fileName]
+      properties:
+        subjectType: { $ref: '#/components/schemas/KycConfirmationSubjectType' }
+        subjectId: { type: string, maxLength: 64 }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, application/pdf] }
+        fileName: { type: string, maxLength: 160 }
+        note: { type: string, maxLength: 500, nullable: true }
+    KycConfirmationUploadResponse:
+      type: object
+      required: [attachmentId, uploadUrl, expiresAtUtc]
+      properties:
+        attachmentId: { type: string }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+        expiresAtUtc: { type: string, format: date-time }
     DueDiligenceStatus:
       type: object
       required: [userId, role, level, missing, nextOfKin, guarantors, guarantorsRequired, canRiderGoOnline]
@@ -3450,6 +3578,206 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '404': { description: Not one of the caller's guarantors }
         '409': { description: Verified guarantors can't be removed by the user; ask support }
+  /api/compliance/me/kyc:
+    get:
+      summary: The signed-in customer's KYC record (Customer only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Customer KYC record (ID number masked to last 4 characters)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerKyc' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Customer has not started KYC yet }
+    put:
+      summary: Create or update the signed-in customer's KYC details (Customer only). Editing while Verified resets to Draft.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveCustomerKycRequest' }
+      responses:
+        '200':
+          description: Saved KYC record
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerKyc' }
+        '400': { description: Missing or invalid ID type or ID number }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: Cannot edit while Pending review }
+  /api/compliance/me/kyc/documents:
+    post:
+      summary: Request a pre-signed upload URL for a customer KYC document (Customer only, Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerKycDocumentUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerKycDocumentUploadResponse' }
+        '400': { description: Invalid document type or contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Save KYC details first }
+        '409': { description: Allowed only in Draft or Rejected }
+  /api/compliance/me/kyc/documents/{documentId}:
+    delete:
+      summary: Delete a customer KYC document (Customer only, Draft or Rejected)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: No such document }
+        '409': { description: Allowed only in Draft or Rejected }
+  /api/compliance/me/kyc/submit:
+    post:
+      summary: Submit customer KYC for manual admin review (Customer only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Submitted (Pending)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerKyc' }
+        '400': { description: Required IdDocument missing or not yet uploaded }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Save KYC details first }
+        '409': { description: Already Pending or Verified }
+  /api/admin/compliance/customer-kyc:
+    get:
+      summary: Customer KYC review queue, oldest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/CustomerKycStatus' }, description: Defaults to Pending }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerKycPage' }
+        '400': { description: Unknown status }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/compliance/customer-kyc/{kycId}:
+    get:
+      summary: A customer's full KYC record with short-lived document links (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: kycId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Customer KYC detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerKyc' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such KYC record }
+  /api/admin/compliance/customer-kyc/{kycId}/verify:
+    post:
+      summary: Approve a Pending customer KYC (Admin only). The customer is notified.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: kycId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyCustomerKycRequest' }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerKyc' }
+        '400': { description: Notes too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: 'Admin role required, or customer email/phone/ID number is blacklisted' }
+        '404': { description: No such KYC record }
+        '409': { description: Not Pending }
+  /api/admin/compliance/customer-kyc/{kycId}/reject:
+    post:
+      summary: Reject a Pending customer KYC or revoke a Verified customer KYC with a reason (Admin only).
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: kycId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectCustomerKycRequest' }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerKyc' }
+        '400': { description: Reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such KYC record }
+        '409': { description: Not Pending or Verified }
+  /api/admin/compliance/kyc-confirmations:
+    get:
+      summary: List optional admin confirmation attachments for a Customer, Tailor, Rider or Guarantor KYC record (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: subjectType, in: query, required: true, schema: { $ref: '#/components/schemas/KycConfirmationSubjectType' } }
+        - { name: subjectId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Attachments with short-lived download links
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/KycConfirmationAttachment' }
+        '400': { description: Invalid subjectType or missing subjectId }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Request a pre-signed upload URL for an optional admin KYC confirmation attachment (Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestKycConfirmationUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KycConfirmationUploadResponse' }
+        '400': { description: Invalid subjectType, contentType, fileName or note }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/compliance/kyc-confirmations/{attachmentId}:
+    delete:
+      summary: Delete an admin KYC confirmation attachment (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: attachmentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such attachment }
   /api/admin/compliance/users/{userId}:
     get:
       summary: A user's due diligence status with full guarantor details (Admin only)
@@ -3506,7 +3834,7 @@ paths:
         '409': { description: Not Pending }
   /api/admin/compliance/guarantors/{guarantorId}/reject:
     post:
-      summary: Record a failed investigation with a reason (Admin only). The user is notified and can correct it.
+      summary: Reject a Pending guarantor or revoke a Verified guarantor with a reason (Admin only). The user is notified and can correct it.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: guarantorId, in: path, required: true, schema: { type: string } }
@@ -3525,7 +3853,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such guarantor }
-        '409': { description: Not Pending }
+        '409': { description: Not Pending or Verified }
   /api/admin/compliance/blacklist:
     get:
       summary: Blacklist entries, newest first (Admin only)
@@ -5095,7 +5423,7 @@ paths:
         '409': { description: Not Pending }
   /api/admin/tailors/{tailorId}/reject:
     post:
-      summary: Reject a Pending tailor with a reason (Admin only). The tailor is notified and can fix and resubmit.
+      summary: Reject a Pending tailor or revoke a Verified tailor with a reason (Admin only). The tailor is notified and can fix and resubmit.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: tailorId, in: path, required: true, schema: { type: string } }
@@ -5114,7 +5442,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No tailor with this id }
-        '409': { description: Not Pending }
+        '409': { description: Not Pending or Verified }
   /api/admin/tailors/{tailorId}/photos:
     post:
       summary: Issue a pre-signed upload URL for a tailor's studio portfolio photo on their behalf (Admin only, audit-logged)
@@ -5731,7 +6059,7 @@ paths:
         '409': { description: Not Pending }
   /api/admin/riders/{riderId}/reject:
     post:
-      summary: Reject a Pending rider with a reason (Admin only). The rider is notified and can fix and resubmit.
+      summary: Reject a Pending rider or revoke a Verified rider with a reason (Admin only). A revoked rider is taken offline immediately and notified.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: riderId, in: path, required: true, schema: { type: string } }
@@ -5750,7 +6078,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No rider with this id }
-        '409': { description: Not Pending }
+        '409': { description: Not Pending or Verified }
   /api/measurements/sets:
     get:
       summary: The caller's measurement sets with current values, oldest first. A completed body scan adds an estimate version to the first set (creating "My measurements" if there is none).

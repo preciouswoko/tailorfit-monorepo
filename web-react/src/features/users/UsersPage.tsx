@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { UserDirectory } from './UserDirectory';
+import { CustomerKycQueue } from './CustomerKycQueue';
 import { KycQueue } from './KycQueue';
 import { RiderKycQueue } from './RiderKycQueue';
 
-type Tab = 'directory' | 'kyc' | 'rider-kyc';
+type Tab = 'directory' | 'customer-kyc' | 'kyc' | 'rider-kyc';
 
 export function UsersPage() {
   const [tab, setTab] = useState<Tab>('directory');
@@ -19,6 +20,15 @@ export function UsersPage() {
           onClick={() => setTab('directory')}
         >
           Directory
+        </button>
+        <button
+          role="tab"
+          type="button"
+          aria-selected={tab === 'customer-kyc'}
+          className={`tf-tab${tab === 'customer-kyc' ? ' is-active' : ''}`}
+          onClick={() => setTab('customer-kyc')}
+        >
+          Customer KYC
         </button>
         <button
           role="tab"
@@ -40,7 +50,15 @@ export function UsersPage() {
         </button>
       </div>
 
-      {tab === 'directory' ? <UserDirectory /> : tab === 'kyc' ? <KycQueue /> : <RiderKycQueue />}
+      {tab === 'directory' ? (
+        <UserDirectory />
+      ) : tab === 'customer-kyc' ? (
+        <CustomerKycQueue />
+      ) : tab === 'kyc' ? (
+        <KycQueue />
+      ) : (
+        <RiderKycQueue />
+      )}
     </section>
   );
 }

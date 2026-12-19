@@ -26,12 +26,13 @@ internal static class UserRoles
 
 /// <summary>
 /// Works out a user's level. None, then Basic once the account has a phone number and a next of kin, then Verified
-/// once the role's own checks pass: a tailor's KYC is verified; a rider has given <see cref="Guarantor.MaxPerUser"/>
-/// guarantors and at least one passed investigation. Customers stop at Basic until ID checks (BVN/NIN) exist.
+/// once the role's own checks pass: a customer's KYC is verified; a tailor's KYC is verified; a rider has given
+/// <see cref="Guarantor.MaxPerUser"/> guarantors and at least one passed investigation.
 /// </summary>
 public sealed class DueDiligenceAssessor(
     INextOfKinRepository nextOfKin,
     IGuarantorRepository guarantors,
+    ICustomerKycRepository customerKycs,
     ITailorDirectory tailors,
     IUserDirectory users) : IDueDiligence
 {
@@ -48,6 +49,10 @@ public sealed class DueDiligenceAssessor(
         var verifiedMissing = new List<string>();
         switch (user.Role)
         {
+            case UserRoles.Customer:
+                if ((await customerKycs.FindByUserAsync(user.UserId, ct))?.Status != CustomerKycStatus.Verified)
+                    verifiedMissing.Add("Verify your identity (KYC).");
+                break;
             case UserRoles.Tailor:
                 if ((await tailors.FindByUserAsync(user.UserId, ct))?.IsVerified != true)
                     verifiedMissing.Add("Get your tailor profile verified (KYC).");
@@ -58,7 +63,7 @@ public sealed class DueDiligenceAssessor(
         }
 
         var level = basicMissing.Count > 0 ? DueDiligenceLevels.None
-            : verifiedMissing.Count > 0 || user.Role is not (UserRoles.Tailor or UserRoles.Rider) ? DueDiligenceLevels.Basic
+            : verifiedMissing.Count > 0 || user.Role is not (UserRoles.Customer or UserRoles.Tailor or UserRoles.Rider) ? DueDiligenceLevels.Basic
             : DueDiligenceLevels.Verified;
 
         return new DueDiligenceStatusResponse(
@@ -295,19 +300,23 @@ public sealed class RejectGuarantor(
 
         var guarantor = await guarantors.FindAsync(guarantorId, ct);
         if (guarantor is null || guarantor.RemovedAtUtc is not null) return Error.NotFound();
-        if (guarantor.Status != GuarantorStatus.Pending)
-            return Error.Conflict($"Only a Pending guarantor can be rejected; this one is {guarantor.Status}.");
+        if (!guarantor.CanReject)
+            return Error.Conflict($"Only a Pending or Verified guarantor can be rejected; this one is {guarantor.Status}.");
 
+        var wasVerified = guarantor.Status == GuarantorStatus.Verified;
         guarantor.Reject(adminUserId, request.Reason!, request.Notes, clock.GetUtcNow());
         if (!await guarantors.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
         await audit.RecordAsync(
             adminUserId, AuditActions.GuarantorRejected, AuditSubjectTypes.Guarantor, guarantor.Id,
-            $"reason: {guarantor.RejectionReason}", ct);
+            wasVerified ? $"revoked verification; reason: {guarantor.RejectionReason}" : $"reason: {guarantor.RejectionReason}", ct);
         var response = await mapper.ToResponseAsync(guarantor, ct);
         await notifications.NotifyUserAsync(
-            guarantor.UserId, response.UserRole, "Guarantor not accepted",
-            $"We couldn't confirm {guarantor.FullName}: {guarantor.RejectionReason} Update their details or add another guarantor.",
+            guarantor.UserId, response.UserRole,
+            wasVerified ? "Guarantor verification revoked" : "Guarantor not accepted",
+            wasVerified
+                ? $"Verification for {guarantor.FullName} was revoked: {guarantor.RejectionReason} Update their details or add another guarantor."
+                : $"We couldn't confirm {guarantor.FullName}: {guarantor.RejectionReason} Update their details or add another guarantor.",
             sendEmail: true, ct);
         return response;
     }

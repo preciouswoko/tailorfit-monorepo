@@ -15,7 +15,12 @@ public sealed class ComplianceController(
     SaveNextOfKin saveNextOfKin,
     AddGuarantor addGuarantor,
     ChangeGuarantor changeGuarantor,
-    RemoveGuarantor removeGuarantor) : ControllerBase
+    RemoveGuarantor removeGuarantor,
+    GetMyCustomerKyc getMyKyc,
+    SaveMyCustomerKyc saveMyKyc,
+    UploadMyCustomerKycDocument uploadMyKycDocument,
+    DeleteMyCustomerKycDocument deleteMyKycDocument,
+    SubmitMyCustomerKyc submitMyKyc) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
@@ -50,5 +55,45 @@ public sealed class ComplianceController(
     {
         var result = await removeGuarantor.HandleAsync(User.UserId()!, guarantorId, ct);
         return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("kyc")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> GetMyKyc(CancellationToken ct)
+    {
+        var result = await getMyKyc.HandleAsync(User.UserId()!, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPut("kyc")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> SaveMyKyc([FromBody] SaveCustomerKycRequest request, CancellationToken ct)
+    {
+        var result = await saveMyKyc.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("kyc/documents")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> UploadMyKycDocument([FromBody] CustomerKycDocumentUploadRequest request, CancellationToken ct)
+    {
+        var result = await uploadMyKycDocument.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Created("/api/compliance/me/kyc", result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpDelete("kyc/documents/{documentId}")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> DeleteMyKycDocument(string documentId, CancellationToken ct)
+    {
+        var result = await deleteMyKycDocument.HandleAsync(User.UserId()!, documentId, ct);
+        return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("kyc/submit")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> SubmitMyKyc(CancellationToken ct)
+    {
+        var result = await submitMyKyc.HandleAsync(User.UserId()!, HttpContext.ClientOrigin(), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

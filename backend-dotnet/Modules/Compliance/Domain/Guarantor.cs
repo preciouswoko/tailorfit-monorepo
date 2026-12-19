@@ -69,6 +69,7 @@ public sealed class Guarantor
     public DateTimeOffset? RemovedAtUtc { get; private set; }
 
     public bool IsEditableByUser => Status != GuarantorStatus.Verified && RemovedAtUtc is null;
+    public bool CanReject => Status is GuarantorStatus.Pending or GuarantorStatus.Verified;
 
     /// <summary>Normalized details, or the error to show.</summary>
     public static (GuarantorDetails? Details, string? Error) Validate(
@@ -134,10 +135,11 @@ public sealed class Guarantor
         DecidedAtUtc = now;
     }
 
-    /// <summary>Only when Pending. The reason is shown to the user; notes stay with admins.</summary>
+    /// <summary>When Pending (reject) or Verified (revoke). The reason is shown to the user; notes stay with admins.</summary>
     public void Reject(string adminUserId, string reason, string? notes, DateTimeOffset now)
     {
         Status = GuarantorStatus.Rejected;
+        ContactChecked = IdChecked = AddressChecked = false;
         RejectionReason = reason.Trim();
         InvestigationNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         DecidedBy = adminUserId;

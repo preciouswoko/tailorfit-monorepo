@@ -18,7 +18,14 @@ public sealed class AdminComplianceController(
     RejectGuarantor rejectGuarantor,
     ListBlacklistEntries listBlacklist,
     AddBlacklistEntry addBlacklist,
-    LiftBlacklistEntry liftBlacklist) : ControllerBase
+    LiftBlacklistEntry liftBlacklist,
+    ListCustomerKycForReview listCustomerKyc,
+    GetCustomerKycForReview getCustomerKyc,
+    VerifyCustomerKyc verifyCustomerKyc,
+    RejectCustomerKyc rejectCustomerKyc,
+    ListKycConfirmations listConfirmations,
+    RequestKycConfirmationUpload requestConfirmationUpload,
+    DeleteKycConfirmation deleteConfirmation) : ControllerBase
 {
     [HttpGet("users/{userId}")]
     public async Task<IActionResult> GetUser(string userId, CancellationToken ct)
@@ -70,5 +77,57 @@ public sealed class AdminComplianceController(
     {
         var result = await liftBlacklist.HandleAsync(User.UserId()!, entryId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("customer-kyc")]
+    public async Task<IActionResult> CustomerKycQueue(
+        [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    {
+        var result = await listCustomerKyc.HandleAsync(status, new PageRequest(page, pageSize), ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("customer-kyc/{kycId}")]
+    public async Task<IActionResult> GetCustomerKyc(string kycId, CancellationToken ct)
+    {
+        var result = await getCustomerKyc.HandleAsync(kycId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("customer-kyc/{kycId}/verify")]
+    public async Task<IActionResult> VerifyCustomerKyc(string kycId, [FromBody] VerifyCustomerKycRequest? request, CancellationToken ct)
+    {
+        var result = await verifyCustomerKyc.HandleAsync(User.UserId()!, kycId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("customer-kyc/{kycId}/reject")]
+    public async Task<IActionResult> RejectCustomerKyc(string kycId, [FromBody] RejectCustomerKycRequest request, CancellationToken ct)
+    {
+        var result = await rejectCustomerKyc.HandleAsync(User.UserId()!, kycId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpGet("kyc-confirmations")]
+    public async Task<IActionResult> ListKycConfirmations(
+        [FromQuery] string? subjectType, [FromQuery] string? subjectId, CancellationToken ct)
+    {
+        var result = await listConfirmations.HandleAsync(subjectType, subjectId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("kyc-confirmations")]
+    public async Task<IActionResult> RequestKycConfirmationUpload(
+        [FromBody] RequestKycConfirmationUploadRequest request, CancellationToken ct)
+    {
+        var result = await requestConfirmationUpload.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Created("/api/admin/compliance/kyc-confirmations", result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpDelete("kyc-confirmations/{attachmentId}")]
+    public async Task<IActionResult> DeleteKycConfirmation(string attachmentId, CancellationToken ct)
+    {
+        var result = await deleteConfirmation.HandleAsync(User.UserId()!, attachmentId, ct);
+        return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
     }
 }
