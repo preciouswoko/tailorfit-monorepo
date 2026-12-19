@@ -492,6 +492,6 @@ public sealed class DispatchSweep(
             if (openOrderIds.Count < BatchSize) break;
         }
 
-        metrics?.SetUnassignedTrips(await legs.CountUnassignedAsync(ct));
+        metrics?.SetUnassignedTrips(await legs.CountUnassignedAsync(now, ct));
     }
 }

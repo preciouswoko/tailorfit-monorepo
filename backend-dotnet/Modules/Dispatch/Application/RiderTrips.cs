@@ -63,7 +63,8 @@ public sealed class AcceptTripOffer(
         }
         if (!await legs.TrySaveChangesAsync(ct)) return Error.Conflict(DispatchMessages.OfferClosed);
 
-        metrics?.RecordDispatchAssignmentDuration(leg.Kind.ToString(), (now - leg.CreatedAtUtc).TotalSeconds);
+        var searchStartedAt = leg.SearchStartedAtForOffer(offerId, leg.CreatedAtUtc);
+        metrics?.RecordDispatchAssignmentDuration(leg.Kind.ToString(), (now - searchStartedAt).TotalSeconds);
         await JoinOrderAsync(leg, riderUserId, ct);
         await TellCustomerAsync(leg, ct);
         return new TripOfferAnswerResponse(offerId, "Accepted", await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct));

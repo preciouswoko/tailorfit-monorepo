@@ -80,6 +80,7 @@ public sealed class RedactingLogEventSink(ILogEventSink inner) : ILogEventSink, 
     private static LogEventPropertyValue RedactValue(LogEventPropertyValue value) => value switch
     {
         ScalarValue { Value: string s } => new ScalarValue(PiiRedaction.Mask(s)),
+        ScalarValue { Value: Uri uri } => new ScalarValue(PiiRedaction.Mask(uri.OriginalString)),
         SequenceValue seq => new SequenceValue(seq.Elements.Select(RedactValue)),
         StructureValue structure => new StructureValue(
             structure.Properties.Select(p =>
@@ -92,10 +93,13 @@ public sealed class RedactingLogEventSink(ILogEventSink inner) : ILogEventSink, 
         DictionaryValue dict => new DictionaryValue(
             dict.Elements.Select(kv =>
             {
-                var keyText = kv.Key.Value?.ToString();
-                var maskedKey = kv.Key.Value is string ks
-                    ? new ScalarValue(PiiRedaction.Mask(ks))
-                    : kv.Key;
+                var keyText = kv.Key.Value is Uri keyUri ? keyUri.OriginalString : kv.Key.Value?.ToString();
+                var maskedKey = kv.Key.Value switch
+                {
+                    string ks => new ScalarValue(PiiRedaction.Mask(ks)),
+                    Uri ku => new ScalarValue(PiiRedaction.Mask(ku.OriginalString)),
+                    _ => kv.Key
+                };
                 var maskedValue = PiiRedaction.IsSensitivePropertyName(keyText)
                     ? new ScalarValue(PiiRedaction.Placeholder)
                     : RedactValue(kv.Value);

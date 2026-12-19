@@ -316,6 +316,38 @@ public sealed class DeliveryLeg
     public bool IsDueForSearch(DateTimeOffset now) =>
         Status == LegStatus.Searching && !AwaitingCustomer && (NextSearchAtUtc is null || NextSearchAtUtc <= now);
 
+    /// <summary>
+    /// True when the trip is actively searching for or offered to a rider right now, excluding trips waiting for the
+    /// customer to pick a time or scheduled for a future time after a reschedule.
+    /// </summary>
+    public bool IsActivelyUnassigned(DateTimeOffset now) =>
+        Status == LegStatus.Offered
+        || (Status == LegStatus.Searching
+            && !AwaitingCustomer
+            && (EmptySearches > 0 || NextSearchAtUtc is null || NextSearchAtUtc <= now));
+
+    /// <summary>
+    /// When the current rider-search round started for <paramref name="acceptedOfferId"/>: the earliest offer made after
+    /// any previous withdrawn/reassigned round, so reschedules and admin reassignments don't inflate assignment latency.
+    /// </summary>
+    public DateTimeOffset SearchStartedAtForOffer(string acceptedOfferId, DateTimeOffset fallback)
+    {
+        var ordered = _offers.OrderBy(o => o.OfferedAtUtc).ToList();
+        var acceptedIndex = ordered.FindIndex(o => o.Id == acceptedOfferId);
+        if (acceptedIndex < 0) return fallback;
+
+        var roundStart = 0;
+        for (var i = acceptedIndex - 1; i >= 0; i--)
+        {
+            if (ordered[i].Status is OfferStatus.Withdrawn or OfferStatus.Accepted)
+            {
+                roundStart = i + 1;
+                break;
+            }
+        }
+        return ordered[roundStart].OfferedAtUtc;
+    }
+
     public LegOffer Offer(string riderId, string riderUserId, DateTimeOffset now)
     {
         if (Status != LegStatus.Searching) throw new InvalidOperationException($"Only a trip still looking for a rider can be offered, not {Status}.");

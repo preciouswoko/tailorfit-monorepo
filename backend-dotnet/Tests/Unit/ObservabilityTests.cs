@@ -15,6 +15,7 @@ using Serilog.Events;
 using Serilog.Formatting.Compact;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Observability;
+using TailorFit.Modules.Dispatch.Domain;
 using TailorFit.Modules.Measurement;
 using TailorFit.Modules.Measurement.Application;
 using TailorFit.Modules.Notification.Contracts;
@@ -85,6 +86,72 @@ public class ObservabilityTests
             Assert.Contains(PiiRedaction.Placeholder, output);
             Assert.Contains("ORD-20261219-42", output);
         }
+    }
+
+    [Fact]
+    public void Redaction_masks_presigned_urls_passed_as_uri_scalars()
+    {
+        var jsonLines = new StringWriter();
+        var otlpMirrorSink = new CapturingSink();
+
+        using var logger = new LoggerConfiguration()
+            .WriteTo.Redacted(wt => wt.Sink(new TextWriterSink(jsonLines, new CompactJsonFormatter())))
+            .WriteTo.Redacted(wt => wt.Sink(otlpMirrorSink))
+            .CreateLogger();
+
+        var signedUri = new Uri(SampleSignedUrl);
+        logger.Information("Fetched photo from {PhotoUri} for {orderId}", signedUri, "ORD-URI-1");
+
+        var consoleOutput = jsonLines.ToString();
+        var mirrored = Assert.Single(otlpMirrorSink.Events);
+        var otlpOutput = mirrored.RenderMessage() + " " + string.Join(" ", mirrored.Properties.Select(p => $"{p.Key}={p.Value}"));
+
+        foreach (var output in new[] { consoleOutput, otlpOutput })
+        {
+            Assert.DoesNotContain("X-Amz-Signature", output);
+            Assert.DoesNotContain("deadbeef99887766", output);
+            Assert.Contains(PiiRedaction.Placeholder, output);
+            Assert.Contains("ORD-URI-1", output);
+        }
+    }
+
+    [Fact]
+    public void Unassigned_check_excludes_rescheduled_future_trips_and_assignment_duration_starts_from_current_search()
+    {
+        var day0 = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        var plan = new LegPlan("ORD-DISP-1", LegKind.Delivery, 6.45, 3.39, "Lekki", 6.52, 3.37, "Ikeja", 12_000, 300_000, 7000, "NGN");
+
+        // 1. Trip awaiting customer and then rescheduled for 2 days later must not count as unassigned until due.
+        var rescheduled = DeliveryLeg.Plan(plan, day0, awaitingCustomer: true);
+        Assert.False(rescheduled.IsActivelyUnassigned(day0));
+
+        var day2 = day0.AddDays(2);
+        Assert.True(rescheduled.Reschedule(day2, day0.AddHours(1)));
+        Assert.False(rescheduled.IsActivelyUnassigned(day0.AddHours(2)));
+        Assert.True(rescheduled.IsActivelyUnassigned(day2));
+
+        // 2. Active retry backoff after NoRiderFound still counts as unassigned.
+        rescheduled.NoRiderFound(day2);
+        Assert.True(rescheduled.IsActivelyUnassigned(day2.AddSeconds(5)));
+
+        // 3. Rescheduled search timing starts from when the search offered, not CreatedAtUtc 2 days earlier.
+        var offer1 = rescheduled.Offer("RDR-1", "usr-r1", day2.AddSeconds(30));
+        Assert.True(rescheduled.IsActivelyUnassigned(day2.AddSeconds(31)));
+        rescheduled.Decline(offer1.Id, "usr-r1", day2.AddSeconds(33));
+        var offer2 = rescheduled.Offer("RDR-2", "usr-r2", day2.AddSeconds(34));
+        var acceptedAt = day2.AddSeconds(36);
+        Assert.Null(rescheduled.Accept(offer2.Id, "usr-r2", acceptedAt));
+        Assert.Equal(day2.AddSeconds(30), rescheduled.SearchStartedAtForOffer(offer2.Id, rescheduled.CreatedAtUtc));
+        Assert.Equal(6.0, (acceptedAt - rescheduled.SearchStartedAtForOffer(offer2.Id, rescheduled.CreatedAtUtc)).TotalSeconds, precision: 3);
+
+        // 4. Admin reassignment starts a fresh search round so prior assignment duration is excluded.
+        var reassignAt = day2.AddHours(3);
+        rescheduled.Reassign(null, null, reassignAt);
+        var offer3 = rescheduled.Offer("RDR-3", "usr-r3", reassignAt.AddSeconds(1));
+        var acceptedAfterReassign = reassignAt.AddSeconds(4);
+        Assert.Null(rescheduled.Accept(offer3.Id, "usr-r3", acceptedAfterReassign));
+        Assert.Equal(reassignAt.AddSeconds(1), rescheduled.SearchStartedAtForOffer(offer3.Id, rescheduled.CreatedAtUtc));
+        Assert.Equal(3.0, (acceptedAfterReassign - rescheduled.SearchStartedAtForOffer(offer3.Id, rescheduled.CreatedAtUtc)).TotalSeconds, precision: 3);
     }
 
     [Fact]
