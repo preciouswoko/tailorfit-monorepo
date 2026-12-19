@@ -94,6 +94,10 @@ public class DesignIdeaTests(TailorFitApiFactory api)
             Assert.Equal(HttpStatusCode.Unauthorized, badSignature.StatusCode);
             var wrongId = await PostCallbackAsync("DID-NOTTHISONE00", callback);
             Assert.Equal(HttpStatusCode.BadRequest, wrongId.StatusCode);
+            var nullColour = await PostCallbackAsync(idea.IdeaId, callback with { FabricColours = [null!] });
+            Assert.Equal(HttpStatusCode.BadRequest, nullColour.StatusCode);
+            var nullConcept = await PostCallbackAsync(idea.IdeaId, callback with { Concepts = [null!] });
+            Assert.Equal(HttpStatusCode.BadRequest, nullConcept.StatusCode);
 
             var recorded = await PostCallbackAsync(idea.IdeaId, callback);
             Assert.True(recorded.StatusCode == HttpStatusCode.OK, await recorded.Content.ReadAsStringAsync());

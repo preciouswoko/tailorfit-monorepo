@@ -181,6 +181,8 @@ public sealed class CompleteDesignIdeaJob(
         else
         {
             var concepts = new List<ConceptImage>();
+            if (payload.Concepts?.Any(c => c is null) == true) return Error.Validation("concepts must not contain null entries.");
+            if (payload.FabricColours?.Any(c => c is null) == true) return Error.Validation("fabricColours must not contain null entries.");
             foreach (var concept in payload.Concepts ?? [])
             {
                 if (concept.Slot < 1 || concept.Slot > idea.ConceptsRequested) return Error.Validation("A concept image is in a slot that wasn't asked for.");

@@ -22,6 +22,7 @@ enum DesignIdeaStep { photo, questions, options }
 class DesignIdeasState {
   final DesignIdeaStep step;
   final Uint8List? photoBytes;
+  final String? photoContentType;
   final String? ideaId;
   final DesignQuestionnaire? questionnaire;
   final bool isUploading;
@@ -36,6 +37,7 @@ class DesignIdeasState {
   const DesignIdeasState({
     this.step = DesignIdeaStep.photo,
     this.photoBytes,
+    this.photoContentType,
     this.ideaId,
     this.questionnaire,
     this.isUploading = false,
@@ -47,6 +49,9 @@ class DesignIdeasState {
     this.choosingOptionId,
     this.error,
   });
+
+  /// The photo is not uploading and didn't upload: offer a retry or retake.
+  bool get uploadFailed => !isUploading && !photoUploaded && photoBytes != null;
 
   bool get canSubmit =>
       photoUploaded && garment != null && !isSubmitting && !isUploading;
@@ -70,6 +75,7 @@ class DesignIdeasState {
       DesignIdeasState(
         step: step ?? this.step,
         photoBytes: photoBytes ?? this.photoBytes,
+        photoContentType: photoContentType,
         ideaId: ideaId ?? this.ideaId,
         questionnaire: questionnaire ?? this.questionnaire,
         isUploading: isUploading ?? this.isUploading,
@@ -98,37 +104,69 @@ class DesignIdeasController extends StateNotifier<DesignIdeasState> {
   })  : _pollInterval = pollInterval,
         super(const DesignIdeasState());
 
-  /// Starts the idea and uploads the fabric photo in the background.
+  static const _uploadError =
+      'Could not upload your fabric photo. Please try again.';
+  static const _genericError = 'Something went wrong. Please try again.';
+
+  /// Starts the idea and uploads the fabric photo in the background. If the
+  /// idea can't be started the customer goes back to the photo step with the
+  /// error; if only the upload fails they stay on the questions and can retry.
   Future<void> usePhoto(Uint8List bytes, String contentType) async {
     state = DesignIdeasState(
       step: DesignIdeaStep.questions,
       photoBytes: bytes,
+      photoContentType: contentType,
       isUploading: true,
+      garment: state.garment,
+      answers: state.answers,
+    );
+    final DesignIdeaStart started;
+    try {
+      started = await _repo.start(contentType: contentType);
+    } catch (e) {
+      if (!mounted) return;
+      state =
+          DesignIdeasState(error: e is AppFailure ? e.message : _uploadError);
+      return;
+    }
+    if (!mounted) return;
+    state = state.copyWith(
+      ideaId: started.ideaId,
+      questionnaire: started.questionnaire,
     );
     try {
-      final started = await _repo.start(contentType: contentType);
-      if (!mounted) return;
-      state = state.copyWith(
-        ideaId: started.ideaId,
-        questionnaire: started.questionnaire,
-      );
       await _repo.uploadFabricPhoto(
         uploadUrl: started.uploadUrl,
         bytes: bytes,
         contentType: contentType,
       );
       if (!mounted) return;
-      state = state.copyWith(isUploading: false, photoUploaded: true);
-    } on AppFailure catch (e) {
-      if (!mounted) return;
-      state = state.copyWith(isUploading: false, error: e.message);
-    } catch (_) {
+      state = state.copyWith(
+        isUploading: false,
+        photoUploaded: true,
+        clearError: true,
+      );
+    } catch (e) {
       if (!mounted) return;
       state = state.copyWith(
         isUploading: false,
-        error: 'Could not upload your fabric photo. Please try again.',
+        error: e is AppFailure ? e.message : _uploadError,
       );
     }
+  }
+
+  /// Uploads the same photo again, keeping the garment and answers.
+  Future<void> retryUpload() async {
+    final bytes = state.photoBytes;
+    final contentType = state.photoContentType;
+    if (bytes == null || contentType == null || state.isUploading) return;
+    await usePhoto(bytes, contentType);
+  }
+
+  /// Back to the photo step to take or choose another photo.
+  void startOver() {
+    _pollTimer?.cancel();
+    state = const DesignIdeasState();
   }
 
   void selectGarment(String value) =>
@@ -163,9 +201,12 @@ class DesignIdeasController extends StateNotifier<DesignIdeasState> {
         step: DesignIdeaStep.options,
       );
       _pollWhileDrawing(idea);
-    } on AppFailure catch (e) {
+    } catch (e) {
       if (!mounted) return;
-      state = state.copyWith(isSubmitting: false, error: e.message);
+      state = state.copyWith(
+        isSubmitting: false,
+        error: e is AppFailure ? e.message : _genericError,
+      );
     }
   }
 
@@ -179,9 +220,12 @@ class DesignIdeasController extends StateNotifier<DesignIdeasState> {
       if (!mounted) return null;
       state = state.copyWith(idea: idea, clearChoosing: true);
       return idea;
-    } on AppFailure catch (e) {
+    } catch (e) {
       if (!mounted) return null;
-      state = state.copyWith(clearChoosing: true, error: e.message);
+      state = state.copyWith(
+        clearChoosing: true,
+        error: e is AppFailure ? e.message : _genericError,
+      );
       return null;
     }
   }

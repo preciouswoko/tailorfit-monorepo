@@ -143,6 +143,28 @@ class _QuestionsStep extends ConsumerWidget {
           ErrorBanner(message: state.error!),
           const SizedBox(height: 12),
         ],
+        if (state.uploadFailed) ...[
+          Row(
+            children: [
+              Expanded(
+                child: TailorFitPrimaryButton(
+                  key: const Key('design_ideas_retry_upload'),
+                  label: 'Try again',
+                  onPressed: controller.retryUpload,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TailorFitOutlinedButton(
+                  key: const Key('design_ideas_another_photo'),
+                  label: 'Another photo',
+                  onPressed: controller.startOver,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         if (questionnaire == null && state.isUploading)
           const Center(child: RingTLoader())
         else if (questionnaire != null) ...[
@@ -200,7 +222,14 @@ class _Choices extends StatelessWidget {
           ChoiceChip(
             label: Text(option.label),
             selected: option.value == selected,
-            selectedColor: AppColors.champagne,
+            selectedColor: AppColors.oxblood,
+            backgroundColor: AppColors.ivory,
+            labelStyle: AppTextStyles.label(
+              fontSize: 12.5,
+              color: option.value == selected
+                  ? AppColors.champagne
+                  : AppColors.ink,
+            ),
             onSelected: (_) => onTap(option.value),
           ),
       ],
@@ -263,11 +292,18 @@ class _OptionsStep extends ConsumerWidget {
           ErrorBanner(message: state.error!),
         ],
         const SizedBox(height: 16),
-        if (idea.options.isEmpty && !idea.isDrawingConcepts)
+        if (idea.options.isEmpty && !idea.isDrawingConcepts) ...[
           Text(
             'We have no matching designs yet. Post a custom request so tailors can quote for your fabric.',
             style: AppTextStyles.body(),
           ),
+          const SizedBox(height: 12),
+          TailorFitPrimaryButton(
+            key: const Key('design_ideas_post_request'),
+            label: 'Post a custom request',
+            onPressed: () => context.push('/customer/custom-requests/new'),
+          ),
+        ],
         _OptionGrid(
           options: idea.options,
           chosenId: idea.chosenOptionId,
@@ -285,6 +321,17 @@ class _OptionsStep extends ConsumerWidget {
                     style: AppTextStyles.body(color: AppColors.muted)),
               ),
             ],
+          ),
+        ],
+        if (idea.conceptStatus == ConceptStatus.failed) ...[
+          const SizedBox(height: 12),
+          Text(
+            'We could not draw AI concepts this time, so these are designs our tailors already make.',
+            key: const Key('design_ideas_concepts_failed'),
+            style: AppTextStyles.label(
+              fontWeight: FontWeight.w400,
+              color: AppColors.muted,
+            ),
           ),
         ],
         if (idea.conceptOptions.isNotEmpty) ...[

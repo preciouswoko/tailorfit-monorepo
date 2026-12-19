@@ -77,10 +77,14 @@ if modal is not None:
     app = modal.App("tailorfit-design-ideas")
     secrets = [modal.Secret.from_name("tailorfit-secrets")]
 
+    # Both images carry the local modules: Modal imports this whole file in every
+    # container, including the GPU one, so its top-level imports must resolve there too.
+    local_sources = ("fabric_design_ideas", "modal_body_scan", "body_measurement_estimator")
+
     cpu_image = (
         modal.Image.debian_slim(python_version="3.11")
         .pip_install("fastapi[standard]>=0.115.0", "httpx>=0.27.0", "pydantic>=2.7.0", "Pillow>=10.4.0")
-        .add_local_python_source("fabric_design_ideas", "modal_body_scan", "body_measurement_estimator")
+        .add_local_python_source(*local_sources)
     )
 
     gpu_image = (
@@ -93,8 +97,11 @@ if modal is not None:
             "sentencepiece==0.2.0",
             "protobuf==5.28.3",
             "Pillow>=10.4.0",
+            "hf-transfer==0.1.8",
         )
-        .env({"HF_HOME": "/cache/huggingface"})
+        # hf-transfer makes the first ~24 GB weight download fit well inside the timeout.
+        .env({"HF_HOME": "/cache/huggingface", "HF_HUB_ENABLE_HF_TRANSFER": "1"})
+        .add_local_python_source(*local_sources)
     )
     weights = modal.Volume.from_name("tailorfit-flux-weights", create_if_missing=True)
 
@@ -106,6 +113,11 @@ if modal is not None:
             from diffusers import FluxPipeline
 
             self.pipe = FluxPipeline.from_pretrained(FLUX_MODEL_ID, torch_dtype=torch.bfloat16).to("cuda")
+            # Persist the downloaded weights now, so a later failure or timeout in this
+            # container doesn't force the next cold start to download them again.
+            weights.commit()
+            # Decode the VAE in slices for memory headroom on the 48 GB L40S.
+            self.pipe.vae.enable_slicing()
 
         @modal.method()
         def generate(self, prompts: list) -> dict:
@@ -114,15 +126,16 @@ if modal is not None:
 
             images = {}
             for slot, prompt in prompts:
-                image = self.pipe(
-                    prompt,
-                    num_inference_steps=FLUX_STEPS,
-                    guidance_scale=0.0,
-                    max_sequence_length=256,
-                    width=FLUX_WIDTH,
-                    height=FLUX_HEIGHT,
-                    generator=torch.Generator("cuda").manual_seed(1000 + int(slot)),
-                ).images[0]
+                with torch.inference_mode():
+                    image = self.pipe(
+                        prompt,
+                        num_inference_steps=FLUX_STEPS,
+                        guidance_scale=0.0,
+                        max_sequence_length=256,
+                        width=FLUX_WIDTH,
+                        height=FLUX_HEIGHT,
+                        generator=torch.Generator("cuda").manual_seed(1000 + int(slot)),
+                    ).images[0]
                 buffer = io.BytesIO()
                 image.save(buffer, format="JPEG", quality=88)
                 images[int(slot)] = buffer.getvalue()

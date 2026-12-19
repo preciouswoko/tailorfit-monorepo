@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Npgsql;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.DesignIdeas.Application;
 using TailorFit.Modules.DesignIdeas.Domain;
@@ -69,6 +70,8 @@ internal sealed class DesignIdeaRepository(TailorFitDbContext db) : IDesignIdeaR
 
     public void Add(DesignIdea idea) => db.Set<DesignIdea>().Add(idea);
 
+    private const string UniqueViolation = "23505";
+
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
     {
         try
@@ -76,7 +79,8 @@ internal sealed class DesignIdeaRepository(TailorFitDbContext db) : IDesignIdeaR
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException)
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex is DbUpdateException { InnerException: PostgresException { SqlState: UniqueViolation } })
         {
             // Concurrency (row version) or the unique option slot: another request got there first.
             db.ChangeTracker.Clear();

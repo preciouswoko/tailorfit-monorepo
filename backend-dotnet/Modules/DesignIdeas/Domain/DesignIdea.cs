@@ -183,6 +183,7 @@ public sealed partial class DesignIdea
     {
         if (JobStatus != DesignIdeaJobStatus.Pending) return "This job has already finished.";
 
+        if ((colours ?? []).Any(c => c is null)) return "Fabric colours must be #RRGGBB.";
         var cleanColours = (colours ?? []).Select(c => c.Trim().ToUpperInvariant()).Distinct().ToList();
         if (cleanColours.Count > MaxFabricColours) return $"At most {MaxFabricColours} fabric colours.";
         if (cleanColours.Any(c => !HexColour().IsMatch(c))) return "Fabric colours must be #RRGGBB.";

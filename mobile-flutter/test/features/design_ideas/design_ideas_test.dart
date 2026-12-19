@@ -89,12 +89,16 @@ Map<String, dynamic> _idea({
 class _FakeRepo implements DesignIdeaRepository {
   final List<String> calls = [];
   AppFailure? submitFailure;
+  Object? startFailure;
+  int uploadFailures = 0;
+  Object? chooseFailure;
   final List<DesignIdea> gets = [];
   Map<String, String>? submittedAnswers;
 
   @override
   Future<DesignIdeaStart> start({required String contentType}) async {
     calls.add('start:$contentType');
+    if (startFailure != null) throw startFailure!;
     return DesignIdeaStart.fromJson({
       'ideaId': 'idea-1',
       'uploadUrl': 'https://r2.example/upload',
@@ -109,6 +113,10 @@ class _FakeRepo implements DesignIdeaRepository {
     required String contentType,
   }) async {
     calls.add('upload:$uploadUrl');
+    if (uploadFailures > 0) {
+      uploadFailures--;
+      throw const NetworkFailure('No internet connection.');
+    }
   }
 
   @override
@@ -136,6 +144,7 @@ class _FakeRepo implements DesignIdeaRepository {
     required String optionId,
   }) async {
     calls.add('choose:$optionId');
+    if (chooseFailure != null) throw chooseFailure!;
     return DesignIdea.fromJson(_idea(spec: _spec()));
   }
 }
@@ -292,6 +301,54 @@ void main() {
       expect(controller.state.step, DesignIdeaStep.questions);
       expect(controller.state.error, 'Pick what you would like made.');
       expect(controller.state.isSubmitting, isFalse);
+    });
+
+    test('a failed start goes back to the photo step with the error', () async {
+      final repo = _FakeRepo()
+        ..startFailure = const ServerFailure('Storage is unavailable.');
+      final controller = DesignIdeasController(repo);
+      addTearDown(controller.dispose);
+
+      await controller.usePhoto(Uint8List.fromList([1]), 'image/jpeg');
+
+      expect(controller.state.step, DesignIdeaStep.photo);
+      expect(controller.state.error, 'Storage is unavailable.');
+      expect(controller.state.isUploading, isFalse);
+    });
+
+    test('a failed upload can be retried, keeping the answers', () async {
+      final repo = _FakeRepo()..uploadFailures = 1;
+      final controller = DesignIdeasController(repo);
+      addTearDown(controller.dispose);
+
+      await controller.usePhoto(Uint8List.fromList([1]), 'image/webp');
+      expect(controller.state.error, 'No internet connection.');
+      controller.selectGarment('Gown');
+      expect(controller.state.uploadFailed, isTrue);
+      expect(controller.state.canSubmit, isFalse);
+
+      await controller.retryUpload();
+      expect(controller.state.photoUploaded, isTrue);
+      expect(controller.state.uploadFailed, isFalse);
+      expect(controller.state.error, isNull);
+      expect(controller.state.garment, 'Gown');
+      expect(controller.state.canSubmit, isTrue);
+      expect(repo.calls.where((c) => c == 'start:image/webp'), hasLength(2));
+
+      controller.startOver();
+      expect(controller.state.step, DesignIdeaStep.photo);
+      expect(controller.state.photoBytes, isNull);
+    });
+
+    test('an unexpected error while choosing clears the spinner', () async {
+      final repo = _FakeRepo()..chooseFailure = StateError('boom');
+      final controller = DesignIdeasController(repo);
+      addTearDown(controller.dispose);
+
+      await controller.usePhoto(Uint8List.fromList([1]), 'image/jpeg');
+      expect(await controller.choose('opt-cat'), isNull);
+      expect(controller.state.choosingOptionId, isNull);
+      expect(controller.state.error, isNotNull);
     });
   });
 }
