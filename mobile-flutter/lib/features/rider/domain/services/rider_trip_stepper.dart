@@ -63,34 +63,58 @@ List<String> handoverChecklistItems({
     return const ['Handed to the right person'];
   }
   return switch (kind) {
-    TripKind.materialPickup => const ['Fabric counted and bagged'],
-    TripKind.delivery => const [
+    TripKind.materialPickup || TripKind.fabricReturn => const [
+        'Fabric counted and bagged',
+      ],
+    TripKind.delivery || TripKind.returnTrip => const [
         'Garment bag sealed',
         'No visible damage',
       ],
+    TripKind.unknown => const ['Package sealed and verified'],
   };
 }
 
 /// Lowercase role name of the person reading out the 4-digit code at [stage].
+/// When [stopParty] is available from `RiderTrip.stops`, it is authoritative
+/// (including missed deliveries returning to the tailor).
 String handoverPartyRoleName({
   required TripKind kind,
   required HandoverStage stage,
+  HandoverParty? stopParty,
 }) {
+  if (stopParty != null) {
+    return stopParty == HandoverParty.customer ? 'customer' : 'tailor';
+  }
   return switch ((kind, stage)) {
     (TripKind.materialPickup, HandoverStage.pickup) => 'customer',
     (TripKind.materialPickup, HandoverStage.dropoff) => 'tailor',
+    (TripKind.returnTrip, HandoverStage.pickup) => 'customer',
+    (TripKind.returnTrip, HandoverStage.dropoff) => 'tailor',
     (TripKind.delivery, HandoverStage.pickup) => 'tailor',
     (TripKind.delivery, HandoverStage.dropoff) => 'customer',
+    (TripKind.fabricReturn, HandoverStage.pickup) => 'tailor',
+    (TripKind.fabricReturn, HandoverStage.dropoff) => 'customer',
+    (TripKind.unknown, _) => 'recipient',
   };
 }
 
-/// Drop-off confirmation explanation matching T22 section 5.
+/// Drop-off confirmation explanation matching T22 section 5 and T29.
 String? handoverStageExplanation({
   required TripKind kind,
   required HandoverStage stage,
+  bool returningToTailor = false,
 }) {
   if (stage != HandoverStage.dropoff) return null;
-  return kind == TripKind.materialPickup
-      ? 'This confirms the tailor has the fabric.'
-      : 'This marks the order delivered.';
+  if (returningToTailor) {
+    return 'This confirms the item is back safely at the tailor workshop.';
+  }
+  return switch (kind) {
+    TripKind.materialPickup => 'This confirms the tailor has the fabric.',
+    TripKind.returnTrip =>
+      'This confirms the tailor received the garment for remake.',
+    TripKind.fabricReturn =>
+      'This confirms the customer received their fabric back.',
+    TripKind.delivery => 'This marks the order delivered.',
+    TripKind.unknown => 'This completes the drop-off.',
+  };
 }

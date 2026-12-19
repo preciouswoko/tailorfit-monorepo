@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../entities/rider_entities.dart';
 
 abstract interface class RiderRepository {
@@ -65,5 +66,17 @@ abstract interface class RiderRepository {
   Future<void> raiseOrderDispute({
     required String orderId,
     required String reason,
+  });
+
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  });
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
   });
 }

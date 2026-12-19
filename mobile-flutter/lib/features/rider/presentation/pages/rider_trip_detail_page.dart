@@ -7,6 +7,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../../shared/widgets/report_item_claim_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/rider_entities.dart';
@@ -40,6 +41,8 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
     'Item damaged',
     'Other',
   ];
+
+  bool _missedPickupCompleted = false;
 
   @override
   void initState() {
@@ -130,6 +133,76 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
         SnackBar(content: Text(failure.message)),
       );
     }
+  }
+
+  Future<void> _reportCustomerUnavailable(RiderTrip trip) async {
+    final note = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _CustomerUnavailableDialog(),
+    );
+    if (note == null || !mounted) return;
+
+    final coords =
+        await ref.read(riderLocationServiceProvider).getCurrentCoordinates();
+    if (!mounted) return;
+    if (coords == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Location is required to confirm you are at the stop (within 300 m). Enable GPS and try again.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final updated = await ref
+          .read(riderTripDetailControllerProvider(widget.tripId).notifier)
+          .reportCustomerUnavailable(
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            note: note.trim().isEmpty ? null : note.trim(),
+          );
+      if (!mounted) return;
+      await ref
+          .read(riderTripsListControllerProvider.notifier)
+          .refresh(silent: true);
+      if (!mounted) return;
+      if (updated.status == RiderTripStatus.completed) {
+        setState(() => _missedPickupCompleted = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Pickup attempt recorded. Trip complete and your pay is queued.',
+            ),
+          ),
+        );
+      } else if (updated.isReturningToTailor) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Take it back to the tailor. The tailor will give you the drop-off code.',
+            ),
+          ),
+        );
+      }
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
+  Future<void> _reportItemClaim() async {
+    await showReportItemClaimSheet(
+      context,
+      onSubmit: (request) => ref
+          .read(riderTripDetailControllerProvider(widget.tripId).notifier)
+          .fileClaim(request),
+    );
   }
 
   Future<void> _raiseOrderDispute() async {
@@ -259,6 +332,87 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
           ),
           const SizedBox(height: 14),
           _RiderTripStepBar(steps: steps),
+          if (_missedPickupCompleted &&
+              trip.status == RiderTripStatus.completed) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('rider_missed_pickup_completed_banner'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.success.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline,
+                    size: 20,
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Missed pickup recorded. This trip is complete and you will be paid for the attempt.',
+                      style: AppTextStyles.body(
+                        fontSize: 13.5,
+                        color: AppColors.ink,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (trip.isReturningToTailor) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('rider_returning_to_tailor_banner'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.champagne.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.gold),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.storefront_outlined,
+                    size: 20,
+                    color: AppColors.oxblood,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Take it back to the tailor',
+                          style: AppTextStyles.label(
+                            fontSize: 14.5,
+                            color: AppColors.oxblood,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'The customer was not available. Return the item to the tailor workshop below — the tailor gives the drop-off code.',
+                          style: AppTextStyles.body(
+                            fontSize: 13,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (trip.isCarryingGoods) ...[
             const SizedBox(height: 12),
             Container(
@@ -331,6 +485,34 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
             ),
           ],
           const SizedBox(height: 12),
+          if (trip.isAtCustomerStop) ...[
+            OutlinedButton.icon(
+              key: const Key('rider_customer_unavailable_button'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.oxblood,
+                side: const BorderSide(color: AppColors.gold, width: 1.5),
+                minimumSize: const Size(double.infinity, 48),
+              ),
+              onPressed: state.isSubmitting
+                  ? null
+                  : () => _reportCustomerUnavailable(trip),
+              icon: const Icon(Icons.person_off_outlined, size: 18),
+              label: const Text('Customer not here'),
+            ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
+            key: const Key('rider_report_claim_button'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            onPressed: state.isSubmitting ? null : _reportItemClaim,
+            icon: const Icon(Icons.report_problem_outlined, size: 18),
+            label: const Text('Report lost or damaged item'),
+          ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             key: const Key('rider_report_issue_button'),
             style: OutlinedButton.styleFrom(
@@ -724,6 +906,83 @@ class _RiderDisputeDialogState extends State<_RiderDisputeDialog> {
             Navigator.of(context).pop(reason);
           },
           child: const Text('Raise dispute'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomerUnavailableDialog extends StatefulWidget {
+  const _CustomerUnavailableDialog();
+
+  @override
+  State<_CustomerUnavailableDialog> createState() =>
+      _CustomerUnavailableDialogState();
+}
+
+class _CustomerUnavailableDialogState
+    extends State<_CustomerUnavailableDialog> {
+  final TextEditingController _noteCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('confirm_customer_unavailable_dialog'),
+      title: Text(
+        'Customer not here?',
+        style: AppTextStyles.heading(fontSize: 20),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Only tap this after waiting and calling.',
+              style: AppTextStyles.body(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'We check your GPS location to confirm you are within 300 m of the stop.',
+              style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('customer_unavailable_note_field'),
+              controller: _noteCtrl,
+              maxLines: 2,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Note (optional)',
+                hintText: 'e.g. Gate locked, called twice with no answer',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('confirm_customer_unavailable_button'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.oxblood,
+            foregroundColor: AppColors.champagne,
+          ),
+          onPressed: () => Navigator.of(context).pop(_noteCtrl.text.trim()),
+          child: const Text('Confirm customer not here'),
         ),
       ],
     );

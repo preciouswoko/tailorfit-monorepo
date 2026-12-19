@@ -87,6 +87,21 @@ class _FakeTailorOrdersRepository implements TailorOrdersRepository {
           trips: const [],
         );
   }
+
+  @override
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _StubStudioRepo implements TailorStudioRepository {
@@ -174,6 +189,14 @@ class _FakeEarningsRepository implements EarningsRepository {
   }) async {
     lastTicketOrderId = orderId;
   }
+
+  @override
+  Future<TailorDebt> getTailorDebt() async => const TailorDebt(
+        tailorUserId: 'tailor-1',
+        owedMinor: 0,
+        currency: 'NGN',
+        entries: [],
+      );
 }
 
 OrderDetail _makeDetail({

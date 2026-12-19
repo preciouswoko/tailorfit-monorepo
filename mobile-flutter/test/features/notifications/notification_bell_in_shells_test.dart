@@ -101,6 +101,27 @@ class _EmptyCustomerOrdersRepository implements CustomerOrdersRepository {
   @override
   Future<PaymentResult> getPayment(String reference) =>
       throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _EmptyTailorOrdersRepository implements TailorOrdersRepository {
@@ -131,6 +152,21 @@ class _EmptyTailorOrdersRepository implements TailorOrdersRepository {
 
   @override
   Future<OrderTracking> getOrderTracking(String orderId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
       throw UnimplementedError();
 }
 
@@ -173,6 +209,14 @@ class _EmptyEarningsRepository implements EarningsRepository {
     required String subject,
     required String description,
   }) async {}
+
+  @override
+  Future<TailorDebt> getTailorDebt() async => const TailorDebt(
+        tailorUserId: 'tailor-1',
+        owedMinor: 0,
+        currency: 'NGN',
+        entries: [],
+      );
 }
 
 class _EmptyTailorStudioRepository implements TailorStudioRepository {
@@ -410,6 +454,22 @@ class _EmptyRiderRepository implements RiderRepository {
     required String orderId,
     required String reason,
   }) async {}
+
+  @override
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _EmptyPremiumRepository implements PremiumRepository {

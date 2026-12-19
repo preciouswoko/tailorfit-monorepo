@@ -1014,6 +1014,21 @@ class _PagedOrdersRepo implements TailorOrdersRepository {
     required OrderTransitionRequest request,
   }) =>
       throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 class _TrackingTestRepo implements TailorOrdersRepository {
@@ -1048,6 +1063,21 @@ class _TrackingTestRepo implements TailorOrdersRepository {
   Future<OrderTimeline> transitionOrder({
     required String orderId,
     required OrderTransitionRequest request,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
   }) =>
       throw UnimplementedError();
 }

@@ -188,6 +188,60 @@ class CustomerOrdersRemoteDatasource {
     }
   }
 
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderExtensionAnswer(orderId),
+        data: <String, dynamic>{'accept': accept},
+      );
+      return TailorOrderModels.parseTimeline(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderTripsReschedule(orderId),
+        data: <String, dynamic>{
+          if (startAtUtc != null)
+            'startAtUtc': startAtUtc.toUtc().toIso8601String(),
+        },
+      );
+      return TailorOrderModels.parseOrderTracking(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderClaims(orderId),
+        data: request.toJson(),
+      );
+      return TailorOrderModels.parseClaimResult(
+        Map<String, dynamic>.from(response.data ?? const {}),
+      );
+    } on DioException catch (error) {
+      throw DioErrorMapper.map(error);
+    }
+  }
+
   static HandoverPinSetting _parsePinSetting(Map<String, dynamic> json) {
     final rawUpdated = json['updatedAtUtc']?.toString();
     return HandoverPinSetting(

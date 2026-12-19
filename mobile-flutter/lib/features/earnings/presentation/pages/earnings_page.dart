@@ -16,12 +16,14 @@ class EarningsPage extends ConsumerStatefulWidget {
   final ValueChanged<String> onOpenOrder;
   final ValueChanged<PayoutItem>? onOpenPayout;
   final bool showTotalsSummary;
+  final bool showTailorDebt;
 
   const EarningsPage({
     super.key,
     required this.onOpenOrder,
     this.onOpenPayout,
     this.showTotalsSummary = false,
+    this.showTailorDebt = false,
   });
 
   @override
@@ -55,6 +57,9 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
 
   Future<void> _refresh() async {
     ref.invalidate(payoutAccountProvider);
+    if (widget.showTailorDebt) {
+      ref.invalidate(tailorDebtProvider);
+    }
     await ref
         .read(earningsFeedControllerProvider.notifier)
         .refreshAll(silent: true);
@@ -85,6 +90,8 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
   @override
   Widget build(BuildContext context) {
     final accountAsync = ref.watch(payoutAccountProvider);
+    final debtAsync =
+        widget.showTailorDebt ? ref.watch(tailorDebtProvider) : null;
     final feed = ref.watch(earningsFeedControllerProvider);
     final controller = ref.read(earningsFeedControllerProvider.notifier);
 
@@ -103,6 +110,20 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
             ),
             const SizedBox(height: 20),
           ],
+          if (debtAsync != null)
+            debtAsync.when(
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+              data: (debt) => debt.owedMinor > 0
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: _TailorDebtCard(
+                        debt: debt,
+                        onOpenOrder: widget.onOpenOrder,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           Text('Payout account', style: AppTextStyles.heading(fontSize: 20)),
           const SizedBox(height: 10),
           accountAsync.when(
@@ -242,6 +263,175 @@ class _EarningsPageState extends ConsumerState<EarningsPage> {
           ),
           const SizedBox(height: 10),
         ],
+      ],
+    );
+  }
+}
+
+class _TailorDebtCard extends StatelessWidget {
+  final TailorDebt debt;
+  final ValueChanged<String> onOpenOrder;
+
+  const _TailorDebtCard({
+    required this.debt,
+    required this.onOpenOrder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final owedText = CurrencyFormatter.formatNaira(debt.owedMinor);
+
+    return Card(
+      key: const Key('tailor_debt_card'),
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.account_balance_outlined,
+                  size: 20,
+                  color: AppColors.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'What you owe',
+                    style: AppTextStyles.heading(fontSize: 18),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.errorSurface,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'You owe TailorFit $owedText. It is taken from your next payouts.',
+                key: const Key('tailor_debt_summary_text'),
+                style: AppTextStyles.body(
+                  fontSize: 13.5,
+                  color: AppColors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (debt.entries.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (var i = 0; i < debt.entries.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 16, color: AppColors.border),
+                _TailorDebtEntryRow(
+                  entry: debt.entries[i],
+                  onOpenOrder: onOpenOrder,
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TailorDebtEntryRow extends StatelessWidget {
+  final TailorDebtEntry entry;
+  final ValueChanged<String> onOpenOrder;
+
+  const _TailorDebtEntryRow({
+    required this.entry,
+    required this.onOpenOrder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isCharge = entry.amountMinor > 0;
+    final absFormatted = CurrencyFormatter.formatNaira(entry.amountMinor.abs());
+    final signedAmount = isCharge ? '+$absFormatted' : '-$absFormatted';
+    final hasOrder = entry.orderId != null && entry.orderId!.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isCharge
+                      ? AppColors.errorSurface
+                      : AppColors.champagne.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  entry.kind.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.label(
+                    fontSize: 11.5,
+                    color: isCharge ? AppColors.error : AppColors.oxblood,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              signedAmount,
+              style: AppTextStyles.label(
+                fontSize: 14,
+                color: isCharge ? AppColors.error : AppColors.success,
+              ),
+            ),
+          ],
+        ),
+        if (entry.description.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            entry.description.trim(),
+            style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              _formatDayMonthYear(entry.atUtc.toLocal()),
+              style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
+            ),
+            if (hasOrder) ...[
+              Text(
+                '·',
+                style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
+              ),
+              InkWell(
+                onTap: () => onOpenOrder(entry.orderId!.trim()),
+                child: Text(
+                  'Order ${entry.orderId!.trim()}',
+                  style: AppTextStyles.label(
+                    fontSize: 12,
+                    color: AppColors.oxblood,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }

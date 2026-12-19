@@ -170,6 +170,27 @@ class _FakeCustomerOrdersRepo implements CustomerOrdersRepository {
   @override
   Future<PaymentResult> getPayment(String reference) =>
       throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      throw UnimplementedError();
 }
 
 OrderSummary _summary(

@@ -14,6 +14,7 @@ import {
   type UserSecurityOverview,
 } from '../../shared/api/client';
 import { isAlertEvent, locationUrl } from '../../shared/security';
+import { TailorDebtPanel } from '../payouts/TailorDebtPanel';
 
 const ROLES = ['All', 'Customer', 'Tailor', 'Rider', 'Admin'];
 const PAGE_SIZE = 20;
@@ -281,6 +282,7 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             </ul>
           )}
 
+          {detail.role === 'Tailor' && <TailorDebtPanel tailorUserId={detail.userId} />}
           <DueDiligenceSection userId={userId} />
           <SecuritySection userId={userId} />
         </>

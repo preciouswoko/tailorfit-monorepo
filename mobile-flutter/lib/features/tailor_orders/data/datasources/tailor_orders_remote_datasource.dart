@@ -74,4 +74,41 @@ class TailorOrdersRemoteDatasource {
       throw DioErrorMapper.map(e);
     }
   }
+
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) async {
+    final y = newCompletionDate.year.toString().padLeft(4, '0');
+    final m = newCompletionDate.month.toString().padLeft(2, '0');
+    final d = newCompletionDate.day.toString().padLeft(2, '0');
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderExtension(orderId),
+        data: <String, dynamic>{
+          'newCompletionDate': '$y-$m-$d',
+          'reason': reason.trim(),
+        },
+      );
+      return TailorOrderModels.parseTimeline(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderClaims(orderId),
+        data: request.toJson(),
+      );
+      return TailorOrderModels.parseClaimResult(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
 }

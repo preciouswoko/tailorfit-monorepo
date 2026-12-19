@@ -215,6 +215,7 @@ class _TailorShellPageState extends ConsumerState<TailorShellPage>
                 ExcludeFocus(
                   excluding: _tabIndex != 3,
                   child: EarningsPage(
+                    showTailorDebt: true,
                     onOpenOrder: (orderId) =>
                         context.push('/tailor/orders/$orderId'),
                   ),

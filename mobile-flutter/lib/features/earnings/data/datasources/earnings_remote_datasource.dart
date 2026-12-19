@@ -139,6 +139,16 @@ class EarningsRemoteDatasource {
     }
   }
 
+  Future<TailorDebt> getTailorDebt() async {
+    try {
+      final response =
+          await _dio.get<Map<String, dynamic>>(ApiPaths.payoutsMeOwed);
+      return EarningsModels.parseTailorDebt(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
   static String? _extractServerMessage(Object? data) {
     if (data is Map) {
       for (final key in ['error', 'detail', 'message', 'title']) {

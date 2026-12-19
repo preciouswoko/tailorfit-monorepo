@@ -38,4 +38,19 @@ abstract interface class CustomerOrdersRepository {
   Future<PaymentCheckout> startPayment(String orderId);
 
   Future<PaymentResult> getPayment(String reference);
+
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  });
+
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  });
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  });
 }

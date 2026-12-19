@@ -56,4 +56,7 @@ class EarningsRepositoryImpl implements EarningsRepository {
         subject: subject,
         description: description,
       );
+
+  @override
+  Future<TailorDebt> getTailorDebt() => _remote.getTailorDebt();
 }

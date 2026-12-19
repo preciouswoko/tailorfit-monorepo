@@ -311,6 +311,16 @@ enum HandoverParty {
   }
 }
 
+/// Rider-facing label for a trip kind, including T29 `Return` and
+/// `FabricReturn` with a safe fallback for unknown values.
+String riderTripKindLabel(TripKind kind) => switch (kind) {
+      TripKind.materialPickup => 'Fabric pickup',
+      TripKind.delivery => 'Garment delivery',
+      TripKind.returnTrip => 'Remake collection (customer → tailor)',
+      TripKind.fabricReturn => 'Fabric return (tailor → customer)',
+      TripKind.unknown => 'Delivery trip',
+    };
+
 class RiderTripOffer {
   final String offerId;
   final String tripId;
@@ -338,8 +348,7 @@ class RiderTripOffer {
     required this.expiresAtUtc,
   });
 
-  String get riderKindLabel =>
-      kind == TripKind.materialPickup ? 'Fabric pickup' : 'Garment delivery';
+  String get riderKindLabel => riderTripKindLabel(kind);
 
   bool isExpiredAt(DateTime nowUtc) => !expiresAtUtc.toUtc().isAfter(nowUtc);
 
@@ -444,8 +453,7 @@ class RiderTrip {
     this.stops,
   });
 
-  String get riderKindLabel =>
-      kind == TripKind.materialPickup ? 'Fabric pickup' : 'Garment delivery';
+  String get riderKindLabel => riderTripKindLabel(kind);
 
   bool get isAssigned => status == RiderTripStatus.assigned;
 
@@ -453,6 +461,39 @@ class RiderTrip {
   /// handed it over at drop-off.
   bool get isCarryingGoods =>
       isAssigned && pickedUpAtUtc != null && droppedOffAtUtc == null;
+
+  /// True when the rider's next active handover is at the customer's stop
+  /// (`Delivery` drop-off, `MaterialPickup` pickup, `Return` pickup, or
+  /// `FabricReturn` drop-off). Automatically false once a missed delivery
+  /// switches to returning to the tailor (`dropoff.party == Tailor`).
+  bool get isAtCustomerStop {
+    if (!isAssigned || nextHandover == null) return false;
+    final stop = stopForStage(nextHandover!);
+    if (stop != null) return stop.party == HandoverParty.customer;
+    return switch ((kind, nextHandover!)) {
+      (TripKind.materialPickup, HandoverStage.pickup) ||
+      (TripKind.returnTrip, HandoverStage.pickup) ||
+      (TripKind.delivery, HandoverStage.dropoff) ||
+      (TripKind.fabricReturn, HandoverStage.dropoff) =>
+        true,
+      _ => false,
+    };
+  }
+
+  /// True when a `Delivery` or `FabricReturn` trip turned back to the tailor's
+  /// workshop because the customer was unavailable (both pickup and drop-off
+  /// stops are at the `Tailor`).
+  bool get isReturningToTailor {
+    if (!isAssigned || nextHandover != HandoverStage.dropoff) return false;
+    if (kind != TripKind.delivery && kind != TripKind.fabricReturn) {
+      return false;
+    }
+    final pickup = stopForStage(HandoverStage.pickup);
+    final dropoff = stopForStage(HandoverStage.dropoff);
+    return dropoff != null &&
+        dropoff.party == HandoverParty.tailor &&
+        (pickup == null || pickup.party == HandoverParty.tailor);
+  }
 
   RiderTripStop? stopForStage(HandoverStage stage) {
     final list = stops;

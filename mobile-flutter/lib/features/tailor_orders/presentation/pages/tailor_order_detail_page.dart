@@ -9,6 +9,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../../shared/widgets/report_item_claim_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
@@ -322,6 +323,170 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
     }
   }
 
+  Future<void> _showAskMoreTimeDialog(OrderTimeline timeline) async {
+    final now = _now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = timeline.completionDate;
+    final firstDate = current != null
+        ? DateTime(current.year, current.month, current.day)
+            .add(const Duration(days: 1))
+        : today.add(const Duration(days: 1));
+    final lastDate = today.add(const Duration(days: 365));
+    if (firstDate.isAfter(lastDate)) {
+      _showSnack('No later date is available within 365 days.');
+      return;
+    }
+
+    var selectedDate = firstDate.add(const Duration(days: 2));
+    if (selectedDate.isAfter(lastDate)) selectedDate = lastDate;
+
+    final reasonCtrl = TextEditingController();
+    String? errorText;
+    var submitting = false;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                'Ask for more time',
+                style: AppTextStyles.heading(fontSize: 20),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'You can ask once. The customer must agree.',
+                      style: AppTextStyles.body(
+                        fontSize: 13,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    InkWell(
+                      key: const Key('tailor_extension_date_tile'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: submitting
+                          ? null
+                          : () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: selectedDate,
+                                firstDate: firstDate,
+                                lastDate: lastDate,
+                              );
+                              if (picked != null) {
+                                setDialogState(() {
+                                  selectedDate = picked;
+                                  errorText = null;
+                                });
+                              }
+                            },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'New completion date',
+                          suffixIcon: Icon(Icons.calendar_today_outlined),
+                        ),
+                        child: Text(_formatDateOnly(selectedDate)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('tailor_extension_reason_field'),
+                      controller: reasonCtrl,
+                      maxLines: 3,
+                      maxLength: 500,
+                      enabled: !submitting,
+                      decoration: InputDecoration(
+                        labelText: 'Reason',
+                        hintText: 'Explain to the customer why you need more time',
+                        errorText: errorText,
+                      ),
+                      onChanged: (_) {
+                        if (errorText != null) {
+                          setDialogState(() => errorText = null);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      submitting ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  key: const Key('tailor_submit_extension_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.oxblood,
+                    foregroundColor: AppColors.champagne,
+                  ),
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final reason = reasonCtrl.text.trim();
+                          if (reason.isEmpty) {
+                            setDialogState(
+                              () => errorText = 'Please enter a reason.',
+                            );
+                            return;
+                          }
+                          setDialogState(() {
+                            submitting = true;
+                            errorText = null;
+                          });
+                          try {
+                            await ref
+                                .read(
+                                  tailorOrderDetailControllerProvider(
+                                    widget.orderId,
+                                  ).notifier,
+                                )
+                                .requestExtension(
+                                  newCompletionDate: selectedDate,
+                                  reason: reason,
+                                );
+                            if (!ctx.mounted) return;
+                            Navigator.of(ctx).pop();
+                            if (mounted) {
+                              _showSnack(
+                                'Request sent to the customer for approval.',
+                              );
+                            }
+                          } on AppFailure catch (failure) {
+                            if (!ctx.mounted) return;
+                            setDialogState(() {
+                              submitting = false;
+                              errorText = failure.message;
+                            });
+                          }
+                        },
+                  child: const Text('Send request'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } finally {
+      reasonCtrl.dispose();
+    }
+  }
+
+  Future<void> _reportItemClaim(TailorOrderDetailController controller) async {
+    await showReportItemClaimSheet(
+      context,
+      onSubmit: (request) => controller.fileClaim(request),
+    );
+  }
+
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -358,6 +523,23 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Order detail'),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('tailor_order_menu_button'),
+            onSelected: (value) {
+              if (value == 'claim') {
+                _reportItemClaim(controller);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                key: Key('tailor_order_menu_report_claim'),
+                value: 'claim',
+                child: Text('Report lost or damaged item'),
+              ),
+            ],
+          ),
+        ],
       ),
       body: LoadingOverlay(
         isLoading: state.isSubmittingTransition,
@@ -394,6 +576,7 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
     final trimmedNote = detail.notes?.trim() ?? '';
     final isRiderDelivery = detail.deliveryMethod == DeliveryMethod.delivery;
     final reworkReason = timeline.latestReworkReason;
+    final exceptions = timeline.exceptions ?? detail.exceptions;
 
     return RefreshIndicator(
       color: AppColors.oxblood,
@@ -401,7 +584,32 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          _OrderHeaderCard(detail: detail, timeline: timeline),
+          _OrderHeaderCard(
+            detail: detail,
+            timeline: timeline,
+            exceptions: exceptions,
+          ),
+          if (exceptions?.lateSinceUtc != null) ...[
+            const SizedBox(height: 12),
+            _TailorLateWarningBanner(lateSinceUtc: exceptions!.lateSinceUtc!),
+          ],
+          if (exceptions != null &&
+              (exceptions.canRequestExtension ||
+                  exceptions.extension != null)) ...[
+            const SizedBox(height: 12),
+            _TailorExtensionCard(
+              exceptions: exceptions,
+              onAskMoreTime: () => _showAskMoreTimeDialog(timeline),
+            ),
+          ],
+          if (timeline.status == OrderStatus.rework) ...[
+            const SizedBox(height: 12),
+            _TailorRemakeCard(
+              remakesUsed: exceptions?.remakesUsed ?? 1,
+              reason: reworkReason,
+              isRiderDelivery: isRiderDelivery,
+            ),
+          ],
           if (_postAcceptNotice != null &&
               timeline.status == OrderStatus.accepted) ...[
             const SizedBox(height: 12),
@@ -454,6 +662,18 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
           ],
           const SizedBox(height: 14),
           _TimelineCard(events: timeline.events),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            key: const Key('tailor_report_claim_button'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
+              minimumSize: const Size(double.infinity, 46),
+            ),
+            onPressed: () => _reportItemClaim(controller),
+            icon: const Icon(Icons.report_problem_outlined, size: 18),
+            label: const Text('Report lost or damaged item'),
+          ),
         ],
       ),
     );
@@ -463,14 +683,19 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
 class _OrderHeaderCard extends StatelessWidget {
   final OrderDetail detail;
   final OrderTimeline timeline;
+  final OrderExceptions? exceptions;
 
   const _OrderHeaderCard({
     required this.detail,
     required this.timeline,
+    this.exceptions,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasMovedDate = exceptions != null &&
+        exceptions!.hasMovedCompletionDate(timeline.completionDate);
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -539,18 +764,243 @@ class _OrderHeaderCard extends StatelessWidget {
                     color: AppColors.gold,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Completion date: ${_formatDateOnly(timeline.completionDate!)}',
-                    style: AppTextStyles.body(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      hasMovedDate
+                          ? 'Completion date: ${_formatDateOnly(timeline.completionDate!)} · Originally ${_formatDateOnly(exceptions!.originalCompletionDate!)}'
+                          : 'Completion date: ${_formatDateOnly(timeline.completionDate!)}',
+                      key: const Key('tailor_completion_date_text'),
+                      style: AppTextStyles.body(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
             ],
+            if (exceptions?.cancelledForLateTailor == true) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Cancelled for late tailor',
+                key: const Key('tailor_cancelled_for_late_badge'),
+                style: AppTextStyles.label(
+                  fontSize: 12.5,
+                  color: AppColors.error,
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TailorLateWarningBanner extends StatelessWidget {
+  final DateTime lateSinceUtc;
+
+  const _TailorLateWarningBanner({required this.lateSinceUtc});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('tailor_late_warning_banner'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.errorSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 20,
+            color: AppColors.error,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'This order is late. The customer can now cancel for a full refund, and you would repay what you were paid.',
+              style: AppTextStyles.body(
+                fontSize: 13,
+                color: AppColors.ink,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TailorExtensionCard extends StatelessWidget {
+  final OrderExceptions exceptions;
+  final VoidCallback onAskMoreTime;
+
+  const _TailorExtensionCard({
+    required this.exceptions,
+    required this.onAskMoreTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = exceptions.extension;
+    return Card(
+      key: const Key('tailor_extension_card'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.schedule_outlined,
+                  size: 18,
+                  color: AppColors.oxblood,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Completion date extension',
+                    style: AppTextStyles.heading(fontSize: 17),
+                  ),
+                ),
+                if (ext != null)
+                  Container(
+                    key: const Key('tailor_extension_used_badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.champagne.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      'Extension used',
+                      style: AppTextStyles.label(
+                        fontSize: 11.5,
+                        color: AppColors.oxblood,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (exceptions.canRequestExtension && ext == null) ...[
+              Text(
+                'You can ask once. The customer must agree.',
+                style: AppTextStyles.body(
+                  fontSize: 13,
+                  color: AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const Key('tailor_ask_more_time_button'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.oxblood,
+                  side: const BorderSide(color: AppColors.oxblood),
+                  minimumSize: const Size(double.infinity, 46),
+                ),
+                onPressed: onAskMoreTime,
+                icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                label: const Text('Ask for more time'),
+              ),
+            ] else if (ext != null) ...[
+              Text(
+                'Requested move: ${_formatDateOnly(ext.previousDate)} → ${_formatDateOnly(ext.requestedDate)} (${ext.status.label})',
+                key: Key('tailor_extension_status_${ext.status.apiValue}'),
+                style: AppTextStyles.body(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (ext.reason.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  ext.reason.trim(),
+                  style: AppTextStyles.body(
+                    fontSize: 13,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TailorRemakeCard extends StatelessWidget {
+  final int remakesUsed;
+  final String? reason;
+  final bool isRiderDelivery;
+
+  const _TailorRemakeCard({
+    required this.remakesUsed,
+    this.reason,
+    required this.isRiderDelivery,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final displayUsed = remakesUsed > 0 ? remakesUsed : 1;
+    return Container(
+      key: const Key('tailor_remake_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.champagne.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.build_outlined,
+                size: 18,
+                color: AppColors.oxblood,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Remake $displayUsed of 2',
+                style: AppTextStyles.label(
+                  fontSize: 14,
+                  color: AppColors.oxblood,
+                ),
+              ),
+            ],
+          ),
+          if (reason != null && reason!.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              reason!.trim(),
+              style: AppTextStyles.body(fontSize: 13.5, color: AppColors.ink),
+            ),
+          ],
+          if (isRiderDelivery) ...[
+            const SizedBox(height: 6),
+            Text(
+              'A rider is bringing the garment back. Confirm the drop-off with your code to start sewing.',
+              key: const Key('tailor_remake_rider_note'),
+              style: AppTextStyles.body(
+                fontSize: 12.5,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -656,7 +1106,11 @@ class _HandoverAndEtaSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    trip.kind.label,
+                    trip.returningToTailor
+                        ? (trip.kind == TripKind.fabricReturn
+                            ? 'Fabric coming back to your workshop'
+                            : 'Garment coming back to your workshop')
+                        : trip.kind.label,
                     style: AppTextStyles.label(
                       color: AppColors.champagne,
                       fontSize: 12,
@@ -756,7 +1210,7 @@ class _NextActionsCard extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3CD),
+                  color: AppColors.champagne.withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
@@ -765,7 +1219,7 @@ class _NextActionsCard extends StatelessWidget {
                     Text(
                       'Requested changes',
                       style: AppTextStyles.label(
-                        color: const Color(0xFF7A4E00),
+                        color: AppColors.oxblood,
                         fontSize: 12,
                       ),
                     ),

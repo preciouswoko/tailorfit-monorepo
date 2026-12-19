@@ -33,4 +33,23 @@ class TailorOrdersRepositoryImpl implements TailorOrdersRepository {
   @override
   Future<OrderTracking> getOrderTracking(String orderId) =>
       _remote.getOrderTracking(orderId);
+
+  @override
+  Future<OrderTimeline> requestExtension({
+    required String orderId,
+    required DateTime newCompletionDate,
+    required String reason,
+  }) =>
+      _remote.requestExtension(
+        orderId: orderId,
+        newCompletionDate: newCompletionDate,
+        reason: reason,
+      );
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      _remote.fileClaim(orderId: orderId, request: request);
 }

@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import '../../../../core/constants/api_paths.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/dio_error_mapper.dart';
+import '../../../tailor_orders/data/models/tailor_order_models.dart';
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../models/rider_models.dart';
 
@@ -310,6 +312,44 @@ class RiderRemoteDatasource {
           'reason': reason.trim(),
         },
       );
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<RiderTrip> reportCustomerUnavailable({
+    required String tripId,
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) async {
+    final trimmedNote = note?.trim();
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.riderMeTripCustomerUnavailable(tripId),
+        data: <String, dynamic>{
+          'latitude': latitude,
+          'longitude': longitude,
+          if (trimmedNote != null && trimmedNote.isNotEmpty)
+            'note': trimmedNote,
+        },
+      );
+      return RiderModels.tripFromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderClaims(orderId),
+        data: request.toJson(),
+      );
+      return TailorOrderModels.parseClaimResult(response.data ?? const {});
     } on DioException catch (e) {
       throw DioErrorMapper.map(e);
     }

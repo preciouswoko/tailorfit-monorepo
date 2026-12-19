@@ -121,6 +121,13 @@ abstract final class ApiPaths {
       '/api/orders/$orderId/tracking';
   static String orderConfirmReceipt(String orderId) =>
       '/api/orders/$orderId/confirm-receipt';
+  static String orderExtension(String orderId) =>
+      '/api/orders/$orderId/extension';
+  static String orderExtensionAnswer(String orderId) =>
+      '/api/orders/$orderId/extension/answer';
+  static String orderClaims(String orderId) => '/api/orders/$orderId/claims';
+  static String orderTripsReschedule(String orderId) =>
+      '/api/orders/$orderId/trips/reschedule';
   static String orderPayments(String orderId) =>
       '/api/orders/$orderId/payments';
   static String payment(String reference) => '/api/payments/$reference';
@@ -130,6 +137,7 @@ abstract final class ApiPaths {
   static const String payoutBanks = '/api/payouts/banks';
   static const String payoutAccount = '/api/payouts/account';
   static const String payoutsMe = '/api/payouts/me';
+  static const String payoutsMeOwed = '/api/payouts/me/owed';
   static const String payoutFabricInvoices = '/api/payouts/fabric-invoices';
 
   static const String ridersAvailable = '/api/riders/available';
@@ -152,6 +160,8 @@ abstract final class ApiPaths {
       '/api/riders/me/trips/$tripId/handovers/$stage/photo';
   static String riderMeTripHandover(String tripId, String stage) =>
       '/api/riders/me/trips/$tripId/handovers/$stage';
+  static String riderMeTripCustomerUnavailable(String tripId) =>
+      '/api/riders/me/trips/$tripId/customer-unavailable';
 
   static const String supportTickets = '/api/support/tickets';
 

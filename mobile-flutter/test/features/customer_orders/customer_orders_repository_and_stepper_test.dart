@@ -732,4 +732,29 @@ class _TrackingControllerRepo implements CustomerOrdersRepository {
   @override
   Future<PaymentResult> getPayment(String reference) =>
       throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) =>
+      getOrderTimeline(orderId);
+
+  @override
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) =>
+      onGetTracking();
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) async =>
+      OrderClaimResult(
+        ticketId: 'tkt-1',
+        orderId: orderId,
+        orderStatus: OrderStatus.disputed,
+      );
 }

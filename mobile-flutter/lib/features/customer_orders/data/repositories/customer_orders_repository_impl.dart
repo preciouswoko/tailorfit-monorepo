@@ -70,4 +70,25 @@ class CustomerOrdersRepositoryImpl implements CustomerOrdersRepository {
   @override
   Future<PaymentResult> getPayment(String reference) =>
       _remote.getPayment(reference);
+
+  @override
+  Future<OrderTimeline> answerExtension({
+    required String orderId,
+    required bool accept,
+  }) =>
+      _remote.answerExtension(orderId: orderId, accept: accept);
+
+  @override
+  Future<OrderTracking> rescheduleTrip({
+    required String orderId,
+    DateTime? startAtUtc,
+  }) =>
+      _remote.rescheduleTrip(orderId: orderId, startAtUtc: startAtUtc);
+
+  @override
+  Future<OrderClaimResult> fileClaim({
+    required String orderId,
+    required OrderClaimRequest request,
+  }) =>
+      _remote.fileClaim(orderId: orderId, request: request);
 }

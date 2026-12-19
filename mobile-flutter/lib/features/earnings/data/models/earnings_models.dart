@@ -109,4 +109,27 @@ abstract final class EarningsModels {
       total: _toInt(json['total']),
     );
   }
+
+  static TailorDebtEntry parseTailorDebtEntry(Map<String, dynamic> json) {
+    return TailorDebtEntry(
+      kind: TailorDebtKind.fromApi(json['kind']?.toString()),
+      orderId: json['orderId'] as String?,
+      amountMinor: _toInt(json['amountMinor']),
+      description: (json['description'] ?? '').toString(),
+      atUtc: _parseDate(json['atUtc']),
+    );
+  }
+
+  static TailorDebt parseTailorDebt(Map<String, dynamic> json) {
+    final rawEntries = json['entries'] as List<dynamic>? ?? const [];
+    return TailorDebt(
+      tailorUserId: (json['tailorUserId'] ?? '').toString(),
+      owedMinor: _toInt(json['owedMinor']),
+      currency: (json['currency'] ?? 'NGN').toString(),
+      entries: rawEntries
+          .whereType<Map<String, dynamic>>()
+          .map(parseTailorDebtEntry)
+          .toList(),
+    );
+  }
 }

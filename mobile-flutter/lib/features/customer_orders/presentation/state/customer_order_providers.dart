@@ -177,7 +177,11 @@ class CustomerOrderDetailController
 
   bool get _isTerminalOrder {
     final status = state.detail?.status;
-    return status == OrderStatus.completed || status == OrderStatus.cancelled;
+    if (status == OrderStatus.completed) return true;
+    if (status == OrderStatus.cancelled) {
+      return state.detail?.exceptions?.cancelledForLateTailor != true;
+    }
+    return false;
   }
 
   bool get _shouldPollTracking {
@@ -189,7 +193,8 @@ class CustomerOrderDetailController
         OrderStatus.tryFromApi(tracking?.orderStatus) ?? state.detail?.status;
     return effectiveStatus == OrderStatus.materialPickup ||
         effectiveStatus == OrderStatus.readyForPickup ||
-        effectiveStatus == OrderStatus.outForDelivery;
+        effectiveStatus == OrderStatus.outForDelivery ||
+        effectiveStatus == OrderStatus.rework;
   }
 
   Future<void> load({bool silent = false}) async {
@@ -432,6 +437,86 @@ class CustomerOrderDetailController
       );
       if (_disposed || !mounted) return;
       state = state.copyWith(isSubmittingAction: false);
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> answerExtension({required bool accept}) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final updated = await _repository.answerExtension(
+        orderId: orderId,
+        accept: accept,
+      );
+      if (_disposed || !mounted) return;
+      state = state.copyWith(
+        detail: state.detail?.withTimeline(updated),
+        timeline: updated,
+        isSubmittingAction: false,
+      );
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<OrderTracking> rescheduleTrip({DateTime? startAtUtc}) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final tracking = await _repository.rescheduleTrip(
+        orderId: orderId,
+        startAtUtc: startAtUtc,
+      );
+      if (_disposed || !mounted) return tracking;
+      state = state.copyWith(
+        tracking: tracking,
+        isSubmittingAction: false,
+      );
+      _syncTrackingTimer();
+      return tracking;
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<OrderClaimResult> fileClaim(OrderClaimRequest request) async {
+    state = state.copyWith(isSubmittingAction: true);
+    try {
+      final result = await _repository.fileClaim(
+        orderId: orderId,
+        request: request,
+      );
+      if (_disposed || !mounted) return result;
+      state = state.copyWith(isSubmittingAction: false);
+      await load(silent: true);
+      return result;
+    } on ConflictFailure {
+      if (!_disposed && mounted) {
+        state = state.copyWith(isSubmittingAction: false);
+        await load(silent: true);
+      }
+      rethrow;
     } catch (_) {
       if (!_disposed && mounted) {
         state = state.copyWith(isSubmittingAction: false);

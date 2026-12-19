@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../../shared/api/money';
 import { errorText, formatDate, formatMinor, PURPOSE_LABELS, statusChipClass } from './format';
 import { Pager, ReasonAction, useDebouncedValue } from './shared';
+import { TailorDebtPanel } from './TailorDebtPanel';
 
 const PAGE_SIZE = 20;
 
@@ -217,7 +219,10 @@ function PayoutPanel({
         <dd className="tf-mono">{payout.payoutId}</dd>
         <dt>Payee</dt>
         <dd>
-          {payout.kind} <span className="tf-mono">{payout.userId}</span>
+          {payout.kind}{' '}
+          <Link className="tf-table-link tf-mono" to={`/users?user=${encodeURIComponent(payout.userId)}`}>
+            {payout.userId}
+          </Link>
         </dd>
         <dt>For</dt>
         <dd>{PURPOSE_LABELS[payout.purpose] ?? payout.purpose}</dd>
@@ -285,6 +290,8 @@ function PayoutPanel({
       {(payout.status === 'Sending' || payout.status === 'Sent' || payout.status === 'Paid') && (
         <p className="tf-muted">This payout is already with the bank, so it can't be held.</p>
       )}
+
+      {payout.kind === 'Tailor' && <TailorDebtPanel tailorUserId={payout.userId} />}
     </aside>
   );
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/repositories/rider_repository.dart';
 import 'rider_profile_provider.dart';
@@ -369,6 +370,69 @@ class RiderTripDetailController extends StateNotifier<RiderTripDetailState> {
       if (!mounted) return;
       state = state.copyWith(isSubmitting: false);
       await load(silent: true);
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<RiderTrip> reportCustomerUnavailable({
+    required double latitude,
+    required double longitude,
+    String? note,
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final updated = await _repository.reportCustomerUnavailable(
+        tripId: tripId,
+        latitude: latitude,
+        longitude: longitude,
+        note: note,
+      );
+      if (!mounted) return updated;
+      state = state.copyWith(
+        trip: updated,
+        isSubmitting: false,
+        clearError: true,
+      );
+      return updated;
+    } on ConflictFailure {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+        await load(silent: true);
+      }
+      rethrow;
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<OrderClaimResult> fileClaim(OrderClaimRequest request) async {
+    final orderId = state.trip?.orderId;
+    if (orderId == null || orderId.isEmpty) {
+      throw const ValidationFailure('Order details are not loaded yet.');
+    }
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final result = await _repository.fileClaim(
+        orderId: orderId,
+        request: request,
+      );
+      if (!mounted) return result;
+      state = state.copyWith(isSubmitting: false);
+      await load(silent: true);
+      return result;
+    } on ConflictFailure {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+        await load(silent: true);
+      }
+      rethrow;
     } catch (_) {
       if (mounted) {
         state = state.copyWith(isSubmitting: false);

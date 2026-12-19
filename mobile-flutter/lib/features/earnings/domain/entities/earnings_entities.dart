@@ -195,3 +195,57 @@ class FabricInvoicePage {
 
   bool get hasMore => page * pageSize < total;
 }
+
+/// Kind of entry in a tailor's debt ledger (`TailorDebt` in `contracts/openapi.yaml`).
+enum TailorDebtKind {
+  tailorCharged('TailorCharged', 'Charged'),
+  debtRecovered('DebtRecovered', 'Recovered from payout'),
+  debtWaived('DebtWaived', 'Waived'),
+  unknown('Unknown', 'Adjustment');
+
+  final String apiValue;
+  final String label;
+  const TailorDebtKind(this.apiValue, this.label);
+
+  static TailorDebtKind fromApi(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final value in values) {
+      if (value != TailorDebtKind.unknown &&
+          value.apiValue.toLowerCase() == normalized) {
+        return value;
+      }
+    }
+    return TailorDebtKind.unknown;
+  }
+}
+
+class TailorDebtEntry {
+  final TailorDebtKind kind;
+  final String? orderId;
+  final int amountMinor;
+  final String description;
+  final DateTime atUtc;
+
+  const TailorDebtEntry({
+    required this.kind,
+    this.orderId,
+    required this.amountMinor,
+    required this.description,
+    required this.atUtc,
+  });
+}
+
+/// Tailor's current balance owed to TailorFit (`GET /api/payouts/me/owed`).
+class TailorDebt {
+  final String tailorUserId;
+  final int owedMinor;
+  final String currency;
+  final List<TailorDebtEntry> entries;
+
+  const TailorDebt({
+    required this.tailorUserId,
+    required this.owedMinor,
+    required this.currency,
+    required this.entries,
+  });
+}
