@@ -8,7 +8,7 @@ Under the **Nigeria Data Protection Act (NDPA)**, full-body scan photographs are
    - *Implemented (T41):* `ScanPhotoRetentionSweep` runs every 5 minutes with the stale-scan sweep and deletes the front and side photos of every Completed or Failed scan, then records `PhotosDeletedAtUtc`. Photos therefore live minutes after a scan finishes. Keep the 24-hour R2 lifecycle rule as a backstop for anything the sweep misses (for example a scan that never finished uploading).
 3. **Strict Access Control:** Raw upload objects in R2 must remain **private** (no public bucket listing). Access only via short-lived (15-minute) pre-signed URLs. Tailors only receive numeric measurements — never raw customer photos.
 4. **Right to Erasure:** Provide a "Delete My Scan Data" button in the Customer Profile screen that purges `ScanJobs` and associated R2 objects.
-   - *Open:* numeric measurement sets (`MeasurementSets`, `MeasurementVersions`, including versions copied from scans) are not erased by `DELETE /api/scans/me`. Versions may be attached to orders, so erasing them needs an order-aware rule. The T41 review moved this into the account deletion task (see "Retention schedule" below).
+   - Numeric measurement sets (`MeasurementSets`, `MeasurementVersions`) are not erased by `DELETE /api/scans/me`, because a tailor may be working from them. They are erased with the account (T41b); an ended order that used one then simply shows no measurements.
 
 ## Tailor KYC documents
 
@@ -38,7 +38,7 @@ TailorFit collects due diligence details to protect customers and the business (
 - **Next of kin:** name, relationship, phone number and address. One per user; saving again replaces it.
 - **Guarantors:** name, phone, optional email, address, occupation, relationship to the user, ID type and ID number. Admins record the investigation: whether contact, ID and address were checked, notes, who decided and when.
 - **Who sees it:** the user sees their own entries with ID numbers masked to the last 4 characters. Admins see everything. Tailors, customers and riders never see each other's due diligence data.
-- **Retention:** a guarantor the user removes is kept, marked removed, so earlier investigations can be checked; removed guarantors and next of kin are deleted with the account. TailorFit has no account deletion yet, so "deleted with the account" can't happen today; the T41 review proposes a retention period after closure for Precious to decide (see "Retention schedule").
+- **Retention:** a guarantor the user removes is kept, marked removed, so earlier investigations can be checked; guarantors and next of kin are kept for 2 years after the account is deleted, then permanently deleted by the account deletion sweep (T41b, see "Account deletion").
 - **Blacklist:** admins can blacklist an email, phone number, ID number, app device id or bank account with a reason and evidence. Matching accounts can't sign up, sign in, renew sessions or pass tailor KYC (403), and matching people can't be guarantors. Lifting an entry keeps it with who lifted it and why. Blacklisting is a decision about a person, so the reason must be specific and the user can contest it through support.
 
 ## Fabric photos and design ideas (T38)
@@ -54,16 +54,28 @@ A customer's fabric photo and the AI concept images drawn from it (FLUX.1 [schne
 | Data | Where | Kept for | How it is deleted |
 |---|---|---|---|
 | Raw body-scan photos | R2 `uploads/` | Until the scan finishes (minutes) | `ScanPhotoRetentionSweep` every 5 minutes; R2 lifecycle rule (24 h) as backstop |
-| Scan records and numeric measurements | `ScanJobs`, `MeasurementSets` | While the account is open | `DELETE /api/scans/me` erases scans; measurement sets need the account deletion task (open) |
+| Scan records and numeric measurements | `ScanJobs`, `MeasurementSets` | While the account is open | `DELETE /api/scans/me` erases scans; everything is erased with the account |
 | Fabric photos and AI concepts of unused design ideas | R2 `design-ideas/`, `DesignIdeas` | 30 days | `DesignIdeaRetentionSweep` hourly |
-| Fabric photos and concepts on orders and custom requests | R2 `design-ideas/` | With the order or request | Open: follows the order retention decision below |
+| Fabric photos and concepts on orders and custom requests | R2 `design-ideas/` | Until the account is deleted | Erased with the account |
 | Security events (sign-ins, IP, country, device location) | `SecurityEvents` | 12 months | Daily account-security sweep |
 | Sign-in codes | `LoginChallenges` | 1 day after expiry | Daily account-security sweep |
-| Known devices | `KnownDevices` | While the account is open | Removed by the user; open: delete with the account |
+| Known devices | `KnownDevices` | While the account is open | Removed by the user; deleted with the account |
 | Rider live location | Redis GEO set | Only while the rider is online | Removed when the rider goes offline or the presence sweep takes them offline; no history is stored |
-| Guarantors and next of kin | `Guarantors`, `NextOfKin` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Restricted to admins; permanently deleted when the 2 years end. Needs account deletion (T41b) |
-| Tailor and rider KYC documents and identity checks | R2 `kyc/`, rider documents | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Removed by the user while Draft or Rejected; restricted to admins after closure and permanently deleted when the 2 years end. Needs account deletion (T41b) |
+| Guarantors and next of kin | `Guarantors`, `NextOfKin` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Restricted to admins; permanently deleted by `AccountDeletionSweep` when the 2 years end |
+| Tailor and rider KYC documents and identity checks | R2 `kyc/`, rider documents | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Removed by the user while Draft or Rejected; restricted to admins after closure; `AccountDeletionSweep` deletes the files and records (and blanks the rider's plate and licence numbers) when the 2 years end |
+| Payout bank accounts | `PayoutAccounts` | While the account is open, then 2 years after deletion | `AccountDeletionSweep` keeps only the bank and the last four digits |
 | Handover photos | R2 `handovers/` | 90 days after the order is Completed or Cancelled (decided 19 Dec 2026) | `HandoverPhotoRetentionSweep` daily (`HANDOVER_PHOTO_SWEEP_HOURS`). Kept while the order is running or Disputed, has an open support ticket, or has an unpaid fabric damage invoice. The handover record stays as custody history |
-| Orders, payments, ledger | Database | As long as the law requires (period to confirm with an accountant) | Account deletion never removes transaction history, reconciliation, refunds or disputes; the person's name and contact details on them are restricted or anonymised instead (decided 19 Dec 2026) |
+| Orders, payments, ledger | Database | As long as the law requires (period to confirm with an accountant) | Account deletion never removes transaction history, reconciliation, refunds or disputes (decided 19 Dec 2026); the customer's street address, phone, directions, map pin and notes on their orders are removed, trip pins are rounded to about 1 km, and the account name and email are anonymised |
 
-The rows that depend on account closure need an account deletion flow, which TailorFit doesn't have yet. Precious made it the next security task (T41b): users request deletion in the app with confirmation and security checks, deletion and retention run automatically, and the Privacy Policy is updated to say what is collected, why, for how long, and when deletion may be delayed or restricted.
+## Account deletion (T41b)
+
+Users delete their own account in the app (Profile > Privacy & Data > Delete my account; `POST /api/users/me/deletion`). Admin accounts can't be deleted this way.
+
+- **Checks:** the account password and the word DELETE; the request shares the sign-in rate limit, is recorded as a `DeletionRequested` security event, and is pushed and emailed with a "cancel and change your password if this wasn't you" line.
+- **Cooling-off:** the account is erased `ACCOUNT_DELETION_COOLING_OFF_DAYS` (14) after the request. The user stays signed in and can cancel (`DELETE /api/users/me/deletion`). The terms gate never blocks these endpoints.
+- **What must finish first:** orders in progress (as customer or tailor), a trip under way, an unpaid fabric damage invoice, payouts or refunds not yet in the bank, a Premium plan that still renews, an open support ticket. They block the request, and the sweep waits for any that appear during the cooling-off period.
+- **Automatic erasure:** `AccountDeletionSweep` runs daily (`ACCOUNT_DELETION_SWEEP_HOURS`, 24). Each module implements `IAccountErasure` (Identity contracts) with its blockers, its erasure and its purge after retention; every step is safe to repeat, and a failure is retried on the next run. After the modules, Identity deletes sessions, reset tokens, sign-in codes, devices and security events, withdraws consents (the records stay as proof), and anonymises the user (`deleted-<id>@deleted.tailorfit.invalid`, "Deleted user", no phone, an unusable password). The real email address can sign up again. A goodbye email goes to the old address.
+- **Erased:** notifications, push tokens and pop-up answers; scans, scan photos, measurement sets and reminders; design ideas with their files; customer order addresses, phones, pins and notes; custom request descriptions and photos (open requests are closed); trip pins rounded and handover pins cleared; the handover PIN setting; a tailor's shop details and portfolio photos (the profile stops being Verified and every design is archived); a rider is taken offline and stops being Verified.
+- **Kept:** orders, payments, refunds, payouts, ledger, invoices, subscriptions, support tickets and audit entries, linked only to the anonymised account; design records and their photos, so past orders still show what was made; scan allowance counters (no personal data); blacklist entries (fraud prevention, not tied to the account).
+- **Purged 2 years after deletion:** tailor KYC documents, rider documents, plate and licence numbers, guarantors, next of kin, and payout bank details down to the bank and last four digits.
+- **Not yet covered:** a 3D avatar URL returned by the scan worker lives with the provider, not in TailorFit storage; the scan record that points to it is deleted. Backups are overwritten within 30 days.
