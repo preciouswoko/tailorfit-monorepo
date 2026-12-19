@@ -64,6 +64,7 @@ internal sealed class LegHandoverConfiguration : IEntityTypeConfiguration<LegHan
         builder.Property(h => h.Stage).HasConversion<string>().HasMaxLength(16);
         builder.Property(h => h.RiderUserId).HasMaxLength(64);
         builder.Property(h => h.PhotoObjectKey).HasMaxLength(200);
+        builder.HasIndex(h => h.RecordedAtUtc).HasFilter("\"PhotoObjectKey\" IS NOT NULL").HasDatabaseName("IX_DeliveryLegHandovers_Photos");
         // One proof per handover: a second one for the same stage is refused by the database too.
         builder.HasIndex(h => new { h.LegId, h.Stage }).IsUnique();
     }
@@ -226,4 +227,34 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
             return false;
         }
     }
+}
+
+/// <summary>Handovers that still have a photo, with the order they belong to, for the retention sweep.</summary>
+internal sealed class HandoverPhotoStore(TailorFitDbContext db) : IHandoverPhotoStore
+{
+    public async Task<IReadOnlyList<HandoverPhoto>> ListAsync(
+        DateTimeOffset recordedBefore, HandoverPhotoCursor? after, int limit, CancellationToken ct = default)
+    {
+        var query =
+            from h in db.Set<LegHandover>().AsNoTracking()
+            join l in db.Set<DeliveryLeg>().AsNoTracking() on h.LegId equals l.Id
+            where h.PhotoObjectKey != null && h.RecordedAtUtc < recordedBefore
+            select new { h.Id, l.OrderId, h.PhotoObjectKey, h.RecordedAtUtc };
+        if (after is { } cursor)
+            query = query.Where(x => x.RecordedAtUtc > cursor.RecordedAtUtc
+                || (x.RecordedAtUtc == cursor.RecordedAtUtc && string.Compare(x.Id, cursor.HandoverId) > 0));
+
+        return await query
+            .OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.Id)
+            .Take(limit)
+            .Select(x => new HandoverPhoto(x.Id, x.OrderId, x.PhotoObjectKey!, x.RecordedAtUtc))
+            .ToListAsync(ct);
+    }
+
+    public Task MarkDeletedAsync(IReadOnlyCollection<string> handoverIds, DateTimeOffset now, CancellationToken ct = default) =>
+        db.Set<LegHandover>()
+            .Where(h => handoverIds.Contains(h.Id))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(h => h.PhotoObjectKey, (string?)null)
+                .SetProperty(h => h.PhotoDeletedAtUtc, now), ct);
 }

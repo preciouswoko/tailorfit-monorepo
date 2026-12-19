@@ -633,6 +633,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<double?>("Longitude")
                         .HasColumnType("double precision");
 
+                    b.Property<DateTimeOffset?>("PhotoDeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PhotoObjectKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -651,6 +654,10 @@ namespace TailorFit.Api.Migrations
                         .HasColumnType("character varying(16)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RecordedAtUtc")
+                        .HasDatabaseName("IX_DeliveryLegHandovers_Photos")
+                        .HasFilter("\"PhotoObjectKey\" IS NOT NULL");
 
                     b.HasIndex("LegId", "Stage")
                         .IsUnique();

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Support.Application;
 using TailorFit.Modules.Support.Contracts;
 using TailorFit.Modules.Support.Infrastructure.Persistence;
@@ -12,6 +13,7 @@ public static class SupportModule
         services.AddScoped<TicketRepository>();
         services.AddScoped<ITicketRepository>(sp => sp.GetRequiredService<TicketRepository>());
         services.AddScoped<ISupportStats>(sp => sp.GetRequiredService<TicketRepository>());
+        services.AddScoped<IHandoverPhotoHold, OpenTicketHandoverPhotoHold>();
         services.AddScoped<ListTickets>();
         services.AddScoped<OpenTicket>();
         services.AddScoped<ISupportDesk, SupportDesk>();

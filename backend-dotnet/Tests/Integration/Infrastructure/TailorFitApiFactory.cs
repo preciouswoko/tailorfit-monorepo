@@ -62,6 +62,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("DISPATCH_SWEEP_SECONDS", "0");
         // Retention tests run the design idea sweep themselves with a chosen clock.
         builder.UseSetting("DESIGN_IDEA_SWEEP_MINUTES", "0");
+        builder.UseSetting("HANDOVER_PHOTO_SWEEP_HOURS", "0");
         // Payout tests run the payout sweep themselves; new bank accounts can be paid at once (the hold is unit-tested).
         builder.UseSetting("PAYOUT_SWEEP_SECONDS", "0");
         builder.UseSetting("PAYOUT_NEW_ACCOUNT_HOLD_HOURS", "0");
