@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: TailorFit
+    orgId: 1
+    folder: TailorFit
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /otel-lgtm/tailorfit-dashboards

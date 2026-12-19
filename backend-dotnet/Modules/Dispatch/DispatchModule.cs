@@ -14,6 +14,8 @@ public static class DispatchModule
 {
     public static IServiceCollection AddDispatchModule(this IServiceCollection services)
     {
+        services.AddMetrics();
+        services.TryAddSingleton<TailorFit.BuildingBlocks.Application.TailorFitMetrics>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IDeliveryLegRepository, DeliveryLegRepository>();
         services.AddScoped<RiderMatcher>();

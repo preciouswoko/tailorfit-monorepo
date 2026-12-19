@@ -43,6 +43,9 @@ public interface IDeliveryLegRepository
     /// <summary>Distinct order ids that currently have an open trip (Searching, Offered or Assigned), oldest first.</summary>
     Task<IReadOnlyList<string>> ListOpenOrderIdsAsync(int limit, int skip = 0, CancellationToken ct = default);
 
+    /// <summary>Count of trips actively waiting for a rider now (excluding trips awaiting customer or scheduled for later).</summary>
+    Task<int> CountUnassignedAsync(DateTimeOffset now, CancellationToken ct = default) => Task.FromResult(0);
+
     void Add(DeliveryLeg leg);
 
     /// <summary>Saves, or returns false when another request changed the trip, or planned the same trip, first.</summary>

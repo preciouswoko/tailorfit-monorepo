@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -25,6 +26,9 @@ from body_measurement_estimator import (
     BodyScanDetectionError,
     MediaPipeBodyAnalyzer,
 )
+from scan_logging import get_scan_logger, log_scan_event
+
+LOGGER = get_scan_logger()
 
 SCAN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MAX_IMAGE_BYTES = 15 * 1024 * 1024  # 15 MB per photo
@@ -298,6 +302,7 @@ def deliver_callback(
     post_fn: Optional[Callable[[str, str, dict], int]] = None,
     max_attempts: int = 3,
     sleep_fn: Callable[[float], None] = time.sleep,
+    traceparent: Optional[str] = None,
 ) -> int:
     """Signs and POSTs a scan callback with retries on transient 5xx/network errors."""
     raw_body = json.dumps(payload, separators=(",", ":"))
@@ -311,6 +316,8 @@ def deliver_callback(
             "X-TailorFit-Timestamp": ts,
             "X-TailorFit-Signature": sign_payload(ts, raw_body, hmac_secret),
         }
+        if traceparent and traceparent.strip():
+            headers["traceparent"] = traceparent.strip()
         try:
             if post_fn is not None:
                 status = post_fn(callback_url, raw_body, headers)
@@ -345,18 +352,54 @@ def _execute_scan_request(
     *,
     post_fn: Optional[Callable[[str, str, dict], int]] = None,
     estimator_fn: Optional[Callable[[ScanDispatchRequest], dict]] = None,
+    traceparent: Optional[str] = None,
+    logger: Optional[logging.Logger] = None,
 ) -> dict:
+    log = logger or LOGGER
+    started = time.monotonic()
+    log_scan_event(log, logging.INFO, "Scan job started", scan_id=req.scan_id, traceparent=traceparent)
+
     run_estimator = estimator_fn or estimate_from_photos
+    error_type: Optional[str] = None
     try:
         payload = run_estimator(req)
     except BodyScanDetectionError as exc:
+        error_type = type(exc).__name__
         payload = build_failure_payload(req, str(exc))
-    except Exception:
+    except Exception as exc:
+        error_type = type(exc).__name__
         payload = build_failure_payload(
             req,
             "Body scan processing failed. Please retake your photos and try again.",
         )
-    deliver_callback(req.callback_url, payload, hmac_secret, post_fn=post_fn)
+
+    deliver_callback(
+        req.callback_url,
+        payload,
+        hmac_secret,
+        post_fn=post_fn,
+        traceparent=traceparent,
+    )
+
+    duration_ms = (time.monotonic() - started) * 1000.0
+    if payload.get("status") == "Failed":
+        outcome = "failed"
+    elif payload.get("retakeRecommended") is True:
+        outcome = "retake_suggested"
+    else:
+        outcome = "completed"
+
+    log_scan_event(
+        log,
+        logging.WARNING if outcome == "failed" else logging.INFO,
+        "Scan job finished",
+        scan_id=req.scan_id,
+        traceparent=traceparent,
+        method=payload.get("method"),
+        duration_ms=duration_ms,
+        outcome=outcome,
+        error_type=error_type,
+    )
     return payload
 
 
@@ -382,7 +425,7 @@ if modal is not None:
         .run_commands(
             f"mkdir -p /models && curl -fsSL '{POSE_MODEL_URL}' -o '{DEFAULT_POSE_MODEL_PATH}'"
         )
-        .add_local_python_source("body_measurement_estimator")
+        .add_local_python_source("body_measurement_estimator", "scan_logging")
     )
 
     @app.function(
@@ -392,12 +435,12 @@ if modal is not None:
         timeout=300,
         secrets=[modal.Secret.from_name("tailorfit-secrets")],
     )
-    def run_scan_job(req_data: dict) -> dict:
+    def run_scan_job(req_data: dict, traceparent: Optional[str] = None) -> dict:
         hmac_secret = os.environ.get("MODAL_WEBHOOK_HMAC_SECRET", "")
         if not hmac_secret:
             raise RuntimeError("MODAL_WEBHOOK_HMAC_SECRET not set")
         req = ScanDispatchRequest(**req_data)
-        return _execute_scan_request(req, hmac_secret)
+        return _execute_scan_request(req, hmac_secret, traceparent=traceparent)
 
     @app.function(
         image=image,
@@ -406,7 +449,11 @@ if modal is not None:
         secrets=[modal.Secret.from_name("tailorfit-secrets")],
     )
     @modal.fastapi_endpoint(method="POST")
-    def process_scan(req: ScanDispatchRequest, authorization: Optional[str] = Header(None)):
+    def process_scan(
+        req: ScanDispatchRequest,
+        authorization: Optional[str] = Header(None),
+        traceparent: Optional[str] = Header(None),
+    ):
         from fastapi import HTTPException
         from fastapi.responses import JSONResponse
 
@@ -431,5 +478,5 @@ if modal is not None:
             raise HTTPException(status_code=400, detail=str(exc))
 
         req_data = req.model_dump() if hasattr(req, "model_dump") else req.__dict__
-        run_scan_job.spawn(req_data)
+        run_scan_job.spawn(req_data, traceparent)
         return JSONResponse(status_code=202, content={"scanId": req.scan_id, "status": "Accepted"})

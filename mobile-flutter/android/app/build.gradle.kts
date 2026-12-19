@@ -8,6 +8,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Apply Firebase Google Services and Crashlytics only when google-services.json is present
+// so CI and local builds without Firebase credentials succeed unchanged.
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+
 val dartEnvironmentVariables = mutableMapOf<String, String>()
 if (project.hasProperty("dart-defines")) {
     val rawDefines = project.property("dart-defines").toString()
@@ -85,6 +93,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasGoogleServices) {
+                configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                    mappingFileUploadEnabled = true
+                }
+            }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             } else if (requireReleaseSigning) {

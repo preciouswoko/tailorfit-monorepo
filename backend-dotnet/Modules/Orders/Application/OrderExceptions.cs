@@ -72,7 +72,12 @@ public sealed class AnswerCompletionExtension(IOrderRepository orders, INotifica
 /// Runs hourly (T29): an order still being made a day after its final agreed date is marked late, once. The tailor is
 /// told to finish, the customer that they may now cancel with a full refund, and admins to keep an eye on it.
 /// </summary>
-public sealed class LateOrderSweep(IOrderRepository orders, IOrderQueries queries, INotificationPublisher notifications, ILogger<LateOrderSweep> logger)
+public sealed class LateOrderSweep(
+    IOrderRepository orders,
+    IOrderQueries queries,
+    INotificationPublisher notifications,
+    ILogger<LateOrderSweep> logger,
+    TailorFitMetrics? metrics = null)
 {
     private const int BatchSize = 100;
     private const int MaxPasses = 20;
@@ -89,9 +94,14 @@ public sealed class LateOrderSweep(IOrderRepository orders, IOrderQueries querie
             if (ids.Count == 0) break;
             foreach (var id in ids)
             {
+                using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = id });
                 try
                 {
-                    if (await MarkAsync(id, now, ct)) marked++;
+                    if (await MarkAsync(id, now, ct))
+                    {
+                        marked++;
+                        metrics?.RecordOrderLate();
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

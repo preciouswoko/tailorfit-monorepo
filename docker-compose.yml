@@ -26,11 +26,25 @@ services:
     environment:
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tailorfit};Username=${POSTGRES_USER:-tailorfit};Password=${POSTGRES_PASSWORD:-change_me_strong_password}
       REDIS_URL: redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    # When started with `docker compose --profile monitoring up`, `lgtm` is on the compose network
+    # so API telemetry routes there automatically; plain `docker compose up` leaves OTLP unset.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$OTEL_EXPORTER_OTLP_ENDPOINT" ] && getent hosts lgtm >/dev/null 2>&1; then
+          export OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317
+        fi
+        exec dotnet TailorFit.Api.dll
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      lgtm:
+        condition: service_started
+        required: false
 
   web:
     build:
@@ -65,8 +79,23 @@ services:
       timeout: 5s
       retries: 5
 
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./ops/monitoring/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/tailorfit.yaml:ro
+      - ./ops/monitoring/dashboards:/otel-lgtm/tailorfit-dashboards:ro
+      - ./ops/monitoring/alerts.yaml:/otel-lgtm/tailorfit-alerts.yaml:ro
+      - lgtm_data:/data
+
 volumes:
   pg_data:
   redis_data:
   caddy_data:
   caddy_config:
+  lgtm_data:

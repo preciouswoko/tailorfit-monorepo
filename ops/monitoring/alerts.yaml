@@ -1,0 +1,76 @@
+groups:
+  - name: tailorfit.operations
+    interval: 30s
+    rules:
+      - alert: PaymentFailuresHigh
+        expr: |
+          sum(increase(tailorfit_payments_failed_total{stage=~"initialise|verify|webhook_signature"}[15m])) > 3
+        for: 0m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "High payment failure rate (>3 in 15m)"
+          description: "More than 3 TailorFit payment initialise, verify, or webhook_signature failures occurred in the last 15 minutes."
+
+      - alert: PayoutTransferFailed
+        expr: |
+          sum(increase(tailorfit_payments_failed_total{stage=~"payout_transfer|refund"}[5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "Payout transfer or refund failed"
+          description: "At least one Paystack payout transfer or customer refund failed. Money may be stuck in escrow or clearing."
+
+      - alert: DispatchSlow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(tailorfit_dispatch_assignment_duration_seconds_bucket[15m]))
+          ) > 5
+        for: 0m
+        labels:
+          severity: warning
+          team: dispatch
+        annotations:
+          summary: "Rider dispatch p95 assignment time exceeds 5s"
+          description: "The 95th percentile time from trip creation to rider acceptance over the last 15 minutes is above the 5-second target."
+
+      - alert: TripsUnassigned
+        expr: |
+          max(tailorfit_dispatch_unassigned) > 0
+        for: 10m
+        labels:
+          severity: warning
+          team: dispatch
+        annotations:
+          summary: "Delivery trips unassigned for over 10 minutes"
+          description: "One or more trips have remained unassigned (searching for a rider) continuously for 10 minutes."
+
+      - alert: ApiErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[10m]))
+            /
+            clamp_min(sum(rate(http_server_request_duration_seconds_count[10m])), 1e-9)
+          ) > 0.02
+        for: 0m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "API 5xx error rate above 2% over 10 minutes"
+          description: "More than 2% of TailorFit API requests returned 5xx responses over the last 10 minutes."
+
+      - alert: ScansFailing
+        expr: |
+          sum(increase(tailorfit_scans_failed_total[30m])) > 5
+        for: 0m
+        labels:
+          severity: warning
+          team: ai
+        annotations:
+          summary: "Body scan failures elevated (>5 in 30m)"
+          description: "More than 5 body scans failed or timed out in the last 30 minutes."

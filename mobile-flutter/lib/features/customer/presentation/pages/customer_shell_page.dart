@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/observability/debug_crash_diagnostics_tile.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
@@ -281,6 +282,7 @@ class _CustomerProfileFooter extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         const ScanPrivacyControlsCard(),
+        const DebugCrashDiagnosticsTile(),
       ],
     );
   }

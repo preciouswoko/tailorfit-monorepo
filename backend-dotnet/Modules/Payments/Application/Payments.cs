@@ -16,7 +16,7 @@ internal static class PaymentMapper
 
 /// <summary>The customer on an accepted order starts a hosted checkout for the order's price.</summary>
 public sealed class StartOrderPayment(
-    IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock)
+    IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock, TailorFitMetrics? metrics = null)
 {
     public async Task<Result<PaymentCheckoutResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default)
     {
@@ -35,11 +35,16 @@ public sealed class StartOrderPayment(
             order.OrderId, customerUserId, provider.Name, order.TotalMinor, order.Currency, clock.GetUtcNow(), order.TaxMinor, order.TaxAccount);
         var checkout = await provider.StartCheckoutAsync(
             new ProviderCheckoutRequest(payment.Reference, contact.Email, payment.AmountMinor, payment.Currency, payment.OrderId), ct);
-        if (checkout is null) return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
+        if (checkout is null)
+        {
+            metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Initialise);
+            return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
+        }
 
         payment.CheckoutReady(checkout.AuthorizationUrl);
         payments.Add(payment);
         if (!await payments.TrySaveChangesAsync(ct)) return Error.Conflict("Try again.");
+        metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.Initialise);
         return new PaymentCheckoutResponse(
             payment.Id, payment.Reference, payment.Provider, checkout.AuthorizationUrl, checkout.AccessCode, payment.AmountMinor, payment.Currency,
             payment.TaxMinor);
@@ -58,21 +63,33 @@ public sealed class SettlePayment(
     INotificationPublisher notifications,
     OrderEscrow escrow,
     TimeProvider clock,
-    ILogger<SettlePayment> logger)
+    ILogger<SettlePayment> logger,
+    TailorFitMetrics? metrics = null)
 {
     public async Task<Result<Payment>> HandleAsync(string reference, CancellationToken ct = default)
     {
         var payment = await payments.FindByReferenceAsync(reference, ct);
         if (payment is null) return Error.NotFound();
 
+        using var logScope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["orderId"] = payment.OrderId,
+            ["paymentReference"] = payment.Reference
+        });
+
         if (payment.Status == PaymentStatus.Pending)
         {
             var transaction = await provider.VerifyAsync(reference, ct);
-            if (transaction is null || transaction.IsNotFound) return Error.Unavailable("Couldn't confirm the payment with the provider.");
+            if (transaction is null || transaction.IsNotFound)
+            {
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Verify);
+                return Error.Unavailable("Couldn't confirm the payment with the provider.");
+            }
 
             if (transaction.Succeeded && (transaction.AmountMinor != payment.AmountMinor || transaction.Currency != payment.Currency))
             {
                 payment.MarkFailed($"Provider reported {transaction.AmountMinor} {transaction.Currency}, expected {payment.AmountMinor} {payment.Currency}.");
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Verify);
                 logger.LogWarning("Payment {PaymentId} amount mismatch: {Reason}", payment.Id, payment.FailureReason);
                 await payments.TrySaveChangesAsync(ct);
                 await notifications.NotifyRoleAsync(
@@ -83,6 +100,7 @@ public sealed class SettlePayment(
             if (transaction.Failed)
             {
                 payment.MarkFailed($"The provider reported the payment as {transaction.Status}.");
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Verify);
                 await payments.TrySaveChangesAsync(ct);
                 return payment;
             }
@@ -96,6 +114,10 @@ public sealed class SettlePayment(
                 // Another settlement of the same reference won the race; carry on from what it saved.
                 payment = await payments.FindByReferenceAsync(reference, ct);
                 if (payment is null || payment.Status != PaymentStatus.Succeeded) return Error.Conflict("Try again.");
+            }
+            else
+            {
+                metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.Verify);
             }
         }
 
@@ -155,12 +177,18 @@ public sealed class HandlePaymentWebhook(
     RefundSender refunds,
     SettlePremiumCharge premiumCharges,
     SyncPremiumSubscription premiumSync,
-    ILogger<HandlePaymentWebhook> logger)
+    ILogger<HandlePaymentWebhook> logger,
+    TailorFitMetrics? metrics = null)
 {
     public async Task<Result<bool>> HandleAsync(byte[] rawBody, string? signature, CancellationToken ct = default)
     {
         if (!provider.IsConfigured) return Error.Unavailable();
-        if (!provider.IsValidWebhook(rawBody, signature)) return Error.Unauthorized();
+        if (!provider.IsValidWebhook(rawBody, signature))
+        {
+            metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.WebhookSignature);
+            return Error.Unauthorized();
+        }
+        metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.WebhookSignature);
 
         var webhook = provider.ReadWebhook(rawBody);
         if (webhook is null) return Error.Validation("Unreadable event.");

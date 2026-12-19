@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Domain;
@@ -420,7 +421,8 @@ public sealed class DispatchSweep(
     OrderDispatchListener listener,
     HandoverFollowUp handovers,
     IOrderWorkflow orders,
-    ILogger<DispatchSweep> logger)
+    ILogger<DispatchSweep> logger,
+    TailorFitMetrics? metrics = null)
 {
     private const int BatchSize = 100;
 
@@ -430,7 +432,12 @@ public sealed class DispatchSweep(
         {
             var leg = await legs.FindAsync(legId, ct);
             if (leg is null) continue;
-            if (leg.ExpirePendingOffer(now) && !await legs.TrySaveChangesAsync(ct)) continue;
+            using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = leg.OrderId, ["tripId"] = leg.Id });
+            if (leg.ExpirePendingOffer(now))
+            {
+                if (!await legs.TrySaveChangesAsync(ct)) continue;
+                metrics?.RecordDispatchOfferExpired();
+            }
             await dispatcher.TryOfferAsync(leg, now, ct: ct);
         }
 
@@ -440,6 +447,7 @@ public sealed class DispatchSweep(
             if (awaiting.Count == 0) break;
             foreach (var orderId in awaiting)
             {
+                using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = orderId });
                 try
                 {
                     await listener.PlanAsync(orderId, ct);
@@ -454,6 +462,7 @@ public sealed class DispatchSweep(
 
         foreach (var leg in await legs.ListOrderMovesDueAsync(BatchSize, ct))
         {
+            using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = leg.OrderId, ["tripId"] = leg.Id });
             try
             {
                 await handovers.ApplyAsync(leg, ct);
@@ -470,6 +479,7 @@ public sealed class DispatchSweep(
             if (openOrderIds.Count == 0) break;
             foreach (var orderId in openOrderIds)
             {
+                using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = orderId });
                 try
                 {
                     await listener.ReconcileOrderAsync(orderId, ct);
@@ -481,5 +491,7 @@ public sealed class DispatchSweep(
             }
             if (openOrderIds.Count < BatchSize) break;
         }
+
+        metrics?.SetUnassignedTrips(await legs.CountUnassignedAsync(now, ct));
     }
 }

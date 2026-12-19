@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../constants/api_paths.dart';
+import '../observability/api_error_crash_interceptor.dart';
+import '../observability/observability_providers.dart';
 import '../storage/device_id_provider.dart';
 import '../storage/token_storage.dart';
 import 'auth_interceptor.dart';
@@ -100,6 +102,8 @@ final apiClientProvider = Provider<Dio>((ref) {
       },
     ),
   );
+
+  dio.interceptors.add(ApiErrorCrashInterceptor(ref.watch(crashReporterProvider)));
 
   return dio;
 });
