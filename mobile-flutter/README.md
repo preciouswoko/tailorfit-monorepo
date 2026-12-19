@@ -23,9 +23,24 @@ debug builds, for those two hosts.
 - **`PAYMENT_CALLBACK_URL` (optional):** should match the backend's Paystack callback URL so the in-app Paystack WebView closes as soon as Paystack redirects there and hands off to `GET /api/payments/{reference}` verification polling.
 
 ### Platform setup already in the repo
-- **Android:** `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_LOCATION` permissions in the main manifest (release builds need `INTERNET`; rider online dispatch uses a foreground-service notification while sharing live location), debug-only cleartext rule in `android/app/src/debug/res/xml/network_security_config.xml`, and `<queries>` entries for `tel:`, `https:`, and `geo:` links. The camera plugin adds the `CAMERA` permission itself.
+- **Android:** `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_LOCATION` permissions in the main manifest (release builds need `INTERNET`; rider online dispatch uses a foreground-service notification while sharing live location), `android:allowBackup="false"`, release `android/app/src/main/res/xml/network_security_config.xml` (HTTPS only, system CAs only — blocking cleartext traffic and user-installed proxy CAs), debug-only cleartext override in `android/app/src/debug/res/xml/network_security_config.xml` for `10.0.2.2` and `localhost`, R8 code/resource shrinking with `proguard-rules.pro`, and `<queries>` entries for `tel:`, `https:`, and `geo:` links. The camera plugin adds the `CAMERA` permission itself.
 - **iOS:** minimum iOS 15.5 (required by Google ML Kit pose detection) in `ios/Podfile`
   and the Xcode project, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, and `UIBackgroundModes` (`location`) in `ios/Runner/Info.plist` so riders can keep sharing live location while navigating during active trips.
+
+### Release security & store builds
+- **HTTPS enforced in release mode:** `AppConfig` rejects missing or non-`https://` `API_BASE_URL` (and non-`https://` `PAYMENT_CALLBACK_URL`) at startup in `kReleaseMode`.
+- **Optional TLS certificate pinning:** pass comma-separated SHA-256 DER fingerprints (primary + backup pin) via `--dart-define=API_CERT_SHA256_PINS=<pin1>,<pin2>`.
+- **Dart obfuscation:** always build store artifacts with `--obfuscate --split-debug-info=build/symbols` and archive the symbol files outside the repo for crash symbolication:
+  ```bash
+  TAILORFIT_REQUIRE_RELEASE_SIGNING=true flutter build appbundle --release \
+    --obfuscate --split-debug-info=build/symbols \
+    --dart-define=API_BASE_URL=https://<your-api-host> \
+    --dart-define=GOOGLE_MAPS_API_KEY=<android-restricted-maps-key> \
+    --dart-define=PAYMENT_CALLBACK_URL=https://<your-callback-url> \
+    --dart-define=API_CERT_SHA256_PINS=<primary-sha256>,<backup-sha256>
+  ```
+- **Android release signing:** supply either a git-ignored `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `TAILORFIT_KEYSTORE_PATH`, `TAILORFIT_KEYSTORE_PASSWORD`, `TAILORFIT_KEY_ALIAS`, and `TAILORFIT_KEY_PASSWORD` environment variables. Set `TAILORFIT_REQUIRE_RELEASE_SIGNING=true` in release CI so a build never falls back to debug signing.
+- **Google Maps API key restrictions:** create separate Google Cloud API keys for Android (restricted to package `com.tailorfit.tailorfit_mobile` + release SHA-1 fingerprint) and iOS (restricted to your bundle ID), scoped strictly to Maps SDK for Android/iOS. Never reuse the backend Routes API key in the mobile app.
 
 ### CI
 - `.github/workflows/ci.yml` (Linux): analyze, tests and a debug APK build.
@@ -34,9 +49,8 @@ debug builds, for those two hosts.
 
 ### Still needed before a store release
 - Firebase config files for push notifications: `android/app/google-services.json` and
-  `ios/Runner/GoogleService-Info.plist` (the app starts without them, with push turned off).
-- A release signing config for Android (it signs with the debug key for now) and an
-  Apple team and bundle id in Xcode.
+  `ios/Runner/GoogleService-Info.plist` (git-ignored; the app starts without them, with push turned off).
+- Your production Android upload keystore (via `android/key.properties` or `TAILORFIT_KEYSTORE_*` env vars) and Apple signing team in Xcode.
 
 ### Supported platforms
 Android and iOS only. Quick Scan depends on the camera and Google ML Kit, which have

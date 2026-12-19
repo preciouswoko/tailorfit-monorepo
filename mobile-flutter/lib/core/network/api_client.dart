@@ -5,6 +5,7 @@ import '../constants/api_paths.dart';
 import '../storage/device_id_provider.dart';
 import '../storage/token_storage.dart';
 import 'auth_interceptor.dart';
+import 'tls_pinning.dart';
 import 'token_refresher.dart';
 
 /// Signals raised by the HTTP interceptor and observed by the auth controller.
@@ -15,7 +16,7 @@ final termsRequiredSignalProvider = StateProvider<int>((ref) => 0);
 /// so refresh calls never recurse through [AuthInterceptor]).
 final refreshDioProvider = Provider<Dio>((ref) {
   final config = ref.watch(appConfigProvider);
-  return Dio(
+  final dio = Dio(
     BaseOptions(
       baseUrl: config.apiBaseUrl,
       connectTimeout: config.connectTimeout,
@@ -23,6 +24,8 @@ final refreshDioProvider = Provider<Dio>((ref) {
       headers: const {'Content-Type': 'application/json'},
     ),
   );
+  configureTlsPinning(dio, config);
+  return dio;
 });
 
 /// Single-flight refresher shared by Dio, session restore, and SignalR.
@@ -80,6 +83,7 @@ final apiClientProvider = Provider<Dio>((ref) {
       headers: const {'Content-Type': 'application/json'},
     ),
   );
+  configureTlsPinning(dio, config);
 
   dio.interceptors.add(
     AuthInterceptor(
