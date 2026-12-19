@@ -119,6 +119,7 @@ public sealed class VerifyRider(
 
 public sealed class RejectRider(
     IRiderProfileRepository profiles,
+    IRiderLocations locations,
     RiderMapper mapper,
     INotificationPublisher notifications,
     IAuditLog audit,
@@ -132,17 +133,28 @@ public sealed class RejectRider(
 
         var profile = await profiles.FindAsync(riderId, ct);
         if (profile is null) return Error.NotFound();
-        if (!profile.IsAwaitingReview) return Error.Conflict($"Only a Pending profile can be rejected; this one is {profile.Status}.");
+        if (!profile.CanReject) return Error.Conflict($"Only a Pending or Verified profile can be rejected; this one is {profile.Status}.");
 
+        var wasVerified = profile.Status == RiderVerificationStatus.Verified;
+        var wasOnline = profile.IsOnline;
         profile.Reject(request.Reason, clock.GetUtcNow());
         if (!await profiles.TrySaveChangesAsync(ct)) return Error.Conflict(Messages.ChangedConcurrently);
 
+        if (wasOnline)
+        {
+            try { await locations.RemoveAsync(profile.Id, ct); } catch (RiderLocationUnavailableException) { }
+        }
+
         await audit.RecordAsync(
             adminUserId, AuditActions.RiderRejected, AuditSubjectTypes.Rider, profile.Id,
-            $"reason: {profile.RejectionReason}", ct);
+            wasVerified ? $"revoked verification; reason: {profile.RejectionReason}" : $"reason: {profile.RejectionReason}", ct);
         await notifications.NotifyUserAsync(
-            profile.UserId, "Rider", "Verification needs changes",
-            $"Your KYC review was not approved: {profile.RejectionReason}", sendEmail: true, ct);
+            profile.UserId, "Rider",
+            wasVerified ? "Verification revoked" : "Verification needs changes",
+            wasVerified
+                ? $"Your rider verification was revoked: {profile.RejectionReason} You have been taken offline until you resubmit and are re-verified."
+                : $"Your KYC review was not approved: {profile.RejectionReason}",
+            sendEmail: true, ct);
         return mapper.ToProfile(profile);
     }
 }

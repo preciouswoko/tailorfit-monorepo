@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/features/compliance/domain/entities/customer_kyc.dart';
 import 'package:tailorfit_mobile/features/compliance/domain/entities/due_diligence.dart';
 import 'package:tailorfit_mobile/features/compliance/domain/repositories/compliance_repository.dart';
 import 'package:tailorfit_mobile/features/compliance/presentation/pages/guarantor_form_page.dart';
@@ -56,6 +59,36 @@ class _FakeComplianceRepository implements ComplianceRepository {
 
   @override
   Future<void> deleteGuarantor(String guarantorId) async {}
+
+  @override
+  Future<CustomerKyc?> getMyKyc() async => null;
+
+  @override
+  Future<CustomerKyc> saveMyKyc({
+    required CustomerIdType idType,
+    required String idNumber,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CustomerKycUploadTicket> requestMyKycDocumentUpload({
+    required CustomerKycDocumentType type,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> uploadBytesToPresignedUrl({
+    required String uploadUrl,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {}
+
+  @override
+  Future<void> deleteMyKycDocument(String documentId) async {}
+
+  @override
+  Future<CustomerKyc> submitMyKyc() => throw UnimplementedError();
 }
 
 void main() {

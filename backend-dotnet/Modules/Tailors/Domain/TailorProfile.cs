@@ -50,6 +50,7 @@ public sealed class TailorProfile
     public bool CanEditKyc => Status is VerificationStatus.Draft or VerificationStatus.Rejected;
     public bool CanAddPhoto => _photos.Count < MaxPhotos;
     public bool IsAwaitingReview => Status == VerificationStatus.Pending;
+    public bool CanReject => Status is VerificationStatus.Pending or VerificationStatus.Verified;
 
     public static TailorProfile Create(string userId, TailorDetails details, DateTimeOffset now)
     {
@@ -175,7 +176,7 @@ public sealed class TailorProfile
 
     public void Reject(string reason, DateTimeOffset now)
     {
-        if (!IsAwaitingReview) throw new InvalidOperationException($"Only a Pending profile can be rejected, not {Status}.");
+        if (!CanReject) throw new InvalidOperationException($"Only a Pending or Verified profile can be rejected, not {Status}.");
         if (!IsValidRejectionReason(reason)) throw new ArgumentException("A rejection needs a reason.", nameof(reason));
 
         Status = VerificationStatus.Rejected;

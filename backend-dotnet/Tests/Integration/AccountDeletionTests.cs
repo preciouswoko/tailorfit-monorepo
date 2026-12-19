@@ -231,6 +231,45 @@ public class AccountDeletionTests(TailorFitApiFactory api)
         }
     }
 
+    [Fact]
+    public async Task Customer_kyc_and_admin_confirmation_files_are_kept_two_years_then_purged()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var kyc = (await (await customer.Http.PutAsJsonAsync("/api/compliance/me/kyc", new SaveCustomerKycRequest("Nin", "12345678901")))
+            .Content.ReadFromJsonAsync<CustomerKycResponse>())!;
+        var upload = (await (await customer.Http.PostAsJsonAsync("/api/compliance/me/kyc/documents",
+            new CustomerKycDocumentUploadRequest("IdDocument", "image/jpeg"))).Content.ReadFromJsonAsync<CustomerKycDocumentUploadResponse>())!;
+        api.Storage.CompleteUpload(upload.UploadUrl);
+        var confirmation = (await (await admin.Http.PostAsJsonAsync("/api/admin/compliance/kyc-confirmations",
+                new RequestKycConfirmationUploadRequest("Customer", kyc.KycId, "application/pdf", "nimc-slip.pdf", null)))
+            .Content.ReadFromJsonAsync<KycConfirmationUploadResponse>())!;
+        api.Storage.CompleteUpload(confirmation.UploadUrl);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsJsonAsync(Path, Confirmed)).StatusCode);
+
+        var erasedAt = DateTimeOffset.UtcNow + PastCoolingOff;
+        await SweepAsync(erasedAt);
+        string[] keys;
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = Db(scope);
+            var kept = await db.Set<CustomerKyc>().AsNoTracking().Include(k => k.Documents).SingleAsync(k => k.Id == kyc.KycId);
+            var attachments = await db.Set<KycConfirmationAttachment>().AsNoTracking().Where(a => a.SubjectId == kyc.KycId).ToListAsync();
+            Assert.Single(attachments);
+            keys = kept.Documents.Select(d => d.ObjectKey).Concat(attachments.Select(a => a.ObjectKey)).ToArray();
+        }
+
+        await SweepAsync(erasedAt + AccountDeletionOptions.DefaultRetainedFor + TimeSpan.FromDays(1));
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = Db(scope);
+            Assert.False(await db.Set<CustomerKyc>().AnyAsync(k => k.Id == kyc.KycId));
+            Assert.False(await db.Set<KycConfirmationAttachment>().AnyAsync(a => a.SubjectId == kyc.KycId));
+        }
+        Assert.Equal(2, keys.Length);
+        Assert.All(keys, key => Assert.Contains(key, api.Storage.DeletedKeys));
+    }
+
     private async Task<AccountDeletionStatusResponse> StatusAsync(TestUserClient user) =>
         (await user.Http.GetFromJsonAsync<AccountDeletionStatusResponse>(Path))!;
 

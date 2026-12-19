@@ -29,6 +29,7 @@ internal sealed class RiderProfileConfiguration : IEntityTypeConfiguration<Rider
 
         builder.Ignore(p => p.CanEditKyc);
         builder.Ignore(p => p.IsAwaitingReview);
+        builder.Ignore(p => p.CanReject);
         builder.Ignore(p => p.NextPingAfterUtc);
     }
 }

@@ -10,6 +10,8 @@ public static class OrdersModule
 {
     public static IServiceCollection AddOrdersModule(this IServiceCollection services)
     {
+        services.AddMetrics();
+        services.TryAddSingleton<TailorFit.BuildingBlocks.Application.TailorFitMetrics>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderQueries, OrderQueries>();

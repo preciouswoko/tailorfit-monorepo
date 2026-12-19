@@ -20,6 +20,12 @@ abstract final class ApiPaths {
   static const String complianceGuarantors = '/api/compliance/me/guarantors';
   static String complianceGuarantor(String guarantorId) =>
       '/api/compliance/me/guarantors/$guarantorId';
+  static const String complianceMyKyc = '/api/compliance/me/kyc';
+  static const String complianceMyKycDocuments =
+      '/api/compliance/me/kyc/documents';
+  static String complianceMyKycDocument(String documentId) =>
+      '/api/compliance/me/kyc/documents/$documentId';
+  static const String complianceMyKycSubmit = '/api/compliance/me/kyc/submit';
 
   static const String securityDevices = '/api/security/me/devices';
   static String securityDevice(String deviceId) =>

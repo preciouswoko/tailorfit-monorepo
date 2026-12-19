@@ -21,6 +21,7 @@ using TailorFit.Modules.Support;
 using TailorFit.Modules.Tailors;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddTailorFitObservability();
 
 var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
@@ -90,6 +91,7 @@ app.UseForwardedHeaders();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseTailorFitObservability();
 app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())

@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/observability/debug_crash_diagnostics_tile.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../browse/presentation/pages/customer_home_page.dart';
 import '../../../browse/presentation/pages/market_page.dart';
+import '../../../compliance/presentation/state/customer_kyc_provider.dart';
 import '../../../customer_orders/presentation/pages/customer_orders_page.dart';
 import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
 import '../../../measure/presentation/pages/measure_tab_page.dart';
@@ -239,10 +241,37 @@ class _CustomerProfileFooter extends ConsumerWidget {
       loading: () => 'Checking membership status...',
       error: (_, __) => 'Manage TailorFit Premium',
     );
+    final kycAsync = ref.watch(customerKycProvider);
+    final kycSubtitle = kycAsync.when(
+      data: (kyc) =>
+          kyc?.profileSubtitle ?? 'Optional — verify your government ID',
+      loading: () => 'Checking verification status...',
+      error: (_, __) => 'Verify your identity',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Card(
+          child: ListTile(
+            key: const Key('profile_kyc_tile'),
+            leading: const Icon(
+              Icons.verified_user_outlined,
+              color: AppColors.oxblood,
+            ),
+            title: Text(
+              'Identity Verification (KYC)',
+              style: AppTextStyles.label(fontSize: 15),
+            ),
+            subtitle: Text(
+              kycSubtitle,
+              style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+            onTap: () => context.push('/customer/kyc'),
+          ),
+        ),
+        const SizedBox(height: 12),
         Card(
           child: ListTile(
             key: const Key('profile_premium_tile'),
@@ -281,6 +310,7 @@ class _CustomerProfileFooter extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         const ScanPrivacyControlsCard(),
+        const DebugCrashDiagnosticsTile(),
       ],
     );
   }

@@ -43,6 +43,7 @@ internal sealed class TailorProfileConfiguration : IEntityTypeConfiguration<Tail
         builder.Ignore(p => p.CanEditKyc);
         builder.Ignore(p => p.CanAddPhoto);
         builder.Ignore(p => p.IsAwaitingReview);
+        builder.Ignore(p => p.CanReject);
     }
 }
 

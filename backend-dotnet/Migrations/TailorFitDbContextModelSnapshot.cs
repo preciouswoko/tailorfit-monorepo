@@ -129,6 +129,108 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("BlacklistEntries", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKyc", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("IdType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReviewNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "SubmittedAtUtc");
+
+                    b.ToTable("CustomerKycs", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKycDocument", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerKycId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerKycId", "Type");
+
+                    b.ToTable("CustomerKycDocuments", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.Guarantor", b =>
                 {
                     b.Property<string>("Id")
@@ -238,6 +340,56 @@ namespace TailorFit.Api.Migrations
                         .HasFilter("\"RemovedAtUtc\" IS NULL");
 
                     b.ToTable("Guarantors", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.KycConfirmationAttachment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("SubjectId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("UploadedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectType", "SubjectId", "CreatedAtUtc");
+
+                    b.ToTable("KycConfirmationAttachments", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.NextOfKin", b =>
@@ -3869,6 +4021,15 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("TailorProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKycDocument", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Compliance.Domain.CustomerKyc", null)
+                        .WithMany("Documents")
+                        .HasForeignKey("CustomerKycId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdeaOption", b =>
                 {
                     b.HasOne("TailorFit.Modules.DesignIdeas.Domain.DesignIdea", null)
@@ -4526,6 +4687,11 @@ namespace TailorFit.Api.Migrations
                         .HasForeignKey("TailorProfileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKyc", b =>
+                {
+                    b.Navigation("Documents");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.DesignIdeas.Domain.DesignIdea", b =>

@@ -11,6 +11,7 @@ import {
   type DueDiligenceStatus,
   type PagedResponse,
 } from '../../shared/api/client';
+import { KycConfirmationAttachments } from '../users/KycConfirmationAttachments';
 
 const STATUSES = ['Pending', 'Verified', 'Rejected'];
 const PAGE_SIZE = 20;
@@ -236,11 +237,16 @@ function GuarantorPanel({
           setBusy(false);
           return;
         }
+        const wasVerified = guarantor.status === 'Verified';
         await rejectGuarantor(guarantor.id, {
           reason: trimmed,
           notes: notes.trim() || null,
         });
-        onDecided(`${guarantor.fullName} was rejected and the user was told why.`);
+        onDecided(
+          wasVerified
+            ? `Revoked guarantor verification for ${guarantor.fullName}.`
+            : `${guarantor.fullName} was rejected and the user was told why.`,
+        );
       }
     } catch (err) {
       setFormError(decisionErrorText(err));
@@ -290,6 +296,8 @@ function GuarantorPanel({
 
       <h5 className="tf-panel-heading">User's due diligence</h5>
       <DueDiligenceSummary userId={guarantor.userId} currentGuarantorId={guarantor.id} />
+
+      <KycConfirmationAttachments subjectType="Guarantor" subjectId={guarantor.id} disabled={busy} />
 
       <h5 className="tf-panel-heading">Investigation</h5>
       {guarantor.status === 'Pending' ? (
@@ -463,6 +471,86 @@ function GuarantorPanel({
             </>
           )}
         </dl>
+      )}
+
+      {guarantor.status === 'Verified' && (
+        <div className="tf-decision">
+          {decision !== 'reject' ? (
+            <div className="tf-decision-buttons">
+              <button
+                className="tf-button tf-button-danger tf-button-inline"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDecision('reject');
+                  setFormError(null);
+                }}
+              >
+                Revoke verification
+              </button>
+            </div>
+          ) : (
+            <div className="tf-confirm" role="group" aria-label="Confirm revoke guarantor verification">
+              <p>
+                Revoke verification for <strong>{guarantor.fullName}</strong>? The user will be
+                notified and asked to update or replace this guarantor.
+              </p>
+              <label className="tf-field">
+                <span>Reason (required, shown to the user)</span>
+                <textarea
+                  className="tf-textarea"
+                  maxLength={REASON_MAX}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Why is this guarantor's verification being revoked?"
+                  rows={3}
+                  disabled={busy}
+                />
+              </label>
+              <div className="tf-field-hint">
+                {reason.trim().length}/{REASON_MAX} characters
+              </div>
+              <label className="tf-field">
+                <span>Investigation notes (optional, admin only)</span>
+                <textarea
+                  className="tf-textarea"
+                  maxLength={NOTES_MAX}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  rows={2}
+                  disabled={busy}
+                />
+              </label>
+              <div className="tf-decision-buttons">
+                <button
+                  className="tf-button tf-button-danger tf-button-inline"
+                  type="button"
+                  disabled={busy || reason.trim().length === 0}
+                  onClick={() => void decide()}
+                >
+                  {busy ? 'Saving…' : 'Confirm revoke'}
+                </button>
+                <button
+                  className="tf-button tf-button-secondary tf-button-inline"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setDecision(null);
+                    setFormError(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {formError && (
+            <p className="tf-form-error" role="alert">
+              {formError}
+            </p>
+          )}
+        </div>
       )}
     </aside>
   );

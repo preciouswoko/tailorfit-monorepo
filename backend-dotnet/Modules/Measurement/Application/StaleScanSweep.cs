@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Measurement.Domain;
 using TailorFit.Modules.Notification.Contracts;
 
@@ -23,7 +25,9 @@ public sealed class StaleScanSweep(
     IScanRepository scans,
     IScanQuotaRepository quota,
     INotificationPublisher notifications,
-    ScanTimeouts timeouts)
+    ScanTimeouts timeouts,
+    ILogger<StaleScanSweep>? logger = null,
+    TailorFitMetrics? metrics = null)
 {
     public const int BatchSize = 100;
     public const int MaxPasses = 20;
@@ -45,7 +49,12 @@ public sealed class StaleScanSweep(
             var batch = await scans.ListStaleAsync(processingBefore, uploadBefore, BatchSize, ct);
             foreach (var scan in batch)
             {
-                if (await ExpireAsync(scan.Id, processingBefore, uploadBefore, now, ct)) expired++;
+                using var logScope = logger?.BeginScope(new Dictionary<string, object> { ["scanId"] = scan.Id });
+                if (await ExpireAsync(scan.Id, processingBefore, uploadBefore, now, ct))
+                {
+                    expired++;
+                    metrics?.RecordScanFailed();
+                }
             }
             if (batch.Count < BatchSize) break;
         }

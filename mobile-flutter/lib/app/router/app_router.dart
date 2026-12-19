@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/observability/observability_providers.dart';
+import '../../core/observability/route_breadcrumb_observer.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/password_reset_confirm_page.dart';
 import '../../features/auth/presentation/pages/password_reset_request_page.dart';
@@ -13,6 +15,7 @@ import '../../features/browse/presentation/pages/product_detail_page.dart';
 import '../../features/browse/presentation/pages/tailor_profile_page.dart';
 import '../../features/checkout/presentation/pages/new_order_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
+import '../../features/compliance/presentation/pages/customer_kyc_page.dart';
 import '../../features/compliance/presentation/pages/guarantor_form_page.dart';
 import '../../features/compliance/presentation/pages/guarantors_page.dart';
 import '../../features/compliance/presentation/pages/next_of_kin_page.dart';
@@ -122,9 +125,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     )
     ..onDispose(refreshNotifier.dispose);
 
-  return GoRouter(
+  final crashReporter = ref.watch(crashReporterProvider);
+  late final GoRouter router;
+  router = GoRouter(
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
+    observers: [
+      RouteBreadcrumbObserver(
+        crashReporter,
+        currentTemplateProvider: () => goRouterCurrentTemplate(router),
+      ),
+    ],
     redirect: (_, state) => resolveAppRedirect(
       authState: ref.read(authControllerProvider),
       onboardingCompleted: ref.read(onboardingCompletedProvider),
@@ -162,6 +173,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/delivery-code',
         builder: (_, __) => const DeliveryCodeSettingPage(),
+      ),
+      GoRoute(
+        path: '/customer/kyc',
+        builder: (_, __) => const CustomerKycPage(),
       ),
       GoRoute(
         path: '/customer/premium',
@@ -379,4 +394,5 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  return router;
 });
