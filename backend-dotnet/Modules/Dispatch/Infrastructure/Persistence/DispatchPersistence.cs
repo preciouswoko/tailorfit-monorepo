@@ -210,6 +210,10 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
             .Select(g => g.Key)
             .ToListAsync(ct);
 
+    public Task<int> CountUnassignedAsync(CancellationToken ct = default) =>
+        Legs.AsNoTracking()
+            .CountAsync(l => (l.Status == LegStatus.Searching && !l.AwaitingCustomer) || l.Status == LegStatus.Offered, ct);
+
     public void Add(DeliveryLeg leg) => Legs.Add(leg);
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)

@@ -149,16 +149,19 @@ public sealed class SettlePremiumCharge(
     SyncPremiumSubscription sync,
     INotificationPublisher notifications,
     TimeProvider clock,
-    ILogger<SettlePremiumCharge> logger)
+    ILogger<SettlePremiumCharge> logger,
+    TailorFitMetrics? metrics = null)
 {
     public async Task<Result<bool>> HandleAsync(string reference, CancellationToken ct = default)
     {
         if (await premium.ChargeExistsAsync(reference, ct)) return true;
 
+        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["paymentReference"] = reference });
         var pending = await premium.FindByCheckoutReferenceAsync(reference, ct);
         var transaction = await payments.VerifyAsync(reference, ct);
         if (transaction is null)
         {
+            metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Verify);
             // Transient provider outage/timeout: always return 503 so webhooks retry and never drop a renewal.
             return Error.Unavailable("Couldn't confirm the payment with the provider.");
         }
@@ -185,6 +188,7 @@ public sealed class SettlePremiumCharge(
         var now = clock.GetUtcNow();
         if (!transaction.Succeeded)
         {
+            if (transaction.Failed) metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Verify);
             if (pending is not null && (transaction.Failed || pending.PendingCheckoutExpired(now)))
             {
                 pending.ClearPendingCheckout(now);
@@ -221,6 +225,7 @@ public sealed class SettlePremiumCharge(
             // Another settlement of the same reference won the race.
             return await premium.ChargeExistsAsync(reference, ct) ? true : Error.Conflict("Try again.");
         }
+        metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.Verify);
 
         // Best effort: the subscription's code, renewal date and cancel token. A later webhook or sync fills them in otherwise.
         if (await sync.RefreshAsync(subscription, ct)) await premium.TrySaveChangesAsync(ct);
@@ -251,7 +256,7 @@ public sealed class GetMyPremium(IPremiumRepository premium, ISubscriptionProvid
 
 /// <summary>A customer starts paying for Premium on the current plan; the plan is made at the provider on first use.</summary>
 public sealed class StartPremiumCheckout(
-    IPremiumRepository premium, ISubscriptionProvider provider, SettlePremiumCharge settle, IUserDirectory users, TimeProvider clock)
+    IPremiumRepository premium, ISubscriptionProvider provider, SettlePremiumCharge settle, IUserDirectory users, TimeProvider clock, TailorFitMetrics? metrics = null)
 {
     public async Task<Result<PremiumCheckoutResponse>> HandleAsync(string userId, CancellationToken ct = default)
     {
@@ -295,10 +300,15 @@ public sealed class StartPremiumCheckout(
         var reference = $"TFP-{Guid.NewGuid():N}";
         var checkout = await provider.StartSubscriptionCheckoutAsync(
             new ProviderSubscriptionCheckoutRequest(reference, contact.Email, settings.ProviderPlanCode!, settings.PriceMinor, settings.Currency, userId), ct);
-        if (checkout is null) return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
+        if (checkout is null)
+        {
+            metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Initialise);
+            return Error.UpstreamFailure("The payment provider didn't respond. Try again.");
+        }
 
         subscription.StartCheckout(reference, settings.ProviderPlanCode!, now);
         if (!await premium.TrySaveChangesAsync(ct)) return Error.Conflict("Try again.");
+        metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.Initialise);
         return new PremiumCheckoutResponse(reference, checkout.AuthorizationUrl, checkout.AccessCode, settings.PriceMinor, settings.Currency);
     }
 }

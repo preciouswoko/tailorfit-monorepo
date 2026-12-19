@@ -10,6 +10,8 @@ public static class MeasurementModule
 {
     public static IServiceCollection AddMeasurementModule(this IServiceCollection services)
     {
+        services.AddMetrics();
+        services.TryAddSingleton<TailorFit.BuildingBlocks.Application.TailorFitMetrics>();
         services.AddHttpClient();
         services.AddScoped<IScanRepository, ScanRepository>();
         services.AddSingleton<IScanWorkerClient, ModalScanWorkerClient>();

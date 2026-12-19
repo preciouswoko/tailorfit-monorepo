@@ -168,7 +168,8 @@ public sealed class PayoutSender(
     INotificationPublisher notifications,
     PayoutOptions options,
     TimeProvider clock,
-    ILogger<PayoutSender> logger)
+    ILogger<PayoutSender> logger,
+    TailorFitMetrics? metrics = null)
 {
     private const int BatchSize = 50;
     private static readonly TimeSpan CheckAfter = TimeSpan.FromMinutes(1);
@@ -184,7 +185,11 @@ public sealed class PayoutSender(
             foreach (var id in ids)
             {
                 var payout = await payouts.FindPayoutAsync(id, ct);
-                if (payout is { Status: PayoutStatus.Queued }) await TrySendAsync(payout, ct);
+                if (payout is { Status: PayoutStatus.Queued })
+                {
+                    using var logScope = BeginPayoutScope(payout);
+                    await TrySendAsync(payout, ct);
+                }
             }
             if (ids.Count < BatchSize) break;
         }
@@ -202,7 +207,11 @@ public sealed class PayoutSender(
             foreach (var id in ids)
             {
                 var payout = await payouts.FindPayoutAsync(id, ct);
-                if (payout is not null) await CheckAsync(payout, ct);
+                if (payout is not null)
+                {
+                    using var logScope = BeginPayoutScope(payout);
+                    await CheckAsync(payout, ct);
+                }
             }
             if (ids.Count < BatchSize) break;
         }
@@ -281,6 +290,14 @@ public sealed class PayoutSender(
         await ApplyAsync(payout, result, ct);
     }
 
+    private IDisposable? BeginPayoutScope(Payout payout)
+    {
+        var scope = new Dictionary<string, object> { ["payoutId"] = payout.Id };
+        if (!string.IsNullOrWhiteSpace(payout.OrderId)) scope["orderId"] = payout.OrderId;
+        if (!string.IsNullOrWhiteSpace(payout.TripId)) scope["tripId"] = payout.TripId;
+        return logger.BeginScope(scope);
+    }
+
     private async Task ApplyAsync(Payout payout, ProviderTransferResult result, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -289,6 +306,7 @@ public sealed class PayoutSender(
             case ProviderOutcome.Succeeded:
                 if (payout.MarkPaid(result.TransferCode, now) && await payouts.TrySaveChangesAsync(ct))
                 {
+                    metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.PayoutTransfer);
                     await notifications.NotifyUserAsync(payout.UserId, payout.PayeeRole.ToString(), "You've been paid",
                         $"{Naira.Format(payout.AmountMinor)} is on its way to your bank account (order {payout.OrderId}).", ct: ct);
                 }
@@ -305,12 +323,14 @@ public sealed class PayoutSender(
                 if (!payout.MarkFailed(reason, now, allowFromPaid)) break;
                 payouts.Add(LedgerPostings.PayoutReversed(payout, provider.Name, now));
                 if (!await payouts.TrySaveChangesAsync(ct)) break;
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.PayoutTransfer);
                 logger.LogWarning("Payout {PayoutId} failed: {Reason}", payout.Id, reason);
                 await notifications.NotifyRoleAsync("Admin", "Payout failed",
                     $"Payout {payout.Id} ({Naira.Format(payout.AmountMinor)}) to a {payout.PayeeRole.ToString().ToLowerInvariant()} failed: {reason} " +
                     "Retry it from the payouts screen once the cause is fixed.", ct: ct);
                 break;
             case ProviderOutcome.Unreachable:
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.PayoutTransfer);
                 // Unknown: the next run asks the provider about this reference.
                 break;
         }
@@ -327,7 +347,8 @@ public sealed class RefundSender(
     IPaymentProvider provider,
     INotificationPublisher notifications,
     TimeProvider clock,
-    ILogger<RefundSender> logger)
+    ILogger<RefundSender> logger,
+    TailorFitMetrics? metrics = null)
 {
     private const int BatchSize = 50;
     private static readonly TimeSpan CheckAfter = TimeSpan.FromMinutes(1);
@@ -343,7 +364,11 @@ public sealed class RefundSender(
             foreach (var id in ids)
             {
                 var refund = await payouts.FindRefundAsync(id, ct);
-                if (refund is { Status: RefundStatus.Queued }) await SendAsync(refund, ct);
+                if (refund is { Status: RefundStatus.Queued })
+                {
+                    using var logScope = BeginRefundScope(refund);
+                    await SendAsync(refund, ct);
+                }
             }
             if (ids.Count < BatchSize) break;
         }
@@ -360,7 +385,11 @@ public sealed class RefundSender(
             foreach (var id in ids)
             {
                 var refund = await payouts.FindRefundAsync(id, ct);
-                if (refund is not null) await CheckAsync(refund, ct);
+                if (refund is not null)
+                {
+                    using var logScope = BeginRefundScope(refund);
+                    await CheckAsync(refund, ct);
+                }
             }
             if (ids.Count < BatchSize) break;
         }
@@ -394,6 +423,7 @@ public sealed class RefundSender(
             new ProviderRefundRequest(refund.PaymentReference, refund.AmountMinor, refund.Currency, refund.Reason), ct);
         if (result.Outcome == ProviderOutcome.Unreachable)
         {
+            metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Refund);
             logger.LogWarning("Refund {RefundId}: provider unreachable, outcome unknown", refund.Id);
             await notifications.NotifyRoleAsync("Admin", "Refund needs checking",
                 $"We couldn't confirm refund {refund.Id} ({Naira.Format(refund.AmountMinor)}) for order {refund.OrderId} with the payment provider. " +
@@ -402,6 +432,14 @@ public sealed class RefundSender(
         }
         await ApplyAsync(refund, result, ct);
     }
+
+    private IDisposable? BeginRefundScope(Refund refund) =>
+        logger.BeginScope(new Dictionary<string, object>
+        {
+            ["orderId"] = refund.OrderId,
+            ["refundId"] = refund.Id,
+            ["paymentReference"] = refund.PaymentReference
+        });
 
     private async Task CheckAsync(Refund refund, CancellationToken ct)
     {
@@ -418,6 +456,7 @@ public sealed class RefundSender(
                 refund.MarkPending(result.RefundId, now);
                 refund.MarkProcessed(now);
                 await payouts.TrySaveChangesAsync(ct);
+                metrics?.RecordPaymentSucceeded(TailorFitMetrics.PaymentStages.Refund);
                 break;
             case ProviderOutcome.Pending:
                 refund.MarkPending(result.RefundId, now);
@@ -429,6 +468,7 @@ public sealed class RefundSender(
                 if (!refund.MarkFailed(reason, now)) break;
                 payouts.Add(LedgerPostings.RefundReversed(refund, provider.Name, now));
                 if (!await payouts.TrySaveChangesAsync(ct)) break;
+                metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Refund);
                 await notifications.NotifyRoleAsync("Admin", "Refund failed",
                     $"Refund {refund.Id} ({Naira.Format(refund.AmountMinor)}) for order {refund.OrderId} failed: {reason} The money is back in escrow.",
                     ct: ct);
@@ -469,7 +509,11 @@ public sealed class PayoutSweep(
     {
         var finished = await trips.ListCompletedSinceAsync(now - RepairWindow, BatchSize, ct);
         var booked = await ledger.ExistingKeysAsync(finished.Select(t => $"rider:{t.TripId}").ToList(), ct);
-        foreach (var trip in finished.Where(t => !booked.Contains($"rider:{t.TripId}"))) await escrow.BookRiderEarningAsync(trip, ct);
+        foreach (var trip in finished.Where(t => !booked.Contains($"rider:{t.TripId}")))
+        {
+            using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = trip.OrderId, ["tripId"] = trip.TripId });
+            await escrow.BookRiderEarningAsync(trip, ct);
+        }
     }
 
     private async Task RepairOrdersAsync(CancellationToken ct)
@@ -480,6 +524,7 @@ public sealed class PayoutSweep(
             if (holding.Count == 0) break;
             foreach (var order in await orders.FindManyForPaymentAsync(holding, ct))
             {
+                using var logScope = logger.BeginScope(new Dictionary<string, object> { ["orderId"] = order.OrderId });
                 if (order.Status == "Completed") await escrow.ReleaseAsync(order.OrderId, ct);
                 else if (order.Status == "Cancelled") await escrow.RefundCancelledAsync(order.OrderId, ct);
                 else if (OrderEscrow.AdvanceDueStatuses.Contains(order.Status)) await escrow.PayAdvanceAsync(order.OrderId, ct);

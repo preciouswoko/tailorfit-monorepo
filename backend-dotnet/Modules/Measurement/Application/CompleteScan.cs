@@ -17,7 +17,8 @@ public sealed class CompleteScan(
     IMeasurementSetRepository sets,
     IWebhookSignatureVerifier verifier,
     INotificationPublisher notifications,
-    TimeProvider clock)
+    TimeProvider clock,
+    TailorFitMetrics? metrics = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -69,6 +70,7 @@ public sealed class CompleteScan(
             }
         }
         if (finalized is null) return Error.Conflict("Scan changed meanwhile. Try again.");
+        if (finalized.Status == ScanStatus.Failed) metrics?.RecordScanFailed();
 
         var (title, message) = DescribeOutcome(scanId, payload, finalized);
         await notifications.NotifyUserAsync(finalized.UserId, "Customer", title, message, sendEmail: true, ct);

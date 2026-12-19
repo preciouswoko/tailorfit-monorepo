@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -16,8 +17,6 @@ internal sealed class ModalScanWorkerClient(IHttpClientFactory httpFactory, ICon
     public async Task<int?> DispatchAsync(ScanWorkRequest request, CancellationToken ct = default)
     {
         var client = httpFactory.CreateClient();
-        if (!string.IsNullOrWhiteSpace(_token))
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         var body = JsonSerializer.Serialize(new
         {
@@ -32,7 +31,22 @@ internal sealed class ModalScanWorkerClient(IHttpClientFactory httpFactory, ICon
 
         try
         {
-            using var response = await client.PostAsync(_endpoint, new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            if (!string.IsNullOrWhiteSpace(_token))
+                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+
+            var activity = Activity.Current;
+            if (activity?.Id is { Length: > 0 } traceparent && activity.IdFormat == ActivityIdFormat.W3C)
+            {
+                message.Headers.TryAddWithoutValidation("traceparent", traceparent);
+                if (!string.IsNullOrWhiteSpace(activity.TraceStateString))
+                    message.Headers.TryAddWithoutValidation("tracestate", activity.TraceStateString);
+            }
+
+            using var response = await client.SendAsync(message, ct);
             return response.IsSuccessStatusCode ? null : (int)response.StatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))

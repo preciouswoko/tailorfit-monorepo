@@ -16,6 +16,8 @@ public static class PaymentsModule
 {
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration config)
     {
+        services.AddMetrics();
+        services.TryAddSingleton<TailorFit.BuildingBlocks.Application.TailorFitMetrics>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(new PayoutOptions(
             TimeSpan.FromDays(Math.Max(1, config.GetValue("ESCROW_AUTO_RELEASE_DAYS", 3))),

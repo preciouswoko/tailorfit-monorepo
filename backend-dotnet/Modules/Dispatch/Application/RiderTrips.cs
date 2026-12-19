@@ -36,7 +36,8 @@ public sealed class AcceptTripOffer(
     INotificationPublisher notifications,
     TripStops stops,
     ILogger<AcceptTripOffer> logger,
-    TimeProvider clock)
+    TimeProvider clock,
+    TailorFitMetrics? metrics = null)
 {
     public async Task<Result<TripOfferAnswerResponse>> HandleAsync(string riderUserId, string offerId, CancellationToken ct = default)
     {
@@ -52,11 +53,17 @@ public sealed class AcceptTripOffer(
         if (refusal == LegRefusal.NoLongerOpen)
         {
             // An offer found expired here is closed now, and the next rider asked straight away.
-            if (await legs.TrySaveChangesAsync(ct)) await dispatcher.TryOfferAsync(leg, now, ct: ct);
+            if (await legs.TrySaveChangesAsync(ct))
+            {
+                if (leg.Offers.Any(o => o.Id == offerId && o.Status == OfferStatus.Expired))
+                    metrics?.RecordDispatchOfferExpired();
+                await dispatcher.TryOfferAsync(leg, now, ct: ct);
+            }
             return Error.Conflict(DispatchMessages.OfferClosed);
         }
         if (!await legs.TrySaveChangesAsync(ct)) return Error.Conflict(DispatchMessages.OfferClosed);
 
+        metrics?.RecordDispatchAssignmentDuration(leg.Kind.ToString(), (now - leg.CreatedAtUtc).TotalSeconds);
         await JoinOrderAsync(leg, riderUserId, ct);
         await TellCustomerAsync(leg, ct);
         return new TripOfferAnswerResponse(offerId, "Accepted", await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct));
