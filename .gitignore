@@ -1,6 +1,12 @@
 .env
 .env.local
 *.pem
+*.p12
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
 *firebase-adminsdk*.json
 node_modules/
 dist/

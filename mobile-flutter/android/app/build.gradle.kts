@@ -1,4 +1,6 @@
+import java.io.FileInputStream
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -22,6 +24,29 @@ if (project.hasProperty("dart-defines")) {
 val googleMapsApiKey = dartEnvironmentVariables["GOOGLE_MAPS_API_KEY"]
     ?: (project.findProperty("GOOGLE_MAPS_API_KEY")?.toString() ?: "")
 
+// Release signing credentials are loaded from git-ignored android/key.properties
+// or CI environment variables — never hardcoded in source control.
+val keystoreProperties = Properties().apply {
+    val propsFile = rootProject.file("key.properties")
+    if (propsFile.exists()) {
+        FileInputStream(propsFile).use { load(it) }
+    }
+}
+val releaseStoreFilePath = keystoreProperties.getProperty("storeFile")
+    ?: System.getenv("TAILORFIT_KEYSTORE_PATH")
+val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+    ?: System.getenv("TAILORFIT_KEYSTORE_PASSWORD")
+val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+    ?: System.getenv("TAILORFIT_KEY_ALIAS")
+val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+    ?: System.getenv("TAILORFIT_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+val requireReleaseSigning = System.getenv("TAILORFIT_REQUIRE_RELEASE_SIGNING")
+    ?.equals("true", ignoreCase = true) == true
+
 android {
     namespace = "com.tailorfit.tailorfit_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -33,10 +58,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.tailorfit.tailorfit_mobile"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -44,11 +66,37 @@ android {
         manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (requireReleaseSigning) {
+                throw GradleException(
+                    "TAILORFIT_REQUIRE_RELEASE_SIGNING=true but release keystore credentials are missing.",
+                )
+            } else {
+                logger.warn(
+                    "TailorFit release build is using debug signing because no key.properties or TAILORFIT_KEYSTORE_* env vars were provided.",
+                )
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }
