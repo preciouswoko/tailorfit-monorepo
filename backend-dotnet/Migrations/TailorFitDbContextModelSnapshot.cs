@@ -1306,8 +1306,15 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("AvatarGlbUrl")
                         .HasColumnType("text");
 
+                    b.Property<string>("ComparedScanId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ConsistencyScore")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1333,6 +1340,17 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<DateTimeOffset?>("ProcessingStartedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecordedSetId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RetakeReasons")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("RetakeRecommended")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("SideObjectKey")
                         .IsRequired()
@@ -1370,6 +1388,8 @@ namespace TailorFit.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("RecordedSetId", "CompletedAtUtc");
 
                     b.HasIndex("Status", "CreatedAtUtc");
 

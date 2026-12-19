@@ -8,6 +8,7 @@ from body_measurement_estimator import (
     AnalyzedView,
     BodyLandmarks,
     BodyScanDetectionError,
+    MEASUREMENT_FIELDS,
     Point2D,
     SilhouetteMask,
     estimate_measurements_from_views,
@@ -38,6 +39,12 @@ def _make_synthetic_person(
     front_px_per_cm: float = 2.0,
     side_px_per_cm: float = 2.0,
     include_detached_arms: bool = True,
+    bicep_w_cm: float = 10.0,
+    wrist_w_cm: float = 5.5,
+    thigh_w_cm: float = 17.0,
+    knee_w_cm: float = 12.0,
+    ankle_w_cm: float = 7.5,
+    thigh_centre_cm: float = 9.5,
 ) -> tuple[AnalyzedView, AnalyzedView]:
     """Builds exact synthetic front & side silhouettes + landmarks at known cm dimensions."""
     img_w, img_h = 300, 440
@@ -78,21 +85,52 @@ def _make_synthetic_person(
         hw = (hip_w_cm if is_front else hip_d_cm) * px_per_cm / 2.0
         _draw_rect(grid, cx - hw, cx + hw, sh_y + torso_px * 0.86, sh_y + torso_px * 1.22)
 
-        # Legs down to soles
-        leg_half = (12.0 if is_front else 8.0) * px_per_cm
-        _draw_rect(grid, cx - leg_half, cx + leg_half, sh_y + torso_px * 1.22, bot_y)
-
-        # Detached arms in A-pose (separated by a 6 cm gap from torso)
-        if is_front and include_detached_arms:
-            gap = 6.0 * px_per_cm
-            arm_w = 7.0 * px_per_cm
-            _draw_rect(grid, cx - cw - gap - arm_w, cx - cw - gap, sh_y + 8, hp_y + 15)
-            _draw_rect(grid, cx + cw + gap, cx + cw + gap + arm_w, sh_y + 8, hp_y + 15)
+        # Two legs, tapering from thigh to knee to ankle, with a 1 cm gap at the midline
+        legs_top_y = sh_y + torso_px * 1.22
+        leg_levels = (
+            (legs_top_y, (thigh_centre_cm if is_front else 0.0), (thigh_w_cm if is_front else thigh_w_cm * 0.95)),
+            (knee_y, (11.0 if is_front else 0.0), (knee_w_cm if is_front else knee_w_cm * 0.95)),
+            (ankle_y, (11.0 if is_front else 0.0), (ankle_w_cm if is_front else ankle_w_cm * 0.85)),
+            (bot_y, (11.0 if is_front else 0.0), (9.0 if is_front else 24.0)),
+        )
+        for (y0, c0, w0), (y1, c1, w1) in zip(leg_levels, leg_levels[1:]):
+            for y in range(int(round(y0)), int(round(y1))):
+                t = (y - y0) / max(1.0, y1 - y0)
+                centre_cm = c0 + (c1 - c0) * t
+                half_w = (w0 + (w1 - w0) * t) * px_per_cm / 2.0
+                sides = (-1, 1) if is_front else (0,)
+                for side_sign in sides:
+                    centre = cx + side_sign * centre_cm * px_per_cm
+                    _draw_rect(grid, centre - half_w, centre + half_w, y, y + 1)
 
         sh_half = (18.5 * px_per_cm) if is_front else 1.0
         hp_half = (11.0 * px_per_cm) if is_front else 1.0
         arm_upper = 29.5 * px_per_cm
         arm_lower = 26.5 * px_per_cm
+        # A-pose: arms slant out ~34 degrees, clear of the torso
+        elbow_dx = 17.5 * px_per_cm
+        elbow_dy = math.sqrt(arm_upper**2 - elbow_dx**2)
+        wrist_dx = elbow_dx * arm_lower / arm_upper
+        wrist_dy = elbow_dy * arm_lower / arm_upper
+
+        if is_front and include_detached_arms:
+            for side_sign in (-1, 1):
+                shoulder_x = cx + side_sign * sh_half
+                elbow_x = shoulder_x + side_sign * elbow_dx
+                wrist_x = elbow_x + side_sign * wrist_dx
+                segments = (
+                    (sh_y, shoulder_x, sh_y + elbow_dy, elbow_x, bicep_w_cm),
+                    (sh_y + elbow_dy, elbow_x, sh_y + elbow_dy + wrist_dy, wrist_x, wrist_w_cm),
+                )
+                for y0, x0, y1, x1, width_cm in segments:
+                    # A horizontal row cuts a slanted limb, so its run is wider than the limb by 1 / cos(tilt).
+                    tilt = math.atan2(abs(x1 - x0), y1 - y0)
+                    half_run = width_cm * px_per_cm / math.cos(tilt) / 2.0
+                    # The arm joins the body at the armpit, 6 cm below the shoulder line.
+                    for y in range(int(round(max(y0, sh_y + 6 * px_per_cm))), int(round(y1))):
+                        t = (y - y0) / max(1.0, y1 - y0)
+                        centre = x0 + (x1 - x0) * t
+                        _draw_rect(grid, centre - half_run, centre + half_run, y, y + 1)
 
         lm = BodyLandmarks(
             nose=Point2D(cx, nose_y),
@@ -100,10 +138,10 @@ def _make_synthetic_person(
             right_ear=Point2D(cx + (6 if is_front else 0), ear_y),
             left_shoulder=Point2D(cx - sh_half, sh_y),
             right_shoulder=Point2D(cx + sh_half, sh_y),
-            left_elbow=Point2D(cx - sh_half - 10, sh_y + arm_upper),
-            right_elbow=Point2D(cx + sh_half + 10, sh_y + arm_upper),
-            left_wrist=Point2D(cx - sh_half - 14, sh_y + arm_upper + arm_lower),
-            right_wrist=Point2D(cx + sh_half + 14, sh_y + arm_upper + arm_lower),
+            left_elbow=Point2D(cx - sh_half - elbow_dx, sh_y + elbow_dy),
+            right_elbow=Point2D(cx + sh_half + elbow_dx, sh_y + elbow_dy),
+            left_wrist=Point2D(cx - sh_half - elbow_dx - wrist_dx, sh_y + elbow_dy + wrist_dy),
+            right_wrist=Point2D(cx + sh_half + elbow_dx + wrist_dx, sh_y + elbow_dy + wrist_dy),
             left_hip=Point2D(cx - hp_half, hp_y),
             right_hip=Point2D(cx + hp_half, hp_y),
             left_knee=Point2D(cx - hp_half, knee_y),
@@ -246,6 +284,78 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         with self.assertRaises(BodyScanDetectionError) as ctx:
             estimate_measurements_from_views(front, side, height_cm=175.0)
         self.assertIn("too small", str(ctx.exception).lower())
+
+    def test_returns_all_fifteen_measurements(self):
+        front, side = _make_synthetic_person()
+        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+
+        self.assertEqual(len(MEASUREMENT_FIELDS), 15)
+        self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
+        for name in MEASUREMENT_FIELDS:
+            self.assertGreaterEqual(res[name], 1.0, name)
+            self.assertLessEqual(res[name], 300.0, name)
+
+    def test_limb_girths_match_ground_truth_on_slanted_arms(self):
+        front, side = _make_synthetic_person(bicep_w_cm=10.0, wrist_w_cm=5.5, thigh_w_cm=17.0, knee_w_cm=12.0)
+        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+
+        self.assertAlmostEqual(res["bicepCm"], ramanujan_ellipse_circumference(10.0, 9.5), delta=2.0)
+        self.assertAlmostEqual(res["wristCm"], ramanujan_ellipse_circumference(5.5, 5.5 * 0.70), delta=2.0)
+        self.assertAlmostEqual(res["thighCm"], ramanujan_ellipse_circumference(17.0, 17.0 * 0.95), delta=2.0)
+        self.assertAlmostEqual(res["kneeCm"], ramanujan_ellipse_circumference(12.0, 12.0 * 0.95), delta=2.0)
+        # Measured a little above the ankle bone, where the leg is already widening
+        self.assertAlmostEqual(res["ankleCm"], ramanujan_ellipse_circumference(7.5, 7.5 * 0.85), delta=2.5)
+
+    def test_limb_girths_follow_the_silhouette(self):
+        slim_f, slim_s = _make_synthetic_person(bicep_w_cm=8.5, thigh_w_cm=15.0, knee_w_cm=11.0)
+        full_f, full_s = _make_synthetic_person(bicep_w_cm=12.0, thigh_w_cm=20.0, knee_w_cm=13.5)
+
+        slim = estimate_measurements_from_views(slim_f, slim_s, height_cm=175.0)
+        full = estimate_measurements_from_views(full_f, full_s, height_cm=175.0)
+
+        self.assertGreater(full["bicepCm"] - slim["bicepCm"], 8.0)
+        self.assertGreater(full["thighCm"] - slim["thighCm"], 12.0)
+        self.assertGreater(full["kneeCm"] - slim["kneeCm"], 5.0)
+
+    def test_thighs_touching_at_the_midline_are_measured_one_leg_at_a_time(self):
+        # 19 cm thighs centred 9.5 cm from the midline meet there, as they often do just below the crotch.
+        # At 1 px/cm a run that crosses the midline by even a pixel picks up the other leg (+4.6 cm before the fix).
+        front, side = _make_synthetic_person(
+            thigh_w_cm=19.0, thigh_centre_cm=9.5, front_px_per_cm=1.0, side_px_per_cm=1.0
+        )
+        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+
+        self.assertAlmostEqual(res["thighCm"], ramanujan_ellipse_circumference(19.0, 19.0 * 0.95), delta=2.0)
+
+    def test_lengths_are_consistent_with_each_other(self):
+        front, side = _make_synthetic_person()
+        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+
+        self.assertGreater(res["outseamCm"], res["inseamCm"])
+        self.assertGreater(res["topLengthCm"], res["backLengthCm"])
+        self.assertGreater(res["backLengthCm"], 30.0)
+        self.assertLess(res["backLengthCm"], 52.0)
+        self.assertGreater(res["outseamCm"], 95.0)
+        self.assertLess(res["outseamCm"], 120.0)
+
+    def test_hidden_arms_fall_back_to_typical_proportions(self):
+        front, side = _make_synthetic_person(include_detached_arms=False)
+        hidden = Point2D(0.0, 0.0, visibility=0.05)
+        lm = front.landmarks
+        no_arms = BodyLandmarks(
+            **{
+                **lm.__dict__,
+                "left_elbow": hidden,
+                "right_elbow": hidden,
+                "left_wrist": hidden,
+                "right_wrist": hidden,
+            }
+        )
+        res = estimate_measurements_from_views(AnalyzedView(landmarks=no_arms, mask=front.mask), side, height_cm=175.0)
+
+        self.assertAlmostEqual(res["bicepCm"], 175.0 * 0.17, delta=0.1)
+        self.assertAlmostEqual(res["wristCm"], 175.0 * 0.095, delta=0.1)
+        self.assertAlmostEqual(res["sleeveCm"], 175.0 * 0.345, delta=0.1)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,10 @@ public sealed record MeasurementValues(
         yield return (nameof(HeightCm), HeightCm);
     }
 
+    /// <summary>The measurements that have a value, by field name (for example "WaistCm").</summary>
+    public IReadOnlyDictionary<string, double> Present() =>
+        Fields().Where(f => f.Value is not null).ToDictionary(f => f.Name, f => f.Value!.Value);
+
     /// <summary>Returns the first rule this violates, or null when valid.</summary>
     public string? Validate()
     {

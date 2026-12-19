@@ -3,6 +3,8 @@
 - Runs on CPU (`cpu=2.0`, zero GPU spend) using MediaPipe Pose Landmarker + Segmentation (Apache 2.0) baked into `/models/pose_landmarker_full.task` to estimate measurements from front & side photos calibrated to `height_cm` (`isEstimate=True`, `method="mediapipe_pose_silhouette_v1"`).
 - Photos are downloaded strictly into memory with SSRF guards (`validate_image_url`, optional `ALLOWED_IMAGE_HOSTS`) and never written to disk or logged (NDPA).
 - Always sign callbacks with `X-TailorFit-Timestamp` and `X-TailorFit-Signature` (`HMAC-SHA256(secret, f"{ts}.{raw_body}")`).
+- Returns 15 measurements (`MEASUREMENT_FIELDS`: the 7 torso/neck/sleeve/inseam ones plus bicep, wrist, back length, top length, outseam, thigh, knee, ankle, T39). Limb girths come from one limb's front width, tilt-corrected, so the corridor for a leg stops at the body midline.
+- Accuracy study (T39): `python services-python/scan_accuracy_report.py --tape tape.csv --scans scans.csv` (or `--photos DIR`) compares scans with tape measurements against the criteria in `docs/adr/0002-body-measurement-model.md`. Volunteer CSVs never go in the repo; the report holds only aggregates.
 - Run tests: `pytest services-python/tests`.
 
 # Design ideas worker (T38, `modal_design_ideas.py`)

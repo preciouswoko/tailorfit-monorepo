@@ -17,8 +17,13 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.Property(s => s.TargetSetId).HasMaxLength(16);
         builder.Property(s => s.TargetName).HasMaxLength(MeasurementSet.MaxNameLength);
         builder.Property(s => s.TargetRelationship).HasConversion<string>().HasMaxLength(16);
+        builder.Property(s => s.RecordedSetId).HasMaxLength(16);
+        builder.Property(s => s.ComparedScanId).HasMaxLength(16);
+        builder.Property(s => s.RetakeReasons).HasMaxLength(1000);
+        builder.HasIndex(s => new { s.RecordedSetId, s.CompletedAtUtc });
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.IsFinalized);
+        builder.Ignore(s => s.RetakeReasonList);
     }
 }
 
@@ -42,6 +47,19 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
     public async Task<IReadOnlyList<ScanJob>> ListAllOwnedAsync(string userId, CancellationToken ct = default) =>
         await Scans
             .Where(s => s.UserId == userId)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ScanJob>> ListEarlierCompletedForSetAsync(
+        string userId, string setId, string excludeScanId, DateTimeOffset since, int limit, CancellationToken ct = default) =>
+        await Scans.AsNoTracking()
+            .Where(s => s.UserId == userId
+                && s.RecordedSetId == setId
+                && s.Id != excludeScanId
+                && s.Status == ScanStatus.Completed
+                && s.MeasurementsJson != null
+                && s.CompletedAtUtc >= since)
+            .OrderByDescending(s => s.CompletedAtUtc)
+            .Take(limit)
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<ScanJob>> ListStaleAsync(

@@ -1,0 +1,3 @@
+# Volunteer study data must never be committed (NDPA); only the empty templates are tracked.
+*.csv
+!*-template.csv

@@ -53,6 +53,7 @@ abstract final class NotificationRouteResolver {
 
   static const String measurementReminderTitle =
       'Time to update your measurements';
+  static const String scanRetakeTitle = 'Please Retake Your Body Scan';
   static const String newOrderTitle = 'New order';
   static const String newCustomRequestTitle = 'New custom design request';
   static const String quotePickedTitle = 'Your quote was picked';
@@ -186,7 +187,10 @@ abstract final class NotificationRouteResolver {
     if (normalized != null && securityAlertTitles.contains(normalized)) {
       return securityAlertsRoute;
     }
-    if (normalized == measurementReminderTitle) return measurementsRoute;
+    if (normalized == measurementReminderTitle ||
+        normalized == scanRetakeTitle) {
+      return measurementsRoute;
+    }
 
     if (role == UserRole.tailor) {
       if (normalized == newCustomRequestTitle) {
