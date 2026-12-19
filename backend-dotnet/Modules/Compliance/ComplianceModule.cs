@@ -13,6 +13,7 @@ public static class ComplianceModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<INextOfKinRepository, NextOfKinRepository>();
         services.AddScoped<IGuarantorRepository, GuarantorRepository>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, ComplianceAccountErasure>();
         services.AddScoped<IBlacklistRepository, BlacklistRepository>();
 
         services.AddScoped<IBlacklist, BlacklistChecker>();

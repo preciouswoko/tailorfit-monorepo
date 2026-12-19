@@ -13,6 +13,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(u => u.Email).IsUnique();
         builder.Property(u => u.PhoneNumber).HasMaxLength(16);
         builder.HasIndex(u => u.PhoneNumber).IsUnique().HasFilter("\"PhoneNumber\" IS NOT NULL");
+        builder.HasIndex(u => u.DeletionScheduledForUtc).HasFilter("\"DeletionScheduledForUtc\" IS NOT NULL AND \"DeletedAtUtc\" IS NULL");
+        builder.Ignore(u => u.IsDeleted);
+        builder.Ignore(u => u.IsDeletionPending);
     }
 }
 

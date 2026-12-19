@@ -183,6 +183,23 @@ public sealed partial class CustomRequest
         return (photo, null);
     }
 
+    /// <summary>
+    /// The customer deleted their account (T41b): a request still in Draft or Open is closed, the description goes, the
+    /// pin is rounded to about a kilometre and every photo is removed (the caller deletes the files it returns). The
+    /// request stays so quotes and any order made from it keep their history.
+    /// </summary>
+    public IReadOnlyList<CustomRequestPhoto> ErasePersonalDetails(DateTimeOffset now)
+    {
+        if (EffectiveStatus(now) is CustomRequestStatus.Draft or CustomRequestStatus.Open) Close(now);
+        Description = OrderAddress.Removed;
+        Latitude = Math.Round(Latitude, 2);
+        Longitude = Math.Round(Longitude, 2);
+        var removed = _photos.ToList();
+        _photos.Clear();
+        UpdatedAtUtc = now;
+        return removed;
+    }
+
     public CustomRequestPhoto? RemovePhoto(string photoId, DateTimeOffset now)
     {
         if (Status != CustomRequestStatus.Draft) return null;

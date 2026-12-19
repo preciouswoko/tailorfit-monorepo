@@ -246,6 +246,17 @@ public sealed class PayoutAccount
         return this;
     }
 
+    /// <summary>
+    /// The account's owner deleted their TailorFit account and the 2-year retention period has ended (T41b): only the
+    /// bank and the last four digits stay, enough to match old payouts to bank statements.
+    /// </summary>
+    public void RedactForRetention()
+    {
+        AccountNumber = MaskedAccountNumber;
+        AccountName = string.Empty;
+        RecipientCode = string.Empty;
+    }
+
     /// <summary>When money may first be sent here: a stolen login can't redirect payouts at once.</summary>
     public DateTimeOffset PayableFrom(TimeSpan coolingOff) => VerifiedAtUtc + coolingOff;
 }

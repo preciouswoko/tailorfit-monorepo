@@ -184,6 +184,40 @@ public sealed class TailorProfile
         UpdatedAtUtc = now;
     }
 
+    /// <summary>The shop name every closed profile shows from now on.</summary>
+    public const string ClosedBusinessName = "Former TailorFit tailor";
+
+    /// <summary>
+    /// The tailor deleted their account (T41b). The profile stops being Verified, so customers never see it again; the
+    /// shop name, bio, street address, phone, social links and exact pin go, and portfolio photos are removed (the
+    /// caller deletes the files it returns). KYC documents stay until <see cref="PurgeKycDocuments"/>.
+    /// </summary>
+    public IReadOnlyList<TailorPhoto> CloseForDeletedAccount(DateTimeOffset now)
+    {
+        Status = VerificationStatus.Rejected;
+        RejectionReason = "Account deleted";
+        BusinessName = ClosedBusinessName;
+        Bio = null;
+        AddressLine = string.Empty;
+        PostalCode = null;
+        Latitude = Math.Round(Latitude, 2);
+        Longitude = Math.Round(Longitude, 2);
+        InstagramHandle = TikTokHandle = FacebookHandle = XHandle = WebsiteUrl = BusinessPhone = null;
+        var removed = _photos.ToList();
+        _photos.Clear();
+        UpdatedAtUtc = now;
+        return removed;
+    }
+
+    /// <summary>The identity documents' retention period has ended; the caller deletes the files it returns.</summary>
+    public IReadOnlyList<KycDocument> PurgeKycDocuments(DateTimeOffset now)
+    {
+        var removed = _kycDocuments.ToList();
+        _kycDocuments.Clear();
+        UpdatedAtUtc = now;
+        return removed;
+    }
+
     public static bool IsValidRejectionReason(string? reason) =>
         !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= MaxRejectionReasonLength;
 }

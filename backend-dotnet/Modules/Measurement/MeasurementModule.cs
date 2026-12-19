@@ -31,6 +31,7 @@ public static class MeasurementModule
         });
         services.AddScoped<StaleScanSweep>();
         services.AddScoped<IScanPhotoRetentionStore, ScanPhotoRetentionStore>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, MeasurementAccountErasure>();
         services.AddScoped<ScanPhotoRetentionSweep>();
         services.AddHostedService<StaleScanWorker>();
 

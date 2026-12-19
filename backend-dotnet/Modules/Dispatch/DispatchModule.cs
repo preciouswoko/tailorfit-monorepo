@@ -53,6 +53,7 @@ public static class DispatchModule
 
         // Handover photo retention (T41): 90 days after the order ends, unless another module holds it.
         services.AddScoped<IHandoverPhotoStore, HandoverPhotoStore>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, DispatchAccountErasure>();
         services.AddScoped<HandoverPhotoRetentionSweep>();
         services.AddHostedService<HandoverPhotoRetentionWorker>();
 

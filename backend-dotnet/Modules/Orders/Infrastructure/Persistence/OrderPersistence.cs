@@ -275,6 +275,12 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<string>> ListCustomerOrderIdsAsync(string customerUserId, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.CustomerUserId == customerUserId)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(
         string customerUserId, CancellationToken ct = default)
     {

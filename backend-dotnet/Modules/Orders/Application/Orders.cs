@@ -291,6 +291,9 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
     public Task<IReadOnlyDictionary<string, int>> CountCompletedOrdersByRiderUserAsync(string customerUserId, CancellationToken ct = default) =>
         queries.CountCompletedOrdersByRiderUserAsync(customerUserId, ct);
 
+    public Task<IReadOnlyList<string>> ListCustomerOrderIdsAsync(string customerUserId, CancellationToken ct = default) =>
+        queries.ListCustomerOrderIdsAsync(customerUserId, ct);
+
     public Task<IReadOnlyList<string>> ListDeliveredBeforeAsync(DateTimeOffset deliveredBefore, int limit, CancellationToken ct = default) =>
         queries.ListInStatusSinceBeforeAsync(OrderStatus.Delivered, deliveredBefore, limit, ct);
 

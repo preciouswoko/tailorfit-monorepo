@@ -38,6 +38,7 @@ public static class TailorsModule
         services.AddScoped<IDesignRepository, DesignRepository>();
         services.AddScoped<IDesignCatalogue, DesignCatalogue>();
         services.AddScoped<IDesignSuggestionPool, DesignSuggestionPool>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, TailorAccountErasure>();
         services.AddScoped<IDesignSuggestions, SuggestDesigns>();
         services.AddScoped<DesignMapper>();
         services.AddScoped<MyDesigns>();

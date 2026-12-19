@@ -111,6 +111,17 @@ public sealed class Order
     /// <summary>Where a rider collects the customer's fabric; set only when <see cref="RequiresMaterialPickup"/>.</summary>
     public OrderAddress? MaterialPickupAddress { get; private set; }
 
+    /// <summary>
+    /// The customer deleted their account (T41b): their addresses lose the street, phone and pin, and their notes go.
+    /// The order itself stays, because TailorFit must keep transaction records.
+    /// </summary>
+    public void ErasePersonalDetails()
+    {
+        Notes = null;
+        DeliveryAddress = DeliveryAddress?.Anonymised();
+        MaterialPickupAddress = MaterialPickupAddress?.Anonymised();
+    }
+
     /// <summary>Commission and rider-fee values in force when the order was placed. Later rule changes never alter it.</summary>
     public OrderPricing? Pricing { get; private set; }
 

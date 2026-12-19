@@ -1074,6 +1074,15 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletionRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletionScheduledForUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("DormantAlertedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1096,11 +1105,17 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<DateTimeOffset?>("RetainedRecordsPurgedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeletionScheduledForUtc")
+                        .HasFilter("\"DeletionScheduledForUtc\" IS NOT NULL AND \"DeletedAtUtc\" IS NULL");
 
                     b.HasIndex("Email")
                         .IsUnique();

@@ -61,7 +61,7 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 
     public Task<string?> GetEmailAsync(string userId, CancellationToken ct = default) =>
-        Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct);
+        Users.AsNoTracking().Where(u => u.Id == userId && u.DeletedAtUtc == null).Select(u => u.Email).FirstOrDefaultAsync(ct);
 
     public Task<UserContact?> GetContactAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId)
@@ -95,7 +95,7 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
 
     public async Task<IReadOnlyList<string>> GetEmailsByRoleAsync(string role, CancellationToken ct = default)
     {
-        var query = Users.AsNoTracking();
+        var query = Users.AsNoTracking().Where(u => u.DeletedAtUtc == null);
         if (!role.Equals("All", StringComparison.OrdinalIgnoreCase))
             query = query.Where(u => u.Role.ToLower() == role.ToLower());
 
@@ -105,6 +105,7 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     public async Task<UserRoleCounts> CountByRoleAsync(CancellationToken ct = default)
     {
         var counts = await Users.AsNoTracking()
+            .Where(u => u.DeletedAtUtc == null)
             .GroupBy(u => u.Role)
             .Select(group => new { Role = group.Key, Count = group.Count() })
             .ToListAsync(ct);

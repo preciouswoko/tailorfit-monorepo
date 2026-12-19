@@ -73,6 +73,16 @@ public sealed partial record OrderAddress(
 
     public bool HasLocation => Latitude is not null && Longitude is not null;
 
+    /// <summary>What replaces a street address, phone number or note when the account is deleted.</summary>
+    public const string Removed = "[removed]";
+
+    /// <summary>
+    /// The same place without what identifies the person (T41b account deletion): the street, postal code, phone,
+    /// directions and exact pin go; city, region and country stay for tax and reporting.
+    /// </summary>
+    public OrderAddress Anonymised() =>
+        this with { Line = Removed, PostalCode = null, PhoneNumber = string.Empty, Directions = null, Latitude = null, Longitude = null };
+
     [GeneratedRegex("^[A-Z]{2}$")]
     private static partial Regex CountryCodePattern();
 

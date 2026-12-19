@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Orders.Domain;
+
+namespace TailorFit.Modules.Orders.Infrastructure.Persistence;
+
+/// <summary>
+/// Account deletion (T41b). An order still in progress, as customer or tailor, blocks deletion. Orders are transaction
+/// records and stay, but a customer's street addresses, phone numbers, pins and notes go; their custom requests are
+/// closed and lose the description and photos.
+/// </summary>
+internal sealed class OrdersAccountErasure(TailorFitDbContext db, IObjectStorage storage) : IAccountErasure
+{
+    public async Task<IReadOnlyList<AccountDeletionBlocker>> BlockersAsync(string userId, string role, CancellationToken ct = default)
+    {
+        var open = await db.Set<Order>().AsNoTracking()
+            .CountAsync(o => (o.CustomerUserId == userId || o.TailorUserId == userId)
+                && o.Status != OrderStatus.Completed && o.Status != OrderStatus.Cancelled, ct);
+        return open == 0
+            ? []
+            : [new(AccountDeletionBlockerCodes.OpenOrders,
+                open == 1
+                    ? "You have an order in progress. Wait until it is completed or cancelled."
+                    : $"You have {open} orders in progress. Wait until they are completed or cancelled.")];
+    }
+
+    public async Task EraseAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var orders = await db.Set<Order>().Where(o => o.CustomerUserId == userId).ToListAsync(ct);
+        foreach (var order in orders) order.ErasePersonalDetails();
+
+        var requests = await db.Set<CustomRequest>()
+            .Include(r => r.Photos)
+            .Include(r => r.Quotes)
+            .Where(r => r.CustomerUserId == userId)
+            .ToListAsync(ct);
+        var removedPhotos = requests.SelectMany(r => r.ErasePersonalDetails(now)).ToList();
+        if (removedPhotos.Count > 0 && storage.IsConfigured)
+            await storage.DeleteObjectsAsync(removedPhotos.Select(p => p.ObjectKey).ToList(), ct);
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public Task PurgeRetainedAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default) => Task.CompletedTask;
+}
