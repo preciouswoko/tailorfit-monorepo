@@ -35,6 +35,22 @@ public sealed class ScanJob
     /// <summary>When the scan was handed to the worker. The stale-scan sweep times out scans that stay processing too long.</summary>
     public DateTimeOffset? ProcessingStartedAtUtc { get; private set; }
 
+    /// <summary>The measurement set this scan's estimate was saved to; later scans of the same set are compared with it.</summary>
+    public string? RecordedSetId { get; private set; }
+
+    /// <summary>0 to 100: how well this scan agrees with the person's recent scans (T39). Null for a first scan.</summary>
+    public int? ConsistencyScore { get; private set; }
+    public bool RetakeRecommended { get; private set; }
+
+    /// <summary>Why a retake is recommended: one plain sentence per measurement that disagrees, one per line.</summary>
+    public string? RetakeReasons { get; private set; }
+
+    public IReadOnlyList<string> RetakeReasonList =>
+        string.IsNullOrEmpty(RetakeReasons) ? [] : RetakeReasons.Split('\n');
+
+    /// <summary>The earlier scan this one agreed with best.</summary>
+    public string? ComparedScanId { get; private set; }
+
     public bool IsFinalized => Status is ScanStatus.Completed or ScanStatus.Failed;
 
     public static bool IsValidHeight(double heightCm) => heightCm is >= MinHeightCm and <= MaxHeightCm;
@@ -103,6 +119,20 @@ public sealed class ScanJob
         MeasurementsJson = measurementsJson;
         ErrorMessage = errorMessage;
         CompletedAtUtc = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>Records where the completed scan's estimate was saved and how consistent it was with earlier scans.</summary>
+    public void RecordConsistency(string recordedSetId, ConsistencyResult result)
+    {
+        if (Status != ScanStatus.Completed)
+            throw new InvalidOperationException("Only a completed scan has a consistency score.");
+        RecordedSetId = recordedSetId;
+        ConsistencyScore = result.Score;
+        RetakeRecommended = result.RetakeRecommended;
+        RetakeReasons = result.RetakeRecommended && result.RetakeReasons.Count > 0
+            ? string.Join('\n', result.RetakeReasons)
+            : null;
+        ComparedScanId = result.ComparedScanId;
     }
 }
 

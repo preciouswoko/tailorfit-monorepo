@@ -8,7 +8,8 @@ namespace TailorFit.Modules.Measurement.Application;
 
 /// <summary>
 /// Handles the worker's signed callback: verify, record the result once, save the measurements as an estimate version of
-/// the user's first measurement set (created if they have none), and notify the customer and admins.
+/// the targeted or first measurement set (created if needed), score it against that person's recent scans (T39), and
+/// notify the customer and admins. A scan that asks for a retake gives its scan allowance slot back.
 /// </summary>
 public sealed class CompleteScan(
     IScanRepository scans,
@@ -51,8 +52,13 @@ public sealed class CompleteScan(
                 payload.Measurements is null ? null : JsonSerializer.Serialize(payload.Measurements),
                 payload.ErrorMessage);
             if (scan.Status == ScanStatus.Completed && payload.Measurements is { } measured)
-                await RecordAsSetVersionAsync(scan, measured, ct);
-            if (scan.Status == ScanStatus.Failed)
+            {
+                var values = ScanResultMapper.ToValues(measured, scan.HeightCm);
+                var setId = await RecordAsSetVersionAsync(scan, values, ct);
+                if (setId is not null)
+                    scan.RecordConsistency(setId, await ScoreAsync(scan, setId, values, ct));
+            }
+            if (scan.Status == ScanStatus.Failed || scan.RetakeRecommended)
                 (await quota.FindHeldForScanAsync(scan.Id, ct))?.Release(clock.GetUtcNow());
 
             // One unit of work: the scan result and its measurement version are saved together.
@@ -64,21 +70,29 @@ public sealed class CompleteScan(
         }
         if (finalized is null) return Error.Conflict("Scan changed meanwhile. Try again.");
 
-        var (title, message) = DescribeOutcome(scanId, payload);
+        var (title, message) = DescribeOutcome(scanId, payload, finalized);
         await notifications.NotifyUserAsync(finalized.UserId, "Customer", title, message, sendEmail: true, ct);
         await notifications.NotifyRoleAsync("Admin", $"Scan {scanId} {payload.Status}", $"User {finalized.UserId} scan finished.", ct: ct);
 
         return new ScanCompletedResponse(scanId, finalized.Status, finalized.IsEstimate);
     }
 
-    private async Task RecordAsSetVersionAsync(ScanJob scan, BodyMeasurements measured, CancellationToken ct)
+    private async Task<ConsistencyResult> ScoreAsync(ScanJob scan, string setId, MeasurementValues values, CancellationToken ct)
     {
-        var values = new MeasurementValues(
-            NeckCm: measured.NeckCm, ShoulderCm: measured.ShoulderCm, ChestCm: measured.ChestCm, WaistCm: measured.WaistCm,
-            HipsCm: measured.HipsCm, SleeveCm: measured.SleeveCm, BicepCm: null, WristCm: null, BackLengthCm: null,
-            TopLengthCm: null, InseamCm: measured.InseamCm, OutseamCm: null, ThighCm: null, KneeCm: null, AnkleCm: null,
-            HeightCm: scan.HeightCm);
-        if (values.Validate() is not null) return; // keep the scan result even if the worker sent unusable numbers
+        var now = clock.GetUtcNow();
+        var earlier = await scans.ListEarlierCompletedForSetAsync(
+            scan.UserId, setId, scan.Id, now - ScanConsistency.Lookback, ScanConsistency.MaxCompared, ct);
+        var snapshots = earlier
+            .Select(e => (Scan: e, Measured: ScanResultMapper.ParseMeasurements(e.MeasurementsJson)))
+            .Where(e => e.Measured is not null && e.Scan.CompletedAtUtc is not null)
+            .Select(e => new ScanSnapshot(e.Scan.Id, ScanResultMapper.ToValues(e.Measured!, e.Scan.HeightCm), e.Scan.CompletedAtUtc!.Value));
+        return ScanConsistency.Evaluate(values, snapshots, now);
+    }
+
+    /// <summary>Saves the estimate as a new version and returns the set it went to, or null when the values are unusable.</summary>
+    private async Task<string?> RecordAsSetVersionAsync(ScanJob scan, MeasurementValues values, CancellationToken ct)
+    {
+        if (values.Validate() is not null) return null; // keep the scan result even if the worker sent unusable numbers
 
         var entry = new MeasurementEntry(MeasurementSource.Scan, values, null, scan.UserId, scan.Id);
         var now = clock.GetUtcNow();
@@ -89,7 +103,7 @@ public sealed class CompleteScan(
             if (targeted is not null)
             {
                 targeted.AddVersion(entry, now);
-                return;
+                return targeted.Id;
             }
         }
 
@@ -102,22 +116,35 @@ public sealed class CompleteScan(
                 var name = string.IsNullOrWhiteSpace(scan.TargetName)
                     ? MeasurementSet.DefaultNameFor(rel)
                     : scan.TargetName.Trim();
-                sets.Add(MeasurementSet.Create(scan.UserId, name, entry, now, rel));
-                return;
+                var created = MeasurementSet.Create(scan.UserId, name, entry, now, rel);
+                sets.Add(created);
+                return created.Id;
             }
         }
 
         var set = await sets.FindFirstOwnedAsync(scan.UserId, ct);
         if (set is null)
-            sets.Add(MeasurementSet.Create(scan.UserId, MeasurementSet.DefaultName, entry, now));
+        {
+            set = MeasurementSet.Create(scan.UserId, MeasurementSet.DefaultName, entry, now);
+            sets.Add(set);
+        }
         else
+        {
             set.AddVersion(entry, now);
+        }
+        return set.Id;
     }
 
-    private static (string Title, string Message) DescribeOutcome(string scanId, ScanCompleteWebhook payload)
+    private static (string Title, string Message) DescribeOutcome(string scanId, ScanCompleteWebhook payload, ScanJob scan)
     {
         if (payload.Status != ScanStatus.Completed)
             return ("Body Scan Needs Retry", $"Scan {scanId} could not be processed: {payload.ErrorMessage}");
+
+        // No measurements in the text: notifications are emailed and pushed to the lock screen.
+        if (scan.RetakeRecommended)
+            return ("Please Retake Your Body Scan",
+                $"Scan {scanId} doesn't match your earlier scans closely enough (consistency {scan.ConsistencyScore}/100). " +
+                "Open the app to see why, then retake it in good light. This scan doesn't count toward your monthly scans.");
 
         return payload.IsEstimate
             ? ("Estimated Measurements Ready",

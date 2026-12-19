@@ -96,6 +96,9 @@ public class ScanResultsTests
                 .Where(s => s.UserId == userId)
                 .ToList());
 
+        public Task<IReadOnlyList<ScanJob>> ListEarlierCompletedForSetAsync(
+            string userId, string setId, string excludeScanId, DateTimeOffset since, int limit, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ScanJob>>([]);
         public Task<IReadOnlyList<ScanJob>> ListStaleAsync(
             DateTimeOffset processingBefore, DateTimeOffset uploadBefore, int limit, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ScanJob>>([]);
