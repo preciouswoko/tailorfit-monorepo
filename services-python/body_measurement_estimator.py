@@ -530,7 +530,7 @@ def _leg_girths_cm(
         outward = -1.0 if hip.x < mid_x else 1.0
 
         def corridor(x: float) -> tuple[float, float]:
-            inner = mid_x - outward  # one pixel short of the midline, so the other leg never joins the run
+            inner = mid_x + outward  # one pixel short of the midline, so the other leg never joins the run
             outer = x + outward * reach
             return (min(inner, outer), max(inner, outer))
 
@@ -695,7 +695,12 @@ def estimate_measurements_from_views(
     top_length_cm = (crotch_y - nape_y) * cm_front
 
     # 9. Outseam (natural waist to the floor at the side of the leg)
-    floor_y = max(flm.left_heel.y, flm.right_heel.y, flm.left_foot_index.y, flm.right_foot_index.y, ankle_mid.y)
+    visible_feet = [
+        p.y
+        for p in (flm.left_heel, flm.right_heel, flm.left_foot_index, flm.right_foot_index)
+        if p.visibility >= MIN_VISIBILITY
+    ]
+    floor_y = max([*visible_feet, ankle_mid.y])
     outseam_cm = (floor_y - waist_y) * cm_front
 
     # 10. Limb girths from the front silhouette, averaged over the limbs that are visible

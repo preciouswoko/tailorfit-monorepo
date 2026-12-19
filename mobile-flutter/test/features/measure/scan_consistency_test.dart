@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tailorfit_mobile/features/measure/data/models/measurement_models.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/widgets/scan_consistency_widgets.dart';
+import 'package:tailorfit_mobile/features/security/domain/services/notification_route_resolver.dart';
 import 'package:tailorfit_mobile/shared/themes/app_theme.dart';
 
 Widget _host(Widget child) => MaterialApp(
@@ -79,7 +81,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        _host(ScanRetakeCard(result: result, onRetake: () {})),
+        _host(ScanRetakeCard(result: result)),
       );
 
       expect(find.text('Please retake your scan'), findsOneWidget);
@@ -96,5 +98,15 @@ void main() {
 
       expect(find.textContaining('Consistency 96/100'), findsOneWidget);
     });
+  });
+
+  test('tapping the retake notification opens the Measure tab', () {
+    expect(
+      NotificationRouteResolver.routeForTitle(
+        'Please Retake Your Body Scan',
+        UserRole.customer,
+      ),
+      NotificationRouteResolver.measurementsRoute,
+    );
   });
 }

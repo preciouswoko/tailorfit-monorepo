@@ -44,6 +44,7 @@ def _make_synthetic_person(
     thigh_w_cm: float = 17.0,
     knee_w_cm: float = 12.0,
     ankle_w_cm: float = 7.5,
+    thigh_centre_cm: float = 9.5,
 ) -> tuple[AnalyzedView, AnalyzedView]:
     """Builds exact synthetic front & side silhouettes + landmarks at known cm dimensions."""
     img_w, img_h = 300, 440
@@ -87,7 +88,7 @@ def _make_synthetic_person(
         # Two legs, tapering from thigh to knee to ankle, with a 1 cm gap at the midline
         legs_top_y = sh_y + torso_px * 1.22
         leg_levels = (
-            (legs_top_y, (9.5 if is_front else 0.0), (thigh_w_cm if is_front else thigh_w_cm * 0.95)),
+            (legs_top_y, (thigh_centre_cm if is_front else 0.0), (thigh_w_cm if is_front else thigh_w_cm * 0.95)),
             (knee_y, (11.0 if is_front else 0.0), (knee_w_cm if is_front else knee_w_cm * 0.95)),
             (ankle_y, (11.0 if is_front else 0.0), (ankle_w_cm if is_front else ankle_w_cm * 0.85)),
             (bot_y, (11.0 if is_front else 0.0), (9.0 if is_front else 24.0)),
@@ -315,6 +316,16 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         self.assertGreater(full["bicepCm"] - slim["bicepCm"], 8.0)
         self.assertGreater(full["thighCm"] - slim["thighCm"], 12.0)
         self.assertGreater(full["kneeCm"] - slim["kneeCm"], 5.0)
+
+    def test_thighs_touching_at_the_midline_are_measured_one_leg_at_a_time(self):
+        # 19 cm thighs centred 9.5 cm from the midline meet there, as they often do just below the crotch.
+        # At 1 px/cm a run that crosses the midline by even a pixel picks up the other leg (+4.6 cm before the fix).
+        front, side = _make_synthetic_person(
+            thigh_w_cm=19.0, thigh_centre_cm=9.5, front_px_per_cm=1.0, side_px_per_cm=1.0
+        )
+        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+
+        self.assertAlmostEqual(res["thighCm"], ramanujan_ellipse_circumference(19.0, 19.0 * 0.95), delta=2.0)
 
     def test_lengths_are_consistent_with_each_other(self):
         front, side = _make_synthetic_person()

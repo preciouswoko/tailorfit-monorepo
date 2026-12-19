@@ -4,16 +4,12 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../domain/entities/measurement_entities.dart';
 
 /// Shown when a scan doesn't match the person's recent scans (T39): the
-/// consistency score, why, and how to take a better retake.
+/// consistency score, why, and how to take a better retake. The Retake Scan
+/// button sits with the page's other actions.
 class ScanRetakeCard extends StatelessWidget {
   final ScanResult result;
-  final VoidCallback onRetake;
 
-  const ScanRetakeCard({
-    super.key,
-    required this.result,
-    required this.onRetake,
-  });
+  const ScanRetakeCard({super.key, required this.result});
 
   @override
   Widget build(BuildContext context) {

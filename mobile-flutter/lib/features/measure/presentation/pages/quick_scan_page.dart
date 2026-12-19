@@ -970,7 +970,7 @@ class _ScanResultView extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (result.retakeRecommended) ...[
-          ScanRetakeCard(result: result, onRetake: onRetake),
+          ScanRetakeCard(result: result),
           const SizedBox(height: 12),
         ] else if (result.consistencyScore != null) ...[
           ScanConsistencyNote(score: result.consistencyScore!),
