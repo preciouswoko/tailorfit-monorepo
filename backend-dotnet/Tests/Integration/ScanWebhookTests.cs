@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using TailorFit.Modules.Measurement.Application;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.BuildingBlocks.Infrastructure.Security;
@@ -30,6 +32,24 @@ public class ScanWebhookTests(TailorFitApiFactory api)
         Assert.Equal("Completed", scan!.Status);
         Assert.True(scan.IsEstimate);
         Assert.NotNull(scan.Measurements);
+    }
+
+    [Fact]
+    public async Task Raw_photos_are_deleted_once_the_scan_has_finished_and_unfinished_scans_keep_theirs()
+    {
+        var (owner, finishedId) = await StartScanAsync();
+        var (_, waitingId) = await StartScanAsync();
+        var callback = await PostCallbackAsync(api.CreateAnonymousClient(), finishedId, Payload(finishedId), Now(), TailorFitApiFactory.WebhookSecret);
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<ScanPhotoRetentionSweep>().RunAsync(DateTimeOffset.UtcNow);
+
+        Assert.Contains($"uploads/{finishedId}/front.jpg", api.Storage.DeletedKeys);
+        Assert.Contains($"uploads/{finishedId}/side.jpg", api.Storage.DeletedKeys);
+        Assert.DoesNotContain($"uploads/{waitingId}/front.jpg", api.Storage.DeletedKeys);
+        var scan = await owner.Http.GetFromJsonAsync<ScanResultResponse>($"/api/scans/{finishedId}");
+        Assert.NotNull(scan!.Measurements);
     }
 
     [Fact]

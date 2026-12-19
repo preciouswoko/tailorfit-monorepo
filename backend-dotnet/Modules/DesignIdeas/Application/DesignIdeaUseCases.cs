@@ -35,7 +35,7 @@ public sealed class StartDesignIdea(IDesignIdeaRepository ideas, IObjectStorage 
 /// </summary>
 public sealed class SubmitDesignIdea(
     IDesignIdeaRepository ideas,
-    IDesignCatalogue catalogue,
+    IDesignSuggestions catalogue,
     IDesignIdeaWorker worker,
     IObjectStorage storage,
     DesignIdeaMapper mapper,
@@ -200,13 +200,18 @@ public sealed class CompleteDesignIdeaJob(
     }
 }
 
-/// <summary>Lets orders and custom requests copy a customer's chosen design.</summary>
-public sealed class DesignIdeaLookup(IDesignIdeaRepository ideas) : IDesignIdeas
+/// <summary>
+/// Lets orders and custom requests copy a customer's chosen design. Copying marks the idea as used, so the retention
+/// sweep keeps its pictures for the order or request that shows them.
+/// </summary>
+public sealed class DesignIdeaLookup(IDesignIdeaRepository ideas, TimeProvider clock) : IDesignIdeas
 {
     public async Task<ChosenDesignSpec?> FindChosenAsync(string customerUserId, string ideaId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(ideaId)) return null;
         var idea = await ideas.FindOwnedAsync(ideaId.Trim(), customerUserId, ct);
-        return idea is null ? null : DesignIdeaMapper.ToSpec(idea);
+        var spec = idea is null ? null : DesignIdeaMapper.ToSpec(idea);
+        if (spec is null) return null;
+        return await ideas.TryMarkUsedAsync(idea!.Id, clock.GetUtcNow(), ct) ? spec : null;
     }
 }

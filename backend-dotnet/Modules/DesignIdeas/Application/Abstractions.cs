@@ -4,13 +4,28 @@ namespace TailorFit.Modules.DesignIdeas.Application;
 
 public interface IDesignIdeaRepository
 {
-    /// <summary>The idea with its options when it belongs to the customer, tracked for changes.</summary>
+    /// <summary>The idea with its options when it belongs to the customer and has not expired, tracked for changes.</summary>
     Task<DesignIdea?> FindOwnedAsync(string ideaId, string customerUserId, CancellationToken ct = default);
 
-    /// <summary>The idea with its options, tracked for changes (for the worker callback).</summary>
+    /// <summary>The idea with its options unless it has expired, tracked for changes (for the worker callback).</summary>
     Task<DesignIdea?> FindAsync(string ideaId, CancellationToken ct = default);
 
     void Add(DesignIdea idea);
+
+    /// <summary>
+    /// Marks the idea as used by an order or custom request so the retention sweep keeps it. False when the idea is
+    /// already being deleted. Saved at once, outside the caller's unit of work, so a failed order only keeps it longer.
+    /// </summary>
+    Task<bool> TryMarkUsedAsync(string ideaId, DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>Unused ideas created before <paramref name="createdBefore"/>, oldest first, including ones whose deletion was interrupted.</summary>
+    Task<IReadOnlyList<DesignIdea>> ListUnusedAsync(DateTimeOffset createdBefore, int limit, CancellationToken ct = default);
+
+    /// <summary>Hides an unused idea from its customer before its files are deleted. False when an order used it meanwhile.</summary>
+    Task<bool> TryExpireAsync(string ideaId, DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>Deletes an expired, unused idea and its options.</summary>
+    Task DeleteExpiredAsync(string ideaId, CancellationToken ct = default);
 
     /// <summary>Saves, or returns false when another request changed the idea first.</summary>
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
@@ -45,3 +60,6 @@ public interface IDesignIdeaCallbackVerifier
     bool IsConfigured { get; }
     bool Verify(string? timestamp, string? signature, string rawBody);
 }
+
+/// <summary>How many days an unused design idea is kept (DESIGN_IDEA_RETENTION_DAYS, default 30, at least 1).</summary>
+public sealed record DesignIdeaRetention(int Days);

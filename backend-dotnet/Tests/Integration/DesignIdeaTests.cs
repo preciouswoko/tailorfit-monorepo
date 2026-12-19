@@ -4,7 +4,12 @@ using System.Text;
 using System.Text.Json;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.BuildingBlocks.Infrastructure.Security;
+using Microsoft.Extensions.DependencyInjection;
+using TailorFit.Modules.Compliance.Contracts;
+using TailorFit.Modules.DesignIdeas.Application;
 using TailorFit.Modules.DesignIdeas.Contracts;
+using TailorFit.Modules.DesignIdeas.Domain;
+using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using Xunit;
@@ -195,7 +200,66 @@ public class DesignIdeaTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, noChoice.StatusCode);
     }
 
-    private static PlaceOrderRequest OrderFor(string designId, string versionId, string ideaId) => new(
+    [Fact]
+    public async Task Designs_of_a_blacklisted_tailor_are_no_longer_suggested_or_orderable()
+    {
+        var (tailor, matching) = await BridalCatalogueAsync();
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var before = await SubmitAsync(customer, "Bridal", WeddingAnswers);
+        Assert.Contains(before.Options, o => o.DesignId == matching.DesignId);
+
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var tailorEmail = (await tailor.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.Email;
+        var blacklisted = await admin.Http.PostAsJsonAsync("/api/admin/compliance/blacklist",
+            new CreateBlacklistEntryRequest("Email", tailorEmail, "Took a customer's fabric and stopped answering", "Ticket 4127"));
+        Assert.True(blacklisted.IsSuccessStatusCode, await blacklisted.Content.ReadAsStringAsync());
+
+        var after = await SubmitAsync(customer, "Bridal", WeddingAnswers);
+
+        Assert.DoesNotContain(after.Options, o => o.TailorId == matching.TailorId);
+        var order = await customer.Http.PostAsJsonAsync("/api/orders",
+            OrderFor(matching.DesignId, await MeasurementVersionAsync(customer), null));
+        Assert.Equal(HttpStatusCode.BadRequest, order.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unused_ideas_and_their_photos_are_deleted_after_the_retention_period_but_ideas_on_orders_are_kept()
+    {
+        var (_, matching) = await BridalCatalogueAsync();
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var unused = await SubmitAsync(customer, "Bridal", WeddingAnswers);
+        var used = await SubmitAsync(customer, "Bridal", WeddingAnswers);
+        await ChooseAsync(customer, used.IdeaId, used.Options.Single(o => o.DesignId == matching.DesignId).OptionId);
+        var placed = await customer.Http.PostAsJsonAsync("/api/orders", OrderFor(matching.DesignId, await MeasurementVersionAsync(customer), used.IdeaId));
+        Assert.True(placed.StatusCode == HttpStatusCode.Created, await placed.Content.ReadAsStringAsync());
+
+        using (var scope = api.Services.CreateScope())
+        {
+            var sweep = scope.ServiceProvider.GetRequiredService<DesignIdeaRetentionSweep>();
+            await sweep.RunAsync(DateTimeOffset.UtcNow.AddDays(DesignIdea.DefaultRetentionDays + 1));
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await customer.Http.GetAsync($"/api/design-ideas/{unused.IdeaId}")).StatusCode);
+        Assert.Contains($"design-ideas/{unused.IdeaId}/fabric.jpg", api.Storage.DeletedKeys);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.GetAsync($"/api/design-ideas/{used.IdeaId}")).StatusCode);
+        Assert.DoesNotContain($"design-ideas/{used.IdeaId}/fabric.jpg", api.Storage.DeletedKeys);
+    }
+
+    [Fact]
+    public async Task Ideas_younger_than_the_retention_period_are_kept()
+    {
+        await BridalCatalogueAsync();
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var idea = await SubmitAsync(customer, "Bridal", WeddingAnswers);
+
+        using (var scope = api.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<DesignIdeaRetentionSweep>().RunAsync(DateTimeOffset.UtcNow.AddDays(DesignIdea.DefaultRetentionDays - 1));
+
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.GetAsync($"/api/design-ideas/{idea.IdeaId}")).StatusCode);
+        Assert.DoesNotContain($"design-ideas/{idea.IdeaId}/fabric.jpg", api.Storage.DeletedKeys);
+    }
+
+    private static PlaceOrderRequest OrderFor(string designId, string versionId, string? ideaId) => new(
         designId, versionId,
         new OrderAddressDto("5 Bourdillon Road", "Ikoyi", "Lagos", "NG", null, "+2348012345678", null, 6.45, 3.43),
         null, null, "SelfPickup", AcceptCancellationTerms: true, DesignIdeaId: ideaId);

@@ -29,6 +29,7 @@ internal sealed class DesignIdeaConfiguration : IEntityTypeConfiguration<DesignI
         builder.Ignore(i => i.ChosenOption);
 
         builder.HasIndex(i => new { i.CustomerUserId, i.CreatedAtUtc });
+        builder.HasIndex(i => i.CreatedAtUtc).HasFilter("\"UsedAtUtc\" IS NULL");
 
         builder.HasMany<DesignIdeaOption>("_options").WithOne().HasForeignKey(o => o.DesignIdeaId).OnDelete(DeleteBehavior.Cascade);
         builder.Ignore(i => i.Options);
@@ -60,7 +61,7 @@ internal sealed class DesignIdeaOptionConfiguration : IEntityTypeConfiguration<D
 
 internal sealed class DesignIdeaRepository(TailorFitDbContext db) : IDesignIdeaRepository
 {
-    private IQueryable<DesignIdea> Ideas => db.Set<DesignIdea>().Include("_options");
+    private IQueryable<DesignIdea> Ideas => db.Set<DesignIdea>().Include("_options").Where(i => i.ExpiredAtUtc == null);
 
     public Task<DesignIdea?> FindOwnedAsync(string ideaId, string customerUserId, CancellationToken ct = default) =>
         Ideas.FirstOrDefaultAsync(i => i.Id == ideaId && i.CustomerUserId == customerUserId, ct);
@@ -69,6 +70,28 @@ internal sealed class DesignIdeaRepository(TailorFitDbContext db) : IDesignIdeaR
         Ideas.FirstOrDefaultAsync(i => i.Id == ideaId, ct);
 
     public void Add(DesignIdea idea) => db.Set<DesignIdea>().Add(idea);
+
+    public async Task<bool> TryMarkUsedAsync(string ideaId, DateTimeOffset now, CancellationToken ct = default) =>
+        await db.Set<DesignIdea>()
+            .Where(i => i.Id == ideaId && i.ExpiredAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.UsedAtUtc, i => i.UsedAtUtc ?? now), ct) > 0;
+
+    public async Task<IReadOnlyList<DesignIdea>> ListUnusedAsync(DateTimeOffset createdBefore, int limit, CancellationToken ct = default) =>
+        await db.Set<DesignIdea>().AsNoTracking()
+            .Where(i => i.UsedAtUtc == null && i.CreatedAtUtc < createdBefore)
+            .OrderBy(i => i.CreatedAtUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task<bool> TryExpireAsync(string ideaId, DateTimeOffset now, CancellationToken ct = default) =>
+        await db.Set<DesignIdea>()
+            .Where(i => i.Id == ideaId && i.UsedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiredAtUtc, i => i.ExpiredAtUtc ?? now), ct) > 0;
+
+    public Task DeleteExpiredAsync(string ideaId, CancellationToken ct = default) =>
+        db.Set<DesignIdea>()
+            .Where(i => i.Id == ideaId && i.UsedAtUtc == null && i.ExpiredAtUtc != null)
+            .ExecuteDeleteAsync(ct);
 
     private const string UniqueViolation = "23505";
 

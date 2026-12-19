@@ -2,7 +2,10 @@ using TailorFit.Modules.Measurement.Application;
 
 namespace TailorFit.Modules.Measurement.Infrastructure;
 
-/// <summary>Runs <see cref="StaleScanSweep"/> every five minutes, first one minute after start-up.</summary>
+/// <summary>
+/// Runs <see cref="StaleScanSweep"/> and then <see cref="ScanPhotoRetentionSweep"/> every five minutes, first one minute
+/// after start-up, so a scan the stale sweep fails loses its photos in the same run.
+/// </summary>
 internal sealed class StaleScanWorker(
     IServiceScopeFactory scopes,
     TimeProvider clock,
@@ -23,6 +26,8 @@ internal sealed class StaleScanWorker(
                     using var scope = scopes.CreateScope();
                     var expired = await scope.ServiceProvider.GetRequiredService<StaleScanSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
                     if (expired > 0) logger.LogInformation("Stale scan sweep failed {Count} scans and released their slots.", expired);
+                    var cleared = await scope.ServiceProvider.GetRequiredService<ScanPhotoRetentionSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
+                    if (cleared > 0) logger.LogInformation("Scan photo sweep deleted the photos of {Count} finished scans.", cleared);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

@@ -24,6 +24,9 @@ public sealed class ScanJob
     public string FrontObjectKey { get; private set; } = string.Empty;
     public string SideObjectKey { get; private set; } = string.Empty;
     public string Status { get; private set; } = ScanStatus.AwaitingUpload;
+
+    /// <summary>When the front and side photos were deleted from storage after the scan finished (NDPA, T41).</summary>
+    public DateTimeOffset? PhotosDeletedAtUtc { get; private set; }
     public bool IsEstimate { get; private set; } = true;
     public string? Method { get; private set; }
     public string? AvatarGlbUrl { get; private set; }

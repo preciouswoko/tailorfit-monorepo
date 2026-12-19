@@ -316,6 +316,9 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("ExpiredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("FabricColours")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -357,6 +360,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -364,6 +370,9 @@ namespace TailorFit.Api.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasFilter("\"UsedAtUtc\" IS NULL");
 
                     b.HasIndex("CustomerUserId", "CreatedAtUtc");
 
@@ -1338,6 +1347,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Method")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("PhotosDeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("ProcessingStartedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1386,6 +1398,10 @@ namespace TailorFit.Api.Migrations
                         .HasColumnType("double precision");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_ScanJobs_PhotosToDelete")
+                        .HasFilter("\"PhotosDeletedAtUtc\" IS NULL");
 
                     b.HasIndex("UserId");
 

@@ -21,6 +21,7 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.Property(s => s.ComparedScanId).HasMaxLength(16);
         builder.Property(s => s.RetakeReasons).HasMaxLength(1000);
         builder.HasIndex(s => new { s.RecordedSetId, s.CompletedAtUtc });
+        builder.HasIndex(s => s.CreatedAtUtc).HasFilter("\"PhotosDeletedAtUtc\" IS NULL").HasDatabaseName("IX_ScanJobs_PhotosToDelete");
         builder.Property<uint>("Version").IsRowVersion();
         builder.Ignore(s => s.IsFinalized);
         builder.Ignore(s => s.RetakeReasonList);
@@ -92,4 +93,21 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
             return false;
         }
     }
+}
+
+/// <summary>Finds finished scans whose photos are still in storage and records when they were deleted.</summary>
+internal sealed class ScanPhotoRetentionStore(TailorFitDbContext db) : IScanPhotoRetentionStore
+{
+    public async Task<IReadOnlyList<ScanPhotos>> ListFinishedWithPhotosAsync(int limit, CancellationToken ct = default) =>
+        await db.Set<ScanJob>().AsNoTracking()
+            .Where(s => s.PhotosDeletedAtUtc == null && (s.Status == ScanStatus.Completed || s.Status == ScanStatus.Failed))
+            .OrderBy(s => s.CreatedAtUtc)
+            .Take(limit)
+            .Select(s => new ScanPhotos(s.Id, s.FrontObjectKey, s.SideObjectKey))
+            .ToListAsync(ct);
+
+    public Task MarkPhotosDeletedAsync(IReadOnlyCollection<string> scanIds, DateTimeOffset now, CancellationToken ct = default) =>
+        db.Set<ScanJob>()
+            .Where(s => scanIds.Contains(s.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PhotosDeletedAtUtc, now), ct);
 }

@@ -51,6 +51,12 @@ public sealed partial class DesignIdea
     public const int MaxPromptLength = 600;
     public const int MaxErrorLength = 300;
 
+    /// <summary>
+    /// How long an idea that no order or custom request used is kept (NDPA data minimisation, T41). Its fabric photo and
+    /// concept images are then deleted with it. Configurable with DESIGN_IDEA_RETENTION_DAYS.
+    /// </summary>
+    public const int DefaultRetentionDays = 30;
+
     /// <summary>After this long without the worker's answer the job counts as failed and the catalogue options stand alone.</summary>
     public static readonly TimeSpan JobTimeout = TimeSpan.FromMinutes(10);
 
@@ -103,6 +109,13 @@ public sealed partial class DesignIdea
 
     public string? ChosenOptionId { get; private set; }
     public DateTimeOffset? ChosenAtUtc { get; private set; }
+
+    /// <summary>When an order or custom request first copied this idea's design: its pictures are then kept with that record.</summary>
+    public DateTimeOffset? UsedAtUtc { get; private set; }
+
+    /// <summary>When the retention sweep started deleting this unused idea (T41): it is gone to the customer from then on.</summary>
+    public DateTimeOffset? ExpiredAtUtc { get; private set; }
+
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
@@ -221,6 +234,13 @@ public sealed partial class DesignIdea
     }
 
     public bool HasOption(string optionId) => _options.Any(o => o.Id == optionId);
+
+    /// <summary>
+    /// The private files this idea owns: the fabric photo and its concept images. Catalogue cover photos belong to the
+    /// tailor's design and are never included.
+    /// </summary>
+    public IReadOnlyList<string> OwnedObjectKeys() =>
+        [FabricObjectKey, .. Enumerable.Range(1, Math.Max(ConceptsRequested, 0)).Select(ConceptObjectKey)];
 
     private string ConceptTitle()
     {
