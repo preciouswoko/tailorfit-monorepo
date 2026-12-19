@@ -59,6 +59,7 @@ abstract final class ApiPaths {
 
   static const String userMe = '/api/users/me';
   static const String userConsents = '/api/users/me/consents';
+  static const String accountDeletion = '/api/users/me/deletion';
   static String userConsent(String purpose) =>
       '/api/users/me/consents/$purpose';
 

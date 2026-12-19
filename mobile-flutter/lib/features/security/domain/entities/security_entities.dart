@@ -67,6 +67,10 @@ class SecurityEvent {
         return 'Dormant account alert';
       case 'KycSubmitted':
         return 'KYC submitted';
+      case 'DeletionRequested':
+        return 'Account deletion requested';
+      case 'DeletionCancelled':
+        return 'Account deletion cancelled';
       default:
         return type;
     }

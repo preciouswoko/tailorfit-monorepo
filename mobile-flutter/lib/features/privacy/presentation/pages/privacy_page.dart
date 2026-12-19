@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
@@ -117,7 +118,7 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Under the Nigeria Data Protection Act you can see what we hold, withdraw consent and erase your scan data at any time.',
+                'Under the Nigeria Data Protection Act you can see what we hold, withdraw consent, erase your scan data and delete your account at any time.',
                 style: AppTextStyles.body(
                   fontSize: 13,
                   color: AppColors.muted,
@@ -138,8 +139,8 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                           PrivacyPurposes.all[i],
                         ),
                         isBusy: _withdrawingPurpose != null,
-                        isWithdrawing: _withdrawingPurpose ==
-                            PrivacyPurposes.all[i],
+                        isWithdrawing:
+                            _withdrawingPurpose == PrivacyPurposes.all[i],
                         onWithdraw: _confirmWithdraw,
                       ),
                     ],
@@ -155,10 +156,10 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
               const SizedBox(height: 20),
               Text('Data rights', style: AppTextStyles.heading(fontSize: 18)),
               const SizedBox(height: 8),
-              const Card(
+              Card(
                 child: Column(
                   children: [
-                    ListTile(
+                    const ListTile(
                       enabled: false,
                       leading: Icon(
                         Icons.download_outlined,
@@ -166,20 +167,23 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                       ),
                       title: Text('Export my data'),
                       subtitle: Text(
-                        'Coming soon. Until then, contact support to export your data or close your account.',
+                        'Coming soon. Until then, contact support for a copy of your data.',
                       ),
                     ),
-                    Divider(height: 1),
+                    const Divider(height: 1),
                     ListTile(
-                      enabled: false,
-                      leading: Icon(
+                      key: const Key('delete_account_tile'),
+                      leading: const Icon(
                         Icons.person_off_outlined,
-                        color: AppColors.muted,
+                        color: AppColors.error,
                       ),
-                      title: Text('Delete my account'),
-                      subtitle: Text(
-                        'Coming soon. Until then, contact support to export your data or close your account.',
+                      title: const Text('Delete my account'),
+                      subtitle: const Text(
+                        'Erase your account and personal data, after a short waiting period.',
                       ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          context.push('/profile/privacy/delete-account'),
                     ),
                   ],
                 ),

@@ -88,7 +88,8 @@ void main() {
     expect(find.text('Not granted'), findsOneWidget);
     expect(find.text('Export my data'), findsOneWidget);
     expect(find.text('Delete my account'), findsOneWidget);
-    expect(find.textContaining('Coming soon'), findsNWidgets(2));
+    expect(find.textContaining('Coming soon'), findsOneWidget);
+    expect(find.byKey(const Key('delete_account_tile')), findsOneWidget);
   });
 
   testWidgets('a customer sees the existing scan privacy card', (tester) async {
