@@ -156,60 +156,31 @@ internal sealed class DesignRepository(TailorFitDbContext db) : IDesignRepositor
 }
 
 /// <summary>Read and counter access for orders and reviews. Counters change atomically in SQL, so concurrent orders never lose a count.</summary>
-internal sealed class DesignCatalogue(TailorFitDbContext db) : IDesignCatalogue
+internal sealed class DesignCatalogue(TailorFitDbContext db, TailorBlacklistScreen screen) : IDesignCatalogue
 {
-    public Task<OrderableDesign?> FindOrderableAsync(string designId, CancellationToken ct = default) =>
-        (from d in db.Set<Design>().AsNoTracking()
-         join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
-         where d.Id == designId && d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
-         select new OrderableDesign(d.Id, p.Id, p.UserId, d.Title, d.Category.ToString(), d.PriceMinor, Design.Currency, d.TurnaroundDays,
-             p.Latitude, p.Longitude, p.City, p.CountryCode))
-        .FirstOrDefaultAsync(ct);
+    /// <summary>Also null when the tailor is blacklisted (T41): customers can't place new orders with them.</summary>
+    public async Task<OrderableDesign?> FindOrderableAsync(string designId, CancellationToken ct = default)
+    {
+        var found = await (
+            from d in db.Set<Design>().AsNoTracking()
+            join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
+            where d.Id == designId && d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
+            select new
+            {
+                Design = new OrderableDesign(d.Id, p.Id, p.UserId, d.Title, d.Category.ToString(), d.PriceMinor, Design.Currency, d.TurnaroundDays,
+                    p.Latitude, p.Longitude, p.City, p.CountryCode),
+                p.BusinessPhone
+            })
+            .FirstOrDefaultAsync(ct);
+        if (found is null) return null;
+
+        var blocked = await screen.BlockedAsync([new TailorToScreen(found.Design.TailorUserId, found.BusinessPhone)], ct);
+        return blocked.Count == 0 ? found.Design : null;
+    }
 
     public Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default) =>
         db.Set<Design>().Where(d => d.Id == designId)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.CompletedOrders, d => d.CompletedOrders + 1), ct);
-
-    /// <summary>How many top sellers are scored for keywords; enough for a good pick, small enough to rank in memory.</summary>
-    private const int SuggestionPool = 60;
-
-    public async Task<IReadOnlyList<CatalogueSuggestion>> SuggestAsync(DesignSuggestionQuery query, CancellationToken ct = default)
-    {
-        var limit = Math.Clamp(query.Limit, 1, 50);
-        var exclude = query.ExcludeDesignIds?.ToList() ?? [];
-        var candidates =
-            from d in db.Set<Design>().AsNoTracking()
-            join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
-            where d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
-                && !exclude.Contains(d.Id)
-            select new { Design = d, p.BusinessName };
-        if (query.Category is not null && Enum.TryParse<DesignCategory>(query.Category, ignoreCase: true, out var category))
-            candidates = candidates.Where(c => c.Design.Category == category);
-
-        var pool = await candidates
-            .OrderByDescending(c => c.Design.CompletedOrders)
-            .ThenByDescending(c => c.Design.AverageRating ?? 0)
-            .ThenByDescending(c => c.Design.PublishedAtUtc)
-            .ThenBy(c => c.Design.Id)
-            .Take(SuggestionPool)
-            .Select(c => new
-            {
-                c.Design.Id, c.Design.TailorProfileId, c.BusinessName, c.Design.Title, c.Design.Description, c.Design.Category,
-                c.Design.PriceMinor, c.Design.TurnaroundDays,
-                Cover = c.Design.Photos.OrderBy(ph => ph.CreatedAtUtc).Select(ph => ph.ObjectKey).FirstOrDefault()
-            })
-            .ToListAsync(ct);
-
-        // The pool is already in best-seller order, and OrderByDescending is stable, so ties keep it.
-        return pool
-            .Select(d => (Design: d, Hits: DesignKeywords.Hits($"{d.Title} {d.Description}", query.Keywords)))
-            .OrderByDescending(x => x.Hits)
-            .Take(limit)
-            .Select(x => new CatalogueSuggestion(
-                x.Design.Id, x.Design.TailorProfileId, x.Design.BusinessName, x.Design.Title, x.Design.Category.ToString(),
-                x.Design.PriceMinor, Design.Currency, x.Design.TurnaroundDays, x.Design.Cover))
-            .ToList();
-    }
 
     public Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default)
     {
@@ -219,5 +190,35 @@ internal sealed class DesignCatalogue(TailorFitDbContext db) : IDesignCatalogue
                 .SetProperty(d => d.RatingCount, d => d.RatingCount + 1)
                 .SetProperty(d => d.RatingTotal, d => d.RatingTotal + value)
                 .SetProperty(d => d.AverageRating, d => (double)(d.RatingTotal + value) / (d.RatingCount + 1)), ct);
+    }
+}
+
+/// <summary>The best-selling orderable designs a suggestion is picked from, with each tailor's account and business phone for screening.</summary>
+internal sealed class DesignSuggestionPool(TailorFitDbContext db) : IDesignSuggestionPool
+{
+    public async Task<IReadOnlyList<SuggestionCandidate>> FindAsync(
+        string? category, IReadOnlyCollection<string> excludeDesignIds, int size, CancellationToken ct = default)
+    {
+        var exclude = excludeDesignIds.ToList();
+        var candidates =
+            from d in db.Set<Design>().AsNoTracking()
+            join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
+            where d.Status == DesignStatus.Published && d.IsAvailable && p.Status == VerificationStatus.Verified
+                && !exclude.Contains(d.Id)
+            select new { Design = d, Tailor = p };
+        if (category is not null && Enum.TryParse<DesignCategory>(category, ignoreCase: true, out var parsed))
+            candidates = candidates.Where(c => c.Design.Category == parsed);
+
+        return await candidates
+            .OrderByDescending(c => c.Design.CompletedOrders)
+            .ThenByDescending(c => c.Design.AverageRating ?? 0)
+            .ThenByDescending(c => c.Design.PublishedAtUtc)
+            .ThenBy(c => c.Design.Id)
+            .Take(size)
+            .Select(c => new SuggestionCandidate(
+                c.Design.Id, c.Tailor.Id, c.Tailor.UserId, c.Tailor.BusinessPhone, c.Tailor.BusinessName, c.Design.Title,
+                c.Design.Description, c.Design.Category.ToString(), c.Design.PriceMinor, c.Design.TurnaroundDays,
+                c.Design.Photos.OrderBy(ph => ph.CreatedAtUtc).Select(ph => ph.ObjectKey).FirstOrDefault()))
+            .ToListAsync(ct);
     }
 }

@@ -1,8 +1,6 @@
 using System.Globalization;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Contracts;
-using TailorFit.Modules.Compliance.Contracts;
-using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Tailors.Domain;
 
@@ -15,8 +13,7 @@ namespace TailorFit.Modules.Tailors.Application;
 /// </summary>
 public sealed class MatchTailors(
     ITailorMatchingRepository matching,
-    IUserDirectory users,
-    IBlacklist blacklist,
+    TailorBlacklistScreen screen,
     TailorMapper mapper,
     TimeProvider clock) : ITailorMatchingService
 {
@@ -140,37 +137,16 @@ public sealed class MatchTailors(
     {
         if (candidates.Count == 0) return candidates;
 
-        var unknownUserIds = candidates
-            .Select(x => x.Candidate.UserId)
-            .Where(uid => !cache.ContainsKey(uid))
-            .Distinct(StringComparer.Ordinal)
+        // The search widens in rounds, so tailors already screened in an earlier round are not checked again.
+        var unscreened = candidates
+            .Where(x => !cache.ContainsKey(x.Candidate.UserId))
+            .Select(x => new TailorToScreen(x.Candidate.UserId, x.Candidate.BusinessPhone))
             .ToList();
-
-        if (unknownUserIds.Count > 0)
+        if (unscreened.Count > 0)
         {
-            var contacts = await users.GetContactsAsync(unknownUserIds, ct);
-            var contactByUser = contacts.ToDictionary(c => c.UserId, StringComparer.Ordinal);
-            var phoneByUser = candidates
-                .GroupBy(x => x.Candidate.UserId, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.First().Candidate.BusinessPhone, StringComparer.Ordinal);
-
-            foreach (var userId in unknownUserIds)
-            {
-                contactByUser.TryGetValue(userId, out var contact);
-                var businessPhone = phoneByUser.GetValueOrDefault(userId);
-                var blocked = false;
-
-                if (contact is not null)
-                    blocked = await blacklist.IsBlacklistedAsync(new BlacklistCheck(contact.Email, contact.PhoneNumber), ct);
-
-                if (!blocked && !string.IsNullOrWhiteSpace(businessPhone)
-                    && !string.Equals(businessPhone, contact?.PhoneNumber, StringComparison.Ordinal))
-                {
-                    blocked = await blacklist.IsBlacklistedAsync(new BlacklistCheck(PhoneNumber: businessPhone), ct);
-                }
-
-                cache[userId] = blocked;
-            }
+            var blocked = await screen.BlockedAsync(unscreened, ct);
+            foreach (var tailor in unscreened)
+                cache[tailor.UserId] = blocked.Contains(tailor.UserId);
         }
 
         return candidates.Where(x => !cache.GetValueOrDefault(x.Candidate.UserId)).ToList();

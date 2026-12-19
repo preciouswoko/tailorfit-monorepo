@@ -11,10 +11,14 @@ public interface IDesignCatalogue
 
     /// <summary>Adds a 1 to 5 star rating to the design's average.</summary>
     Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default);
+}
 
+/// <summary>Design suggestions for design ideas (T38): only orderable designs of verified tailors who are not blacklisted.</summary>
+public interface IDesignSuggestions
+{
     /// <summary>
-    /// Orderable designs for a design idea (T38), best first: in <see cref="DesignSuggestionQuery.Category"/> when given,
-    /// ranked by how many keywords their title or description contains, then by best sellers.
+    /// Orderable designs, best first: in <see cref="DesignSuggestionQuery.Category"/> when given, ranked by how many
+    /// keywords their title or description contains, then by best sellers. Designs of blacklisted tailors are left out.
     /// </summary>
     Task<IReadOnlyList<CatalogueSuggestion>> SuggestAsync(DesignSuggestionQuery query, CancellationToken ct = default);
 }

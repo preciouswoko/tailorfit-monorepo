@@ -23,6 +23,7 @@ public static class TailorsModule
         services.AddScoped<SubmitForVerification>();
         services.AddScoped<BrowseTailors>();
         services.AddScoped<GetTailor>();
+        services.AddScoped<TailorBlacklistScreen>();
         services.AddScoped<ITailorMatchingRepository, TailorMatchingRepository>();
         services.AddScoped<MatchTailors>();
         services.AddScoped<ITailorMatchingService>(sp => sp.GetRequiredService<MatchTailors>());
@@ -36,6 +37,8 @@ public static class TailorsModule
 
         services.AddScoped<IDesignRepository, DesignRepository>();
         services.AddScoped<IDesignCatalogue, DesignCatalogue>();
+        services.AddScoped<IDesignSuggestionPool, DesignSuggestionPool>();
+        services.AddScoped<IDesignSuggestions, SuggestDesigns>();
         services.AddScoped<DesignMapper>();
         services.AddScoped<MyDesigns>();
         services.AddScoped<ListMyDesigns>();
