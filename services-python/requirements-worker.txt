@@ -1,0 +1,8 @@
+# Self-hosted scan worker image (Dockerfile, scan_server.py). The Modal image pins the same packages.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+httpx>=0.27.0
+pydantic>=2.7.0
+mediapipe>=0.10.14
+numpy>=1.26.0
+Pillow>=10.4.0

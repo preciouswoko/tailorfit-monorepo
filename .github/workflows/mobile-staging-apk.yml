@@ -1,0 +1,112 @@
+name: Android staging APK
+
+# Free Android testing (T44b): builds a signed release APK pointed at the staging API and sends it to testers
+# with Firebase App Distribution. Start it by hand from the Actions tab (works from a phone browser).
+# Without the Firebase secrets it still builds and attaches the APK to the run, so you can share it directly.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "What testers should try in this build"
+        required: false
+        default: "New staging build"
+      testers_group:
+        description: "Firebase App Distribution group alias"
+        required: false
+        default: "testers"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      API_BASE_URL: ${{ vars.STAGING_API_BASE_URL }}
+      PAYMENT_CALLBACK_URL: ${{ vars.STAGING_PAYMENT_CALLBACK_URL }}
+      GOOGLE_MAPS_API_KEY: ${{ secrets.STAGING_GOOGLE_MAPS_API_KEY }}
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.STAGING_GOOGLE_SERVICES_JSON }}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON }}
+      FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        run: |
+          missing=""
+          [ -n "$API_BASE_URL" ] || missing="$missing STAGING_API_BASE_URL(variable)"
+          [ -n "$KEYSTORE_BASE64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing. See ops/deploy/free-tier-setup-guide.md, step 9."
+            exit 1
+          fi
+          case "$API_BASE_URL" in https://*) ;; *) echo "::error::STAGING_API_BASE_URL must start with https://"; exit 1;; esac
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Write signing key and Firebase config
+        working-directory: mobile-flutter
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else
+            echo "::warning::STAGING_GOOGLE_SERVICES_JSON is not set: this build has no push notifications or crash reports."
+          fi
+
+      - name: Build release APK
+        working-directory: mobile-flutter
+        env:
+          TAILORFIT_REQUIRE_RELEASE_SIGNING: "true"
+          TAILORFIT_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          TAILORFIT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TAILORFIT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TAILORFIT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          flutter pub get
+          defines="--dart-define=API_BASE_URL=$API_BASE_URL"
+          [ -z "$PAYMENT_CALLBACK_URL" ] || defines="$defines --dart-define=PAYMENT_CALLBACK_URL=$PAYMENT_CALLBACK_URL"
+          [ -z "$GOOGLE_MAPS_API_KEY" ] || defines="$defines --dart-define=GOOGLE_MAPS_API_KEY=$GOOGLE_MAPS_API_KEY"
+          flutter build apk --release --build-number=${{ github.run_number }} \
+            --obfuscate --split-debug-info=build/symbols $defines
+          mv build/app/outputs/flutter-apk/app-release.apk "build/tailorfit-staging-${{ github.run_number }}.apk"
+
+      - name: Keep the APK and symbols with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: tailorfit-staging-${{ github.run_number }}
+          path: |
+            mobile-flutter/build/tailorfit-staging-${{ github.run_number }}.apk
+            mobile-flutter/build/symbols
+          retention-days: 30
+
+      - name: Send to testers with Firebase App Distribution
+        working-directory: mobile-flutter
+        env:
+          NOTES: ${{ inputs.release_notes }}
+          GROUP: ${{ inputs.testers_group }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$FIREBASE_ANDROID_APP_ID" ]; then
+            echo "::notice::Firebase App Distribution is not set up; download the APK from this run's artifacts instead."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools@16 appdistribution:distribute "build/tailorfit-staging-${{ github.run_number }}.apk" \
+            --app "$FIREBASE_ANDROID_APP_ID" --groups "$GROUP" --release-notes "$NOTES"

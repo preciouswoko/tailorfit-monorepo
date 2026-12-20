@@ -1,0 +1,56 @@
+name: Deploy staging
+
+# Free-tier staging (T44b): after CI passes on main, SSH to the Oracle server and run ops/deploy/deploy.sh,
+# which builds there, restarts, checks /health and rolls back if it fails. Also runs by hand from the Actions tab.
+# Skips with a notice until the STAGING_SSH_* secrets exist, so it never fails CI.
+
+on:
+  workflow_run:
+    workflows: ["TailorFit CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to deploy"
+        required: false
+        default: "origin/main"
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+      SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+      SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+    steps:
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_KEY" ]; then
+            echo "::notice::STAGING_SSH_HOST, STAGING_SSH_USER and STAGING_SSH_KEY are not set; skipping the staging deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy over SSH
+        if: steps.check.outputs.ready == 'true'
+        env:
+          REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/staging
+          chmod 600 ~/.ssh/staging
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          case "$REF" in *[!A-Za-z0-9._/-]*) echo "Invalid ref"; exit 1;; esac
+          ssh -i ~/.ssh/staging -o BatchMode=yes "$SSH_USER@$SSH_HOST" "bash /opt/tailorfit/ops/deploy/deploy.sh '$REF'"
