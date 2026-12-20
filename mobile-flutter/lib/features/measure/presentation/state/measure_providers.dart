@@ -5,6 +5,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
 import '../../data/datasources/measurement_remote_datasource.dart';
 import '../../data/repositories/measurement_repository_impl.dart';
+import '../../data/repositories/measurement_scan_history_repository.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../../domain/repositories/measurement_repository.dart';
 import '../../domain/services/scan_photo_capture_service.dart';
@@ -20,6 +21,14 @@ final measurementRepositoryProvider = Provider<MeasurementRepository>((ref) {
 
 final scanRepositoryProvider = Provider<ScanRepository>((ref) {
   return ref.watch(_measurementRepoImplProvider);
+});
+
+final measurementScanHistoryRepositoryProvider =
+    Provider<MeasurementScanHistoryRepository>((ref) {
+  return MeasurementScanHistoryRepository(
+    measurements: ref.watch(measurementRepositoryProvider),
+    scans: ref.watch(scanRepositoryProvider),
+  );
 });
 
 final scanPhotoCaptureServiceProvider =
@@ -54,6 +63,16 @@ final measurementVersionProvider = FutureProvider.autoDispose
 
 final myScansProvider = FutureProvider.autoDispose<List<ScanResult>>((ref) {
   return ref.watch(scanRepositoryProvider).getMyScans();
+});
+
+/// Cached scan consistency results matched by `scanId` for one measurement set.
+/// Watches [measurementSetDetailProvider] so refreshing history refreshes scores.
+final setScanConsistencyProvider = FutureProvider.autoDispose
+    .family<Map<int, ScanResult>, String>((ref, setId) async {
+  final set = await ref.watch(measurementSetDetailProvider(setId).future);
+  return ref
+      .watch(measurementScanHistoryRepositoryProvider)
+      .loadScanResultsForSet(set);
 });
 
 final measurementReminderProvider =

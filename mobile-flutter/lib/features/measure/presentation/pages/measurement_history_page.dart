@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
 
 class MeasurementHistoryPage extends ConsumerWidget {
@@ -17,6 +20,9 @@ class MeasurementHistoryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final setAsync = ref.watch(measurementSetDetailProvider(setId));
+    final scanScoresByVersion =
+        ref.watch(setScanConsistencyProvider(setId)).valueOrNull ??
+            const <int, ScanResult>{};
     final unit = ref.watch(measurementUnitProvider);
 
     return Scaffold(
@@ -52,108 +58,130 @@ class MeasurementHistoryPage extends ConsumerWidget {
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: set.versions.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        set.name,
-                        style: AppTextStyles.heading(fontSize: 22),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Earlier versions are immutable so every order preserves its exact measurements.',
+          final targetSummary = MeasurementSetSummary(
+            setId: set.setId,
+            name: set.name,
+            relationship: set.relationship,
+            current: set.current,
+            versionCount: set.versions.length,
+            updatedAtUtc: set.updatedAtUtc,
+          );
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(measurementSetDetailProvider(setId));
+              await ref.read(measurementSetDetailProvider(setId).future);
+            },
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: set.versions.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          set.name,
+                          style: AppTextStyles.heading(fontSize: 22),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Earlier versions are immutable so every order preserves its exact measurements.',
+                          style: AppTextStyles.body(
+                            fontSize: 13,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                final summary = set.versions[index - 1];
+                final isCurrent = summary.number == set.current.number;
+                final matchedScan = summary.source == MeasurementSource.scan
+                    ? scanScoresByVersion[summary.number]
+                    : null;
+
+                return Card(
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    title: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Version ${summary.number}',
+                          style: AppTextStyles.label(fontSize: 15),
+                        ),
+                        if (isCurrent)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.oxblood,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'Current',
+                              style: AppTextStyles.label(
+                                color: AppColors.champagne,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        if (summary.isEstimate) const EstimateBadge(),
+                        if (matchedScan != null)
+                          ScanConsistencyChip(result: matchedScan),
+                      ],
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${summary.source.label} · ${_formatDate(summary.createdAtUtc)}',
                         style: AppTextStyles.body(
                           fontSize: 13,
                           color: AppColors.muted,
                         ),
                       ),
-                    ],
-                  ),
-                );
-              }
-
-              final summary = set.versions[index - 1];
-              final isCurrent = summary.number == set.current.number;
-              return Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  title: Row(
-                    children: [
-                      Text(
-                        'Version ${summary.number}',
-                        style: AppTextStyles.label(fontSize: 15),
-                      ),
-                      if (isCurrent) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.oxblood,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            'Current',
-                            style: AppTextStyles.label(
-                              color: AppColors.champagne,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (summary.isEstimate) ...[
-                        const SizedBox(width: 8),
-                        const EstimateBadge(),
-                      ],
-                    ],
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${summary.source.label} · ${_formatDate(summary.createdAtUtc)}',
-                      style: AppTextStyles.body(
-                        fontSize: 13,
-                        color: AppColors.muted,
-                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.oxblood,
+                    ),
+                    onTap: () => _openVersionDetail(
+                      context,
+                      ref: ref,
+                      targetSet: targetSummary,
+                      number: summary.number,
                     ),
                   ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: AppColors.oxblood,
-                  ),
-                  onTap: () => _openVersionDetail(
-                    context,
-                    setId: set.setId,
-                    number: summary.number,
-                  ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),
     );
   }
 
-  void _openVersionDetail(
+  Future<void> _openVersionDetail(
     BuildContext context, {
-    required String setId,
+    required WidgetRef ref,
+    required MeasurementSetSummary targetSet,
     required int number,
-  }) {
-    showModalBottomSheet<void>(
+  }) async {
+    final shouldRetake = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
@@ -165,12 +193,23 @@ class MeasurementHistoryPage extends ConsumerWidget {
         initialChildSize: 0.72,
         maxChildSize: 0.92,
         builder: (_, scrollController) => _VersionDetailSheet(
-          setId: setId,
+          setId: targetSet.setId,
           number: number,
           scrollController: scrollController,
         ),
       ),
     );
+
+    if (shouldRetake != true || !context.mounted) return;
+    final completed = await context.push<bool>(
+      '/customer/measure/scan',
+      extra: targetSet,
+    );
+    if (completed == true) {
+      ref.invalidate(measurementSetDetailProvider(targetSet.setId));
+      ref.invalidate(measurementSetsProvider);
+      ref.invalidate(myScansProvider);
+    }
   }
 
   static String _formatDate(DateTime utc) {
@@ -198,6 +237,9 @@ class _VersionDetailSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lookup = (setId: setId, number: number);
     final versionAsync = ref.watch(measurementVersionProvider(lookup));
+    final scanScoresByVersion =
+        ref.watch(setScanConsistencyProvider(setId)).valueOrNull ??
+            const <int, ScanResult>{};
     final unit = ref.watch(measurementUnitProvider);
 
     return versionAsync.when(
@@ -210,6 +252,15 @@ class _VersionDetailSheet extends ConsumerWidget {
         final fields = MeasurementFieldSpec.all
             .where((spec) => version.values.valueFor(spec.key) != null)
             .toList();
+        final candidateScan = version.source == MeasurementSource.scan &&
+                version.scanId != null &&
+                version.scanId!.trim().isNotEmpty
+            ? scanScoresByVersion[version.number]
+            : null;
+        final matchedScan =
+            candidateScan != null && candidateScan.scanId == version.scanId
+                ? candidateScan
+                : null;
 
         return ListView(
           controller: scrollController,
@@ -231,6 +282,22 @@ class _VersionDetailSheet extends ConsumerWidget {
               'Source: ${version.source.label}',
               style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
             ),
+            if (matchedScan != null) ...[
+              if (matchedScan.retakeRecommended) ...[
+                const SizedBox(height: 12),
+                ScanRetakeCard(result: matchedScan),
+                const SizedBox(height: 12),
+                TailorFitPrimaryButton(
+                  key: const Key('history-retake-scan-button'),
+                  label: 'Retake scan',
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ] else if (matchedScan.consistencyScore != null &&
+                  matchedScan.consistencyScore! >= ScanResult.retakeBelow) ...[
+                const SizedBox(height: 12),
+                ScanConsistencyNote(score: matchedScan.consistencyScore!),
+              ],
+            ],
             if (version.isEstimate) ...[
               const SizedBox(height: 12),
               const EstimateDisclaimerBanner(),

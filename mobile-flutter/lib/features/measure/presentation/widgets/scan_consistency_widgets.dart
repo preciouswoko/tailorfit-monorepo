@@ -105,3 +105,50 @@ class ScanConsistencyNote extends StatelessWidget {
     );
   }
 }
+
+/// Compact chip shown on scan rows in measurement version history (T39a).
+class ScanConsistencyChip extends StatelessWidget {
+  final ScanResult result;
+
+  const ScanConsistencyChip({super.key, required this.result});
+
+  @override
+  Widget build(BuildContext context) {
+    final score = result.consistencyScore;
+    final bool isFirst = score == null;
+    final bool isGood = !isFirst && score >= ScanResult.retakeBelow;
+
+    final Color foreground = isFirst
+        ? AppColors.muted
+        : isGood
+            ? AppColors.success
+            : AppColors.error;
+    final Color background = isFirst
+        ? AppColors.ivory
+        : isGood
+            ? AppColors.success.withValues(alpha: 0.12)
+            : AppColors.errorSurface;
+    final Color borderColor = isFirst
+        ? AppColors.border
+        : isGood
+            ? AppColors.success.withValues(alpha: 0.45)
+            : AppColors.error.withValues(alpha: 0.5);
+
+    return Container(
+      key: Key('scan-consistency-chip-${result.scanId}'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Text(
+        isFirst ? 'First scan' : 'Consistency $score/100',
+        style: AppTextStyles.label(
+          color: foreground,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+}

@@ -70,6 +70,7 @@ abstract final class MeasurementModels {
       number: (json['number'] as num?)?.toInt() ?? 1,
       source: MeasurementSource.fromApi(json['source']?.toString()),
       isEstimate: json['isEstimate'] == true,
+      scanId: json['scanId'] as String?,
       createdAtUtc: _parseDate(json['createdAtUtc']),
     );
   }

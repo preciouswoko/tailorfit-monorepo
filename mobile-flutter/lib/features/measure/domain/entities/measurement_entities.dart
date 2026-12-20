@@ -387,6 +387,7 @@ class MeasurementVersionSummary {
   final int number;
   final MeasurementSource source;
   final bool isEstimate;
+  final String? scanId;
   final DateTime createdAtUtc;
 
   const MeasurementVersionSummary({
@@ -394,6 +395,7 @@ class MeasurementVersionSummary {
     required this.number,
     required this.source,
     required this.isEstimate,
+    this.scanId,
     required this.createdAtUtc,
   });
 }
