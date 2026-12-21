@@ -54,8 +54,8 @@ class ErrorStateView extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              width: 180,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 180, maxWidth: 260),
               child: TailorFitPrimaryButton(
                 label: 'Try Again',
                 onPressed: onRetry,
@@ -116,8 +116,8 @@ class EmptyStateView extends StatelessWidget {
             ),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
-              SizedBox(
-                width: 180,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 200, maxWidth: 300),
                 child: TailorFitPrimaryButton(
                   label: actionLabel!,
                   onPressed: onAction,

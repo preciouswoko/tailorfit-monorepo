@@ -374,7 +374,7 @@ class RiderRemoteDatasource {
         ),
       );
     } on DioException catch (e) {
-      throw _mapStorageError(e);
+      throw DioErrorMapper.mapUpload(e);
     }
   }
 

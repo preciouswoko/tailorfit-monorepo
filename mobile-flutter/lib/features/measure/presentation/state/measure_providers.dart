@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
@@ -113,6 +114,8 @@ class QuickScanState {
   final MeasurementRelationship? targetRelationship;
   final bool hasFrontPhoto;
   final bool hasSidePhoto;
+  final Uint8List? frontPreviewBytes;
+  final Uint8List? sidePreviewBytes;
   final bool submittingConsent;
   final String? statusMessage;
   final ScanResult? result;
@@ -128,6 +131,8 @@ class QuickScanState {
     this.targetRelationship,
     this.hasFrontPhoto = false,
     this.hasSidePhoto = false,
+    this.frontPreviewBytes,
+    this.sidePreviewBytes,
     this.submittingConsent = false,
     this.statusMessage,
     this.result,
@@ -156,6 +161,10 @@ class QuickScanState {
     bool clearTargetRelationship = false,
     bool? hasFrontPhoto,
     bool? hasSidePhoto,
+    Uint8List? frontPreviewBytes,
+    bool clearFrontPreview = false,
+    Uint8List? sidePreviewBytes,
+    bool clearSidePreview = false,
     bool? submittingConsent,
     String? statusMessage,
     bool clearStatusMessage = false,
@@ -176,6 +185,12 @@ class QuickScanState {
           : (targetRelationship ?? this.targetRelationship),
       hasFrontPhoto: hasFrontPhoto ?? this.hasFrontPhoto,
       hasSidePhoto: hasSidePhoto ?? this.hasSidePhoto,
+      frontPreviewBytes: clearFrontPreview
+          ? null
+          : (frontPreviewBytes ?? this.frontPreviewBytes),
+      sidePreviewBytes: clearSidePreview
+          ? null
+          : (sidePreviewBytes ?? this.sidePreviewBytes),
       submittingConsent: submittingConsent ?? this.submittingConsent,
       statusMessage:
           clearStatusMessage ? null : (statusMessage ?? this.statusMessage),
@@ -293,17 +308,33 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   }
 
   Future<void> setCapturedPhoto(CapturedScanPhoto photo) async {
+    Uint8List? previewBytes;
+    try {
+      previewBytes = Uint8List.fromList(await photo.readBytes());
+    } catch (_) {
+      previewBytes = null;
+    }
     if (photo.pose == ScanPhotoPose.front) {
       await _frontPhoto?.deleteFromDevice();
       _frontPhoto = photo;
       if (mounted) {
-        state = state.copyWith(hasFrontPhoto: true, clearError: true);
+        state = state.copyWith(
+          hasFrontPhoto: true,
+          frontPreviewBytes: previewBytes,
+          clearFrontPreview: previewBytes == null,
+          clearError: true,
+        );
       }
     } else {
       await _sidePhoto?.deleteFromDevice();
       _sidePhoto = photo;
       if (mounted) {
-        state = state.copyWith(hasSidePhoto: true, clearError: true);
+        state = state.copyWith(
+          hasSidePhoto: true,
+          sidePreviewBytes: previewBytes,
+          clearSidePreview: previewBytes == null,
+          clearError: true,
+        );
       }
     }
   }
@@ -312,11 +343,15 @@ class QuickScanController extends StateNotifier<QuickScanState> {
     if (pose == ScanPhotoPose.front) {
       await _frontPhoto?.deleteFromDevice();
       _frontPhoto = null;
-      if (mounted) state = state.copyWith(hasFrontPhoto: false);
+      if (mounted) {
+        state = state.copyWith(hasFrontPhoto: false, clearFrontPreview: true);
+      }
     } else {
       await _sidePhoto?.deleteFromDevice();
       _sidePhoto = null;
-      if (mounted) state = state.copyWith(hasSidePhoto: false);
+      if (mounted) {
+        state = state.copyWith(hasSidePhoto: false, clearSidePreview: true);
+      }
     }
   }
 
@@ -378,6 +413,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       state = state.copyWith(
         hasFrontPhoto: false,
         hasSidePhoto: false,
+        clearFrontPreview: true,
+        clearSidePreview: true,
         step: QuickScanStep.processing,
         statusMessage: 'Estimating your measurements…',
       );
@@ -398,6 +435,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         consentVerified: false,
         hasFrontPhoto: false,
         hasSidePhoto: false,
+        clearFrontPreview: true,
+        clearSidePreview: true,
         error: failure,
       );
     } on AppFailure catch (failure) {
@@ -410,6 +449,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         step: QuickScanStep.failed,
         hasFrontPhoto: false,
         hasSidePhoto: false,
+        clearFrontPreview: true,
+        clearSidePreview: true,
         error: failure,
       );
     } catch (_) {
@@ -422,6 +463,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         step: QuickScanStep.failed,
         hasFrontPhoto: false,
         hasSidePhoto: false,
+        clearFrontPreview: true,
+        clearSidePreview: true,
         error: const UnknownFailure(),
       );
     }
@@ -498,6 +541,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       step: QuickScanStep.detailsAndCapture,
       hasFrontPhoto: false,
       hasSidePhoto: false,
+      clearFrontPreview: true,
+      clearSidePreview: true,
       clearResult: true,
       clearError: true,
       clearStatusMessage: true,

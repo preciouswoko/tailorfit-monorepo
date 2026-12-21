@@ -220,7 +220,7 @@ class MeasurementRemoteDatasource {
         ),
       );
     } on DioException catch (e) {
-      throw DioErrorMapper.map(e);
+      throw DioErrorMapper.mapUpload(e);
     }
   }
 

@@ -17,15 +17,18 @@ class TailorFitPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: 52,
+      ),
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.oxblood,
           foregroundColor: AppColors.champagne,
           disabledBackgroundColor: AppColors.oxblood.withValues(alpha: 0.65),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -35,6 +38,7 @@ class TailorFitPrimaryButton extends StatelessWidget {
             ? const RingTLoader(size: 28, darkSurface: true)
             : Text(
                 label,
+                textAlign: TextAlign.center,
                 style: AppTextStyles.body(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -58,20 +62,24 @@ class TailorFitOutlinedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: 50,
+      ),
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.oxblood,
           side: const BorderSide(color: AppColors.oxblood, width: 1.2),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: AppTextStyles.body(
             fontSize: 15,
             fontWeight: FontWeight.w600,

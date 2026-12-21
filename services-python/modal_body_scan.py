@@ -39,7 +39,7 @@ try:
     class ScanDispatchRequest(BaseModel):
         scan_id: str
         user_id: str
-        height_cm: float = Field(..., ge=100, le=250)
+        height_cm: float = Field(..., ge=60, le=250)
         front_image_url: str
         side_image_url: str
         callback_url: str

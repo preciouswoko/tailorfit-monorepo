@@ -88,6 +88,33 @@ abstract final class DioErrorMapper {
     }
   }
 
+  /// Maps errors from direct object-storage (R2) uploads where no TailorFit
+  /// session token is sent. Never maps storage 401/403 responses to
+  /// [UnauthorizedFailure] ("session expired").
+  static AppFailure mapUpload(DioException error) {
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.connectionError) {
+      return const NetworkFailure(
+        'Unable to upload your file. Check your internet connection and try again.',
+      );
+    }
+
+    final statusCode = error.response?.statusCode;
+    if (statusCode == 503) {
+      return const ServerFailure(
+        'File upload is temporarily unavailable. Please try again shortly.',
+        503,
+      );
+    }
+
+    return ServerFailure(
+      'Could not upload your file. Please try again.',
+      statusCode,
+    );
+  }
+
   /// Extracts field-keyed validation errors from either ASP.NET ProblemDetails
   /// (`errors: { "FieldName": ["message"] }`) or TailorFit domain messages
   /// (`"phoneNumber must include..."`).

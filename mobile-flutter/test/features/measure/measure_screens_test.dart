@@ -666,4 +666,67 @@ void main() {
       expect(find.byType(Switch), findsNothing);
     });
   });
+
+  testWidgets(
+      'QuickScanPage supports feet and inches input and shows capture instructions',
+      (tester) async {
+    final scanRepo = _FakeScanRepo(consentGranted: true);
+    final capture = _FakeCaptureService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scanRepositoryProvider.overrideWithValue(scanRepo),
+          scanPhotoCaptureServiceProvider.overrideWithValue(capture),
+          scanPollIntervalProvider.overrideWithValue(
+            const Duration(milliseconds: 10),
+          ),
+          scanMaxPollAttemptsProvider.overrideWithValue(5),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const QuickScanPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('scan_instructions_box')), findsOneWidget);
+    expect(find.byKey(const Key('scan_readiness_hint')), findsOneWidget);
+
+    // Switch to inches -> Feet + Inches fields appear.
+    await tester.tap(find.text('in'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('scan_height_feet_field')), '5');
+    await tester.enterText(
+        find.byKey(const Key('scan_height_inches_field')), '8');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('172.7 cm'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('capture_front_photo_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture_front_photo_button')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('capture_side_photo_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture_side_photo_button')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('submit_quick_scan_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('submit_quick_scan_button')));
+    await tester.pumpAndSettle();
+
+    expect(scanRepo.uploadCalled, isTrue);
+    expect(find.text('Quick Scan Estimate Ready'), findsOneWidget);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +32,8 @@ class QuickScanPage extends ConsumerStatefulWidget {
 
 class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   final _heightController = TextEditingController();
+  final _heightFeetController = TextEditingController();
+  final _heightInchesController = TextEditingController();
   final _weightController = TextEditingController();
   final _newProfileNameController = TextEditingController();
 
@@ -178,6 +182,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   @override
   void dispose() {
     _heightController.dispose();
+    _heightFeetController.dispose();
+    _heightInchesController.dispose();
     _weightController.dispose();
     _newProfileNameController.dispose();
     _cameraController?.dispose();
@@ -185,11 +191,28 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   }
 
   void _syncBodyMetrics(MeasurementUnit unit) {
-    final rawHeight = _heightController.text.trim();
-    final parsedHeight = double.tryParse(rawHeight);
-    final heightCm = parsedHeight != null && parsedHeight > 0
-        ? unit.toCm(parsedHeight)
-        : null;
+    double? heightCm;
+    if (unit == MeasurementUnit.cm) {
+      final parsedHeight = double.tryParse(_heightController.text.trim());
+      if (parsedHeight != null && parsedHeight > 0) {
+        heightCm = parsedHeight;
+      }
+    } else {
+      final rawFeet = _heightFeetController.text.trim();
+      final rawInches = _heightInchesController.text.trim();
+      final feet = rawFeet.isEmpty ? 0.0 : double.tryParse(rawFeet);
+      final inches = rawInches.isEmpty ? 0.0 : double.tryParse(rawInches);
+      if ((rawFeet.isNotEmpty || rawInches.isNotEmpty) &&
+          feet != null &&
+          inches != null &&
+          feet >= 0 &&
+          inches >= 0) {
+        final totalInches = (feet * 12) + inches;
+        if (totalInches > 0) {
+          heightCm = unit.toCm(totalInches);
+        }
+      }
+    }
 
     final rawWeight = _weightController.text.trim();
     final parsedWeight = double.tryParse(rawWeight);
@@ -200,6 +223,29 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
           heightCm: heightCm,
           weightKg: weightKg,
         );
+  }
+
+  void _handleUnitChange(MeasurementUnit current, MeasurementUnit next) {
+    if (current == next) return;
+    if (current == MeasurementUnit.cm && next == MeasurementUnit.inches) {
+      final cm = double.tryParse(_heightController.text.trim());
+      if (cm != null && cm > 0) {
+        final totalInches = cm / 2.54;
+        final feet = totalInches ~/ 12;
+        final remInches = totalInches - (feet * 12);
+        _heightFeetController.text = '$feet';
+        _heightInchesController.text = remInches.toStringAsFixed(1);
+      }
+    } else if (current == MeasurementUnit.inches && next == MeasurementUnit.cm) {
+      final feet = double.tryParse(_heightFeetController.text.trim()) ?? 0;
+      final inches = double.tryParse(_heightInchesController.text.trim()) ?? 0;
+      final totalInches = (feet * 12) + inches;
+      if (totalInches > 0) {
+        _heightController.text = next.formatForInput(totalInches * 2.54);
+      }
+    }
+    ref.read(measurementUnitProvider.notifier).state = next;
+    _syncBodyMetrics(next);
   }
 
   Future<void> _capturePose(ScanPhotoPose pose) async {
@@ -314,16 +360,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             child: Center(
               child: MeasurementUnitToggle(
                 unit: unit,
-                onChanged: (next) {
-                  final raw = _heightController.text.trim();
-                  final parsed = double.tryParse(raw);
-                  if (parsed != null && parsed > 0) {
-                    final cm = unit.toCm(parsed);
-                    _heightController.text = next.formatForInput(cm);
-                  }
-                  ref.read(measurementUnitProvider.notifier).state = next;
-                  _syncBodyMetrics(next);
-                },
+                onChanged: (next) => _handleUnitChange(unit, next),
               ),
             ),
           ),
@@ -378,6 +415,8 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
             onEnterManually: _openManualEntryFromLimit,
             heightController: _heightController,
+            heightFeetController: _heightFeetController,
+            heightInchesController: _heightInchesController,
             weightController: _weightController,
             cameraController: _cameraController,
             cameraInitializing: _cameraInitializing,
@@ -470,6 +509,8 @@ class _CaptureBody extends StatelessWidget {
   final VoidCallback? onUpgrade;
   final VoidCallback onEnterManually;
   final TextEditingController heightController;
+  final TextEditingController heightFeetController;
+  final TextEditingController heightInchesController;
   final TextEditingController weightController;
   final CameraController? cameraController;
   final bool cameraInitializing;
@@ -502,6 +543,8 @@ class _CaptureBody extends StatelessWidget {
     required this.onUpgrade,
     required this.onEnterManually,
     required this.heightController,
+    required this.heightFeetController,
+    required this.heightInchesController,
     required this.weightController,
     required this.cameraController,
     required this.cameraInitializing,
@@ -525,9 +568,11 @@ class _CaptureBody extends StatelessWidget {
         : (!state.hasSidePhoto ? ScanPhotoPose.side : null);
     final quotaExhausted = quota?.isExhausted ?? false;
 
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         if (quota != null) ...[
           ScanQuotaLine(quota: quota!),
           const SizedBox(height: 12),
@@ -654,43 +699,113 @@ class _CaptureBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '1. Height (60–250 cm)',
+                  unit == MeasurementUnit.cm
+                      ? '1. Height (60–250 cm)'
+                      : '1. Height (2 ft 0 in – 8 ft 2 in)',
                   style: AppTextStyles.heading(fontSize: 18),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('scan_height_field'),
-                        controller: heightController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => onMetricsChanged(),
-                        decoration: InputDecoration(
-                          labelText: 'Height (${unit.symbol})',
-                          hintText: unit == MeasurementUnit.cm ? '175' : '69',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('scan_weight_field'),
-                        controller: weightController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        onChanged: (_) => onMetricsChanged(),
-                        decoration: const InputDecoration(
-                          labelText: 'Weight (kg, optional)',
-                          hintText: '70',
+                if (unit == MeasurementUnit.cm)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('scan_height_field'),
+                          controller: heightController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => onMetricsChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Height (cm)',
+                            hintText: '170',
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('scan_weight_field'),
+                          controller: weightController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => onMetricsChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Weight (kg)',
+                            hintText: 'Optional',
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('scan_height_feet_field'),
+                          controller: heightFeetController,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => onMetricsChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Feet (ft)',
+                            hintText: '5',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('scan_height_inches_field'),
+                          controller: heightInchesController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => onMetricsChanged(),
+                          decoration: const InputDecoration(
+                            labelText: 'Inches (in)',
+                            hintText: '8',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('scan_weight_field'),
+                    controller: weightController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                  ],
-                ),
+                    onChanged: (_) => onMetricsChanged(),
+                    decoration: const InputDecoration(
+                      labelText: 'Weight (kg, optional)',
+                      hintText: '70',
+                    ),
+                  ),
+                ],
+                if (state.heightCm != null) ...[
+                  const SizedBox(height: 8),
+                  if (state.heightCm! < 60 || state.heightCm! > 250)
+                    Text(
+                      unit == MeasurementUnit.cm
+                          ? 'Height must be between 60 cm and 250 cm.'
+                          : 'Height must be between 2 ft 0 in and 8 ft 2 in (currently ${state.heightCm!.toStringAsFixed(1)} cm).',
+                      style: AppTextStyles.body(
+                        fontSize: 12.5,
+                        color: AppColors.error,
+                      ),
+                    )
+                  else if (unit == MeasurementUnit.inches)
+                    Text(
+                      'Converted height: ${state.heightCm!.toStringAsFixed(1)} cm',
+                      style: AppTextStyles.body(
+                        fontSize: 12.5,
+                        color: AppColors.success,
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -706,108 +821,270 @@ class _CaptureBody extends StatelessWidget {
                   '2. Front & Side Photos',
                   style: AppTextStyles.heading(fontSize: 18),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  nextPose == ScanPhotoPose.front
-                      ? 'Stand 2 metres back in good lighting, facing the camera with arms relaxed slightly away from your sides.'
-                      : nextPose == ScanPhotoPose.side
-                          ? 'Turn 90° sideways, stand tall with heels together, and keep your full body in frame.'
-                          : 'Both photos captured. They will be uploaded securely and deleted from your phone immediately.',
-                  style: AppTextStyles.body(
-                    fontSize: 13,
-                    color: AppColors.muted,
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _StepPill(
+                      number: '1',
+                      label: 'Front Photo',
+                      done: state.hasFrontPhoto,
+                      active: nextPose == ScanPhotoPose.front,
+                    ),
+                    const SizedBox(width: 8),
+                    _StepPill(
+                      number: '2',
+                      label: 'Side Photo',
+                      done: state.hasSidePhoto,
+                      active: nextPose == ScanPhotoPose.side,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  key: const Key('scan_instructions_box'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.champagne.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        nextPose == ScanPhotoPose.front
+                            ? 'Step 1 of 2 — Front Photo'
+                            : nextPose == ScanPhotoPose.side
+                                ? 'Step 2 of 2 — Side Photo'
+                                : 'Both photos captured — ready to estimate',
+                        style: AppTextStyles.label(
+                          fontSize: 12.5,
+                          color: AppColors.oxblood,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        nextPose == ScanPhotoPose.front
+                            ? 'Stand 2–3 m back facing camera, arms slightly out, head to feet inside the guide.'
+                            : nextPose == ScanPhotoPose.side
+                                ? 'Turn 90° sideways, stand tall with heels together, head to feet inside the guide.'
+                                : 'Review your previews below or tap Upload & Estimate Measurements.',
+                        style: AppTextStyles.body(
+                          fontSize: 12,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    height: 200,
-                    width: double.infinity,
-                    color: AppColors.oxblood.withValues(alpha: 0.92),
-                    child: cameraController != null &&
-                            cameraController!.value.isInitialized
-                        ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              CameraPreview(cameraController!),
-                              Center(
-                                child: Container(
-                                  width: 120,
-                                  height: 170,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: AppColors.champagne,
-                                      width: 2,
+                Center(
+                  child: (cameraController != null &&
+                          cameraController!.value.isInitialized)
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 380),
+                          child: AspectRatio(
+                            aspectRatio: 3 / 4,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                color: AppColors.oxblood.withValues(alpha: 0.94),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    _PortraitCameraPreview(
+                                      controller: cameraController!,
                                     ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 8,
-                                right: 8,
-                                child: Material(
-                                  color: Colors.black54,
-                                  shape: const CircleBorder(),
-                                  child: IconButton(
-                                    key: const Key('switch_camera_button'),
-                                    tooltip: 'Switch camera',
-                                    onPressed: (canSwitchCamera && !capturing)
-                                        ? onSwitchCamera
-                                        : null,
-                                    icon: const Icon(
-                                      Icons.cameraswitch_rounded,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (countdown > 0)
-                                Positioned.fill(
-                                  child: ColoredBox(
-                                    color: Colors.black.withValues(alpha: 0.35),
-                                    child: Center(
-                                      child: Text(
-                                        '$countdown',
-                                        style: AppTextStyles.heading(
-                                          fontSize: 64,
-                                          color: AppColors.ivory,
+                                    IgnorePointer(
+                                      child: CustomPaint(
+                                        painter: _BodyAlignmentGuidePainter(
+                                          isSidePose:
+                                              nextPose == ScanPhotoPose.side,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                            ],
-                          )
-                        : Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.accessibility_new_rounded,
-                                    size: 46,
-                                    color: AppColors.champagne,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    cameraInitializing
-                                        ? 'Starting camera…'
-                                        : (cameraNotice ??
-                                            'Align your full body inside the frame'),
-                                    textAlign: TextAlign.center,
-                                    style: AppTextStyles.body(
-                                      color: AppColors.ivory,
-                                      fontSize: 13,
+                                    Positioned(
+                                      top: 10,
+                                      left: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black54,
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          nextPose == ScanPhotoPose.front
+                                              ? 'STEP 1 · FRONT'
+                                              : nextPose == ScanPhotoPose.side
+                                                  ? 'STEP 2 · SIDE'
+                                                  : 'BOTH READY',
+                                          style: AppTextStyles.label(
+                                            fontSize: 11,
+                                            color: AppColors.champagne,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: Material(
+                                        color: Colors.black54,
+                                        shape: const CircleBorder(),
+                                        child: IconButton(
+                                          key: const Key(
+                                              'switch_camera_button'),
+                                          tooltip: 'Switch camera',
+                                          onPressed:
+                                              (canSwitchCamera && !capturing)
+                                                  ? onSwitchCamera
+                                                  : null,
+                                          icon: const Icon(
+                                            Icons.cameraswitch_rounded,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 14,
+                                      left: 0,
+                                      right: 0,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          GestureDetector(
+                                            key: const Key(
+                                                'scan_shutter_button'),
+                                            onTap: capturing
+                                                ? null
+                                                : (nextPose ==
+                                                        ScanPhotoPose.side
+                                                    ? onCaptureSide
+                                                    : onCaptureFront),
+                                            child: Container(
+                                              width: 68,
+                                              height: 68,
+                                              padding: const EdgeInsets.all(4),
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: AppColors.ivory,
+                                                  width: 3,
+                                                ),
+                                                color: Colors.black26,
+                                              ),
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: capturing
+                                                      ? AppColors.muted
+                                                      : AppColors.champagne,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.camera_alt_rounded,
+                                                  color: AppColors.oxblood,
+                                                  size: 28,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black54,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Text(
+                                              nextPose == ScanPhotoPose.front
+                                                  ? 'Tap to take Front photo'
+                                                  : nextPose ==
+                                                          ScanPhotoPose.side
+                                                      ? 'Tap to take Side photo'
+                                                      : 'Tap to retake Front photo',
+                                              style: AppTextStyles.label(
+                                                fontSize: 11.5,
+                                                color: AppColors.ivory,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (countdown > 0)
+                                      Positioned.fill(
+                                        child: ColoredBox(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.4),
+                                          child: Center(
+                                            child: Text(
+                                              '$countdown',
+                                              style: AppTextStyles.heading(
+                                                fontSize: 72,
+                                                color: AppColors.ivory,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                  ),
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            height: 120,
+                            width: double.infinity,
+                            color: AppColors.oxblood.withValues(alpha: 0.94),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.accessibility_new_rounded,
+                                      size: 36,
+                                      color: AppColors.champagne,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      cameraInitializing
+                                          ? 'Starting camera…'
+                                          : (cameraNotice ??
+                                              'Align your full body inside the frame'),
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.body(
+                                        color: AppColors.ivory,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -836,7 +1113,29 @@ class _CaptureBody extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                if (state.hasFrontPhoto || state.hasSidePhoto) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _CapturedPhotoPreviewTile(
+                          label: 'Front',
+                          captured: state.hasFrontPhoto,
+                          bytes: state.frontPreviewBytes,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CapturedPhotoPreviewTile(
+                          label: 'Side',
+                          captured: state.hasSidePhoto,
+                          bytes: state.sidePreviewBytes,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -853,7 +1152,9 @@ class _CaptureBody extends StatelessWidget {
                           size: 18,
                         ),
                         label: Text(
-                          state.hasFrontPhoto ? 'Retake Front' : 'Front Photo',
+                          state.hasFrontPhoto
+                              ? 'Retake Front'
+                              : 'Take Front',
                         ),
                       ),
                     ),
@@ -872,7 +1173,7 @@ class _CaptureBody extends StatelessWidget {
                           size: 18,
                         ),
                         label: Text(
-                          state.hasSidePhoto ? 'Retake Side' : 'Side Photo',
+                          state.hasSidePhoto ? 'Retake Side' : 'Take Side',
                         ),
                       ),
                     ),
@@ -921,14 +1222,298 @@ class _CaptureBody extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 20),
+        if (!quotaExhausted && !state.canSubmitScan) ...[
+          Text(
+            _missingRequirementHint(state, unit),
+            key: const Key('scan_readiness_hint'),
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body(
+              fontSize: 12.5,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         ElevatedButton(
           key: const Key('submit_quick_scan_button'),
           onPressed: (!quotaExhausted && state.canSubmitScan) ? onSubmit : null,
           child: const Text('Upload & Estimate Measurements'),
         ),
-      ],
+        ],
+      ),
     );
   }
+
+  String _missingRequirementHint(QuickScanState s, MeasurementUnit u) {
+    final validHeight =
+        s.heightCm != null && s.heightCm! >= 60 && s.heightCm! <= 250;
+    if (!validHeight) {
+      return u == MeasurementUnit.cm
+          ? 'Enter a valid height (60–250 cm) above to enable estimation.'
+          : 'Enter a valid height in feet and inches (e.g. 5 ft 8 in) above to enable estimation.';
+    }
+    if (!s.hasFrontPhoto && !s.hasSidePhoto) {
+      return 'Take both your Front and Side photos to continue.';
+    }
+    if (!s.hasFrontPhoto) {
+      return 'Take your Front photo to continue.';
+    }
+    return 'Take your Side photo to continue.';
+  }
+}
+
+class _PortraitCameraPreview extends StatelessWidget {
+  final CameraController controller;
+
+  const _PortraitCameraPreview({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final previewSize = controller.value.previewSize;
+    final portraitAspectRatio =
+        (previewSize != null && previewSize.width > 0 && previewSize.height > 0)
+            ? previewSize.height / previewSize.width
+            : (1 / controller.value.aspectRatio);
+    final safeRatio = portraitAspectRatio.clamp(0.4, 1.0);
+
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: 300,
+          height: 300 / safeRatio,
+          child: CameraPreview(controller),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepPill extends StatelessWidget {
+  final String number;
+  final String label;
+  final bool done;
+  final bool active;
+
+  const _StepPill({
+    required this.number,
+    required this.label,
+    required this.done,
+    required this.active,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = done
+        ? AppColors.success.withValues(alpha: 0.14)
+        : (active ? AppColors.oxblood : AppColors.ivory);
+    final fg = done
+        ? AppColors.success
+        : (active ? AppColors.champagne : AppColors.muted);
+
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: done
+                ? AppColors.success
+                : (active ? AppColors.oxblood : AppColors.border),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              done ? Icons.check_circle : Icons.radio_button_checked,
+              size: 15,
+              color: fg,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '$number. $label',
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.label(
+                  fontSize: 12,
+                  color: fg,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CapturedPhotoPreviewTile extends StatelessWidget {
+  final String label;
+  final bool captured;
+  final Uint8List? bytes;
+
+  const _CapturedPhotoPreviewTile({
+    required this.label,
+    required this.captured,
+    required this.bytes,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final canRenderImage = captured && bytes != null && bytes!.length > 64;
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.ivory,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: captured ? AppColors.success : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: 44,
+              height: 56,
+              color: AppColors.champagne.withValues(alpha: 0.25),
+              child: canRenderImage
+                  ? Image.memory(
+                      bytes!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.check_circle,
+                        color: AppColors.success,
+                      ),
+                    )
+                  : Icon(
+                      captured
+                          ? Icons.check_circle
+                          : Icons.person_outline_rounded,
+                      color: captured ? AppColors.success : AppColors.muted,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$label photo',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.label(
+                    fontSize: 12.5,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  captured ? 'Captured' : 'Pending',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body(
+                    fontSize: 11.5,
+                    color: captured ? AppColors.success : AppColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BodyAlignmentGuidePainter extends CustomPainter {
+  final bool isSidePose;
+
+  const _BodyAlignmentGuidePainter({required this.isSidePose});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final guidePaint = Paint()
+      ..color = AppColors.champagne.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+
+    final fillPaint = Paint()
+      ..color = AppColors.champagne.withValues(alpha: 0.12)
+      ..style = PaintingStyle.fill;
+
+    final topY = size.height * 0.12;
+    final bottomY = size.height * 0.78;
+    final bodyH = bottomY - topY;
+    final cx = size.width / 2;
+
+    // Top (head) and bottom (feet) horizontal guide lines
+    canvas.drawLine(
+      Offset(size.width * 0.22, topY),
+      Offset(size.width * 0.78, topY),
+      guidePaint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.22, bottomY),
+      Offset(size.width * 0.78, bottomY),
+      guidePaint,
+    );
+
+    // Head circle
+    final headRadius = bodyH * 0.068;
+    final headCenter = Offset(cx, topY + headRadius + 2);
+    canvas.drawCircle(headCenter, headRadius, fillPaint);
+    canvas.drawCircle(headCenter, headRadius, guidePaint);
+
+    // Body silhouette outline (wider shoulders/arms for front, slimmer for side)
+    final neckY = headCenter.dy + headRadius + bodyH * 0.025;
+    final shoulderY = neckY + bodyH * 0.035;
+    final waistY = topY + bodyH * 0.44;
+    final hipY = topY + bodyH * 0.54;
+    final halfShoulder = isSidePose ? size.width * 0.095 : size.width * 0.18;
+    final halfWaist = isSidePose ? size.width * 0.08 : size.width * 0.12;
+    final halfHip = isSidePose ? size.width * 0.095 : size.width * 0.145;
+    final halfFoot = isSidePose ? size.width * 0.065 : size.width * 0.11;
+
+    final body = Path()
+      ..moveTo(cx - halfShoulder, shoulderY)
+      ..quadraticBezierTo(cx, neckY - 4, cx + halfShoulder, shoulderY)
+      ..lineTo(cx + halfWaist, waistY)
+      ..lineTo(cx + halfHip, hipY)
+      ..lineTo(cx + halfFoot, bottomY)
+      ..lineTo(cx - halfFoot, bottomY)
+      ..lineTo(cx - halfHip, hipY)
+      ..lineTo(cx - halfWaist, waistY)
+      ..close();
+
+    canvas.drawPath(body, fillPaint);
+    canvas.drawPath(body, guidePaint);
+
+    // Subtle arms-slightly-out cues for front pose
+    if (!isSidePose) {
+      final wristY = topY + bodyH * 0.52;
+      canvas.drawLine(
+        Offset(cx - halfShoulder, shoulderY + 4),
+        Offset(cx - halfShoulder - size.width * 0.06, wristY),
+        guidePaint,
+      );
+      canvas.drawLine(
+        Offset(cx + halfShoulder, shoulderY + 4),
+        Offset(cx + halfShoulder + size.width * 0.06, wristY),
+        guidePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BodyAlignmentGuidePainter oldDelegate) =>
+      oldDelegate.isSidePose != isSidePose;
 }
 
 class _ScanResultView extends StatelessWidget {

@@ -5,6 +5,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
+import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/ring_t_loader.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../../shared/widgets/tailorfit_text_field.dart';
@@ -30,9 +31,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _passwordController = TextEditingController();
 
   UserRole _selectedRole = UserRole.customer;
+  CountryDialOption _selectedCountry = kCountryDialOptions.first;
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
   bool _acceptedFabricLiability = false;
+  bool _hasAttemptedSubmit = false;
   String? _termsError;
 
   static const List<UserRole> _selfRegisterRoles = [
@@ -51,7 +54,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _submit(List<LegalDocument> docs) async {
-    setState(() => _termsError = null);
+    setState(() {
+      _hasAttemptedSubmit = true;
+      _termsError = null;
+    });
     if (!_formKey.currentState!.validate()) return;
     if (!_acceptedTerms || docs.isEmpty) {
       setState(() {
@@ -67,14 +73,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return;
     }
 
+    final normalizedPhone = _phoneController.text.trim().isEmpty
+        ? null
+        : Validators.combineCountryAndPhone(
+            _selectedCountry.dialCode,
+            _phoneController.text,
+          );
+
     await ref.read(authControllerProvider.notifier).register(
-          email: _emailController.text,
+          email: _emailController.text.trim(),
           password: _passwordController.text,
-          fullName: _nameController.text,
+          fullName: _nameController.text.trim(),
           role: _selectedRole,
-          phoneNumber: _phoneController.text.trim().isEmpty
-              ? null
-              : _phoneController.text,
+          phoneNumber: normalizedPhone,
           acceptedTerms: docs.map((d) => d.toReference()).toList(),
         );
   }
@@ -92,6 +103,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
           child: Form(
             key: _formKey,
+            autovalidateMode: _hasAttemptedSubmit
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -143,12 +157,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   validator: Validators.email,
                 ),
                 const SizedBox(height: 14),
-                TailorFitTextField(
+                PhoneNumberField(
                   controller: _phoneController,
-                  label: 'Phone number (optional)',
-                  hint: '+2348012345678',
-                  keyboardType: TextInputType.phone,
-                  validator: Validators.optionalPhone,
+                  selectedCountry: _selectedCountry,
+                  onCountryChanged: (country) => setState(() {
+                    _selectedCountry = country;
+                    if (_hasAttemptedSubmit) {
+                      _formKey.currentState?.validate();
+                    }
+                  }),
                 ),
                 const SizedBox(height: 14),
                 TailorFitTextField(

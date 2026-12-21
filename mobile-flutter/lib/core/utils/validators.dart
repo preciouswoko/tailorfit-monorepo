@@ -32,6 +32,37 @@ abstract final class Validators {
     return null;
   }
 
+  /// Combines a selected country dial code (e.g. `+234`) with a local or full
+  /// phone number, stripping spaces/punctuation and leading national trunk
+  /// zeros (so `+234` + `07068929971` becomes `+2347068929971`).
+  static String combineCountryAndPhone(String dialCode, String input) {
+    final cleaned = normalizePhone(input.trim());
+    if (cleaned.isEmpty) return '';
+    if (cleaned.startsWith('+')) return cleaned;
+    final normalizedDial = dialCode.startsWith('+') ? dialCode : '+$dialCode';
+    final dialDigits = normalizedDial.substring(1);
+    if (cleaned.startsWith('00')) {
+      return '+${cleaned.substring(2)}';
+    }
+    final withoutLeadingZeros = cleaned.replaceFirst(RegExp(r'^0+'), '');
+    if (withoutLeadingZeros.isEmpty) return '';
+    if (withoutLeadingZeros.startsWith(dialDigits) &&
+        withoutLeadingZeros.length > dialDigits.length + 6) {
+      return '+$withoutLeadingZeros';
+    }
+    return '$normalizedDial$withoutLeadingZeros';
+  }
+
+  static String? optionalLocalPhone(String dialCode, String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final combined = combineCountryAndPhone(dialCode, trimmed);
+    if (!_e164Regex.hasMatch(combined)) {
+      return 'Enter a valid phone number for $dialCode.';
+    }
+    return null;
+  }
+
   static String? password(String? value) {
     final raw = value ?? '';
     if (raw.isEmpty) return 'Password is required.';

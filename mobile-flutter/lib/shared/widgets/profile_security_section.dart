@@ -29,6 +29,7 @@ class ProfileSecuritySection extends ConsumerWidget {
       ),
       data: (status) {
         final isRider = status.role.toLowerCase() == 'rider';
+        final isCustomer = status.role.toLowerCase() == 'customer';
         return RefreshIndicator(
           color: AppColors.oxblood,
           onRefresh: () async {
@@ -89,19 +90,21 @@ class ProfileSecuritySection extends ConsumerWidget {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/profile/next-of-kin'),
                     ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(
-                        Icons.verified_user_outlined,
-                        color: AppColors.oxblood,
+                    if (!isCustomer) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.verified_user_outlined,
+                          color: AppColors.oxblood,
+                        ),
+                        title: const Text('Guarantors'),
+                        subtitle: Text(
+                          '${status.guarantors.length} of ${Guarantor.maxPerUser} submitted',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/profile/guarantors'),
                       ),
-                      title: const Text('Guarantors'),
-                      subtitle: Text(
-                        '${status.guarantors.length} of ${Guarantor.maxPerUser} submitted',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/profile/guarantors'),
-                    ),
+                    ],
                   ],
                 ),
               ),

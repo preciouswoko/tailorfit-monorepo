@@ -1,3 +1,4 @@
+using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -8,6 +9,12 @@ namespace TailorFit.BuildingBlocks.Infrastructure.Storage;
 /// <summary>Cloudflare R2 (S3-compatible) implementation of <see cref="IObjectStorage"/>.</summary>
 public sealed class R2ObjectStorage : IObjectStorage
 {
+    static R2ObjectStorage()
+    {
+        // Cloudflare R2 rejects SigV2 with HTTP 401; always sign pre-signed URLs with SigV4.
+        AWSConfigsS3.UseSignatureVersion4 = true;
+    }
+
     private readonly IAmazonS3? _s3;
     private readonly string _bucket;
 
@@ -26,6 +33,7 @@ public sealed class R2ObjectStorage : IObjectStorage
             var s3Config = new AmazonS3Config
             {
                 ServiceURL = $"https://{accountId}.r2.cloudflarestorage.com",
+                AuthenticationRegion = "auto",
                 ForcePathStyle = true
             };
             _s3 = new AmazonS3Client(new BasicAWSCredentials(accessKey, secretKey), s3Config);

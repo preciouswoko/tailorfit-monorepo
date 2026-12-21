@@ -570,8 +570,8 @@ def estimate_measurements_from_views(
 
     Height is the customer's own input, so with it the result covers all 16 fields of a measurement set.
     """
-    if not (100.0 <= height_cm <= 250.0):
-        raise BodyScanDetectionError("Height must be between 100 and 250 cm.")
+    if not (60.0 <= height_cm <= 250.0):
+        raise BodyScanDetectionError("Height must be between 60 and 250 cm.")
 
     cm_front, _top_f, _bot_f = _calibrate_view(front, height_cm, "front")
     cm_side, _top_s, _bot_s = _calibrate_view(side, height_cm, "side")
