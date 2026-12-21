@@ -61,8 +61,6 @@ export function SignInPage() {
             marketplace.
           </p>
         </div>
-
-        <p className="tf-auth-foot">Oxblood · Ivory · Champagne</p>
       </aside>
 
       <main className="tf-auth-main">
