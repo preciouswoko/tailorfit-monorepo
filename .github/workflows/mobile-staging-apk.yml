@@ -97,16 +97,11 @@ jobs:
           retention-days: 30
 
       - name: Send to testers with Firebase App Distribution
-        working-directory: mobile-flutter
-        env:
-          NOTES: ${{ inputs.release_notes }}
-          GROUP: ${{ inputs.testers_group }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] || [ -z "$FIREBASE_ANDROID_APP_ID" ]; then
-            echo "::notice::Firebase App Distribution is not set up; download the APK from this run's artifacts instead."
-            exit 0
-          fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
-          npx --yes firebase-tools@16 appdistribution:distribute "build/tailorfit-staging-${{ github.run_number }}.apk" \
-            --app "$FIREBASE_ANDROID_APP_ID" --groups "$GROUP" --release-notes "$NOTES"
+        if: env.FIREBASE_SERVICE_ACCOUNT_JSON != '' && env.FIREBASE_ANDROID_APP_ID != ''
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON }}
+          groups: ${{ inputs.testers_group }}
+          releaseNotes: ${{ inputs.release_notes }}
+          file: mobile-flutter/build/tailorfit-staging-${{ github.run_number }}.apk
