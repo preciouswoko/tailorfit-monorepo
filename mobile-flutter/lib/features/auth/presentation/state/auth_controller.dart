@@ -79,11 +79,15 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> initialize() async {
-    await ref.read(onboardingCompletedProvider.notifier).load();
-    final restored = await ref.read(authRepositoryProvider).restoreSession();
-    if (restored != null) {
-      await _activateSession(restored);
-    } else {
+    try {
+      await ref.read(onboardingCompletedProvider.notifier).load();
+      final restored = await ref.read(authRepositoryProvider).restoreSession();
+      if (restored != null) {
+        await _activateSession(restored);
+      } else {
+        state = const AuthState(status: AuthStatus.unauthenticated);
+      }
+    } catch (_) {
       state = const AuthState(status: AuthStatus.unauthenticated);
     }
   }
