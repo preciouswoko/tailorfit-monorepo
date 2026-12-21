@@ -3,6 +3,8 @@ namespace TailorFit.Modules.Identity.Domain;
 public sealed class User
 {
     public const int MaxFullNameLength = 120;
+    public const int MaxJobTitleLength = 100;
+    public const int MaxDepartmentLength = 80;
 
     private User() { }
 
@@ -13,6 +15,26 @@ public sealed class User
 
     /// <summary>E.164 format (for example +2348012345678), or null when the user has not added one.</summary>
     public string? PhoneNumber { get; private set; }
+
+    /// <summary>Optional role/title (used primarily for admin staff accounts).</summary>
+    public string? JobTitle { get; private set; }
+
+    /// <summary>Optional department or team name (used primarily for admin staff accounts).</summary>
+    public string? Department { get; private set; }
+
+    /// <summary>
+    /// Comma-separated canonical RBAC permission keys for <see cref="Roles.Admin"/> accounts.
+    /// Null on pre-RBAC legacy admin accounts implies full super_admin permissions.
+    /// </summary>
+    public string? AdminPermissions { get; private set; }
+
+    /// <summary>Set when an admin staff account is deactivated; blocks sign-in and session refresh.</summary>
+    public DateTimeOffset? SuspendedAtUtc { get; private set; }
+
+    public bool IsSuspended => SuspendedAtUtc is not null;
+
+    /// <summary>Prompted to pick a personal password after a temporary password is issued.</summary>
+    public bool MustChangePassword { get; private set; }
 
     public string PasswordHash { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
@@ -69,6 +91,9 @@ public sealed class User
         Email = DeletedEmailFor(Id);
         FullName = DeletedName;
         PhoneNumber = null;
+        JobTitle = null;
+        Department = null;
+        AdminPermissions = null;
         PasswordHash = unusablePasswordHash;
         DormantAlertedAtUtc = null;
         DeletionScheduledForUtc = null;
@@ -101,6 +126,28 @@ public sealed class User
 
     /// <summary>Sets an already-normalized E.164 number (see <see cref="Domain.PhoneNumber"/>), or clears it with null.</summary>
     public void ChangePhoneNumber(string? e164) => PhoneNumber = e164;
+
+    public void ChangeJobTitle(string? jobTitle) =>
+        JobTitle = string.IsNullOrWhiteSpace(jobTitle) ? null : jobTitle.Trim();
+
+    public void ChangeDepartment(string? department) =>
+        Department = string.IsNullOrWhiteSpace(department) ? null : department.Trim();
+
+    public void SetAdminPermissions(string? storedPermissions) => AdminPermissions = storedPermissions;
+
+    public void Suspend(DateTimeOffset now) => SuspendedAtUtc ??= now;
+
+    public void Reactivate() => SuspendedAtUtc = null;
+
+    public void RequirePasswordChange() => MustChangePassword = true;
+
+    public void ClearPasswordChangeRequirement() => MustChangePassword = false;
+
+    public static bool IsValidJobTitle(string? jobTitle) =>
+        string.IsNullOrWhiteSpace(jobTitle) || jobTitle.Trim().Length <= MaxJobTitleLength;
+
+    public static bool IsValidDepartment(string? department) =>
+        string.IsNullOrWhiteSpace(department) || department.Trim().Length <= MaxDepartmentLength;
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 

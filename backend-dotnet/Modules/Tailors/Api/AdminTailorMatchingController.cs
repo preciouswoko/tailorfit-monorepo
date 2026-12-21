@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Tailors.Api;
 
 /// <summary>Admin controls for custom-order tailor matching weights and search radii (T30).</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin/tailor-matching/settings")]
 public sealed class AdminTailorMatchingController(
     GetTailorMatchingSettings getSettings,

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
+using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Domain;
 
@@ -16,13 +17,19 @@ internal sealed class JwtAccessTokenIssuer(JwtOptions options, TimeProvider cloc
     {
         var expires = clock.GetUtcNow().Add(Lifetime);
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id),
-            new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Role, user.Role),
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id)
+            new(ClaimTypes.NameIdentifier, user.Id),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Role, user.Role),
+            new(JwtRegisteredClaimNames.Sub, user.Id)
         };
+
+        if (user.Role == Roles.Admin)
+        {
+            foreach (var permission in AdminPermissions.ResolveEffective(user.AdminPermissions))
+                claims.Add(new Claim(AdminPermissions.ClaimType, permission));
+        }
 
         var jwt = new JwtSecurityToken(
             issuer: options.Issuer,

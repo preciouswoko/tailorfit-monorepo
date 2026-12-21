@@ -11,7 +11,7 @@ namespace TailorFit.Modules.Orders.Api;
 /// audit-logs every admin move.
 /// </summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Orders)]
 [Route("api/admin/orders")]
 public sealed class AdminOrdersController(ListAdminOrders list, GetAdminOrder get) : ControllerBase
 {

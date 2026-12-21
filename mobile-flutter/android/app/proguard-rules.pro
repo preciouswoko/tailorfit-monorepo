@@ -6,6 +6,7 @@
 -keep class io.flutter.util.** { *; }
 -keep class io.flutter.view.** { *; }
 -keep class io.flutter.embedding.** { *; }
+-dontwarn com.google.android.play.core.**
 
 # Google ML Kit pose detection (Quick Scan)
 -keep class com.google.mlkit.** { *; }

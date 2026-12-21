@@ -39,7 +39,7 @@ public sealed class LegalController(
 
 /// <summary>Publish new versions and see who accepted them. Admin only.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Compliance)]
 [Route("api/admin/legal/documents")]
 public sealed class AdminLegalController(
     ListLegalDocuments list,

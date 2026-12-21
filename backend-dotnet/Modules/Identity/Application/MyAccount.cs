@@ -51,8 +51,61 @@ public sealed class UpdateMyProfile(IUserRepository users, IConsentRepository co
             }
         }
 
+        if (request.JobTitle is not null)
+        {
+            if (!User.IsValidJobTitle(request.JobTitle))
+                return Error.Validation($"Job title must be at most {User.MaxJobTitleLength} characters.");
+            user.ChangeJobTitle(request.JobTitle);
+        }
+
+        if (request.Department is not null)
+        {
+            if (!User.IsValidDepartment(request.Department))
+                return Error.Validation($"Department must be at most {User.MaxDepartmentLength} characters.");
+            user.ChangeDepartment(request.Department);
+        }
+
         await users.SaveChangesAsync(ct);
         return await ProfileMapper.ToResponseAsync(user, consents, ct);
+    }
+}
+
+/// <summary>Changes the signed-in user's password, signs out all other sessions, and issues fresh tokens for this session.</summary>
+public sealed class ChangePassword(
+    IUserRepository users,
+    IRefreshTokenRepository refreshTokens,
+    IPasswordHasher hasher,
+    SessionIssuer sessions,
+    TimeProvider clock)
+{
+    public async Task<Result<AuthResponse>> HandleAsync(
+        string userId,
+        ChangePasswordRequest request,
+        ClientOrigin origin,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(request.CurrentPassword))
+            return Error.Validation("Current password is required.");
+
+        if ((request.NewPassword?.Length ?? 0) < RegisterUser.MinPasswordLength)
+            return Error.Validation($"New password must be at least {RegisterUser.MinPasswordLength} characters.");
+
+        if (request.NewPassword == request.CurrentPassword)
+            return Error.Validation("New password must be different from your current password.");
+
+        var user = await users.FindByIdAsync(userId, ct);
+        if (user is null) return Error.NotFound();
+
+        if (!hasher.Verify(user, request.CurrentPassword))
+            return Error.Validation("Current password is incorrect.");
+
+        var now = clock.GetUtcNow();
+        user.SetPasswordHash(hasher.Hash(user, request.NewPassword!));
+        user.ClearPasswordChangeRequirement();
+        await users.SaveChangesAsync(ct);
+
+        await refreshTokens.RevokeAllForUserAsync(user.Id, now, ct);
+        return await sessions.StartAsync(user, origin.DeviceId, ct);
     }
 }
 
@@ -61,6 +114,9 @@ internal static class ProfileMapper
     public static async Task<UserProfileResponse> ToResponseAsync(User user, IConsentRepository consents, CancellationToken ct)
     {
         var active = await consents.ListActiveAsync(user.Id, ct);
+        var permissions = user.Role == Roles.Admin
+            ? AdminPermissions.ResolveEffective(user.AdminPermissions)
+            : Array.Empty<string>();
         return new UserProfileResponse(
             user.Id,
             user.Email,
@@ -68,6 +124,10 @@ internal static class ProfileMapper
             user.Role,
             user.PhoneNumber,
             user.CreatedAtUtc,
-            active.Select(c => new ConsentResponse(c.Purpose, c.PolicyVersion, c.GrantedAtUtc)).ToList());
+            active.Select(c => new ConsentResponse(c.Purpose, c.PolicyVersion, c.GrantedAtUtc)).ToList(),
+            user.JobTitle,
+            user.Department,
+            permissions,
+            user.MustChangePassword);
     }
 }

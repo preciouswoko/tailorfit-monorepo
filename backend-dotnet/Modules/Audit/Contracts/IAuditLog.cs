@@ -91,6 +91,11 @@ public static class AuditActions
     public const string CustomerKycRejected = "customer_kyc.rejected";
     public const string KycConfirmationUploaded = "kyc_confirmation.uploaded";
     public const string KycConfirmationRemoved = "kyc_confirmation.removed";
+    public const string AdminStaffCreated = "admin_staff.created";
+    public const string AdminStaffUpdated = "admin_staff.updated";
+    public const string AdminStaffSuspended = "admin_staff.suspended";
+    public const string AdminStaffReactivated = "admin_staff.reactivated";
+    public const string AdminStaffPasswordReset = "admin_staff.password_reset";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -140,6 +145,11 @@ public static class AuditActions
         CustomerKycRejected,
         KycConfirmationUploaded,
         KycConfirmationRemoved,
+        AdminStaffCreated,
+        AdminStaffUpdated,
+        AdminStaffSuspended,
+        AdminStaffReactivated,
+        AdminStaffPasswordReset,
     ];
 }
 

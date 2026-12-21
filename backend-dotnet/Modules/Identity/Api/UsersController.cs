@@ -13,6 +13,7 @@ namespace TailorFit.Modules.Identity.Api;
 public sealed class UsersController(
     GetMyProfile getMyProfile,
     UpdateMyProfile updateMyProfile,
+    ChangePassword changePassword,
     GrantConsent grantConsent,
     WithdrawConsent withdrawConsent) : ControllerBase
 {
@@ -27,6 +28,13 @@ public sealed class UsersController(
     public async Task<IActionResult> Update([FromBody] UpdateProfileRequest request, CancellationToken ct)
     {
         var result = await updateMyProfile.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        var result = await changePassword.HandleAsync(User.UserId()!, request, HttpContext.ClientOrigin(), ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

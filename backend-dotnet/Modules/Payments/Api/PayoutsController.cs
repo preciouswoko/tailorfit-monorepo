@@ -61,7 +61,7 @@ public sealed class PayoutsController(
 
 /// <summary>Operations: the payout queue, hold and resume, the freeze switch, and refunds. Every change is audit-logged.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin")]
 public sealed class AdminPayoutsController(
     ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, GetTailorAdvance getAdvance,

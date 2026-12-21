@@ -12,6 +12,8 @@ import { PayoutsPage } from '../features/payouts/PayoutsPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { OrderDetailPage } from '../features/orders/OrderDetailPage';
 import { SupportPage } from '../features/support/SupportPage';
+import { AccountPage } from '../features/account/AccountPage';
+import { TeamPage } from '../features/team/TeamPage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
@@ -31,6 +33,21 @@ function RequireAdmin() {
   return <Outlet />;
 }
 
+function RequirePermission({ permission }: { permission: string }) {
+  const { hasPermission } = useAuth();
+  if (!hasPermission(permission)) {
+    return (
+      <section className="tf-card">
+        <h2 className="tf-panel-heading">Access restricted</h2>
+        <p className="tf-muted">
+          Your admin account does not have permission to open this section. Contact a TailorFit Super Admin if you need access.
+        </p>
+      </section>
+    );
+  }
+  return <Outlet />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -39,15 +56,38 @@ export function AppRoutes() {
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
           <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/users" element={<UsersPage />} />
-          <Route path="/compliance" element={<CompliancePage />} />
-          <Route path="/audit" element={<AuditLogPage />} />
-          <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/orders/:orderId" element={<OrderDetailPage />} />
-          <Route path="/support" element={<SupportPage />} />
-          <Route path="/payouts" element={<PayoutsPage />} />
-          <Route path="/broadcast" element={<BroadcastPage />} />
-          <Route path="/content" element={<ContentPage />} />
+          <Route path="/account" element={<AccountPage />} />
+
+          <Route element={<RequirePermission permission="users_kyc" />}>
+            <Route path="/users" element={<UsersPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="compliance" />}>
+            <Route path="/compliance" element={<CompliancePage />} />
+            <Route path="/audit" element={<AuditLogPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="super_admin" />}>
+            <Route path="/team" element={<TeamPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="orders" />}>
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="support" />}>
+            <Route path="/support" element={<SupportPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="finance" />}>
+            <Route path="/payouts" element={<PayoutsPage />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="content" />}>
+            <Route path="/broadcast" element={<BroadcastPage />} />
+            <Route path="/content" element={<ContentPage />} />
+          </Route>
         </Route>
       </Route>
 

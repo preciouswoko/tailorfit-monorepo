@@ -45,7 +45,7 @@ public sealed class SecurityController(
 
 /// <summary>Any user's devices and geo-tagged events. Admin only.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Compliance)]
 [Route("api/admin/security")]
 public sealed class AdminSecurityController(GetUserSecurityOverview overview, ListSecurityEvents listEvents) : ControllerBase
 {

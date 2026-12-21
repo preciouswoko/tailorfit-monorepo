@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Notification.Api;
 
 /// <summary>Admin CRUD & image upload URLs for onboarding slides and targeted in-app popups (T32).</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Content)]
 [Route("api/admin/content")]
 public sealed class AdminContentController(
     ManageOnboardingSlides slides,

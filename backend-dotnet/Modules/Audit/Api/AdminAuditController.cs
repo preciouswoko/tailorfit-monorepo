@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Audit.Api;
 
 /// <summary>The audit log for admins. Read-only by design: entries are never edited or deleted.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Compliance)]
 [Route("api/admin/audit")]
 public sealed class AdminAuditController(GetAuditEntries list) : ControllerBase
 {

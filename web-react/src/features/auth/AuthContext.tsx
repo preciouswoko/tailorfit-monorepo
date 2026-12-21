@@ -14,6 +14,7 @@ import {
   logoutRequest,
   refreshAccessToken,
   REFRESH_TOKEN_KEY,
+  type AuthResponse,
   type AuthSession,
   type UserProfile,
 } from '../../shared/api/client';
@@ -27,6 +28,10 @@ interface AuthContextValue {
   /** Reads the live access token; safe to hand to long-lived transports such as SignalR. */
   getAccessToken: () => string | null;
   notice: string | null;
+  isSuperAdmin: boolean;
+  hasPermission: (permission: string) => boolean;
+  updateUserProfile: (profile: UserProfile) => void;
+  applyFreshAuth: (auth: AuthResponse) => Promise<void>;
   signIn: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
@@ -166,9 +171,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setNotice(null);
   }, [clearSession]);
 
+  const updateUserProfile = useCallback((profile: UserProfile) => {
+    setUser(profile);
+  }, []);
+
+  const applyFreshAuth = useCallback(
+    async (auth: AuthResponse) => {
+      applySession({ accessToken: auth.token, refreshToken: auth.refreshToken });
+      const me = await fetchMe();
+      setUser(me);
+    },
+    [applySession]
+  );
+
+  const permissions = user?.adminPermissions ?? [];
+  const isSuperAdmin =
+    user?.role === 'Admin' && (permissions.length === 0 || permissions.includes('super_admin'));
+
+  const hasPermission = useCallback(
+    (permission: string) => {
+      if (!user || user.role !== 'Admin') return false;
+      if (isSuperAdmin) return true;
+      return permissions.includes(permission);
+    },
+    [isSuperAdmin, permissions, user]
+  );
+
   return (
     <AuthContext.Provider
-      value={{ status, user, accessToken, getAccessToken: readAccessToken, notice, signIn, signOut }}
+      value={{
+        status,
+        user,
+        accessToken,
+        getAccessToken: readAccessToken,
+        notice,
+        isSuperAdmin,
+        hasPermission,
+        updateUserProfile,
+        applyFreshAuth,
+        signIn,
+        signOut,
+      }}
     >
       {children}
     </AuthContext.Provider>

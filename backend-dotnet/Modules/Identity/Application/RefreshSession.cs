@@ -37,6 +37,12 @@ public sealed class RefreshSession(
         if (user is null)
             return Error.Unauthorized(Messages.InvalidSession);
 
+        if (user.IsSuspended)
+        {
+            await RevokeFamilyAsync(current.FamilyId, now, ct);
+            return Error.Forbidden("This account has been deactivated. Contact a TailorFit Super Admin.");
+        }
+
         if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
         {
             await RevokeFamilyAsync(current.FamilyId, now, ct);

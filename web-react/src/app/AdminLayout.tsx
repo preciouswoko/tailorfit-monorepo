@@ -1,33 +1,44 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { RingTLoader } from '../components/RingTLoader';
 import { useTailorFitRealtime } from '../hooks/useTailorFitRealtime';
 import { useAuth } from '../features/auth/AuthContext';
 
-const NAV_GROUPS = [
+interface NavItem {
+  to: string;
+  label: string;
+  permission?: string;
+}
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Command Center',
     items: [
       { to: '/overview', label: 'Overview' },
-      { to: '/users', label: 'Users & KYC' },
-      { to: '/compliance', label: 'Risk & Compliance' },
-      { to: '/audit', label: 'Audit log' },
+      { to: '/users', label: 'Users & KYC', permission: 'users_kyc' },
+      { to: '/compliance', label: 'Risk & Compliance', permission: 'compliance' },
+      { to: '/audit', label: 'Audit log', permission: 'compliance' },
+      { to: '/team', label: 'Team & Permissions', permission: 'super_admin' },
     ],
   },
   {
     label: 'Operations',
     items: [
-      { to: '/orders', label: 'Orders & Logistics' },
-      { to: '/support', label: 'Support & Disputes' },
-      { to: '/payouts', label: 'Escrow, Payouts & Refunds' },
+      { to: '/orders', label: 'Orders & Logistics', permission: 'orders' },
+      { to: '/support', label: 'Support & Disputes', permission: 'support' },
+      { to: '/payouts', label: 'Escrow, Payouts & Refunds', permission: 'finance' },
     ],
   },
   {
     label: 'Communications',
     items: [
-      { to: '/broadcast', label: 'Notifications & Broadcast' },
-      { to: '/content', label: 'Content & Popups' },
+      { to: '/broadcast', label: 'Notifications & Broadcast', permission: 'content' },
+      { to: '/content', label: 'Content & Popups', permission: 'content' },
     ],
+  },
+  {
+    label: 'Settings',
+    items: [{ to: '/account', label: 'My Account & Password' }],
   },
 ];
 
@@ -42,6 +53,10 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     sub: 'Guarantor checks, blacklist and security alerts.',
   },
   '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
+  '/team': {
+    title: 'Team & Permissions',
+    sub: 'Create admin staff accounts, assign module permissions and manage access.',
+  },
   '/orders': {
     title: 'Orders & Logistics',
     sub: 'Every order with its stage, tailor and riders. Open one to settle a dispute, move a trip or refund.',
@@ -62,16 +77,25 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     title: 'Content & Popups',
     sub: 'Manage onboarding slide images and targeted in-app popup designs.',
   },
+  '/account': {
+    title: 'My Account & Security',
+    sub: 'Update your profile details, phone number and administrator password.',
+  },
 };
 
 export function AdminLayout() {
-  const { user, getAccessToken, signOut } = useAuth();
+  const { user, hasPermission, getAccessToken, signOut } = useAuth();
   const { connected, notifications } = useTailorFitRealtime(getAccessToken);
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
 
   const section = `/${location.pathname.split('/')[1] ?? ''}`;
   const heading = HEADINGS[section] ?? HEADINGS['/overview'];
+
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+  })).filter((group) => group.items.length > 0);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -94,7 +118,7 @@ export function AdminLayout() {
         </div>
 
         <nav className="tf-nav" aria-label="Admin portal">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label}>
               <div className="tf-side-label">{group.label}</div>
               {group.items.map((item) => (
@@ -114,9 +138,15 @@ export function AdminLayout() {
           <div className="tf-side-user-label">Signed in as</div>
           <div className="tf-side-user-name">{user?.fullName ?? 'Administrator'}</div>
           <div className="tf-side-user-email">{user?.email}</div>
-          <button className="tf-side-signout" type="button" onClick={() => void handleSignOut()} disabled={signingOut}>
-            {signingOut ? 'Signing out…' : 'Sign out'}
-          </button>
+          {user?.jobTitle && <div className="tf-side-user-email">{user.jobTitle}</div>}
+          <div className="tf-side-user-actions">
+            <Link className="tf-side-account-link" to="/account">
+              My account
+            </Link>
+            <button className="tf-side-signout" type="button" onClick={() => void handleSignOut()} disabled={signingOut}>
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -137,6 +167,14 @@ export function AdminLayout() {
         </header>
 
         <div className="tf-content">
+          {user?.mustChangePassword && section !== '/account' && (
+            <div className="tf-notice tf-notice-danger tf-temp-pw-banner" role="alert">
+              <span>You are signed in with a temporary password. Please set a personal password.</span>
+              <Link className="tf-table-link" to="/account">
+                Change password
+              </Link>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

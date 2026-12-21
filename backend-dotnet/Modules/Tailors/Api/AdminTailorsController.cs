@@ -9,7 +9,7 @@ namespace TailorFit.Modules.Tailors.Api;
 
 /// <summary>KYC review and admin-assisted uploads for tailors.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.UsersKyc)]
 [Route("api/admin/tailors")]
 public sealed class AdminTailorsController(
     ListTailorsForReview list,

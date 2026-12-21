@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
+using TailorFit.BuildingBlocks.Api;
 using TailorFit.Modules.Identity.Api;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
@@ -51,7 +52,7 @@ public static class IdentityModule
                     }
                 };
             });
-        services.AddAuthorization();
+        services.AddAuthorization(options => options.AddTailorFitAdminPolicies());
 
         services.AddScoped<UserRepository>();
         services.AddScoped<IUserRepository>(sp => sp.GetRequiredService<UserRepository>());
@@ -73,6 +74,12 @@ public static class IdentityModule
         services.AddScoped<ResetPassword>();
         services.AddScoped<GetMyProfile>();
         services.AddScoped<UpdateMyProfile>();
+        services.AddScoped<ChangePassword>();
+        services.AddScoped<ListAdminStaff>();
+        services.AddScoped<CreateAdminStaff>();
+        services.AddScoped<UpdateAdminStaff>();
+        services.AddScoped<SetAdminStaffSuspension>();
+        services.AddScoped<ResetAdminStaffPassword>();
         services.AddScoped<GrantConsent>();
         services.AddScoped<WithdrawConsent>();
         services.AddScoped<IConsentRegistry, ConsentRegistry>();

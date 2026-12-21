@@ -15,6 +15,8 @@ public interface IUserRepository
     Task<(IReadOnlyList<User> Items, int Total)> SearchAsync(
         string? role, string? search, PageRequest page, CancellationToken ct = default);
 
+    Task<IReadOnlyList<User>> ListByRoleAsync(string role, CancellationToken ct = default);
+
     Task AddAsync(User user, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

@@ -93,6 +93,8 @@ internal sealed class IdentitySeeder(
 
         var user = User.Create(email, seed.FullName, seed.Role);
         user.SetPasswordHash(hasher.Hash(user, password));
+        if (seed.Role == Roles.Admin)
+            user.SetAdminPermissions(TailorFit.BuildingBlocks.Application.AdminPermissions.SuperAdmin);
         db.Set<User>().Add(user);
         return true;
     }

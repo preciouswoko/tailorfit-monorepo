@@ -25,7 +25,7 @@ public sealed class MeasurementRemindersController(GetMyMeasurementReminder get,
 
 /// <summary>Admin settings for retake reminders: on or off for everyone, and the interval.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Support)]
 [Route("api/admin/measurements/reminder-settings")]
 public sealed class AdminMeasurementReminderSettingsController(
     GetMeasurementReminderSettings get,

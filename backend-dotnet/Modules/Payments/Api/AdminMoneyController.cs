@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Payments.Api;
 
 /// <summary>Operations: the refund queue and the money totals for the Payouts &amp; Refunds screen. Read-only.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin")]
 public sealed class AdminMoneyController(ListRefunds refunds, GetMoneySummary summary) : ControllerBase
 {

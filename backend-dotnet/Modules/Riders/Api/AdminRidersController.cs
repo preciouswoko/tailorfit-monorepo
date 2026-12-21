@@ -9,7 +9,7 @@ namespace TailorFit.Modules.Riders.Api;
 
 /// <summary>Rider KYC review for admins: the queue, one profile with licence and vehicle links, and the decision.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.UsersKyc)]
 [Route("api/admin/riders")]
 public sealed class AdminRidersController(
     ListRidersForReview list,

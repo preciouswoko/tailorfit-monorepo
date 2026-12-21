@@ -13,8 +13,73 @@ export interface UserProfile {
   fullName: string;
   role: string;
   phoneNumber: string | null;
+  jobTitle?: string | null;
+  department?: string | null;
+  adminPermissions?: string[];
+  mustChangePassword?: boolean;
   createdAtUtc: string;
   consents: { purpose: string; policyVersion: string; grantedAtUtc: string }[];
+}
+
+export interface UpdateMyProfileRequest {
+  fullName?: string | null;
+  phoneNumber?: string | null;
+  jobTitle?: string | null;
+  department?: string | null;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface AdminPermissionInfo {
+  key: string;
+  label: string;
+  description: string;
+}
+
+export interface AdminStaffMember {
+  userId: string;
+  email: string;
+  fullName: string;
+  phoneNumber: string | null;
+  jobTitle: string | null;
+  department: string | null;
+  permissions: string[];
+  isSuperAdmin: boolean;
+  isSuspended: boolean;
+  suspendedAtUtc: string | null;
+  mustChangePassword: boolean;
+  lastActiveAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface AdminStaffListResponse {
+  items: AdminStaffMember[];
+  availablePermissions: AdminPermissionInfo[];
+}
+
+export interface CreateAdminStaffRequest {
+  email: string;
+  fullName: string;
+  phoneNumber?: string | null;
+  jobTitle?: string | null;
+  department?: string | null;
+  temporaryPassword: string;
+  permissions: string[];
+}
+
+export interface UpdateAdminStaffRequest {
+  fullName?: string | null;
+  phoneNumber?: string | null;
+  jobTitle?: string | null;
+  department?: string | null;
+  permissions?: string[] | null;
+}
+
+export interface ResetAdminStaffPasswordRequest {
+  temporaryPassword: string;
 }
 
 export interface AdminStats {
@@ -679,6 +744,72 @@ export function logoutRequest(refreshToken: string): Promise<void> {
   return send<void>(
     '/api/auth/logout',
     { method: 'POST', body: JSON.stringify({ refreshToken }) },
+    true
+  );
+}
+
+export function updateMyProfile(request: UpdateMyProfileRequest): Promise<UserProfile> {
+  return send<UserProfile>(
+    '/api/users/me',
+    { method: 'PATCH', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export function changeMyPassword(request: ChangePasswordRequest): Promise<AuthResponse> {
+  return send<AuthResponse>(
+    '/api/users/me/password',
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export function fetchAdminStaff(): Promise<AdminStaffListResponse> {
+  return send<AdminStaffListResponse>('/api/admin/staff', {}, true);
+}
+
+export function createAdminStaff(request: CreateAdminStaffRequest): Promise<AdminStaffMember> {
+  return send<AdminStaffMember>(
+    '/api/admin/staff',
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export function updateAdminStaff(
+  userId: string,
+  request: UpdateAdminStaffRequest
+): Promise<AdminStaffMember> {
+  return send<AdminStaffMember>(
+    `/api/admin/staff/${encodeURIComponent(userId)}`,
+    { method: 'PATCH', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export function suspendAdminStaff(userId: string): Promise<AdminStaffMember> {
+  return send<AdminStaffMember>(
+    `/api/admin/staff/${encodeURIComponent(userId)}/suspend`,
+    { method: 'POST' },
+    true
+  );
+}
+
+export function reactivateAdminStaff(userId: string): Promise<AdminStaffMember> {
+  return send<AdminStaffMember>(
+    `/api/admin/staff/${encodeURIComponent(userId)}/reactivate`,
+    { method: 'POST' },
+    true
+  );
+}
+
+export function resetAdminStaffPassword(
+  userId: string,
+  request: ResetAdminStaffPasswordRequest
+): Promise<AdminStaffMember> {
+  return send<AdminStaffMember>(
+    `/api/admin/staff/${encodeURIComponent(userId)}/reset-password`,
+    { method: 'POST', body: JSON.stringify(request) },
     true
   );
 }

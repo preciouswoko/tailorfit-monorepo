@@ -7,10 +7,20 @@ public record UserProfileResponse(
     string Role,
     string? PhoneNumber,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<ConsentResponse> Consents);
+    IReadOnlyList<ConsentResponse> Consents,
+    string? JobTitle = null,
+    string? Department = null,
+    IReadOnlyList<string>? AdminPermissions = null,
+    bool MustChangePassword = false);
 
-/// <summary>Fields left null are unchanged. Send an empty <see cref="PhoneNumber"/> to remove the number.</summary>
-public record UpdateProfileRequest(string? FullName, string? PhoneNumber);
+/// <summary>Fields left null are unchanged. Send an empty string to clear optional fields.</summary>
+public record UpdateProfileRequest(
+    string? FullName,
+    string? PhoneNumber,
+    string? JobTitle = null,
+    string? Department = null);
+
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public record GrantConsentRequest(string Purpose, string PolicyVersion);
 

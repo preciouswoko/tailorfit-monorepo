@@ -32,7 +32,7 @@ public sealed class NotificationsController(
         return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = AdminPolicies.Content)]
     [HttpPost("broadcast")]
     public async Task<IActionResult> Broadcast([FromBody] BroadcastNotificationRequest request, CancellationToken ct)
     {

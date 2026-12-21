@@ -9,7 +9,7 @@ namespace TailorFit.Modules.Dispatch.Api;
 
 /// <summary>Operations follow every rider trip and can move one to another rider.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Orders)]
 [Route("api/admin/dispatch/trips")]
 public sealed class AdminTripsController(ListTrips list, GetTrip get, ReassignTrip reassign) : ControllerBase
 {

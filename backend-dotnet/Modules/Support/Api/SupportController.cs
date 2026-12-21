@@ -23,7 +23,7 @@ public sealed class SupportController(ListTickets listTickets, OpenTicket openTi
         return result.IsSuccess ? Created($"/api/support/tickets/{result.Value!.Id}", result.Value) : result.Error!.ToActionResult();
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = AdminPolicies.Support)]
     [HttpPost("{ticketId}/resolve")]
     public async Task<IActionResult> Resolve(string ticketId, [FromBody] ResolveTicketRequest request, CancellationToken ct)
     {
@@ -34,7 +34,7 @@ public sealed class SupportController(ListTickets listTickets, OpenTicket openTi
 
 /// <summary>The admin support desk (T26). Tickets are resolved through <c>POST /api/support/tickets/{id}/resolve</c>.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Support)]
 [Route("api/admin/support/tickets")]
 public sealed class AdminSupportController(SearchTickets searchTickets, GetAdminTicket get) : ControllerBase
 {

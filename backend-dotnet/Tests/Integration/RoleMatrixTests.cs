@@ -33,6 +33,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/auth/logout", """{"refreshToken":"unknown"}""", AnyRole },
         { "GET", "/api/users/me", "", AnyRole },
         { "PATCH", "/api/users/me", """{"fullName":"Renamed"}""", AnyRole },
+        { "POST", "/api/users/me/password", """{"currentPassword":"wrong","newPassword":"NewPassword123!"}""", AnyRole },
         { "POST", "/api/users/me/consents", """{"purpose":"BodyScanProcessing","policyVersion":"old"}""", AnyRole },
         { "DELETE", "/api/users/me/consents/BodyScanProcessing", "", AnyRole },
         { "GET", "/api/users/me/deletion", "", PartiesOnly },
@@ -263,6 +264,12 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/admin/compliance/kyc-confirmations", "", AdminOnly },
         { "POST", "/api/admin/compliance/kyc-confirmations", "{}", AdminOnly },
         { "DELETE", $"/api/admin/compliance/kyc-confirmations/{AnyId}", "", AdminOnly },
+        { "GET", "/api/admin/staff", "", AdminOnly },
+        { "POST", "/api/admin/staff", "{}", AdminOnly },
+        { "PATCH", $"/api/admin/staff/{AnyId}", "{}", AdminOnly },
+        { "POST", $"/api/admin/staff/{AnyId}/suspend", "", AdminOnly },
+        { "POST", $"/api/admin/staff/{AnyId}/reactivate", "", AdminOnly },
+        { "POST", $"/api/admin/staff/{AnyId}/reset-password", "{}", AdminOnly },
     };
 
     [Theory]

@@ -52,6 +52,13 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<User>> ListByRoleAsync(string role, CancellationToken ct = default) =>
+        await Users
+            .Where(u => u.Role == role && u.DeletedAtUtc == null)
+            .OrderBy(u => u.CreatedAtUtc)
+            .ThenBy(u => u.Id)
+            .ToListAsync(ct);
+
     public async Task AddAsync(User user, CancellationToken ct = default)
     {
         Users.Add(user);

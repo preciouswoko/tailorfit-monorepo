@@ -1020,3 +1020,139 @@ fieldset.tf-form-stack > legend.tf-panel-heading {
   padding: 0;
   margin-bottom: 0;
 }
+
+/* Admin Team RBAC & My Account */
+.tf-account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.tf-account-sub {
+  margin: 4px 0 16px;
+  font-size: 13px;
+}
+.tf-account-perms {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tf-border);
+}
+.tf-sub-heading {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tf-oxblood);
+}
+.tf-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.tf-form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.tf-form-row-password {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.tf-subcard {
+  margin: 16px 0;
+  padding: 18px;
+  border: 1px solid var(--tf-border);
+  border-radius: 12px;
+  background: var(--tf-ivory);
+}
+.tf-perm-fieldset {
+  margin: 6px 0;
+  padding: 0;
+  border: none;
+}
+.tf-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.tf-perm-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--tf-border);
+  border-radius: 10px;
+  background: var(--tf-ivory-card);
+  cursor: pointer;
+}
+.tf-perm-option.is-checked {
+  border-color: var(--tf-gold);
+}
+.tf-perm-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tf-ink);
+}
+.tf-perm-desc {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tf-perm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tf-chip-super {
+  border-color: var(--tf-oxblood);
+  background: var(--tf-oxblood);
+  color: var(--tf-champagne);
+}
+.tf-chip-danger {
+  border-color: var(--tf-oxblood);
+  background: var(--tf-ivory);
+  color: var(--tf-oxblood);
+}
+.tf-staff-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--tf-ink);
+}
+.tf-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tf-tiny-note {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.tf-side-user-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.tf-side-account-link {
+  flex: 1;
+  text-align: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 188, 130, 0.35);
+  color: var(--tf-champagne);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.tf-side-user-actions .tf-side-signout {
+  flex: 1;
+  margin-top: 0;
+}
+.tf-temp-pw-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}

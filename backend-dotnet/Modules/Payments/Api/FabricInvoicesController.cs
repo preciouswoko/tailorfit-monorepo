@@ -12,7 +12,7 @@ namespace TailorFit.Modules.Payments.Api;
 /// agreement. Admin only; every change is audit-logged.
 /// </summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin")]
 public sealed class AdminFabricInvoicesController(
     GetFabricCustody custody, IssueFabricInvoice issue, ListFabricInvoices list, RecordFabricInvoicePayment recordPayment,

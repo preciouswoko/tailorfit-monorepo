@@ -42,7 +42,7 @@ public sealed class MyPremiumController(
 
 /// <summary>Operations: the Premium price and free scans, and one user's subscription with a re-sync.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 public sealed class AdminPremiumController(
     GetPremiumSettings getSettings, SavePremiumSettings saveSettings, GetUserPremium getUser, SyncUserPremium syncUser) : ControllerBase
 {

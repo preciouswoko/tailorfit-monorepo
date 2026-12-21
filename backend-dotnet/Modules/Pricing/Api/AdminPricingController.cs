@@ -9,7 +9,7 @@ namespace TailorFit.Modules.Pricing.Api;
 
 /// <summary>Commission, rider-fee, service-fee, delivery tariffs and tax rules. Admin only; every change is a new or retired rule with who and why.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin/pricing")]
 public sealed class AdminPricingController(
     ListPricingRules list,

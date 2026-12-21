@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.34.0
+  version: 1.35.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -94,6 +94,13 @@ components:
         fullName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         phoneNumber: { type: string, nullable: true, description: E.164 }
+        jobTitle: { type: string, maxLength: 100, nullable: true }
+        department: { type: string, maxLength: 80, nullable: true }
+        adminPermissions:
+          type: array
+          description: Effective admin permission keys for Admin accounts (empty for other roles)
+          items: { type: string }
+        mustChangePassword: { type: boolean }
         createdAtUtc: { type: string, format: date-time }
         consents:
           type: array
@@ -127,10 +134,85 @@ components:
           items: { $ref: '#/components/schemas/AccountDeletionBlocker' }
     UpdateProfileRequest:
       type: object
-      description: Omitted or null fields are unchanged. An empty phoneNumber removes the number.
+      description: Omitted or null fields are unchanged. Send an empty string to clear optional fields (phoneNumber, jobTitle, department).
       properties:
         fullName: { type: string, maxLength: 120, nullable: true }
         phoneNumber: { type: string, nullable: true }
+        jobTitle: { type: string, maxLength: 100, nullable: true }
+        department: { type: string, maxLength: 80, nullable: true }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 8 }
+    AdminPermissionInfo:
+      type: object
+      required: [key, label, description]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        description: { type: string }
+    AdminStaffMember:
+      type: object
+      required: [userId, email, fullName, permissions, isSuperAdmin, isSuspended, mustChangePassword, createdAtUtc]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        phoneNumber: { type: string, nullable: true }
+        jobTitle: { type: string, nullable: true }
+        department: { type: string, nullable: true }
+        permissions:
+          type: array
+          items: { type: string }
+        isSuperAdmin: { type: boolean }
+        isSuspended: { type: boolean }
+        suspendedAtUtc: { type: string, format: date-time, nullable: true }
+        mustChangePassword: { type: boolean }
+        lastActiveAtUtc: { type: string, format: date-time, nullable: true }
+        createdAtUtc: { type: string, format: date-time }
+    AdminStaffListResponse:
+      type: object
+      required: [items, availablePermissions]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminStaffMember' }
+        availablePermissions:
+          type: array
+          items: { $ref: '#/components/schemas/AdminPermissionInfo' }
+    CreateAdminStaffRequest:
+      type: object
+      required: [email, fullName, temporaryPassword, permissions]
+      properties:
+        email: { type: string, format: email }
+        fullName: { type: string, maxLength: 120 }
+        phoneNumber: { type: string, nullable: true }
+        jobTitle: { type: string, maxLength: 100, nullable: true }
+        department: { type: string, maxLength: 80, nullable: true }
+        temporaryPassword: { type: string, minLength: 8 }
+        permissions:
+          type: array
+          minItems: 1
+          items: { type: string }
+    UpdateAdminStaffRequest:
+      type: object
+      description: Null fields are unchanged. Send empty string to clear optional text fields.
+      properties:
+        fullName: { type: string, maxLength: 120, nullable: true }
+        phoneNumber: { type: string, nullable: true }
+        jobTitle: { type: string, maxLength: 100, nullable: true }
+        department: { type: string, maxLength: 80, nullable: true }
+        permissions:
+          type: array
+          nullable: true
+          items: { type: string }
+    ResetAdminStaffPasswordRequest:
+      type: object
+      required: [temporaryPassword]
+      properties:
+        temporaryPassword: { type: string, minLength: 8 }
     AdminStats:
       type: object
       required: [usersByRole, openTickets, pendingKyc]
@@ -3257,6 +3339,23 @@ paths:
         '400': { description: Invalid name or phone number }
         '401': { description: Missing or invalid bearer token }
         '409': { description: Phone number already used by another account }
+  /api/users/me/password:
+    post:
+      summary: Change the signed-in user's password and rotate active sessions
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200':
+          description: Password updated; returns fresh tokens for the current session while signing out all other sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { description: Current password is incorrect or new password fails validation }
+        '401': { description: Missing or invalid bearer token }
   /api/users/me/consents:
     post:
       summary: Record consent to a purpose under the current policy version (NDPA)
@@ -4017,6 +4116,110 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such user }
+  /api/admin/staff:
+    get:
+      summary: List all admin staff accounts and available RBAC permissions (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Staff list and permission definitions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffListResponse' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+    post:
+      summary: Create a new admin staff account with assigned permissions (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAdminStaffRequest' }
+      responses:
+        '201':
+          description: Created admin staff member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffMember' }
+        '400': { description: Validation error }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+        '409': { description: Email or phone number already exists }
+  /api/admin/staff/{userId}:
+    patch:
+      summary: Update an admin staff member's profile details or assigned permissions (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAdminStaffRequest' }
+      responses:
+        '200':
+          description: Updated admin staff member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffMember' }
+        '400': { description: Validation error or cannot remove last active Super Admin }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+        '404': { description: No such admin staff member }
+        '409': { description: Phone number already exists }
+  /api/admin/staff/{userId}/suspend:
+    post:
+      summary: Suspend an admin staff account and revoke all active sessions immediately (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Suspended admin staff member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffMember' }
+        '400': { description: Cannot suspend yourself or the last active Super Admin }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+        '404': { description: No such admin staff member }
+  /api/admin/staff/{userId}/reactivate:
+    post:
+      summary: Reactivate a suspended admin staff account (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Reactivated admin staff member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffMember' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+        '404': { description: No such admin staff member }
+  /api/admin/staff/{userId}/reset-password:
+    post:
+      summary: Set a new temporary password for an admin staff member and sign out their sessions (Super Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetAdminStaffPasswordRequest' }
+      responses:
+        '200':
+          description: Password reset confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminStaffMember' }
+        '400': { description: Invalid password }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Super Admin permission required }
+        '404': { description: No such admin staff member }
   /api/admin/audit:
     get:
       summary: Privileged actions, newest first (Admin only)

@@ -55,7 +55,7 @@ public sealed class PaystackWebhookController(HandlePaymentWebhook webhook) : Co
 
 /// <summary>Operations: one order's money and the reconciliation report.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.Finance)]
 [Route("api/admin/payments")]
 public sealed class AdminPaymentsController(GetOrderMoney orderMoney, ReconcilePayments reconcile) : ControllerBase
 {

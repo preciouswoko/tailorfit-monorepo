@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Identity.Api;
 
 /// <summary>The admin user directory: find any account, then open one with the terms it accepted.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.UsersKyc)]
 [Route("api/admin/users")]
 public sealed class AdminUsersController(ListUsers list, GetAdminUser get) : ControllerBase
 {

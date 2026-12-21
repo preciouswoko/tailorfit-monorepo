@@ -30,6 +30,9 @@ public sealed class LoginUser(
             return Error.Unauthorized(Messages.InvalidCredentials);
         }
 
+        if (user.IsSuspended)
+            return Error.Forbidden("This account has been deactivated. Contact a TailorFit Super Admin.");
+
         // Only after the password matched, so the 403 can't be used to learn whether an email is blacklisted.
         if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
             return Error.Forbidden(Messages.Blacklisted);

@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Measurement.Api;
 
 /// <summary>Support reads a user's scans this month and gives extra scans (T25).</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AdminPolicies.UsersKyc)]
 [Route("api/admin/scan-quota/{userId}")]
 public sealed class AdminScanQuotaController(GetUserScanQuota get, GrantScanQuota grant) : ControllerBase
 {

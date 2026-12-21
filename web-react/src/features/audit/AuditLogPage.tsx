@@ -71,6 +71,11 @@ const ACTIONS = [
   'content.onboarding_deleted',
   'content.popup_saved',
   'content.popup_deleted',
+  'admin_staff.created',
+  'admin_staff.updated',
+  'admin_staff.suspended',
+  'admin_staff.reactivated',
+  'admin_staff.password_reset',
 ];
 const PAGE_SIZE = 20;
 const FILTER_DEBOUNCE_MS = 300;
