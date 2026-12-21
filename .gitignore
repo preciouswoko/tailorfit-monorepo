@@ -21,3 +21,6 @@ build/
 .venv/
 .DS_Store
 Thumbs.db
+
+# Server-only secret files (Firebase Admin key) for docker-compose.staging.yml
+secrets/

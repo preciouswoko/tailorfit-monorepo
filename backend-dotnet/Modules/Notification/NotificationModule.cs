@@ -17,7 +17,16 @@ public static class NotificationModule
         services.AddSingleton<IRealtimeChannel, SignalRRealtimeChannel>();
         services.AddSingleton<ILiveUpdates, SignalRLiveUpdates>();
         services.AddSingleton<IPushChannel, FirebasePushChannel>();
-        services.AddSingleton<IEmailChannel, ResendEmailChannel>();
+        // Resend when RESEND_API_KEY is set; otherwise plain SMTP when SMTP_HOST is set (free-tier staging, T44b).
+        services.AddSingleton<ResendEmailChannel>();
+        services.AddSingleton<SmtpEmailChannel>();
+        services.AddSingleton<IEmailChannel>(sp =>
+        {
+            var resend = sp.GetRequiredService<ResendEmailChannel>();
+            if (resend.IsConfigured) return resend;
+            var smtp = sp.GetRequiredService<SmtpEmailChannel>();
+            return smtp.IsConfigured ? smtp : resend;
+        });
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, NotificationAccountErasure>();
         services.AddSingleton<ITransactionalEmail, TransactionalEmail>();

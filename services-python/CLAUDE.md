@@ -5,6 +5,7 @@
 - Always sign callbacks with `X-TailorFit-Timestamp` and `X-TailorFit-Signature` (`HMAC-SHA256(secret, f"{ts}.{raw_body}")`).
 - Returns 15 measurements (`MEASUREMENT_FIELDS`: the 7 torso/neck/sleeve/inseam ones plus bicep, wrist, back length, top length, outseam, thigh, knee, ankle, T39). Limb girths come from one limb's front width, tilt-corrected, so the corridor for a leg stops at the body midline.
 - Accuracy study (T39): `python services-python/scan_accuracy_report.py --tape tape.csv --scans scans.csv` (or `--photos DIR`) compares scans with tape measurements against the criteria in `docs/adr/0002-body-measurement-model.md`. Volunteer CSVs never go in the repo; the report holds only aggregates.
+- Self-hosted worker (T44b, free-tier staging): `scan_server.py` serves the same `process_scan` contract and checks with FastAPI, runs jobs on a bounded thread pool (`SCAN_WORKER_CONCURRENCY`, `SCAN_WORKER_MAX_PENDING`, 503 when full) and is built by `services-python/Dockerfile` (arm64 and x86_64, `requirements-worker.txt`). It runs only inside the compose network (`docker-compose.staging.yml`). Keep its checks in step with the Modal endpoint.
 - Run tests: `pytest services-python/tests`.
 
 # Design ideas worker (T38, `modal_design_ideas.py`)

@@ -1,0 +1,69 @@
+# Free-tier staging: one Oracle Cloud Always Free Ampere (arm64) server, 2 cores and 12 GB (T44b, ADR 0004).
+# The admin portal is on Cloudflare Pages, so this server serves only the API. Run it with ops/deploy/deploy.sh,
+# which calls:
+#   docker compose -f docker-compose.yml -f docker-compose.staging.yml --profile monitoring up -d --build
+# Needs Docker Compose 2.24.4 or newer (for !override and !reset).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    logging: *logging
+    volumes: !override
+      - ./ops/deploy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: !override
+      - api
+
+  api:
+    logging: *logging
+    mem_limit: 1536m
+    environment:
+      # The scan worker runs on this server (scan service below) and calls back over the compose network.
+      MODAL_SCAN_ENDPOINT: http://scan:8000/process_scan
+      API_PUBLIC_URL: http://api:8080
+    volumes:
+      # Firebase Admin key for push notifications: put firebase-adminsdk.json in ./secrets on the server.
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      scan:
+        condition: service_started
+
+  # Served by Cloudflare Pages on staging; kept in the base file for local and single-host use.
+  web:
+    profiles: ["self-hosted-admin"]
+
+  scan:
+    build:
+      context: ./services-python
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 2g
+    environment:
+      MODAL_API_TOKEN: ${MODAL_API_TOKEN:?Set MODAL_API_TOKEN in .env}
+      MODAL_WEBHOOK_HMAC_SECRET: ${MODAL_WEBHOOK_HMAC_SECRET:?Set MODAL_WEBHOOK_HMAC_SECRET in .env}
+      ALLOWED_CALLBACK_ORIGIN: http://api:8080
+      ALLOWED_IMAGE_HOSTS: r2.cloudflarestorage.com
+      SCAN_WORKER_CONCURRENCY: ${SCAN_WORKER_CONCURRENCY:-1}
+      SCAN_WORKER_MAX_PENDING: ${SCAN_WORKER_MAX_PENDING:-8}
+
+  postgres:
+    logging: *logging
+    mem_limit: 1536m
+
+  redis:
+    logging: *logging
+    mem_limit: 256m
+
+  # Grafana only on the server's loopback: open it through an SSH tunnel (ops/deploy/README.md).
+  lgtm:
+    logging: *logging
+    mem_limit: 2g
+    ports: !override
+      - "127.0.0.1:3000:3000"

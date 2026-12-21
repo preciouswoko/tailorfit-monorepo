@@ -13,6 +13,9 @@ Complete multi-stack starter for **TailorFit** (Customer, Tailor, Rider Flutter 
    - **Mobile Apps:** `cd mobile-flutter && flutter create . && flutter pub get && flutter run`
    - **Body Scan Worker:** `cd services-python && modal deploy modal_body_scan.py`
 
+## Free staging and Android test builds
+Staging runs for ₦0 on one Oracle Cloud Always Free server, with the admin portal on Cloudflare Pages and Android test builds sent through Firebase App Distribution. Setup, account by account: [`ops/deploy/free-tier-setup-guide.md`](ops/deploy/free-tier-setup-guide.md). Runbook: [`ops/deploy/README.md`](ops/deploy/README.md). Decision: [`docs/adr/0004-hosting.md`](docs/adr/0004-hosting.md).
+
 ## Database
 - **Add a migration:** run `dotnet tool restore`, then `cd backend-dotnet && dotnet ef migrations add <Name>`. The API applies pending migrations on startup with `db.Database.Migrate()`.
 - **Apply manually:** `cd backend-dotnet && dotnet ef database update`.

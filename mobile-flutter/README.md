@@ -44,6 +44,7 @@ debug builds, for those two hosts.
 
 ### CI
 - `.github/workflows/ci.yml` (Linux): analyze, tests and a debug APK build.
+- `.github/workflows/mobile-staging-apk.yml` (manual): signed release APK pointed at staging, sent to testers through Firebase App Distribution and attached to the run. Secrets: `ops/deploy/free-tier-setup-guide.md`, step 10.
 - `.github/workflows/ios.yml` (macOS): `flutter build ios --release --no-codesign`, only when
   `mobile-flutter/` or that workflow changes. It needs no Firebase file and no Apple account.
 

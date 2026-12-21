@@ -1,0 +1,39 @@
+# Free-tier staging (T44b): this server serves only the API. The admin portal is on Cloudflare Pages.
+# APP_DOMAIN is the free subdomain, for example tailorfit-api.duckdns.org. Caddy gets the HTTPS certificate itself.
+
+{$APP_DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+    }
+
+    handle /api/* {
+        reverse_proxy api:8080
+    }
+
+    handle /hubs/* {
+        reverse_proxy api:8080
+    }
+
+    handle /health {
+        reverse_proxy api:8080
+    }
+
+    # PASSWORD_RESET_URL points here. The app has no deep links yet, so this page tells the tester what to do
+    # with the token in the link. It never echoes the token.
+    handle /password-reset/confirm {
+        header Content-Type "text/plain; charset=utf-8"
+        header Cache-Control "no-store"
+        respond "TailorFit password reset: copy everything after token= in this page's address, open the TailorFit app, tap Forgot password, then I Already Have a Reset Token, and paste it there." 200
+    }
+
+    handle {
+        respond "Not found" 404
+    }
+}
