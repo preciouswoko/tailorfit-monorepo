@@ -47,6 +47,11 @@
 # File picker plugin
 -keep class com.mr.flutter.plugin.filepicker.** { *; }
 
+# Biometric / fingerprint unlock (local_auth + AndroidX BiometricPrompt)
+-keep class androidx.biometric.** { *; }
+-keep class io.flutter.plugins.localauth.** { *; }
+-dontwarn androidx.biometric.**
+
 # Strip verbose and debug Android log calls in release builds
 -assumenosideeffects class android.util.Log {
     public static int v(...);

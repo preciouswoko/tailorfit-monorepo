@@ -8,6 +8,8 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>TailorFit uses the camera for Quick Scan measurement estimates (deleted immediately after upload) and to capture showcase photos, catalogue designs, and verification documents.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>TailorFit uses Face ID or Touch ID to unlock your account quickly and protect your orders and measurements.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TailorFit accesses your photo library so you can upload showcase photos, catalogue designs, and verification documents.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

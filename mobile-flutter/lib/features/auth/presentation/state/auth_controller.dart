@@ -245,6 +245,22 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
+  /// Ends the local session after prolonged inactivity and shows a clear notice
+  /// on the Sign In screen.
+  Future<void> signOutForInactivity({required int timeoutMinutes}) async {
+    if (state.status != AuthStatus.authenticated &&
+        state.status != AuthStatus.termsRequired) {
+      return;
+    }
+    await ref.read(authRepositoryProvider).logout();
+    final label = timeoutMinutes == 60 ? '1 hour' : '$timeoutMinutes minutes';
+    state = AuthState(
+      status: AuthStatus.unauthenticated,
+      errorMessage:
+          'You were signed out after $label of inactivity. Please sign in again.',
+    );
+  }
+
   /// Clears locally stored tokens without calling `/api/auth/logout` (used
   /// after `/api/security/me/sign-out-everywhere` already revoked all sessions).
   Future<void> clearLocalSession() async {

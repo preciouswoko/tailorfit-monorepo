@@ -3,10 +3,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/observability/observability_providers.dart';
+import '../core/security/app_lock_controller.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
 import '../features/notifications/presentation/state/notifications_realtime.dart';
 import '../features/security/domain/services/notification_route_resolver.dart';
 import '../shared/themes/app_theme.dart';
+import '../shared/widgets/app_lock_screen.dart';
 import 'router/app_router.dart';
 import 'session_binders.dart';
 
@@ -20,20 +22,39 @@ class TailorFitApp extends ConsumerStatefulWidget {
   ConsumerState<TailorFitApp> createState() => _TailorFitAppState();
 }
 
-class _TailorFitAppState extends ConsumerState<TailorFitApp> {
+class _TailorFitAppState extends ConsumerState<TailorFitApp>
+    with WidgetsBindingObserver {
   StreamSubscription<RemoteMessage>? _fcmTapSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() async {
       ref.read(authSessionCleanupBinderProvider);
       ref.read(crashReporterSessionBinderProvider);
       ref.read(notificationsRealtimeBinderProvider);
       ref.read(fcmNotificationBinderProvider);
+      await ref.read(appLockControllerProvider.notifier).initialize();
       await ref.read(authControllerProvider.notifier).initialize();
+      final auth = ref.read(authControllerProvider);
+      ref.read(appLockControllerProvider.notifier).setAuthenticated(
+            auth.status == AuthStatus.authenticated,
+            restoredFromStorage: auth.status == AuthStatus.authenticated,
+          );
       await _attachPushTapHandlers();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final lockNotifier = ref.read(appLockControllerProvider.notifier);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      lockNotifier.onAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(lockNotifier.onAppResumed());
+    }
   }
 
   Future<void> _attachPushTapHandlers() async {
@@ -88,6 +109,7 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fcmTapSub?.cancel();
     super.dispose();
   }
@@ -101,12 +123,46 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp> {
       }
     });
 
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      final wasAuth = prev?.status == AuthStatus.authenticated;
+      final isAuth = next.status == AuthStatus.authenticated;
+      if (wasAuth != isAuth) {
+        ref
+            .read(appLockControllerProvider.notifier)
+            .setAuthenticated(isAuth);
+      }
+    });
+
     final router = ref.watch(appRouterProvider);
-    return MaterialApp.router(
-      title: 'TailorFit',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      routerConfig: router,
+    final auth = ref.watch(authControllerProvider);
+    final lockState = ref.watch(appLockControllerProvider);
+    final showLockOverlay =
+        auth.status == AuthStatus.authenticated && lockState.isLocked;
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          ref.read(appLockControllerProvider.notifier).recordActivity(),
+      child: MaterialApp.router(
+        title: 'TailorFit',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        routerConfig: router,
+        builder: (context, child) {
+          return Stack(
+            children: [
+              if (child != null) child,
+              if (showLockOverlay)
+                Positioned.fill(
+                  child: AppLockScreen(
+                    onUsePassword: () =>
+                        ref.read(authControllerProvider.notifier).logout(),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

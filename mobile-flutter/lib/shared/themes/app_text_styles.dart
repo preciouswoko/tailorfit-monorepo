@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Brand typography: Bodoni Moda for headings, Inter for UI body.
+/// Brand typography: clean Inter across headings, labels, and UI body.
 abstract final class AppTextStyles {
   static TextStyle display({
     double fontSize = 30,
     Color color = AppColors.oxblood,
     FontWeight fontWeight = FontWeight.w700,
   }) {
-    return GoogleFonts.bodoniModa(
+    return GoogleFonts.inter(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
       height: 1.2,
+      letterSpacing: -0.5,
     );
   }
 
@@ -22,11 +23,12 @@ abstract final class AppTextStyles {
     Color color = AppColors.oxblood,
     FontWeight fontWeight = FontWeight.w600,
   }) {
-    return GoogleFonts.bodoniModa(
+    return GoogleFonts.inter(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
       height: 1.25,
+      letterSpacing: -0.3,
     );
   }
 

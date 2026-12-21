@@ -48,7 +48,7 @@
   color: var(--tf-champagne);
 }
 .tf-auth-brand-name {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 20px;
   color: var(--tf-ivory);
 }
@@ -195,7 +195,7 @@
   border-bottom: 1px solid rgba(217, 188, 130, 0.2);
 }
 .tf-brand-name {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 18px;
   line-height: 1.2;
   color: var(--tf-ivory);
@@ -370,7 +370,7 @@
   color: #7a6870;
 }
 .tf-kpi-value {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 42px;
   line-height: 1.12;
   color: var(--tf-oxblood);
@@ -653,7 +653,7 @@ button:focus-visible {
   margin-bottom: 8px;
 }
 .tf-detail-title h4 {
-  font-family: 'Bodoni Moda', Georgia, serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 21px;
   color: var(--tf-oxblood);
 }

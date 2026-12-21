@@ -171,6 +171,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setNotice(null);
   }, [clearSession]);
 
+  // Automatic inactivity timeout (15 minutes) for admin portal sessions.
+  useEffect(() => {
+    if (status !== 'signedIn') return;
+    const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleIdleTimeout = () => {
+      const refreshToken = refreshRef.current;
+      if (refreshToken) void logoutRequest(refreshToken).catch(() => undefined);
+      clearSession();
+      setUser(null);
+      setStatus('signedOut');
+      setNotice('Signed out after 15 minutes of inactivity. Sign in again.');
+    };
+
+    const resetTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(handleIdleTimeout, IDLE_TIMEOUT_MS);
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ];
+    for (const evt of events) {
+      window.addEventListener(evt, resetTimer, { passive: true });
+    }
+    resetTimer();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      for (const evt of events) {
+        window.removeEventListener(evt, resetTimer);
+      }
+    };
+  }, [clearSession, status]);
+
   const updateUserProfile = useCallback((profile: UserProfile) => {
     setUser(profile);
   }, []);

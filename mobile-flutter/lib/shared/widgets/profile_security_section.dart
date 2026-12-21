@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/security/app_lock_controller.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/state/compliance_provider.dart';
 import '../themes/app_colors.dart';
 import '../themes/app_text_styles.dart';
+import 'app_lock_screen.dart';
 import 'loading_overlay.dart';
 import 'state_views.dart';
 
@@ -20,6 +22,7 @@ class ProfileSecuritySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authControllerProvider).session;
     final statusAsync = ref.watch(dueDiligenceStatusProvider);
+    final lockState = ref.watch(appLockControllerProvider);
 
     return statusAsync.when(
       loading: () => const RingTLoadingView(message: 'Loading profile...'),
@@ -141,6 +144,18 @@ class ProfileSecuritySection extends ConsumerWidget {
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/profile/security'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      key: const Key('profile_app_lock_tile'),
+                      leading: const Icon(
+                        Icons.fingerprint_rounded,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Fingerprint & Session Timeout'),
+                      subtitle: Text(lockState.profileSubtitle),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => AppLockSettingsSheet.show(context),
                     ),
                   ],
                 ),
