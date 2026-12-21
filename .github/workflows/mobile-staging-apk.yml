@@ -44,7 +44,7 @@ jobs:
           [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           if [ -n "$missing" ]; then
-            echo "::error::Missing:$missing. See ops/deploy/free-tier-setup-guide.md, step 9."
+            echo "::error::Missing:$missing. See ops/deploy/free-tier-setup-guide.md, steps 9 and 10."
             exit 1
           fi
           case "$API_BASE_URL" in https://*) ;; *) echo "::error::STAGING_API_BASE_URL must start with https://"; exit 1;; esac

@@ -18,7 +18,8 @@ if grep -q 'CHANGE_ME' .env; then
   grep -n 'CHANGE_ME' .env | cut -d= -f1 >&2
   exit 1
 fi
-APP_DOMAIN="$(grep -E '^APP_DOMAIN=' .env | tail -1 | cut -d= -f2- | tr -d '"')"
+# Value only: drop surrounding quotes, any trailing "# comment" and whitespace.
+APP_DOMAIN="$(grep -E '^APP_DOMAIN=' .env | tail -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/^"([^"]*)".*$/\1/; s/[[:space:]]//g')"
 if [[ -z "${APP_DOMAIN}" || "${APP_DOMAIN}" == "localhost" ]]; then
   echo "[deploy] ERROR: set APP_DOMAIN in .env to the server's free subdomain." >&2
   exit 1

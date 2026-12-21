@@ -46,13 +46,26 @@ fi
 
 echo "[setup] Firewall: allow 80 and 443 (Oracle's Ubuntu image only allows 22). Postgres, Redis and Grafana stay closed."
 for port in 80 443; do
-  sudo iptables -C INPUT -p tcp --dport "${port}" -m state --state NEW -j ACCEPT 2>/dev/null \
-    || sudo iptables -I INPUT 6 -p tcp --dport "${port}" -m state --state NEW -j ACCEPT
+  if ! sudo iptables -C INPUT -p tcp --dport "${port}" -m state --state NEW -j ACCEPT 2>/dev/null; then
+    # Insert above Oracle's catch-all REJECT rule if there is one, otherwise append.
+    reject_line="$(sudo iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" {print $1; exit}')"
+    if [[ -n "${reject_line}" ]]; then
+      sudo iptables -I INPUT "${reject_line}" -p tcp --dport "${port}" -m state --state NEW -j ACCEPT
+    else
+      sudo iptables -A INPUT -p tcp --dport "${port}" -m state --state NEW -j ACCEPT
+    fi
+  fi
 done
 sudo netfilter-persistent save
 
 echo "[setup] SSH: keys only..."
-sudo sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
+# A drop-in, because Ubuntu cloud images can set PasswordAuthentication in sshd_config.d and the first value wins.
+sudo tee /etc/ssh/sshd_config.d/00-tailorfit.conf >/dev/null <<'SSHD'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+SSHD
+sudo sshd -t
 sudo systemctl reload ssh || sudo systemctl reload sshd
 
 echo "[setup] Read-only deploy key for the private GitHub repo..."
@@ -92,7 +105,8 @@ if [[ ! -f "${APP_DIR}/.env" ]]; then
 fi
 
 echo "[setup] Nightly database backup to R2 at 02:00 UTC (skips quietly until R2 is set in .env)..."
-CRON_LINE="0 2 * * * grep -qE '^R2_ACCOUNT_ID=\".+\"' ${APP_DIR}/.env && bash ${APP_DIR}/scripts/backup-db.sh >> \${HOME}/tailorfit-backup.log 2>&1"
+# cron's PATH lacks /snap/bin, where the aws-cli snap lives.
+CRON_LINE="0 2 * * * PATH=/snap/bin:/usr/local/bin:/usr/bin:/bin; grep -qE '^R2_ACCOUNT_ID=\"?[^\" ]+' ${APP_DIR}/.env && bash ${APP_DIR}/scripts/backup-db.sh >> \${HOME}/tailorfit-backup.log 2>&1"
 ( crontab -l 2>/dev/null | grep -v 'scripts/backup-db.sh' ; echo "${CRON_LINE}" ) | crontab -
 
 echo "[setup] Done. Sign out and back in once so the docker group applies."

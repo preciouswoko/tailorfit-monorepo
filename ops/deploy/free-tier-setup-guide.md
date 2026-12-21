@@ -163,6 +163,11 @@ base64 -w0 ~/tailorfit-upload.jks; echo
 ```
 Copy the long line it prints. That's `ANDROID_KEYSTORE_BASE64` in step 10. Also download the file for backup: in Cloud Shell, first run `scp -i ssh-key-*.key ubuntu@141.147.10.20:tailorfit-upload.jks .` (in a new Cloud Shell tab, not on the server), then **⚙ > Download** `tailorfit-upload.jks` and put it in Google Drive.
 
+When the key is safely in Google Drive and in GitHub (step 10), delete it from the server so a server break-in can't steal it:
+```bash
+shred -u ~/tailorfit-upload.jks
+```
+
 ## 10. GitHub secrets and variables
 
 These let GitHub deploy to the server after every merge and build the Android app.
@@ -173,7 +178,10 @@ ssh-keygen -t ed25519 -N "" -C github-actions -f ~/.ssh/github_actions
 cat ~/.ssh/github_actions.pub >> ~/.ssh/authorized_keys
 cat ~/.ssh/github_actions
 ```
-Copy everything it prints, including the `BEGIN` and `END` lines.
+Copy everything it prints, including the `BEGIN` and `END` lines. Once it's saved as the `STAGING_SSH_KEY` secret below, delete the private key from the server (the server only needs the public half, which is now in `authorized_keys`):
+```bash
+rm -f ~/.ssh/github_actions
+```
 
 In the repo on GitHub: **Settings > Secrets and variables > Actions**.
 
@@ -239,7 +247,7 @@ Use these instead of steps 2 to 4 and 11. Cloudflare, Firebase, Paystack, Gmail 
 | **Modal** (scan worker, $30 of free credit a month) | [modal.com](https://modal.com) | From a computer: `pip install modal`, `modal setup`, create secret `tailorfit-secrets` with `MODAL_API_TOKEN`, `MODAL_WEBHOOK_HMAC_SECRET` and `ALLOWED_CALLBACK_ORIGIN=https://tailorfit-api.onrender.com`, then `modal deploy services-python/modal_body_scan.py`. Copy the `process_scan` URL. |
 | **Render** (API, free) | [render.com](https://render.com) | **New > Web Service** from the repo, root directory `backend-dotnet`, runtime **Docker**, instance type **Free**. Add the variables below. |
 
-Render variables: everything in `ops/deploy/staging.env.example` except `APP_DOMAIN`, `ADMIN_DOMAIN`, `POSTGRES_*` and the `SMTP_*` you'd still set, plus:
+Render variables: everything in `ops/deploy/staging.env.example` except `APP_DOMAIN`, `ADMIN_DOMAIN` and `POSTGRES_*`. Keep the `SMTP_*` lines; email works the same on Render. Then add:
 
 - `PORT` = `8080`
 - `ConnectionStrings__DefaultConnection` = `Host=<neon host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require`
@@ -247,6 +255,7 @@ Render variables: everything in `ops/deploy/staging.env.example` except `APP_DOM
 - `API_PUBLIC_URL` = `https://tailorfit-api.onrender.com` (your Render address)
 - `MODAL_SCAN_ENDPOINT` = the Modal `process_scan` URL
 - `FIREBASE_CREDENTIALS_PATH` = `/etc/secrets/firebase-adminsdk.json`, and add `firebase-adminsdk.json` as a Render **Secret File**
+- `PASSWORD_RESET_URL` = `https://tailorfit-admin.pages.dev/password-reset` (your Pages address). Plan B has no helper page for reset links: opening one shows the admin sign-in. Testers copy the token after `token=` from the link text in the email instead, and paste it into the app under **Forgot password > I Already Have a Reset Token**.
 
 Then use the Render address instead of the DuckDNS one in Cloudflare Pages, Paystack and the GitHub variable `STAGING_API_BASE_URL`, and skip the `STAGING_SSH_*` secrets (Render deploys on every push by itself).
 
