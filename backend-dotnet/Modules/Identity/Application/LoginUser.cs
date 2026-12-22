@@ -42,13 +42,20 @@ public sealed class LoginUser(
         {
             if (challenges.CanSend)
             {
-                activity.TrackChallenge(user, origin, assessment);
-                var challenge = await challenges.IssueAsync(user, assessment.DeviceKey, ct);
-                await users.SaveChangesAsync(ct);
-                return new LoginOutcome(null, challenge);
-            }
+                var challenge = await challenges.TryIssueAsync(user, assessment.DeviceKey, ct);
+                if (challenge is not null)
+                {
+                    activity.TrackChallenge(user, origin, assessment);
+                    await users.SaveChangesAsync(ct);
+                    return new LoginOutcome(null, challenge);
+                }
 
-            logger.LogWarning("Risky sign-in allowed without a code because email delivery is not configured.");
+                logger.LogWarning("Risky sign-in allowed without a code because email delivery failed or timed out.");
+            }
+            else
+            {
+                logger.LogWarning("Risky sign-in allowed without a code because email delivery is not configured.");
+            }
         }
 
         await activity.TrackSignInAsync(user, origin, assessment, ct);

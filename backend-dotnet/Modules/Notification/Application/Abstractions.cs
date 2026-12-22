@@ -47,4 +47,11 @@ public interface IEmailChannel
 {
     bool IsConfigured { get; }
     Task SendAsync(string to, string subject, string text, CancellationToken ct = default);
+
+    /// <summary>Sends an email and returns <c>true</c> only when the provider accepted it.</summary>
+    async Task<bool> TrySendAsync(string to, string subject, string text, CancellationToken ct = default)
+    {
+        await SendAsync(to, subject, text, ct);
+        return true;
+    }
 }

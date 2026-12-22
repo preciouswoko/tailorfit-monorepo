@@ -9,4 +9,7 @@ public sealed class TransactionalEmail(IEmailChannel email) : ITransactionalEmai
 
     public Task SendAsync(string to, string subject, string text, CancellationToken ct = default) =>
         email.SendAsync(to, subject, text, ct);
+
+    public Task<bool> TrySendAsync(string to, string subject, string text, CancellationToken ct = default) =>
+        email.TrySendAsync(to, subject, text, ct);
 }

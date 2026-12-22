@@ -165,17 +165,18 @@ public sealed class LoginChallenges(ILoginChallengeRepository challenges, ITrans
 {
     public bool CanSend => email.IsConfigured;
 
-    public async Task<LoginChallengeResponse> IssueAsync(User user, string deviceKey, CancellationToken ct = default)
+    public async Task<LoginChallengeResponse?> TryIssueAsync(User user, string deviceKey, CancellationToken ct = default)
     {
         var (challenge, code) = LoginChallenge.Issue(user.Id, deviceKey, clock.GetUtcNow());
-        challenges.Add(challenge);
-        await email.SendAsync(
+        var sent = await email.TrySendAsync(
             user.Email,
             $"Your TailorFit sign-in code: {code}",
             $"Hello {user.FullName},\n\nYour sign-in code is {code}. It works once, for 10 minutes.\n\n" +
             "We asked for it because the sign-in came from a new device or place. If you didn't try to sign in, " +
             "don't share this code, and reset your password.",
             ct);
+        if (!sent) return null;
+        challenges.Add(challenge);
         return new LoginChallengeResponse(challenge.Id, MaskEmail(user.Email), challenge.ExpiresAtUtc);
     }
 
