@@ -116,7 +116,7 @@ class AuthController extends Notifier<AuthState> {
     } on AppFailure catch (f) {
       ref.read(clientErrorReporterProvider).report(
             route: '/login',
-            errorType: f.runtimeType.toString(),
+            errorType: f.errorCode,
             message: f.message,
             statusCode: f.statusCode,
             userEmail: identifier.trim(),
@@ -139,7 +139,7 @@ class AuthController extends Notifier<AuthState> {
     } on AppFailure catch (f) {
       ref.read(clientErrorReporterProvider).report(
             route: '/login/verify',
-            errorType: f.runtimeType.toString(),
+            errorType: f.errorCode,
             message: f.message,
             statusCode: f.statusCode,
             userEmail: challenge.sentTo,
@@ -171,7 +171,7 @@ class AuthController extends Notifier<AuthState> {
     } on AppFailure catch (f) {
       ref.read(clientErrorReporterProvider).report(
             route: '/register',
-            errorType: f.runtimeType.toString(),
+            errorType: f.errorCode,
             message: f.message,
             statusCode: f.statusCode,
             userEmail: email.trim(),
@@ -231,7 +231,7 @@ class AuthController extends Notifier<AuthState> {
     } on AppFailure catch (f) {
       ref.read(clientErrorReporterProvider).report(
             route: '/password-reset',
-            errorType: f.runtimeType.toString(),
+            errorType: f.errorCode,
             message: f.message,
             statusCode: f.statusCode,
             userEmail: email.trim(),
@@ -256,7 +256,7 @@ class AuthController extends Notifier<AuthState> {
     } on AppFailure catch (f) {
       ref.read(clientErrorReporterProvider).report(
             route: '/password-reset/confirm',
-            errorType: f.runtimeType.toString(),
+            errorType: f.errorCode,
             message: f.message,
             statusCode: f.statusCode,
           );

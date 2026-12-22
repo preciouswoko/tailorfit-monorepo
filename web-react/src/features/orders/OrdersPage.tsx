@@ -1,13 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import { fetchAdminOrders, ORDER_STATUSES, type AdminOrderSummary } from '../../shared/api/orders';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { errorText, formatDate, formatMinor } from '../payouts/format';
 import { Pager, useDebouncedValue } from '../payouts/shared';
 import { orderChipClass, partyName, statusLabel } from './orderFormat';
 
 const PAGE_SIZE = 20;
+
+const ORDER_COLUMNS: CsvColumn<AdminOrderSummary>[] = [
+  { header: 'Order ID', value: (o) => o.orderId },
+  { header: 'Title', value: (o) => o.title },
+  { header: 'Stage', value: (o) => statusLabel(o.status) },
+  { header: 'Stopped Before Dispute', value: (o) => (o.statusBeforeDispute ? statusLabel(o.statusBeforeDispute) : '') },
+  { header: 'Customer', value: (o) => partyName(o.customer) },
+  { header: 'Customer ID', value: (o) => o.customer.userId },
+  { header: 'Tailor', value: (o) => partyName(o.tailor) },
+  { header: 'Tailor ID', value: (o) => o.tailor.userId },
+  { header: 'Delivery Method', value: (o) => o.deliveryMethod },
+  {
+    header: 'Riders',
+    value: (o) =>
+      o.deliveryMethod === 'SelfPickup'
+        ? 'Self pickup'
+        : o.riders.map(partyName).join('; '),
+  },
+  { header: 'Amount', value: (o) => formatMinor(o.totalMinor || o.priceMinor, o.currency) },
+  { header: 'Currency', value: (o) => o.currency },
+  { header: 'Last Updated (UTC)', value: (o) => o.updatedAtUtc },
+];
 
 /** The quick views at the top of the select, then every single stage. */
 const VIEWS: Array<{ id: string; label: string; group?: string; status?: string }> = [
@@ -77,6 +101,20 @@ export function OrdersPage() {
 
   const open = (orderId: string) => navigate(`/orders/${encodeURIComponent(orderId)}`);
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchAdminOrders({
+          status: view.status,
+          group: view.group,
+          search: debouncedSearch || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [view.status, view.group, debouncedSearch]
+  );
+
   return (
     <section className="tf-stack">
       <div className="tf-card tf-split">
@@ -103,6 +141,13 @@ export function OrdersPage() {
               placeholder="Order id, or a customer's, tailor's or rider's name, email or phone"
             />
           </label>
+          <ExportButtons
+            filename="tailorfit-orders"
+            columns={ORDER_COLUMNS}
+            loadRows={loadAllForExport}
+            disabled={loading}
+            count={result?.total ?? 0}
+          />
           <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} orders</span>
         </div>
 

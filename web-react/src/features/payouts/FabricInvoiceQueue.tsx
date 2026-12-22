@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import { FABRIC_INVOICE_STATUSES, fetchFabricInvoices, type FabricInvoice } from '../../shared/api/fabricInvoices';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { FabricInvoicePanel } from './FabricInvoicePanel';
 import { invoiceChipClass, invoiceStatusLabel } from './fabricCustody';
 import { errorText, formatDate, formatMinor } from './format';
@@ -9,6 +11,19 @@ import { RaiseFabricInvoicePanel } from './RaiseFabricInvoicePanel';
 import { Pager, useDebouncedValue } from './shared';
 
 const PAGE_SIZE = 20;
+
+const FABRIC_INVOICE_COLUMNS: CsvColumn<FabricInvoice>[] = [
+  { header: 'Invoice ID', value: (i) => i.invoiceId },
+  { header: 'Order ID', value: (i) => i.orderId },
+  { header: 'Liable Party', value: (i) => i.liableParty },
+  { header: 'User ID', value: (i) => i.userId },
+  { header: 'Amount', value: (i) => formatMinor(i.amountMinor, i.currency) },
+  { header: 'Paid', value: (i) => formatMinor(i.paidMinor, i.currency) },
+  { header: 'Outstanding', value: (i) => formatMinor(i.outstandingMinor, i.currency) },
+  { header: 'Currency', value: (i) => i.currency },
+  { header: 'Status', value: (i) => invoiceStatusLabel(i) },
+  { header: 'Due (UTC)', value: (i) => i.dueAtUtc },
+];
 
 type Panel = { kind: 'raise' } | { kind: 'invoice'; invoice: FabricInvoice } | null;
 
@@ -70,6 +85,20 @@ export function FabricInvoiceQueue() {
   const isSelected = (invoice: FabricInvoice) =>
     panel?.kind === 'invoice' && panel.invoice.invoiceId === invoice.invoiceId;
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchFabricInvoices({
+          status: status === 'All' ? undefined : status,
+          orderId: debouncedOrderId || undefined,
+          userId: debouncedUserId || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [status, debouncedOrderId, debouncedUserId]
+  );
+
   return (
     <div className={`tf-split${panel ? ' has-panel' : ''}`}>
       <div className="tf-card">
@@ -124,6 +153,13 @@ export function FabricInvoiceQueue() {
           >
             Raise invoice
           </button>
+          <ExportButtons
+            filename="tailorfit-fabric-invoices"
+            columns={FABRIC_INVOICE_COLUMNS}
+            loadRows={loadAllForExport}
+            disabled={loading}
+            count={result?.total ?? 0}
+          />
           <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} invoices</span>
         </div>
 

@@ -5,6 +5,23 @@ sealed class AppFailure implements Exception {
 
   const AppFailure(this.message, {this.statusCode});
 
+  /// Stable, non-obfuscated failure name safe for release builds compiled with
+  /// `--obfuscate` (unlike `runtimeType.toString()`).
+  String get errorCode => switch (this) {
+        NetworkFailure() => 'NetworkFailure',
+        ValidationFailure() => 'ValidationFailure',
+        UnauthorizedFailure() => 'UnauthorizedFailure',
+        PaymentRequiredFailure() => 'PaymentRequiredFailure',
+        ForbiddenFailure() => 'ForbiddenFailure',
+        NotFoundFailure() => 'NotFoundFailure',
+        ConflictFailure() => 'ConflictFailure',
+        TermsRequiredFailure() => 'TermsRequiredFailure',
+        PreconditionRequiredFailure() => 'PreconditionRequiredFailure',
+        RateLimitedFailure() => 'RateLimitedFailure',
+        ServerFailure() => 'ServerFailure',
+        UnknownFailure() => 'UnknownFailure',
+      };
+
   @override
   String toString() => message;
 }

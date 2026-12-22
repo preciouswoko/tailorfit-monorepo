@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchSecurityEvents,
@@ -8,6 +9,20 @@ import {
   type SecurityEventType,
 } from '../../shared/api/client';
 import { ALERT_EVENT_TYPES, SECURITY_EVENT_TYPES, isAlertEvent, locationUrl } from '../../shared/security';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+
+const SECURITY_EVENT_COLUMNS: CsvColumn<SecurityEvent>[] = [
+  { header: 'Event ID', value: (e) => e.id },
+  { header: 'Time (UTC)', value: (e) => e.createdAtUtc },
+  { header: 'Time (Local)', value: (e) => new Date(e.createdAtUtc).toLocaleString() },
+  { header: 'User ID', value: (e) => e.userId },
+  { header: 'Event Type', value: (e) => e.type },
+  { header: 'Country', value: (e) => e.country ?? '' },
+  { header: 'IP Address', value: (e) => e.ipAddress ?? '' },
+  { header: 'Device', value: (e) => e.deviceLabel ?? '' },
+  { header: 'Latitude', value: (e) => e.latitude ?? '' },
+  { header: 'Longitude', value: (e) => e.longitude ?? '' },
+];
 
 const PAGE_SIZE = 20;
 const USER_FILTER_DEBOUNCE_MS = 300;
@@ -87,6 +102,19 @@ export function SecurityAlerts({ initialUserId = '' }: { initialUserId?: string 
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchSecurityEvents({
+          type: type === 'All' ? undefined : type,
+          userId: debouncedUserId || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [type, debouncedUserId]
+  );
+
   return (
     <div className="tf-card">
       <div className="tf-toolbar">
@@ -119,6 +147,13 @@ export function SecurityAlerts({ initialUserId = '' }: { initialUserId?: string 
             placeholder="USR-…"
           />
         </label>
+        <ExportButtons
+          filename="tailorfit-security-events"
+          columns={SECURITY_EVENT_COLUMNS}
+          loadRows={loadAllForExport}
+          disabled={loading}
+          count={total}
+        />
         <span className="tf-pill tf-toolbar-count">{total} events</span>
       </div>
 

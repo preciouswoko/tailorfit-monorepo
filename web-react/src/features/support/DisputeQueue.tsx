@@ -1,13 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import { fetchAdminOrders, type AdminOrderSummary } from '../../shared/api/orders';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { partyName, statusLabel } from '../orders/orderFormat';
 import { errorText, formatDate, formatMinor } from '../payouts/format';
 import { Pager } from '../payouts/shared';
 
 const PAGE_SIZE = 20;
+
+const DISPUTE_COLUMNS: CsvColumn<AdminOrderSummary>[] = [
+  { header: 'Order ID', value: (o) => o.orderId },
+  { header: 'Title', value: (o) => o.title },
+  { header: 'Stopped At', value: (o) => (o.statusBeforeDispute ? statusLabel(o.statusBeforeDispute) : '') },
+  { header: 'Customer', value: (o) => partyName(o.customer) },
+  { header: 'Customer ID', value: (o) => o.customer.userId },
+  { header: 'Tailor', value: (o) => partyName(o.tailor) },
+  { header: 'Tailor ID', value: (o) => o.tailor.userId },
+  { header: 'Amount', value: (o) => formatMinor(o.totalMinor || o.priceMinor, o.currency) },
+  { header: 'Currency', value: (o) => o.currency },
+  { header: 'Disputed (UTC)', value: (o) => o.updatedAtUtc },
+];
 
 /** Orders paused by a dispute. Each opens the order page, where an admin settles it. */
 export function DisputeQueue() {
@@ -35,6 +50,11 @@ export function DisputeQueue() {
 
   const open = (orderId: string) => navigate(`/orders/${encodeURIComponent(orderId)}`);
 
+  const loadAllForExport = useCallback(
+    () => fetchAllPages((p, ps) => fetchAdminOrders({ status: 'Disputed', page: p, pageSize: ps })),
+    []
+  );
+
   return (
     <div className="tf-card tf-split">
       <div className="tf-toolbar">
@@ -42,6 +62,13 @@ export function DisputeQueue() {
           A disputed order is on hold and the tailor's advance waits. Settle it with a refund, rework, completion or by
           resuming where it stopped.
         </p>
+        <ExportButtons
+          filename="tailorfit-disputed-orders"
+          columns={DISPUTE_COLUMNS}
+          loadRows={loadAllForExport}
+          disabled={loading}
+          count={result?.total ?? 0}
+        />
         <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} disputed</span>
       </div>
 

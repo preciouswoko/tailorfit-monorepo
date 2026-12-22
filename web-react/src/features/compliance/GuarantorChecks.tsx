@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { LevelBadge } from '../../components/LevelBadge';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
@@ -11,7 +12,26 @@ import {
   type DueDiligenceStatus,
   type PagedResponse,
 } from '../../shared/api/client';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { KycConfirmationAttachments } from '../users/KycConfirmationAttachments';
+
+const GUARANTOR_COLUMNS: CsvColumn<AdminGuarantor>[] = [
+  { header: 'Guarantor ID', value: (g) => g.id },
+  { header: 'Guarantor Name', value: (g) => g.fullName },
+  { header: 'Guarantor Phone', value: (g) => g.phoneNumber },
+  { header: 'Guarantor Email', value: (g) => g.email ?? '' },
+  { header: 'Address', value: (g) => g.address },
+  { header: 'Occupation', value: (g) => g.occupation },
+  { header: 'Relationship', value: (g) => g.relationship },
+  { header: 'ID Type', value: (g) => g.idType },
+  { header: 'ID Number', value: (g) => g.idNumber },
+  { header: 'User Email', value: (g) => g.userEmail },
+  { header: 'User Role', value: (g) => g.userRole },
+  { header: 'Status', value: (g) => g.status },
+  { header: 'Submitted (UTC)', value: (g) => g.createdAtUtc },
+  { header: 'Decided (UTC)', value: (g) => g.decidedAtUtc ?? '' },
+  { header: 'Rejection Reason', value: (g) => g.rejectionReason ?? '' },
+];
 
 const STATUSES = ['Pending', 'Verified', 'Rejected'];
 const PAGE_SIZE = 20;
@@ -67,6 +87,11 @@ export function GuarantorChecks() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () => fetchAllPages((p, ps) => fetchGuarantorQueue({ status, page: p, pageSize: ps })),
+    [status]
+  );
+
   return (
     <div className={`tf-split${selected ? ' has-panel' : ''}`}>
       <div>
@@ -89,6 +114,13 @@ export function GuarantorChecks() {
             <span className="tf-muted tf-toolbar-note">
               Oldest submission first. Open a row to see the user's full due diligence picture.
             </span>
+            <ExportButtons
+              filename={`tailorfit-guarantors-${status.toLowerCase()}`}
+              columns={GUARANTOR_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} guarantors</span>
           </div>
 

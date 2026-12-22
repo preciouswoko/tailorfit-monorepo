@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   createAdminStaff,
@@ -10,7 +11,22 @@ import {
   type AdminPermissionInfo,
   type AdminStaffMember,
 } from '../../shared/api/client';
+import { type CsvColumn } from '../../shared/utils/exportData';
 import { useAuth } from '../auth/AuthContext';
+
+const TEAM_COLUMNS: CsvColumn<AdminStaffMember>[] = [
+  { header: 'User ID', value: (m) => m.userId },
+  { header: 'Full Name', value: (m) => m.fullName },
+  { header: 'Email', value: (m) => m.email },
+  { header: 'Phone Number', value: (m) => m.phoneNumber ?? '' },
+  { header: 'Job Title', value: (m) => m.jobTitle ?? '' },
+  { header: 'Department', value: (m) => m.department ?? '' },
+  { header: 'Super Admin', value: (m) => m.isSuperAdmin },
+  { header: 'Permissions', value: (m) => (m.isSuperAdmin ? 'super_admin' : m.permissions.join('; ')) },
+  { header: 'Status', value: (m) => (m.isSuspended ? 'Suspended' : 'Active') },
+  { header: 'Must Change Password', value: (m) => m.mustChangePassword },
+  { header: 'Created (UTC)', value: (m) => m.createdAtUtc },
+];
 
 function generateTempPassword(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
@@ -223,19 +239,28 @@ export function TeamPage() {
               Create staff accounts, assign exact module permissions, or suspend access immediately.
             </p>
           </div>
-          <button
-            className="tf-button tf-button-inline"
-            type="button"
-            onClick={() => {
-              setShowCreate((open) => !open);
-              setEditing(null);
-              setResetTarget(null);
-              setCreateError(null);
-              if (!showCreate && !newPassword) setNewPassword(generateTempPassword());
-            }}
-          >
-            {showCreate ? 'Close form' : '+ Add admin user'}
-          </button>
+          <div className="tf-action-row">
+            <ExportButtons
+              filename="tailorfit-admin-team"
+              columns={TEAM_COLUMNS}
+              rows={staff}
+              disabled={loading}
+              count={staff.length}
+            />
+            <button
+              className="tf-button tf-button-inline"
+              type="button"
+              onClick={() => {
+                setShowCreate((open) => !open);
+                setEditing(null);
+                setResetTarget(null);
+                setCreateError(null);
+                if (!showCreate && !newPassword) setNewPassword(generateTempPassword());
+              }}
+            >
+              {showCreate ? 'Close form' : '+ Add admin user'}
+            </button>
+          </div>
         </div>
 
         {banner && (

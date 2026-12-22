@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchRiderForReview,
@@ -10,7 +11,19 @@ import {
   type RiderReviewSummary,
 } from '../../shared/api/client';
 import { notifyKycChanged } from '../../shared/events';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { KycConfirmationAttachments } from './KycConfirmationAttachments';
+
+const RIDER_KYC_COLUMNS: CsvColumn<RiderReviewSummary>[] = [
+  { header: 'Rider ID', value: (r) => r.riderId },
+  { header: 'Plate Number', value: (r) => r.plateNumber },
+  { header: 'Vehicle Type', value: (r) => r.vehicleType },
+  { header: 'City', value: (r) => r.city },
+  { header: 'Country', value: (r) => r.countryCode },
+  { header: 'Status', value: (r) => r.status },
+  { header: 'Documents', value: (r) => r.documentCount },
+  { header: 'Submitted (UTC)', value: (r) => r.submittedAtUtc ?? '' },
+];
 
 const STATUSES = ['Pending', 'Verified', 'Rejected', 'Draft'];
 const PAGE_SIZE = 20;
@@ -65,6 +78,11 @@ export function RiderKycQueue() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () => fetchAllPages((p, ps) => fetchRiderKycQueue({ status, page: p, pageSize: ps })),
+    [status]
+  );
+
   return (
     <div className={`tf-split${selectedId ? ' has-panel' : ''}`}>
       <div>
@@ -87,6 +105,13 @@ export function RiderKycQueue() {
             <span className="tf-muted tf-toolbar-note">
               Oldest submission first. Licence and vehicle links are fetched each time a review opens.
             </span>
+            <ExportButtons
+              filename={`tailorfit-rider-kyc-${status.toLowerCase()}`}
+              columns={RIDER_KYC_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} riders</span>
           </div>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -10,11 +11,30 @@ import {
   resumePayout,
   type Payout,
 } from '../../shared/api/money';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { errorText, formatDate, formatMinor, PURPOSE_LABELS, statusChipClass } from './format';
 import { Pager, ReasonAction, useDebouncedValue } from './shared';
 import { TailorDebtPanel } from './TailorDebtPanel';
 
 const PAGE_SIZE = 20;
+
+const PAYOUT_COLUMNS: CsvColumn<Payout>[] = [
+  { header: 'Payout ID', value: (p) => p.payoutId },
+  { header: 'Payee Kind', value: (p) => p.kind },
+  { header: 'Payee User ID', value: (p) => p.userId },
+  { header: 'Purpose', value: (p) => PURPOSE_LABELS[p.purpose] ?? p.purpose },
+  { header: 'Order ID', value: (p) => p.orderId },
+  { header: 'Trip ID', value: (p) => p.tripId ?? '' },
+  { header: 'Amount', value: (p) => formatMinor(p.amountMinor, p.currency) },
+  { header: 'Amount (Minor)', value: (p) => p.amountMinor },
+  { header: 'Currency', value: (p) => p.currency },
+  { header: 'Status', value: (p) => p.status },
+  { header: 'Attempts', value: (p) => p.attempts },
+  { header: 'Blocked / Hold / Failure Reason', value: (p) => p.failureReason ?? p.holdReason ?? p.blockedReason ?? '' },
+  { header: 'Created (UTC)', value: (p) => p.createdAtUtc },
+  { header: 'Sent (UTC)', value: (p) => p.sentAtUtc ?? '' },
+  { header: 'Paid (UTC)', value: (p) => p.paidAtUtc ?? '' },
+];
 
 /**
  * Every payout to tailors and riders. Payouts are sent automatically; an admin holds a queued one to stop it, and
@@ -69,6 +89,19 @@ export function PayoutQueue({ onChanged }: { onChanged: () => void }) {
     void load();
   };
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchPayouts({
+          status: status === 'All' ? undefined : status,
+          userId: debouncedUserId || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [status, debouncedUserId]
+  );
+
   return (
     <div className={`tf-split${selected ? ' has-panel' : ''}`}>
       <div className="tf-card">
@@ -102,6 +135,13 @@ export function PayoutQueue({ onChanged }: { onChanged: () => void }) {
               placeholder="Filter by one tailor or rider"
             />
           </label>
+          <ExportButtons
+            filename="tailorfit-payouts"
+            columns={PAYOUT_COLUMNS}
+            loadRows={loadAllForExport}
+            disabled={loading}
+            count={result?.total ?? 0}
+          />
           <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} payouts</span>
         </div>
 

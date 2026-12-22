@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchKycQueue,
@@ -9,6 +10,7 @@ import {
   type TailorProfile,
   type TailorReviewSummary,
 } from '../../shared/api/client';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import {
   createAdminTailorDesign,
   deleteAdminTailorKyc,
@@ -28,6 +30,15 @@ import { KycConfirmationAttachments } from './KycConfirmationAttachments';
 
 const STATUSES = ['Pending', 'Verified', 'Rejected', 'Draft'];
 const PAGE_SIZE = 20;
+const TAILOR_KYC_COLUMNS: CsvColumn<TailorReviewSummary>[] = [
+  { header: 'Tailor ID', value: (t) => t.tailorId },
+  { header: 'Business Name', value: (t) => t.businessName },
+  { header: 'City', value: (t) => t.city },
+  { header: 'Country', value: (t) => t.countryCode },
+  { header: 'Status', value: (t) => t.status },
+  { header: 'KYC Documents', value: (t) => t.kycDocumentCount },
+  { header: 'Submitted (UTC)', value: (t) => t.submittedAtUtc ?? '' },
+];
 /** TailorProfile.MaxRejectionReasonLength on the API. */
 const REJECTION_MAX = 500;
 
@@ -80,6 +91,11 @@ export function KycQueue() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () => fetchAllPages((p, ps) => fetchKycQueue({ status, page: p, pageSize: ps })),
+    [status]
+  );
+
   return (
     <div className={`tf-split${selectedId ? ' has-panel' : ''}`}>
       <div>
@@ -102,6 +118,13 @@ export function KycQueue() {
             <span className="tf-muted tf-toolbar-note">
               Oldest submission first. Links are fetched each time a review opens.
             </span>
+            <ExportButtons
+              filename={`tailorfit-tailor-kyc-${status.toLowerCase()}`}
+              columns={TAILOR_KYC_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} profiles</span>
           </div>
 

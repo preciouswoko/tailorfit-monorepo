@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -9,10 +10,27 @@ import {
   retryRefund,
   type Refund,
 } from '../../shared/api/money';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { errorText, formatDate, formatMinor, parseNaira, REFUND_KIND_LABELS, statusChipClass } from './format';
 import { Pager, ReasonAction, useDebouncedValue } from './shared';
 
 const PAGE_SIZE = 20;
+
+const REFUND_COLUMNS: CsvColumn<Refund>[] = [
+  { header: 'Refund ID', value: (r) => r.refundId },
+  { header: 'Order ID', value: (r) => r.orderId },
+  { header: 'Payment Reference', value: (r) => r.paymentReference },
+  { header: 'Kind', value: (r) => REFUND_KIND_LABELS[r.kind] ?? r.kind },
+  { header: 'Amount', value: (r) => formatMinor(r.amountMinor, r.currency) },
+  { header: 'Amount (Minor)', value: (r) => r.amountMinor },
+  { header: 'Tax (Minor)', value: (r) => r.taxMinor },
+  { header: 'Currency', value: (r) => r.currency },
+  { header: 'Status', value: (r) => r.status },
+  { header: 'Reason', value: (r) => r.reason },
+  { header: 'Failure Reason', value: (r) => r.failureReason ?? '' },
+  { header: 'Created (UTC)', value: (r) => r.createdAtUtc },
+  { header: 'Processed (UTC)', value: (r) => r.processedAtUtc ?? '' },
+];
 
 type Panel = { kind: 'issue' } | { kind: 'refund'; refund: Refund } | null;
 
@@ -66,6 +84,19 @@ export function RefundQueue({ onChanged }: { onChanged: () => void }) {
     void load();
   };
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchRefunds({
+          status: status === 'All' ? undefined : status,
+          orderId: debouncedOrderId || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [status, debouncedOrderId]
+  );
+
   return (
     <div className={`tf-split${panel ? ' has-panel' : ''}`}>
       <div className="tf-card">
@@ -109,6 +140,13 @@ export function RefundQueue({ onChanged }: { onChanged: () => void }) {
           >
             Issue refund
           </button>
+          <ExportButtons
+            filename="tailorfit-refunds"
+            columns={REFUND_COLUMNS}
+            loadRows={loadAllForExport}
+            disabled={loading}
+            count={result?.total ?? 0}
+          />
           <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} refunds</span>
         </div>
 

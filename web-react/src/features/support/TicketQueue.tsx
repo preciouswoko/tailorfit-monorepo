@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import type { PagedResponse } from '../../shared/api/client';
 import {
@@ -13,10 +14,26 @@ import {
   type AdminTicket,
   type TicketAction,
 } from '../../shared/api/support';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { errorText, formatDate } from '../payouts/format';
 import { Pager, ReasonAction, useDebouncedValue } from '../payouts/shared';
 
 const PAGE_SIZE = 20;
+
+const TICKET_COLUMNS: CsvColumn<AdminTicket>[] = [
+  { header: 'Ticket ID', value: (t) => t.id },
+  { header: 'Status', value: (t) => t.status },
+  { header: 'Subject', value: (t) => t.subject },
+  { header: 'Description', value: (t) => t.description },
+  { header: 'Requester Name', value: (t) => t.requester.fullName ?? '' },
+  { header: 'Requester Email', value: (t) => t.requester.email ?? '' },
+  { header: 'Requester Phone', value: (t) => t.requester.phoneNumber ?? '' },
+  { header: 'Requester Role', value: (t) => t.requester.role },
+  { header: 'Order ID', value: (t) => t.orderId ?? '' },
+  { header: 'Created (UTC)', value: (t) => t.createdAtUtc },
+  { header: 'Resolved (UTC)', value: (t) => t.resolvedAtUtc ?? '' },
+  { header: 'Resolution Note', value: (t) => t.resolutionNote ?? '' },
+];
 
 function ticketChipClass(status: string): string {
   return status === 'Open' ? 'tf-chip tf-chip-warning' : 'tf-chip tf-chip-verified';
@@ -77,6 +94,20 @@ export function TicketQueue() {
     setParams(updated, { replace: true });
   };
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchTickets({
+          status: status === 'All' ? undefined : status,
+          role: role === 'All' ? undefined : role,
+          search: debouncedSearch || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [status, role, debouncedSearch]
+  );
+
   return (
     <div className={`tf-split${selectedId ? ' has-panel' : ''}`}>
       <div className="tf-card">
@@ -129,6 +160,13 @@ export function TicketQueue() {
               placeholder="Ticket id, subject, or the person's name, email or phone"
             />
           </label>
+          <ExportButtons
+            filename="tailorfit-support-tickets"
+            columns={TICKET_COLUMNS}
+            loadRows={loadAllForExport}
+            disabled={loading}
+            count={result?.total ?? 0}
+          />
           <span className="tf-pill tf-toolbar-count">{result?.total ?? 0} tickets</span>
         </div>
 

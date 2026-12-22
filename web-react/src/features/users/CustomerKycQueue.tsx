@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import { type PagedResponse } from '../../shared/api/client';
 import {
@@ -10,7 +11,19 @@ import {
   type AdminCustomerKycSummary,
 } from '../../shared/api/kyc';
 import { notifyKycChanged } from '../../shared/events';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { KycConfirmationAttachments } from './KycConfirmationAttachments';
+
+const CUSTOMER_KYC_COLUMNS: CsvColumn<AdminCustomerKycSummary>[] = [
+  { header: 'KYC ID', value: (c) => c.kycId },
+  { header: 'User ID', value: (c) => c.userId },
+  { header: 'Email', value: (c) => c.userEmail ?? '' },
+  { header: 'Phone', value: (c) => c.userPhone ?? '' },
+  { header: 'ID Type', value: (c) => c.idType },
+  { header: 'Status', value: (c) => c.status },
+  { header: 'Documents', value: (c) => c.documentCount },
+  { header: 'Submitted (UTC)', value: (c) => c.submittedAtUtc ?? '' },
+];
 
 const STATUSES = ['Pending', 'Verified', 'Rejected', 'Draft'];
 const PAGE_SIZE = 20;
@@ -65,6 +78,11 @@ export function CustomerKycQueue() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () => fetchAllPages((p, ps) => fetchCustomerKycQueue({ status, page: p, pageSize: ps })),
+    [status]
+  );
+
   return (
     <div className={`tf-split${selectedId ? ' has-panel' : ''}`}>
       <div>
@@ -87,6 +105,13 @@ export function CustomerKycQueue() {
             <span className="tf-muted tf-toolbar-note">
               Oldest submission first. Document links expire after 10 minutes.
             </span>
+            <ExportButtons
+              filename={`tailorfit-customer-kyc-${status.toLowerCase()}`}
+              columns={CUSTOMER_KYC_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} customers</span>
           </div>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ExportButtons } from '../../components/ExportButtons';
 import { LevelBadge } from '../../components/LevelBadge';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
@@ -14,7 +15,18 @@ import {
   type UserSecurityOverview,
 } from '../../shared/api/client';
 import { isAlertEvent, locationUrl } from '../../shared/security';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { TailorDebtPanel } from '../payouts/TailorDebtPanel';
+
+const USER_COLUMNS: CsvColumn<AdminUserSummary>[] = [
+  { header: 'User ID', value: (u) => u.userId },
+  { header: 'Full Name', value: (u) => u.fullName },
+  { header: 'Email', value: (u) => u.email },
+  { header: 'Role', value: (u) => u.role },
+  { header: 'Phone Number', value: (u) => u.phoneNumber ?? '' },
+  { header: 'Joined (UTC)', value: (u) => u.createdAtUtc },
+  { header: 'Joined (Local)', value: (u) => new Date(u.createdAtUtc).toLocaleDateString() },
+];
 
 const ROLES = ['All', 'Customer', 'Tailor', 'Rider', 'Admin'];
 const PAGE_SIZE = 20;
@@ -98,6 +110,19 @@ export function UserDirectory() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchAdminUsers({
+          role: role === 'All' ? undefined : role,
+          search: debouncedSearch || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [role, debouncedSearch]
+  );
+
   return (
     <div className={`tf-split${selectedId ? ' has-panel' : ''}`}>
       <div>
@@ -123,6 +148,13 @@ export function UserDirectory() {
                 placeholder="Email, full name or phone"
               />
             </label>
+            <ExportButtons
+              filename="tailorfit-users"
+              columns={USER_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} accounts</span>
           </div>
 

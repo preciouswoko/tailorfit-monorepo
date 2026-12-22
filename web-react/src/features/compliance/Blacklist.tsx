@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   addBlacklistEntry,
@@ -8,6 +9,21 @@ import {
   type BlacklistKind,
   type PagedResponse,
 } from '../../shared/api/client';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+
+const BLACKLIST_COLUMNS: CsvColumn<BlacklistEntry>[] = [
+  { header: 'Entry ID', value: (b) => b.id },
+  { header: 'Kind', value: (b) => b.kind },
+  { header: 'Value', value: (b) => b.value },
+  { header: 'Reason', value: (b) => b.reason },
+  { header: 'Evidence', value: (b) => b.evidence ?? '' },
+  { header: 'Status', value: (b) => (b.removedAtUtc ? 'Removed' : 'Active') },
+  { header: 'Added By', value: (b) => b.createdBy },
+  { header: 'Added (UTC)', value: (b) => b.createdAtUtc },
+  { header: 'Removed By', value: (b) => b.removedBy ?? '' },
+  { header: 'Removed (UTC)', value: (b) => b.removedAtUtc ?? '' },
+  { header: 'Removal Reason', value: (b) => b.removalReason ?? '' },
+];
 
 const KINDS: BlacklistKind[] = ['Email', 'Phone', 'IdNumber', 'Device', 'BankAccount'];
 const PAGE_SIZE = 20;
@@ -106,6 +122,20 @@ export function Blacklist() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchBlacklist({
+          kind: kind === 'All' ? undefined : kind,
+          search: debouncedSearch || undefined,
+          includeRemoved,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [kind, debouncedSearch, includeRemoved]
+  );
+
   return (
     <div className={`tf-split${panel ? ' has-panel' : ''}`}>
       <div>
@@ -153,6 +183,13 @@ export function Blacklist() {
             >
               Add to blacklist
             </button>
+            <ExportButtons
+              filename="tailorfit-blacklist"
+              columns={BLACKLIST_COLUMNS}
+              loadRows={loadAllForExport}
+              disabled={loading}
+              count={total}
+            />
             <span className="tf-pill tf-toolbar-count">{total} entries</span>
           </div>
 

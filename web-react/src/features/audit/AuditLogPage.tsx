@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
 import {
   fetchAuditEntries,
@@ -6,6 +7,20 @@ import {
   type AuditSubjectType,
   type PagedResponse,
 } from '../../shared/api/client';
+import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+
+const AUDIT_COLUMNS: CsvColumn<AuditEntry>[] = [
+  { header: 'Entry ID', value: (e) => e.id },
+  { header: 'When (UTC)', value: (e) => e.createdAtUtc },
+  { header: 'When (Local)', value: (e) => new Date(e.createdAtUtc).toLocaleString() },
+  { header: 'Action', value: (e) => e.action },
+  { header: 'Subject Type', value: (e) => e.subjectType },
+  { header: 'Subject Email', value: (e) => e.subjectEmail ?? '' },
+  { header: 'Subject ID', value: (e) => e.subjectId },
+  { header: 'Actor Email', value: (e) => e.actorEmail ?? '' },
+  { header: 'Actor ID', value: (e) => e.actorUserId },
+  { header: 'Details', value: (e) => e.details ?? '' },
+];
 
 const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
   'All',
@@ -137,6 +152,20 @@ export function AuditLogPage() {
   const total = result?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const loadAllForExport = useCallback(
+    () =>
+      fetchAllPages((p, ps) =>
+        fetchAuditEntries({
+          action: debouncedAction || undefined,
+          subjectType: subjectType === 'All' ? undefined : subjectType,
+          subjectId: debouncedSubjectId || undefined,
+          page: p,
+          pageSize: ps,
+        })
+      ),
+    [debouncedAction, subjectType, debouncedSubjectId]
+  );
+
   return (
     <section className="tf-card">
       <div className="tf-toolbar">
@@ -187,6 +216,13 @@ export function AuditLogPage() {
             placeholder="Tailor, rule or document id"
           />
         </label>
+        <ExportButtons
+          filename="tailorfit-audit-log"
+          columns={AUDIT_COLUMNS}
+          loadRows={loadAllForExport}
+          disabled={loading}
+          count={total}
+        />
         <span className="tf-pill tf-toolbar-count">{total} entries</span>
       </div>
 
