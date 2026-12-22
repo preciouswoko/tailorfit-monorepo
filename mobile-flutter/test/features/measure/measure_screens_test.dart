@@ -519,7 +519,8 @@ void main() {
     expect(scanRepo.dispatchCalled, isTrue);
     expect(find.text('Quick Scan Estimate Ready'), findsOneWidget);
     expect(find.text('Estimate Only'), findsOneWidget);
-    expect(find.text('97.1 cm'), findsOneWidget);
+    expect(find.byKey(const Key('measurement_body_report_card')), findsOneWidget);
+    expect(find.text('97.1 cm'), findsAtLeastNWidgets(1));
     expect(find.textContaining('3D'), findsNothing);
   });
 

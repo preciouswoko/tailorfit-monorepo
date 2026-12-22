@@ -413,7 +413,7 @@ if modal is not None:
     app = modal.App("tailorfit-body-scan")
     image = (
         modal.Image.debian_slim(python_version="3.11")
-        .apt_install("libgl1", "libglib2.0-0", "curl")
+        .apt_install("libgl1", "libegl1", "libgles2", "libglib2.0-0", "curl")
         .pip_install(
             "fastapi[standard]>=0.115.0",
             "httpx>=0.27.0",

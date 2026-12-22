@@ -18,6 +18,7 @@ import '../../domain/services/scan_photo_capture_service.dart';
 import '../state/measure_providers.dart';
 import '../widgets/body_scan_consent_sheet.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/measurement_body_report_card.dart';
 import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
 import 'full_screen_scan_camera_page.dart';
@@ -856,6 +857,8 @@ class _CaptureBody extends StatelessWidget {
                   '2. Front & Side Photos',
                   style: AppTextStyles.heading(fontSize: 18),
                 ),
+                const SizedBox(height: 8),
+                const _HowScanWorksStrip(),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -924,18 +927,21 @@ class _CaptureBody extends StatelessWidget {
                   child: (cameraController != null &&
                           cameraController!.value.isInitialized)
                       ? ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 380),
+                          constraints: const BoxConstraints(maxHeight: 500),
                           child: AspectRatio(
-                            aspectRatio: 3 / 4,
+                            aspectRatio: 9 / 15,
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(18),
                               child: Container(
                                 color: AppColors.oxblood.withValues(alpha: 0.94),
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    _PortraitCameraPreview(
-                                      controller: cameraController!,
+                                    GestureDetector(
+                                      onTap: capturing ? null : onOpenCameraStudio,
+                                      child: _PortraitCameraPreview(
+                                        controller: cameraController!,
+                                      ),
                                     ),
                                     IgnorePointer(
                                       child: CustomPaint(
@@ -975,22 +981,71 @@ class _CaptureBody extends StatelessWidget {
                                     Positioned(
                                       top: 8,
                                       right: 8,
-                                      child: Material(
-                                        color: Colors.black54,
-                                        shape: const CircleBorder(),
-                                        child: IconButton(
-                                          key: const Key(
-                                              'switch_camera_button'),
-                                          tooltip: 'Switch camera',
-                                          onPressed:
-                                              (canSwitchCamera && !capturing)
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Material(
+                                            color: AppColors.champagne,
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            child: InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              onTap: capturing
+                                                  ? null
+                                                  : onOpenCameraStudio,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 7,
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.fullscreen_rounded,
+                                                      size: 16,
+                                                      color:
+                                                          AppColors.oxbloodDeep,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      'Full Screen',
+                                                      style:
+                                                          AppTextStyles.label(
+                                                        fontSize: 11,
+                                                        color: AppColors
+                                                            .oxbloodDeep,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Material(
+                                            color: Colors.black54,
+                                            shape: const CircleBorder(),
+                                            child: IconButton(
+                                              key: const Key(
+                                                  'switch_camera_button'),
+                                              tooltip: 'Switch camera',
+                                              onPressed: (canSwitchCamera &&
+                                                      !capturing)
                                                   ? onSwitchCamera
                                                   : null,
-                                          icon: const Icon(
-                                            Icons.cameraswitch_rounded,
-                                            color: Colors.white,
+                                              icon: const Icon(
+                                                Icons.cameraswitch_rounded,
+                                                color: Colors.white,
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                                     ),
                                     Positioned(
@@ -1085,36 +1140,39 @@ class _CaptureBody extends StatelessWidget {
                             ),
                           ),
                         )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            height: 120,
-                            width: double.infinity,
-                            color: AppColors.oxblood.withValues(alpha: 0.94),
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.accessibility_new_rounded,
-                                      size: 36,
-                                      color: AppColors.champagne,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      cameraInitializing
-                                          ? 'Starting camera…'
-                                          : (cameraNotice ??
-                                              'Align your full body inside the frame'),
-                                      textAlign: TextAlign.center,
-                                      style: AppTextStyles.body(
-                                        color: AppColors.ivory,
-                                        fontSize: 12.5,
+                      : GestureDetector(
+                          onTap: capturing ? null : onOpenCameraStudio,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              height: 92,
+                              width: double.infinity,
+                              color: AppColors.oxblood.withValues(alpha: 0.94),
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.accessibility_new_rounded,
+                                        size: 30,
+                                        color: AppColors.champagne,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        cameraInitializing
+                                            ? 'Starting camera…'
+                                            : (cameraNotice ??
+                                                'Align your full body inside the frame'),
+                                        textAlign: TextAlign.center,
+                                        style: AppTextStyles.body(
+                                          color: AppColors.ivory,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -1224,16 +1282,20 @@ class _CaptureBody extends StatelessWidget {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.oxblood,
                       foregroundColor: AppColors.champagne,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(Icons.camera_enhance_rounded, size: 19),
+                    icon: const Icon(Icons.fullscreen_rounded, size: 22),
                     label: Text(
                       state.hasFrontPhoto && state.hasSidePhoto
-                          ? 'Retake in Guided Camera Studio'
-                          : 'Open Guided Camera Studio',
+                          ? 'Retake in Full-Screen Body Scan Studio'
+                          : 'Open Full-Screen Body Scan Studio',
+                      style: AppTextStyles.body(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.champagne,
+                      ),
                     ),
                   ),
                 ),
@@ -1621,6 +1683,13 @@ class _ScanResultView extends StatelessWidget {
         ],
         const EstimateDisclaimerBanner(),
         const SizedBox(height: 16),
+        if (values != null) ...[
+          MeasurementBodyReportCard(
+            values: values,
+            unit: unit,
+          ),
+          const SizedBox(height: 16),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1674,6 +1743,65 @@ class _ScanResultView extends StatelessWidget {
           onPressed: onRefineManually,
           child: const Text('Refine Manually'),
         ),
+      ],
+    );
+  }
+}
+
+class _HowScanWorksStrip extends StatelessWidget {
+  const _HowScanWorksStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      (Icons.smartphone_rounded, '1. Prop phone', '2–3 m back'),
+      (Icons.accessibility_new_rounded, '2. Front & Side', 'Auto timer'),
+      (Icons.straighten_rounded, '3. Body Report', 'Instant fit'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.champagne.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.champagne.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(items[i].$1, size: 16, color: AppColors.oxblood),
+                  const SizedBox(height: 2),
+                  Text(
+                    items[i].$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.label(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    items[i].$3,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.body(
+                      fontSize: 10,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
