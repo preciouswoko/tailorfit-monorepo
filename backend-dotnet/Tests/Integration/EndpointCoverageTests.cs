@@ -30,6 +30,7 @@ public class EndpointCoverageTests(TailorFitApiFactory api)
         "POST /api/payments/paystack/webhook",
         "GET /api/legal/documents/current",
         "GET /api/content/onboarding",
+        "POST /api/client-errors",
     };
 
     [Fact]
