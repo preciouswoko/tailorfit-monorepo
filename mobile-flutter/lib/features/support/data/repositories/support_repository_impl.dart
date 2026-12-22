@@ -28,4 +28,11 @@ class SupportRepositoryImpl implements SupportRepository {
     required String reason,
   }) =>
       _remote.raiseOrderDispute(orderId: orderId, reason: reason);
+
+  @override
+  Future<SupportTicket> reopenTicket({
+    required String ticketId,
+    required String reason,
+  }) =>
+      _remote.reopenTicket(ticketId: ticketId, reason: reason);
 }

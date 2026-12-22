@@ -8,6 +8,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../popups/presentation/widgets/promo_banner_carousel.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/services/rider_location_service.dart';
 import '../state/rider_offers_provider.dart';
@@ -244,6 +245,10 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          const PromoBannerCarousel(
+            role: 'Rider',
+            padding: EdgeInsets.only(bottom: 12),
+          ),
           _OnlineSwitchCard(
             isOnline: profileState.isOnline,
             isBusy: profileState.isTogglingOnline,

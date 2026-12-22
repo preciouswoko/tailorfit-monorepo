@@ -20,6 +20,7 @@ import '../widgets/body_scan_consent_sheet.dart';
 import '../widgets/estimate_badge.dart';
 import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
+import 'full_screen_scan_camera_page.dart';
 
 class QuickScanPage extends ConsumerStatefulWidget {
   final MeasurementSetSummary? initialTargetSet;
@@ -288,6 +289,37 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     }
   }
 
+  Future<void> _openGuidedCameraStudio(QuickScanState state) async {
+    final initialPose =
+        !state.hasFrontPhoto ? ScanPhotoPose.front : ScanPhotoPose.side;
+    await _releaseCamera();
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<GuidedCameraStudioResult>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FullScreenScanCameraPage(
+          initialPose: initialPose,
+          hasFrontAlready: state.hasFrontPhoto,
+          hasSideAlready: state.hasSidePhoto,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (result != null) {
+      final notifier = ref.read(quickScanControllerProvider.notifier);
+      if (result.frontPhoto != null) {
+        await notifier.setCapturedPhoto(result.frontPhoto!);
+      }
+      if (result.sidePhoto != null) {
+        await notifier.setCapturedPhoto(result.sidePhoto!);
+      }
+    }
+    if (mounted) {
+      _cameraAttempted = false;
+      await _ensureCameraForCapture();
+    }
+  }
+
   Future<void> _openManualEntryFromLimit() async {
     await context.push('/customer/measure/manual');
     if (mounted) context.pop(true);
@@ -431,6 +463,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
             onMetricsChanged: () => _syncBodyMetrics(unit),
             onCaptureFront: () => _capturePose(ScanPhotoPose.front),
             onCaptureSide: () => _capturePose(ScanPhotoPose.side),
+            onOpenCameraStudio: () => _openGuidedCameraStudio(state),
             onSubmit: () {
               _syncTargetProfile();
               _syncBodyMetrics(unit);
@@ -524,6 +557,7 @@ class _CaptureBody extends StatelessWidget {
   final VoidCallback onMetricsChanged;
   final VoidCallback onCaptureFront;
   final VoidCallback onCaptureSide;
+  final VoidCallback onOpenCameraStudio;
   final VoidCallback onSubmit;
 
   const _CaptureBody({
@@ -558,6 +592,7 @@ class _CaptureBody extends StatelessWidget {
     required this.onMetricsChanged,
     required this.onCaptureFront,
     required this.onCaptureSide,
+    required this.onOpenCameraStudio,
     required this.onSubmit,
   });
 
@@ -1136,6 +1171,7 @@ class _CaptureBody extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                 ],
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -1178,6 +1214,28 @@ class _CaptureBody extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    key: const Key('open_guided_camera_studio_button'),
+                    onPressed: capturing ? null : onOpenCameraStudio,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.oxblood,
+                      foregroundColor: AppColors.champagne,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.camera_enhance_rounded, size: 19),
+                    label: Text(
+                      state.hasFrontPhoto && state.hasSidePhoto
+                          ? 'Retake in Guided Camera Studio'
+                          : 'Open Guided Camera Studio',
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(

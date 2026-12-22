@@ -2,6 +2,7 @@ namespace TailorFit.Modules.Support.Contracts;
 
 public record CreateTicketRequest(string? OrderId, string Subject, string Description);
 public record ResolveTicketRequest(string? Action, string? ResolutionNote);
+public record ReopenTicketRequest(string? Reason);
 
 public record TicketResponse(
     string Id,

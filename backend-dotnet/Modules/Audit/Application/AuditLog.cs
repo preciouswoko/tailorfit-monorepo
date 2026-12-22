@@ -1,6 +1,7 @@
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Audit.Domain;
+using TailorFit.Modules.Identity.Contracts;
 
 namespace TailorFit.Modules.Audit.Application;
 
@@ -28,8 +29,8 @@ public sealed class AuditLog(IAuditRepository entries, TimeProvider clock) : IAu
     }
 }
 
-/// <summary>The admin audit screen: filtered, newest first.</summary>
-public sealed class GetAuditEntries(IAuditRepository entries)
+/// <summary>The admin audit screen: filtered, newest first, with resolved user emails.</summary>
+public sealed class GetAuditEntries(IAuditRepository entries, IUserDirectory? users = null)
 {
     public async Task<Result<PagedResponse<AuditEntryResponse>>> HandleAsync(
         string? action, string? subjectType, string? subjectId, string? actorUserId, PageRequest page, CancellationToken ct = default)
@@ -46,9 +47,33 @@ public sealed class GetAuditEntries(IAuditRepository entries)
             Trimmed(action), canonicalType, Trimmed(subjectId), Trimmed(actorUserId));
         var (items, total) = await entries.ListAsync(filter, page, ct);
 
+        var emailsByUserId = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (users is not null && items.Count > 0)
+        {
+            var userIds = items.Select(e => e.ActorUserId)
+                .Concat(items.Where(e => e.SubjectType == AuditSubjectTypes.User).Select(e => e.SubjectId))
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (userIds.Count > 0)
+            {
+                var contacts = await users.GetContactsAsync(userIds, ct);
+                foreach (var contact in contacts)
+                    emailsByUserId[contact.UserId] = contact.Email;
+            }
+        }
+
         return new PagedResponse<AuditEntryResponse>(
             items.Select(e => new AuditEntryResponse(
-                e.Id, e.ActorUserId, e.Action, e.SubjectType, e.SubjectId, e.Details, e.CreatedAtUtc)).ToList(),
+                e.Id,
+                e.ActorUserId,
+                e.Action,
+                e.SubjectType,
+                e.SubjectId,
+                e.Details,
+                e.CreatedAtUtc,
+                emailsByUserId.GetValueOrDefault(e.ActorUserId),
+                e.SubjectType == AuditSubjectTypes.User ? emailsByUserId.GetValueOrDefault(e.SubjectId) : null)).ToList(),
             page.Page, page.PageSize, total);
     }
 

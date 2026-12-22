@@ -34,6 +34,9 @@ class _FakePopupRepo implements PopupRepository {
   Future<List<AppPopup>> getMyActivePopups() async => popups;
 
   @override
+  Future<List<AppPopup>> getMyPromoBanners() async => popups;
+
+  @override
   Future<void> dismissPopup(String popupId) async {
     dismissedIds.add(popupId);
   }

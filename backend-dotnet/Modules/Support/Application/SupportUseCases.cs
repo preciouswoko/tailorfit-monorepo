@@ -154,6 +154,29 @@ public sealed class ResolveTicket(ITicketRepository tickets, INotificationPublis
     }
 }
 
+/// <summary>Allows the requester (or an admin) to reopen a resolved ticket/dispute with a follow-up reason.</summary>
+public sealed class ReopenTicket(ITicketRepository tickets, INotificationPublisher notifications, TimeProvider clock)
+{
+    public async Task<Result<TicketResponse>> HandleAsync(
+        string userId, bool isAdmin, string ticketId, ReopenTicketRequest request, CancellationToken ct = default)
+    {
+        var ticket = await tickets.FindAsync(ticketId, ct);
+        if (ticket is null) return Error.NotFound();
+        if (!isAdmin && !string.Equals(ticket.UserId, userId, StringComparison.Ordinal))
+            return Error.Forbidden();
+
+        var refusal = ticket.Reopen(request.Reason, clock.GetUtcNow());
+        if (refusal is not null)
+            return refusal.Kind == TicketRefusalKind.AlreadyOpen ? Error.Conflict(refusal.Message) : Error.Validation(refusal.Message);
+        if (!await tickets.TrySaveChangesAsync(ct))
+            return Error.Conflict("This ticket was changed by another request. Reload and try again.");
+
+        await notifications.NotifyRoleAsync(
+            "Admin", $"Support Ticket Reopened ({ticket.Id})", request.Reason?.Trim() ?? ticket.Subject, ct: ct);
+        return ticket.ToResponse();
+    }
+}
+
 /// <summary>Tickets opened by another module for a user (T29 claims). Admins are told like for any new ticket.</summary>
 public sealed class SupportDesk(ITicketRepository tickets, INotificationPublisher notifications) : ISupportDesk
 {

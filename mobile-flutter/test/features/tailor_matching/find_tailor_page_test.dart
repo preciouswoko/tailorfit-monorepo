@@ -471,8 +471,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('market_find_tailor_card')), findsOneWidget);
-      expect(find.text('Have your own fabric?'), findsOneWidget);
-      expect(find.text('Find a tailor to make it'), findsOneWidget);
+      expect(find.text('Find a\nTailor'), findsOneWidget);
+      expect(find.text('Drop a\nDesign'), findsOneWidget);
+      expect(find.text('Fabric\nIdeas'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('market_find_tailor_button')));
       await tester.pumpAndSettle();

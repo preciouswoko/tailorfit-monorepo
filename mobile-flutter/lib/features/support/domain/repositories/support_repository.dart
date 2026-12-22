@@ -13,4 +13,9 @@ abstract interface class SupportRepository {
     required String orderId,
     required String reason,
   });
+
+  Future<SupportTicket> reopenTicket({
+    required String ticketId,
+    required String reason,
+  });
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'app_colors.dart';
 
 /// Brand typography: clean Inter across headings, labels, and UI body.
+/// Leaving [color] null lets text adapt automatically to Light & Dark themes.
 abstract final class AppTextStyles {
   static TextStyle display({
     double fontSize = 30,
-    Color color = AppColors.oxblood,
+    Color? color,
     FontWeight fontWeight = FontWeight.w700,
   }) {
     return GoogleFonts.inter(
@@ -20,7 +20,7 @@ abstract final class AppTextStyles {
 
   static TextStyle heading({
     double fontSize = 22,
-    Color color = AppColors.oxblood,
+    Color? color,
     FontWeight fontWeight = FontWeight.w600,
   }) {
     return GoogleFonts.inter(
@@ -34,7 +34,7 @@ abstract final class AppTextStyles {
 
   static TextStyle body({
     double fontSize = 14,
-    Color color = AppColors.ink,
+    Color? color,
     FontWeight fontWeight = FontWeight.w400,
   }) {
     return GoogleFonts.inter(
@@ -47,7 +47,7 @@ abstract final class AppTextStyles {
 
   static TextStyle label({
     double fontSize = 13,
-    Color color = AppColors.muted,
+    Color? color,
     FontWeight fontWeight = FontWeight.w600,
   }) {
     return GoogleFonts.inter(

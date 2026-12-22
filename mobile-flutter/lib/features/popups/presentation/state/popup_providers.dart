@@ -8,6 +8,7 @@ import '../../domain/entities/app_popup.dart';
 
 abstract interface class PopupRepository {
   Future<List<AppPopup>> getMyActivePopups();
+  Future<List<AppPopup>> getMyPromoBanners();
   Future<void> dismissPopup(String popupId);
   Future<void> submitResponse(String popupId, List<PopupAnswerInput> answers);
 }
@@ -20,6 +21,17 @@ class RemotePopupRepository implements PopupRepository {
   @override
   Future<List<AppPopup>> getMyActivePopups() async {
     final response = await _dio.get<List<dynamic>>(ApiPaths.contentPopupsMe);
+    final raw = response.data ?? const <dynamic>[];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(AppPopup.fromJson)
+        .where((p) => p.popupId.isNotEmpty)
+        .toList();
+  }
+
+  @override
+  Future<List<AppPopup>> getMyPromoBanners() async {
+    final response = await _dio.get<List<dynamic>>(ApiPaths.contentBannersMe);
     final raw = response.data ?? const <dynamic>[];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -96,4 +108,15 @@ final activePopupsProvider =
     StateNotifierProvider.autoDispose<ActivePopupsController, List<AppPopup>>(
         (ref) {
   return ActivePopupsController(ref.watch(popupRepositoryProvider));
+});
+
+/// Active graphic promo banners targeted to the signed-in user's role
+/// (`All`, `Customer`, `Tailor`, or `Rider`) for the home scrolling carousel.
+final promoBannersProvider =
+    FutureProvider.autoDispose<List<AppPopup>>((ref) async {
+  try {
+    return await ref.watch(popupRepositoryProvider).getMyPromoBanners();
+  } catch (_) {
+    return const [];
+  }
 });

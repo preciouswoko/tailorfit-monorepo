@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/themes/app_colors.dart';
@@ -45,6 +46,34 @@ class _SupportCenterPageState extends ConsumerState<SupportCenterPage> {
         SnackBar(content: Text(failure.message)),
       );
     }
+  }
+
+  Future<void> _openTicketDetail(SupportTicket ticket) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _SupportTicketDetailSheet(
+        ticket: ticket,
+        onReopen: (reason) async {
+          await ref
+              .read(supportCenterControllerProvider.notifier)
+              .reopenTicket(ticketId: ticket.id, reason: reason);
+        },
+        onOpenOrder: ticket.orderId != null && ticket.orderId!.trim().isNotEmpty
+            ? () {
+                Navigator.of(context).pop();
+                final id = ticket.orderId!.trim();
+                final route = ticket.role.toLowerCase() == 'tailor'
+                    ? '/tailor/orders/$id'
+                    : '/customer/orders/$id';
+                context.push(route);
+              }
+            : null,
+      ),
+    );
   }
 
   Future<void> _openRaiseDisputeDialog() async {
@@ -186,7 +215,10 @@ class _SupportCenterPageState extends ConsumerState<SupportCenterPage> {
             )
           else
             for (final ticket in state.tickets) ...[
-              _SupportTicketCard(ticket: ticket),
+              _SupportTicketCard(
+                ticket: ticket,
+                onTap: () => _openTicketDetail(ticket),
+              ),
               const SizedBox(height: 10),
             ],
         ],
@@ -197,8 +229,12 @@ class _SupportCenterPageState extends ConsumerState<SupportCenterPage> {
 
 class _SupportTicketCard extends StatelessWidget {
   final SupportTicket ticket;
+  final VoidCallback onTap;
 
-  const _SupportTicketCard({required this.ticket});
+  const _SupportTicketCard({
+    required this.ticket,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -207,85 +243,353 @@ class _SupportTicketCard extends StatelessWidget {
     return Card(
       key: Key('support_ticket_${ticket.id}'),
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    ticket.subject,
-                    style: AppTextStyles.label(fontSize: 15),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    ticket.status,
-                    style: AppTextStyles.label(
-                      fontSize: 11.5,
-                      color: badgeColor,
-                      fontWeight: FontWeight.w700,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ticket.subject,
+                      style: AppTextStyles.label(fontSize: 15),
                     ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      ticket.status,
+                      style: AppTextStyles.label(
+                        fontSize: 11.5,
+                        color: badgeColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (ticket.orderId != null &&
+                  ticket.orderId!.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Order: ${ticket.orderId}',
+                  style: AppTextStyles.label(
+                    fontSize: 12,
+                    color: AppColors.gold,
                   ),
                 ),
               ],
-            ),
-            if (ticket.orderId != null && ticket.orderId!.trim().isNotEmpty) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
-                'Order: ${ticket.orderId}',
-                style: AppTextStyles.label(
-                  fontSize: 12,
-                  color: AppColors.oxblood,
+                ticket.description,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.body(fontSize: 13.5, color: AppColors.muted),
+              ),
+              if (ticket.resolutionNote != null &&
+                  ticket.resolutionNote!.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.success.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Resolution note',
+                        style: AppTextStyles.label(
+                          fontSize: 12,
+                          color: AppColors.success,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        ticket.resolutionNote!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body(fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    ticket.id,
+                    style: AppTextStyles.label(
+                      fontSize: 11.5,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    ticket.isResolved
+                        ? 'View history or reopen ›'
+                        : 'View details ›',
+                    style: AppTextStyles.label(
+                      fontSize: 12,
+                      color: AppColors.gold,
+                    ),
+                  ),
+                ],
               ),
             ],
-            const SizedBox(height: 6),
-            Text(
-              ticket.description,
-              style: AppTextStyles.body(fontSize: 13.5, color: AppColors.muted),
-            ),
-            if (ticket.resolutionNote != null &&
-                ticket.resolutionNote!.trim().isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.ivory,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Resolution note',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SupportTicketDetailSheet extends StatefulWidget {
+  final SupportTicket ticket;
+  final Future<void> Function(String reason) onReopen;
+  final VoidCallback? onOpenOrder;
+
+  const _SupportTicketDetailSheet({
+    required this.ticket,
+    required this.onReopen,
+    this.onOpenOrder,
+  });
+
+  @override
+  State<_SupportTicketDetailSheet> createState() =>
+      _SupportTicketDetailSheetState();
+}
+
+class _SupportTicketDetailSheetState extends State<_SupportTicketDetailSheet> {
+  bool _reopening = false;
+  bool _showReopenForm = false;
+  final _reasonController = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitReopen() async {
+    final reason = _reasonController.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Tell support why you are reopening this ticket.');
+      return;
+    }
+    setState(() {
+      _reopening = true;
+      _error = null;
+    });
+    try {
+      await widget.onReopen(reason);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ticket reopened. Our support team has been notified.'),
+        ),
+      );
+    } on AppFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reopening = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reopening = false;
+        _error = 'Could not reopen ticket right now. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ticket = widget.ticket;
+    final badgeColor = ticket.isResolved ? AppColors.success : AppColors.gold;
+    final historyEntries = ticket.description
+        .split('\n\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          18,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ticket.subject,
+                      style: AppTextStyles.heading(fontSize: 19),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      ticket.status,
                       style: AppTextStyles.label(
                         fontSize: 12,
-                        color: AppColors.success,
+                        color: badgeColor,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      ticket.resolutionNote!,
-                      style: AppTextStyles.body(fontSize: 13),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Ticket ${ticket.id}',
+                    style: AppTextStyles.label(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  if (ticket.orderId != null &&
+                      ticket.orderId!.trim().isNotEmpty)
+                    ActionChip(
+                      label: Text('Order ${ticket.orderId}'),
+                      avatar: const Icon(Icons.receipt_long_outlined, size: 16),
+                      onPressed: widget.onOpenOrder,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'History & updates',
+                style: AppTextStyles.label(fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              for (final entry in historyEntries) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    entry,
+                    style: AppTextStyles.body(fontSize: 13.5),
+                  ),
+                ),
+              ],
+              if (ticket.resolutionNote != null &&
+                  ticket.resolutionNote!.trim().isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.success.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Support resolution',
+                        style: AppTextStyles.label(
+                          fontSize: 12,
+                          color: AppColors.success,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        ticket.resolutionNote!,
+                        style: AppTextStyles.body(fontSize: 13.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (ticket.isResolved && !_showReopenForm) ...[
+                const SizedBox(height: 8),
+                TailorFitOutlinedButton(
+                  key: const Key('support_reopen_toggle_button'),
+                  label: 'Reopen dispute / ticket',
+                  onPressed: () => setState(() => _showReopenForm = true),
+                ),
+              ],
+              if (_showReopenForm) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('support_reopen_reason_field'),
+                  controller: _reasonController,
+                  maxLines: 3,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    labelText: 'Why are you reopening this?',
+                    hintText: 'Share what still needs attention...',
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _error!,
+                    style: AppTextStyles.body(
+                      fontSize: 12.5,
+                      color: AppColors.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TailorFitPrimaryButton(
+                  key: const Key('support_reopen_submit_button'),
+                  label: 'Confirm Reopen',
+                  isLoading: _reopening,
+                  onPressed: _reopening ? null : _submitReopen,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

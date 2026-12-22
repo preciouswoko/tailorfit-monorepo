@@ -515,6 +515,9 @@ class _EmptyPopupRepository implements PopupRepository {
   Future<List<AppPopup>> getMyActivePopups() async => const [];
 
   @override
+  Future<List<AppPopup>> getMyPromoBanners() async => const [];
+
+  @override
   Future<void> dismissPopup(String popupId) async {}
 
   @override

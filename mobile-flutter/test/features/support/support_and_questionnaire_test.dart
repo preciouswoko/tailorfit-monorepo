@@ -56,6 +56,23 @@ class _FakeSupportRepository implements SupportRepository {
   }) async {
     disputes.add((orderId: orderId, reason: reason));
   }
+
+  @override
+  Future<SupportTicket> reopenTicket({
+    required String ticketId,
+    required String reason,
+  }) async {
+    final existing = tickets.firstWhere((t) => t.id == ticketId);
+    return SupportTicket(
+      id: existing.id,
+      role: existing.role,
+      orderId: existing.orderId,
+      subject: existing.subject,
+      description: '${existing.description}\n\n[Reopened] $reason',
+      status: 'Open',
+      createdAtUtc: existing.createdAtUtc,
+    );
+  }
 }
 
 class _RecordingPopupRepository implements PopupRepository {
@@ -67,6 +84,9 @@ class _RecordingPopupRepository implements PopupRepository {
 
   @override
   Future<List<AppPopup>> getMyActivePopups() async => popups;
+
+  @override
+  Future<List<AppPopup>> getMyPromoBanners() async => popups;
 
   @override
   Future<void> dismissPopup(String popupId) async {

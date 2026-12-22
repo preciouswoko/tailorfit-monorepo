@@ -47,6 +47,40 @@ public sealed class SupportTicket
         ResolvedByUserId = adminUserId;
         return null;
     }
+
+    /// <summary>Reopens a resolved ticket, preserving the previous resolution and new reason in the ticket history.</summary>
+    public TicketRefusal? Reopen(string? reason, DateTimeOffset now)
+    {
+        if (Status != TicketStatus.Resolved)
+            return new(TicketRefusalKind.AlreadyOpen, "This ticket is already open.");
+
+        var trimmedReason = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmedReason))
+            return new(TicketRefusalKind.Invalid, "Explain why you are reopening this ticket.");
+        if (trimmedReason.Length > 1000)
+            return new(TicketRefusalKind.Invalid, "Reopen reason is too long (max 1000 characters).");
+
+        var historyParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Description))
+            historyParts.Add(Description.Trim());
+        if (!string.IsNullOrWhiteSpace(ResolutionNote))
+        {
+            var resolvedStamp = (ResolvedAtUtc ?? now).ToString("yyyy-MM-dd HH:mm 'UTC'");
+            historyParts.Add($"[Resolved {resolvedStamp}] {ResolutionNote.Trim()}");
+        }
+        var reopenedStamp = now.ToString("yyyy-MM-dd HH:mm 'UTC'");
+        historyParts.Add($"[Reopened {reopenedStamp}] {trimmedReason}");
+
+        var combined = string.Join("\n\n", historyParts);
+        Description = combined.Length <= MaxDescriptionLength
+            ? combined
+            : combined[^MaxDescriptionLength..];
+        Status = TicketStatus.Open;
+        ResolutionNote = null;
+        ResolvedAtUtc = null;
+        ResolvedByUserId = null;
+        return null;
+    }
 }
 
 public static class TicketStatus
@@ -75,7 +109,8 @@ public static class TicketActions
 public enum TicketRefusalKind
 {
     Invalid,
-    AlreadyResolved
+    AlreadyResolved,
+    AlreadyOpen
 }
 
 public sealed record TicketRefusal(TicketRefusalKind Kind, string Message);

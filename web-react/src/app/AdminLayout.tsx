@@ -75,7 +75,7 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
   },
   '/content': {
     title: 'Content & Popups',
-    sub: 'Manage onboarding slide images and targeted in-app popup designs.',
+    sub: 'Manage onboarding slides, home scrolling promo banners and targeted in-app popups.',
   },
   '/account': {
     title: 'My Account & Security',
@@ -88,6 +88,16 @@ export function AdminLayout() {
   const { connected, notifications } = useTailorFitRealtime(getAccessToken);
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  );
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('tf_admin_theme', next);
+    setTheme(next);
+  };
 
   const section = `/${location.pathname.split('/')[1] ?? ''}`;
   const heading = HEADINGS[section] ?? HEADINGS['/overview'];
@@ -158,6 +168,15 @@ export function AdminLayout() {
           </div>
 
           <div className="tf-top-actions">
+            <button
+              type="button"
+              className="tf-theme-toggle"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              <span>{theme === 'dark' ? '☀️' : '🌙'}</span>
+              <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+            </button>
             <span className={`tf-status ${connected ? 'is-live' : 'is-waiting'}`}>
               <span className="tf-status-dot" />
               {connected ? 'SignalR live' : 'Reconnecting'}

@@ -10,7 +10,7 @@ namespace TailorFit.Modules.Support.Api;
 [ApiController]
 [Authorize]
 [Route("api/support/tickets")]
-public sealed class SupportController(ListTickets listTickets, OpenTicket openTicket, ResolveTicket resolveTicket) : ControllerBase
+public sealed class SupportController(ListTickets listTickets, OpenTicket openTicket, ResolveTicket resolveTicket, ReopenTicket reopenTicket) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TicketResponse>>> List([FromQuery] string? role, CancellationToken ct) =>
@@ -28,6 +28,13 @@ public sealed class SupportController(ListTickets listTickets, OpenTicket openTi
     public async Task<IActionResult> Resolve(string ticketId, [FromBody] ResolveTicketRequest request, CancellationToken ct)
     {
         var result = await resolveTicket.HandleAsync(User.UserId()!, ticketId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("{ticketId}/reopen")]
+    public async Task<IActionResult> Reopen(string ticketId, [FromBody] ReopenTicketRequest request, CancellationToken ct)
+    {
+        var result = await reopenTicket.HandleAsync(User.UserId()!, User.IsInRole("Admin"), ticketId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

@@ -61,4 +61,19 @@ class SupportRemoteDatasource {
       throw DioErrorMapper.map(e);
     }
   }
+
+  Future<SupportTicket> reopenTicket({
+    required String ticketId,
+    required String reason,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.supportTicketReopen(ticketId.trim()),
+        data: {'reason': reason.trim()},
+      );
+      return SupportTicket.fromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
 }

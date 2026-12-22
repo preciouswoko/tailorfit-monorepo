@@ -12,6 +12,7 @@ namespace TailorFit.Modules.Notification.Api;
 public sealed class ContentController(
     GetPublicOnboardingSlides onboarding,
     GetMyActivePopups activePopups,
+    GetMyPromoBanners promoBanners,
     DismissPopup dismissPopup,
     SubmitPopupResponse submitPopupResponse) : ControllerBase
 {
@@ -25,6 +26,11 @@ public sealed class ContentController(
     [Authorize(Roles = "Customer,Tailor,Rider")]
     public async Task<IActionResult> MyPopups(CancellationToken ct) =>
         Ok(await activePopups.HandleAsync(User.UserId()!, User.RoleOrDefault(), ct));
+
+    [HttpGet("banners/me")]
+    [Authorize(Roles = "Customer,Tailor,Rider")]
+    public async Task<IActionResult> MyBanners(CancellationToken ct) =>
+        Ok(await promoBanners.HandleAsync(User.UserId()!, User.RoleOrDefault(), ct));
 
     [HttpPost("popups/{popupId}/dismiss")]
     [Authorize(Roles = "Customer,Tailor,Rider")]

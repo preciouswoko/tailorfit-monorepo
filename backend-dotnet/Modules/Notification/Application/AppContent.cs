@@ -119,6 +119,22 @@ public sealed class GetMyActivePopups(IAppContentRepository repo, AppContentMapp
     }
 }
 
+/// <summary>Returns all active graphic promo campaigns targeted to the user's role for the home scrolling banner carousel.</summary>
+public sealed class GetMyPromoBanners(IAppContentRepository repo, AppContentMapper mapper, TimeProvider clock)
+{
+    public async Task<IReadOnlyList<PopupCampaignResponse>> HandleAsync(string userId, string role, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        var active = await repo.ListPopupsAsync(activeOnly: true, ct);
+
+        return active
+            .Where(p => p.Kind == PopupKind.Graphic && p.AppliesTo(userId, role, now))
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .Select(p => mapper.ToPopup(p, includeAdminFields: false))
+            .ToList();
+    }
+}
+
 public sealed class DismissPopup(IAppContentRepository repo, TimeProvider clock)
 {
     public async Task<Result<bool>> HandleAsync(string userId, string popupId, CancellationToken ct = default)

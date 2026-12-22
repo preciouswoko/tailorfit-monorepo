@@ -9,6 +9,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/catalogue_entities.dart';
 import '../state/catalogue_providers.dart';
+import '../widgets/customer_feature_icon_grid.dart';
 import '../widgets/design_card.dart';
 
 class MarketPage extends ConsumerStatefulWidget {
@@ -211,153 +212,14 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               ],
             ),
           ),
-        _buildCustomFabricBanner(context),
+        const CustomerFeatureIconGrid(
+          includeMarketKeys: true,
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
+        ),
         Expanded(
           child: _buildBody(state),
         ),
       ],
-    );
-  }
-
-  Widget _buildCustomFabricBanner(BuildContext context) {
-    return Container(
-      key: const Key('market_find_tailor_card'),
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-      decoration: BoxDecoration(
-        color: AppColors.oxblood,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Have your own fabric?',
-                      style: AppTextStyles.heading(
-                        fontSize: 15,
-                        color: AppColors.champagne,
-                      ),
-                    ),
-                    Text(
-                      'Find a tailor to make it',
-                      style: AppTextStyles.body(
-                        fontSize: 12.5,
-                        color: AppColors.ivory,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                key: const Key('market_find_tailor_button'),
-                onPressed: () => context.push('/customer/find-tailor'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: AppColors.card,
-                  elevation: 0,
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: Text(
-                  'Find a tailor',
-                  style: AppTextStyles.label(
-                    fontSize: 12.5,
-                    color: AppColors.card,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              InkWell(
-                key: const Key('market_drop_design_button'),
-                onTap: () => context.push('/customer/custom-requests/new'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.add_photo_alternate_outlined,
-                        size: 15,
-                        color: AppColors.champagne,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Drop a design & get quotes',
-                        style: AppTextStyles.label(
-                          fontSize: 12,
-                          color: AppColors.champagne,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                key: const Key('market_my_requests_button'),
-                onTap: () => context.push('/customer/custom-requests'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    'My requests',
-                    style: AppTextStyles.label(
-                      fontSize: 12,
-                      color: AppColors.ivory,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              InkWell(
-                key: const Key('market_design_ideas_button'),
-                onTap: () => context.push('/customer/design-ideas'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.auto_awesome_outlined,
-                        size: 15,
-                        color: AppColors.champagne,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Design from my fabric',
-                        style: AppTextStyles.label(
-                          fontSize: 12,
-                          color: AppColors.champagne,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 

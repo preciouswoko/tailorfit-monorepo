@@ -8,6 +8,7 @@ import '../features/auth/presentation/state/auth_controller.dart';
 import '../features/notifications/presentation/state/notifications_realtime.dart';
 import '../features/security/domain/services/notification_route_resolver.dart';
 import '../shared/themes/app_theme.dart';
+import '../shared/themes/theme_mode_provider.dart';
 import '../shared/widgets/app_lock_screen.dart';
 import 'router/app_router.dart';
 import 'session_binders.dart';
@@ -35,6 +36,7 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
       ref.read(crashReporterSessionBinderProvider);
       ref.read(notificationsRealtimeBinderProvider);
       ref.read(fcmNotificationBinderProvider);
+      await ref.read(themeModeProvider.notifier).load();
       await ref.read(appLockControllerProvider.notifier).initialize();
       await ref.read(authControllerProvider.notifier).initialize();
       final auth = ref.read(authControllerProvider);
@@ -136,6 +138,7 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
     final router = ref.watch(appRouterProvider);
     final auth = ref.watch(authControllerProvider);
     final lockState = ref.watch(appLockControllerProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final showLockOverlay =
         auth.status == AuthStatus.authenticated && lockState.isLocked;
 
@@ -147,6 +150,8 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
         title: 'TailorFit',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeMode,
         routerConfig: router,
         builder: (context, child) {
           return Stack(

@@ -229,9 +229,11 @@ export type AuditSubjectType = 'Tailor' | 'TailorMatchingSettings' | 'Rider' | '
 export interface AuditEntry {
   id: string;
   actorUserId: string;
+  actorEmail?: string | null;
   action: string;
   subjectType: AuditSubjectType;
   subjectId: string;
+  subjectEmail?: string | null;
   details: string;
   createdAtUtc: string;
 }

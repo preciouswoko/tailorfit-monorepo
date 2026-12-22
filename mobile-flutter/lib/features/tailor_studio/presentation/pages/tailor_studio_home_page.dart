@@ -6,6 +6,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../popups/presentation/widgets/promo_banner_carousel.dart';
 import '../../domain/entities/tailor_studio_entities.dart';
 import '../state/tailor_studio_providers.dart';
 
@@ -37,6 +38,10 @@ class TailorStudioHomePage extends ConsumerWidget {
             return ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                const PromoBannerCarousel(
+                  role: 'Tailor',
+                  padding: EdgeInsets.only(bottom: 14),
+                ),
                 EmptyStateView(
                   icon: Icons.storefront_outlined,
                   title: 'Welcome to TailorFit Atelier',
@@ -52,6 +57,10 @@ class TailorStudioHomePage extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
+              const PromoBannerCarousel(
+                role: 'Tailor',
+                padding: EdgeInsets.only(bottom: 14),
+              ),
               _StudioIdentityCard(
                 profile: profile,
                 onEdit: () => context.push('/tailor/profile', extra: profile),

@@ -39,6 +39,7 @@ public static class NotificationModule
         services.AddScoped<AppContentMapper>();
         services.AddScoped<GetPublicOnboardingSlides>();
         services.AddScoped<GetMyActivePopups>();
+        services.AddScoped<GetMyPromoBanners>();
         services.AddScoped<DismissPopup>();
         services.AddScoped<SubmitPopupResponse>();
         services.AddScoped<ManageOnboardingSlides>();

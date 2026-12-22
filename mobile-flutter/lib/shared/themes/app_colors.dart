@@ -14,4 +14,18 @@ abstract final class AppColors {
   static const Color error = Color(0xFF9B1C1C);
   static const Color errorSurface = Color(0xFFFDECEC);
   static const Color success = Color(0xFF1F6B46);
+
+  // Dark mode brand surfaces
+  static const Color darkScaffold = Color(0xFF140F11);
+  static const Color darkCard = Color(0xFF1F171A);
+  static const Color darkSurface = Color(0xFF2B2024);
+  static const Color darkBorder = Color(0xFF3C2D33);
+  static const Color darkInk = Color(0xFFF6EFE4);
+  static const Color darkMuted = Color(0xFFB8A9AE);
+
+  // Soft pastel tints for Chowdeck-style quick-action feature tiles
+  static const Color tileGoldBg = Color(0xFFF7EEDB);
+  static const Color tileRoseBg = Color(0xFFF6E3E8);
+  static const Color tileSageBg = Color(0xFFE3F1E8);
+  static const Color tileSlateBg = Color(0xFFE7ECF6);
 }

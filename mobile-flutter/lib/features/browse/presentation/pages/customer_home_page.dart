@@ -6,10 +6,12 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../popups/presentation/widgets/promo_banner_carousel.dart';
 import '../../../premium/presentation/state/premium_providers.dart';
 import '../../../premium/presentation/widgets/premium_home_widgets.dart';
 import '../../domain/entities/catalogue_entities.dart';
 import '../state/catalogue_providers.dart';
+import '../widgets/customer_feature_icon_grid.dart';
 import '../widgets/design_card.dart';
 
 class CustomerHomePage extends ConsumerStatefulWidget {
@@ -45,12 +47,23 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
               child: _HeroBanner(
                 isPremium: premiumSub?.isPremium == true,
                 onPremiumTap: () => context.push('/customer/premium'),
                 onSearchTap: widget.onOpenMarket,
               ),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: PromoBannerCarousel(
+              role: 'Customer',
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: CustomerFeatureIconGrid(
+              padding: EdgeInsets.fromLTRB(16, 6, 16, 10),
             ),
           ),
           if (premiumSub != null &&

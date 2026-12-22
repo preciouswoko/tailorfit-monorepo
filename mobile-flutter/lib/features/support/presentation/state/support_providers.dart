@@ -114,6 +114,30 @@ class SupportCenterController extends StateNotifier<SupportCenterState> {
       rethrow;
     }
   }
+
+  Future<SupportTicket> reopenTicket({
+    required String ticketId,
+    required String reason,
+  }) async {
+    state = state.copyWith(isSubmitting: true);
+    try {
+      final updated = await _repository.reopenTicket(
+        ticketId: ticketId,
+        reason: reason,
+      );
+      if (!mounted) return updated;
+      final nextTickets = state.tickets
+          .map((t) => t.id == updated.id ? updated : t)
+          .toList();
+      state = state.copyWith(tickets: nextTickets, isSubmitting: false);
+      return updated;
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isSubmitting: false);
+      }
+      rethrow;
+    }
+  }
 }
 
 final supportCenterControllerProvider = StateNotifierProvider.autoDispose<

@@ -32,6 +32,7 @@ bool shouldRefreshCustomerOrderForNotification({
 /// Resolves the destination route when a user taps a push or in-app notification.
 abstract final class NotificationRouteResolver {
   static const String securityAlertsRoute = '/profile/security';
+  static const String supportCenterRoute = '/support';
   static const String measurementsRoute = '/customer/measure';
   static const String customerOrdersRoute = '/customer?tab=orders';
   static const String customerCustomRequestsRoute = '/customer/custom-requests';
@@ -190,6 +191,15 @@ abstract final class NotificationRouteResolver {
     if (normalized == measurementReminderTitle ||
         normalized == scanRetakeTitle) {
       return measurementsRoute;
+    }
+    if (normalized != null) {
+      final lower = normalized.toLowerCase();
+      if (lower.startsWith('support ticket') ||
+          lower.contains('ticket reopened') ||
+          lower.contains('claim') ||
+          (lower.contains('dispute') && lower != 'order disputed')) {
+        return supportCenterRoute;
+      }
     }
 
     if (role == UserRole.tailor) {

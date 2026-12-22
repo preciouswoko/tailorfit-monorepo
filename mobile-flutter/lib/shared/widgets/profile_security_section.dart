@@ -7,6 +7,7 @@ import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/state/compliance_provider.dart';
 import '../themes/app_colors.dart';
 import '../themes/app_text_styles.dart';
+import '../themes/theme_mode_provider.dart';
 import 'app_lock_screen.dart';
 import 'loading_overlay.dart';
 import 'state_views.dart';
@@ -23,6 +24,8 @@ class ProfileSecuritySection extends ConsumerWidget {
     final session = ref.watch(authControllerProvider).session;
     final statusAsync = ref.watch(dueDiligenceStatusProvider);
     final lockState = ref.watch(appLockControllerProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final isDarkMode = themeMode == ThemeMode.dark;
 
     return statusAsync.when(
       loading: () => const RingTLoadingView(message: 'Loading profile...'),
@@ -158,6 +161,32 @@ class ProfileSecuritySection extends ConsumerWidget {
                       onTap: () => AppLockSettingsSheet.show(context),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Appearance',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: SwitchListTile(
+                  key: const Key('profile_dark_mode_switch'),
+                  value: isDarkMode,
+                  secondary: Icon(
+                    isDarkMode
+                        ? Icons.dark_mode_outlined
+                        : Icons.light_mode_outlined,
+                    color: AppColors.oxblood,
+                  ),
+                  title: const Text('Dark Mode'),
+                  subtitle: Text(
+                    isDarkMode
+                        ? 'Dark theme active — switch off for bright mode'
+                        : 'Bright theme active — switch on for dark mode',
+                  ),
+                  onChanged: (dark) =>
+                      ref.read(themeModeProvider.notifier).setDarkMode(dark),
                 ),
               ),
               const SizedBox(height: 20),

@@ -8,7 +8,9 @@ public sealed record AuditEntryResponse(
     string SubjectType,
     string SubjectId,
     string Details,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? ActorEmail = null,
+    string? SubjectEmail = null);
 
 /// <summary>Query-string filters for the audit log; null means no filter.</summary>
 public sealed record AuditFilter(string? Action, string? SubjectType, string? SubjectId, string? ActorUserId);

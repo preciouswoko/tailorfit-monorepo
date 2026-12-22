@@ -19,6 +19,7 @@ public static class SupportModule
         services.AddScoped<OpenTicket>();
         services.AddScoped<ISupportDesk, SupportDesk>();
         services.AddScoped<ResolveTicket>();
+        services.AddScoped<ReopenTicket>();
         services.AddScoped<SearchTickets>();
         services.AddScoped<GetAdminTicket>();
         services.TryAddSingleton(TimeProvider.System);

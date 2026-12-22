@@ -229,9 +229,19 @@ export function AuditLogPage() {
                   </td>
                   <td>
                     <span className="tf-chip">{entry.subjectType}</span>
-                    <div className="tf-muted tf-mono">{entry.subjectId}</div>
+                    <div
+                      className={entry.subjectEmail ? 'tf-muted' : 'tf-muted tf-mono'}
+                      title={entry.subjectId}
+                    >
+                      {entry.subjectEmail ?? entry.subjectId}
+                    </div>
                   </td>
-                  <td className="tf-mono">{entry.actorUserId}</td>
+                  <td
+                    className={entry.actorEmail ? undefined : 'tf-mono'}
+                    title={entry.actorUserId}
+                  >
+                    {entry.actorEmail ?? entry.actorUserId}
+                  </td>
                   <td className="tf-details-cell">{entry.details || '—'}</td>
                 </tr>
               ))}

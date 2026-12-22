@@ -89,6 +89,7 @@ abstract final class ApiPaths {
 
   static const String contentOnboarding = '/api/content/onboarding';
   static const String contentPopupsMe = '/api/content/popups/me';
+  static const String contentBannersMe = '/api/content/banners/me';
   static String contentPopupDismiss(String popupId) =>
       '/api/content/popups/$popupId/dismiss';
   static String contentPopupRespond(String popupId) =>
@@ -171,6 +172,8 @@ abstract final class ApiPaths {
       '/api/riders/me/trips/$tripId/customer-unavailable';
 
   static const String supportTickets = '/api/support/tickets';
+  static String supportTicketReopen(String ticketId) =>
+      '/api/support/tickets/$ticketId/reopen';
 
   static const String realtimeHub = '/hubs/tailorfit';
 }
