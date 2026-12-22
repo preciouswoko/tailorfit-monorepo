@@ -121,7 +121,7 @@ Sign up at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) wi
 1. **Workers & Pages > Create > Pages > Connect to Git.** Authorise GitHub for the `tailorfit-monorepo` repo only.
 2. Project name `tailorfit-admin`, production branch `main`.
 3. Build settings: framework preset **None**, build command `npm run build`, build output directory `dist`, root directory `web-react`.
-4. Environment variables: `VITE_API_BASE_URL` = `https://tailorfit-api.duckdns.org`, and `NODE_VERSION` = `20`.
+4. Environment variables: `VITE_API_BASE_URL` = `https://tailorfit-api.duckdns.org`, and `NODE_VERSION` = `24`.
 5. **Save and Deploy.** When it finishes, your portal is at `https://tailorfit-admin.pages.dev` (or the name Cloudflare gives you). Pages builds don't use GitHub minutes, and every push to `main` redeploys it.
 
 ## 6. Firebase: push, crash reports and sending the app
