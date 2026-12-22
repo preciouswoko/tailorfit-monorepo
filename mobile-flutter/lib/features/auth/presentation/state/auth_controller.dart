@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/observability/client_error_reporter.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../legal/domain/entities/legal_document.dart';
 import '../../../legal/presentation/state/legal_provider.dart';
@@ -113,6 +114,13 @@ class AuthController extends Notifier<AuthState> {
           return true;
       }
     } on AppFailure catch (f) {
+      ref.read(clientErrorReporterProvider).report(
+            route: '/login',
+            errorType: f.runtimeType.toString(),
+            message: f.message,
+            statusCode: f.statusCode,
+            userEmail: identifier.trim(),
+          );
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }
@@ -129,6 +137,13 @@ class AuthController extends Notifier<AuthState> {
           );
       return await _activateSession(session);
     } on AppFailure catch (f) {
+      ref.read(clientErrorReporterProvider).report(
+            route: '/login/verify',
+            errorType: f.runtimeType.toString(),
+            message: f.message,
+            statusCode: f.statusCode,
+            userEmail: challenge.sentTo,
+          );
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }
@@ -154,6 +169,13 @@ class AuthController extends Notifier<AuthState> {
           );
       return await _activateSession(session);
     } on AppFailure catch (f) {
+      ref.read(clientErrorReporterProvider).report(
+            route: '/register',
+            errorType: f.runtimeType.toString(),
+            message: f.message,
+            statusCode: f.statusCode,
+            userEmail: email.trim(),
+          );
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }
@@ -162,11 +184,19 @@ class AuthController extends Notifier<AuthState> {
   Future<bool> _activateSession(AuthSession session) async {
     if (!session.role.isMobileRole) {
       await ref.read(authRepositoryProvider).logout();
+      final msg = session.role == UserRole.admin
+          ? '${session.email.isNotEmpty ? '${session.email} is an Admin account. ' : ''}Use the TailorFit admin portal, or sign in here with a Customer, Tailor, or Rider account.'
+          : 'This account role is not supported on the mobile app.';
+      ref.read(clientErrorReporterProvider).report(
+            route: '/login',
+            errorType: 'UnsupportedMobileRole',
+            message: msg,
+            statusCode: 403,
+            userEmail: session.email,
+          );
       state = AuthState(
         status: AuthStatus.unauthenticated,
-        errorMessage: session.role == UserRole.admin
-            ? 'Use the TailorFit admin portal.'
-            : 'This account role is not supported on the mobile app.',
+        errorMessage: msg,
       );
       return false;
     }
@@ -199,6 +229,13 @@ class AuthController extends Notifier<AuthState> {
       state = state.copyWith(isBusy: false, clearError: true);
       return true;
     } on AppFailure catch (f) {
+      ref.read(clientErrorReporterProvider).report(
+            route: '/password-reset',
+            errorType: f.runtimeType.toString(),
+            message: f.message,
+            statusCode: f.statusCode,
+            userEmail: email.trim(),
+          );
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }
@@ -217,6 +254,12 @@ class AuthController extends Notifier<AuthState> {
       state = const AuthState(status: AuthStatus.unauthenticated);
       return true;
     } on AppFailure catch (f) {
+      ref.read(clientErrorReporterProvider).report(
+            route: '/password-reset/confirm',
+            errorType: f.runtimeType.toString(),
+            message: f.message,
+            statusCode: f.statusCode,
+          );
       state = state.copyWith(isBusy: false, errorMessage: f.message);
       return false;
     }

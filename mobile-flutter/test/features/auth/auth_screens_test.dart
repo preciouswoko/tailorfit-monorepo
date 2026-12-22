@@ -254,7 +254,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(authRepo.loggedOut, isTrue);
-    expect(find.text('Use the TailorFit admin portal.'), findsOneWidget);
+    expect(find.textContaining('Use the TailorFit admin portal'), findsOneWidget);
   });
 
   testWidgets('LoginPage transitions to termsRequired when pending terms exist',

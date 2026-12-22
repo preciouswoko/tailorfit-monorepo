@@ -32,7 +32,8 @@ internal sealed class SmtpEmailChannel(IConfiguration config, ILogger<SmtpEmailC
             using var client = new SmtpClient(_host!, _port)
             {
                 EnableSsl = true,
-                DeliveryMethod = SmtpDeliveryMethod.Network
+                DeliveryMethod = SmtpDeliveryMethod.Network,
+                Timeout = 10_000
             };
             if (!string.IsNullOrWhiteSpace(_username))
                 client.Credentials = new NetworkCredential(_username, _password);

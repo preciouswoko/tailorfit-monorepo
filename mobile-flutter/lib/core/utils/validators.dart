@@ -15,9 +15,9 @@ abstract final class Validators {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) return 'Email or phone number is required.';
     if (trimmed.contains('@')) return email(trimmed);
-    final cleaned = normalizePhone(trimmed);
+    final cleaned = normalizeLoginPhone(trimmed);
     if (!_e164Regex.hasMatch(cleaned)) {
-      return 'Enter a valid email or E.164 phone (e.g. +2348012345678).';
+      return 'Enter a valid email or phone number (e.g. +2348012345678 or 08012345678).';
     }
     return null;
   }
@@ -92,6 +92,16 @@ abstract final class Validators {
 
   static String normalizePhone(String input) {
     return input.replaceAll(RegExp(r'[\s\-\.\(\)]'), '');
+  }
+
+  /// Normalizes phone input for sign-in, auto-converting local 11-digit
+  /// Nigerian numbers (e.g. `08012345678`) to `+2348012345678`.
+  static String normalizeLoginPhone(String input) {
+    final cleaned = normalizePhone(input.trim());
+    if (RegExp(r'^0[789]\d{9}$').hasMatch(cleaned)) {
+      return '+234${cleaned.substring(1)}';
+    }
+    return cleaned;
   }
 
   static bool looksLikeEmail(String input) => input.trim().contains('@');

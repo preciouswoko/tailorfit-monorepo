@@ -25,12 +25,14 @@ class FullScreenScanCameraPage extends StatefulWidget {
   final ScanPhotoPose initialPose;
   final bool hasFrontAlready;
   final bool hasSideAlready;
+  final bool isSeatedMode;
 
   const FullScreenScanCameraPage({
     super.key,
     this.initialPose = ScanPhotoPose.front,
     this.hasFrontAlready = false,
     this.hasSideAlready = false,
+    this.isSeatedMode = false,
   });
 
   @override
@@ -209,9 +211,13 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
 
       await _runCountdown(
         _timerSeconds,
-        _pose == ScanPhotoPose.front
-            ? 'Step back · Face the camera · Arms slightly away'
-            : 'Turn 90° sideways · Stand tall · Heels together',
+        widget.isSeatedMode
+            ? (_pose == ScanPhotoPose.front
+                ? 'Sit upright facing camera · Fit head, shoulders & hips inside guide'
+                : 'Turn 90° sideways in your seat · Keep back straight')
+            : (_pose == ScanPhotoPose.front
+                ? 'Step back · Face the camera · Arms slightly away'
+                : 'Turn 90° sideways · Stand tall · Heels together'),
       );
       if (!mounted) return;
 
@@ -399,6 +405,7 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
                 child: CustomPaint(
                   painter: _AnatomicalSilhouettePainter(
                     isSidePose: isSide,
+                    isSeatedMode: widget.isSeatedMode,
                     topInset: padding.top + 104,
                     bottomInset: padding.bottom + 172,
                   ),
@@ -503,11 +510,15 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: Colors.white12),
                     ),
-                    child: Text(
-                      isSide
-                          ? 'Turn 90° sideways · Heels together · Fit HEAD to FEET inside the gold rails.'
-                          : 'Prop phone upright 2–3 m away · Face camera · Arms slightly away from sides.',
-                      textAlign: TextAlign.center,
+                      child: Text(
+                        widget.isSeatedMode
+                            ? (isSide
+                                ? 'Seated / Adaptive · Turn 90° sideways · Fit HEAD to SEAT inside the gold rails.'
+                                : 'Seated / Adaptive · Sit upright facing camera · Fit HEAD, shoulders & hips inside the rails.')
+                            : (isSide
+                                ? 'Turn 90° sideways · Heels together · Fit HEAD to FEET inside the gold rails.'
+                                : 'Prop phone upright 2–3 m away · Face camera · Arms slightly away from sides.'),
+                        textAlign: TextAlign.center,
                       style: AppTextStyles.body(
                         fontSize: 12,
                         color: AppColors.ivory,
@@ -940,11 +951,13 @@ class _StudioPoseToggle extends StatelessWidget {
 /// reference contour for Front and Side poses.
 class _AnatomicalSilhouettePainter extends CustomPainter {
   final bool isSidePose;
+  final bool isSeatedMode;
   final double topInset;
   final double bottomInset;
 
   const _AnatomicalSilhouettePainter({
     required this.isSidePose,
+    required this.isSeatedMode,
     required this.topInset,
     required this.bottomInset,
   });
@@ -1024,9 +1037,59 @@ class _AnatomicalSilhouettePainter extends CustomPainter {
       railPaint,
     );
 
-    // HEAD & FEET rail labels
+    // HEAD & FEET/SEAT rail labels
     _paintRailLabel(canvas, 'HEAD', Offset(leftX + 8, topY + 6));
-    _paintRailLabel(canvas, 'FEET', Offset(leftX + 8, bottomY - 18));
+    _paintRailLabel(
+      canvas,
+      isSeatedMode ? 'HIPS / SEAT' : 'FEET',
+      Offset(leftX + 8, bottomY - 18),
+    );
+
+    if (isSeatedMode) {
+      // Upper-body / wheelchair seated silhouette (head, shoulders, arms, torso to seat)
+      final headH = h * 0.22;
+      final headW = isSidePose ? h * 0.15 : h * 0.17;
+      final headRect = Rect.fromCenter(
+        center: Offset(cx, topY + headH * 0.56),
+        width: headW,
+        height: headH,
+      );
+      canvas.drawOval(headRect, fillPaint);
+      canvas.drawOval(headRect, contourPaint);
+
+      final neckY = topY + h * 0.255;
+      final shoulderY = topY + h * 0.34;
+      final chestY = topY + h * 0.53;
+      final waistY = topY + h * 0.76;
+      final seatY = bottomY - h * 0.03;
+
+      final sw = isSidePose ? h * 0.14 : h * 0.24;
+      final ww = isSidePose ? h * 0.12 : h * 0.17;
+      final hw = isSidePose ? h * 0.16 : h * 0.21;
+
+      final seatedBody = Path()
+        ..moveTo(cx - (isSidePose ? h * 0.05 : h * 0.065), neckY)
+        ..cubicTo(cx - sw * 0.7, shoulderY - 4, cx - sw, shoulderY,
+            cx - sw * 1.04, shoulderY + h * 0.06)
+        ..cubicTo(cx - ww * 1.05, waistY, cx - hw, seatY - 10, cx - hw, seatY)
+        ..lineTo(cx + hw, seatY)
+        ..cubicTo(cx + hw, seatY - 10, cx + ww * 1.05, waistY,
+            cx + sw * 1.04, shoulderY + h * 0.06)
+        ..cubicTo(cx + sw, shoulderY, cx + sw * 0.7, shoulderY - 4,
+            cx + (isSidePose ? h * 0.05 : h * 0.065), neckY)
+        ..close();
+
+      canvas.drawPath(seatedBody, fillPaint);
+      canvas.save();
+      canvas.clipPath(seatedBody);
+      for (final y in [shoulderY, chestY, waistY]) {
+        canvas.drawLine(
+            Offset(cx - sw * 1.4, y), Offset(cx + sw * 1.4, y), meshPaint);
+      }
+      canvas.restore();
+      canvas.drawPath(seatedBody, contourPaint);
+      return;
+    }
 
     // Head oval
     final headH = h * 0.125;
@@ -1138,6 +1201,7 @@ class _AnatomicalSilhouettePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AnatomicalSilhouettePainter oldDelegate) =>
       oldDelegate.isSidePose != isSidePose ||
+      oldDelegate.isSeatedMode != isSeatedMode ||
       oldDelegate.topInset != topInset ||
       oldDelegate.bottomInset != bottomInset;
 }

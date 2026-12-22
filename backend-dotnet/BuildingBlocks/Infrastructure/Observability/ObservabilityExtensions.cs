@@ -201,6 +201,29 @@ internal sealed class ObservabilityStartupFilter : IStartupFilter
                         context.Request.Method,
                         routeTemplate,
                         traceId);
+
+                    var sink = context.RequestServices.GetService<ISystemErrorSink>();
+                    if (sink is not null)
+                    {
+                        context.Items["tf_error_logged"] = true;
+                        var email = context.User.FindFirstValue(ClaimTypes.Email)
+                            ?? context.User.FindFirstValue("email")
+                            ?? context.Items["tf_auth_attempt_email"] as string;
+                        await sink.RecordAsync(new SystemErrorRecord(
+                            Source: "Api",
+                            Severity: "Error",
+                            StatusCode: StatusCodes.Status500InternalServerError,
+                            Method: context.Request.Method,
+                            Route: routeTemplate,
+                            ErrorType: feature.Error.GetType().Name,
+                            Message: PiiRedaction.Mask(feature.Error.Message),
+                            TraceId: traceId,
+                            UserId: context.User.UserId(),
+                            UserEmail: email,
+                            UserRole: context.User.FindFirstValue(ClaimTypes.Role),
+                            Platform: context.Request.Headers.UserAgent.ToString(),
+                            AppVersion: null), context.RequestAborted);
+                    }
                 }
 
                 if (context.Response.HasStarted) return;

@@ -10,6 +10,7 @@ abstract final class ApiPaths {
   static const String authPasswordResetConfirm =
       '/api/auth/password-reset/confirm';
   static const String authDeviceToken = '/api/auth/device-token';
+  static const String clientErrors = '/api/client-errors';
 
   static const String legalDocumentsCurrent = '/api/legal/documents/current';
   static const String legalMe = '/api/legal/me';

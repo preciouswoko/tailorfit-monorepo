@@ -26,7 +26,9 @@ public sealed class AuthController(
     [EnableRateLimiting(RateLimits.Account)]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
+        HttpContext.Items["tf_auth_attempt_email"] = request.Email?.Trim();
         var result = await registerUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
+        if (!result.IsSuccess) HttpContext.Items["tf_error_message"] = result.Error?.Message;
         return result.IsSuccess
             ? Created("/api/users/me", result.Value)
             : result.Error!.ToActionResult();
@@ -36,7 +38,11 @@ public sealed class AuthController(
     [EnableRateLimiting(RateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
+        HttpContext.Items["tf_auth_attempt_email"] = !string.IsNullOrWhiteSpace(request.Email)
+            ? request.Email.Trim()
+            : request.PhoneNumber?.Trim();
         var result = await loginUser.HandleAsync(request, HttpContext.ClientOrigin(), ct);
+        if (!result.IsSuccess) HttpContext.Items["tf_error_message"] = result.Error?.Message;
         if (result.IsSuccess && result.Value!.Challenge is { } challenge)
             return Accepted(challenge);
         return result.IsSuccess ? Ok(result.Value!.Session) : result.Error!.ToActionResult();
@@ -47,6 +53,7 @@ public sealed class AuthController(
     public async Task<IActionResult> VerifyLogin([FromBody] VerifyLoginRequest request, CancellationToken ct)
     {
         var result = await verifyLogin.HandleAsync(request, HttpContext.ClientOrigin(), ct);
+        if (!result.IsSuccess) HttpContext.Items["tf_error_message"] = result.Error?.Message;
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

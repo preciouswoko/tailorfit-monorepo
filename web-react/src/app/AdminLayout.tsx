@@ -18,6 +18,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/users', label: 'Users & KYC', permission: 'users_kyc' },
       { to: '/compliance', label: 'Risk & Compliance', permission: 'compliance' },
       { to: '/audit', label: 'Audit log', permission: 'compliance' },
+      { to: '/errors', label: 'Error Logs', permission: 'compliance' },
       { to: '/team', label: 'Team & Permissions', permission: 'super_admin' },
     ],
   },
@@ -53,6 +54,10 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
     sub: 'Guarantor checks, blacklist and security alerts.',
   },
   '/audit': { title: 'Audit log', sub: 'Every privileged admin decision, newest first.' },
+  '/errors': {
+    title: 'System Error Logs',
+    sub: 'API errors, sign-in failures, worker errors and mobile reports with affected user emails.',
+  },
   '/team': {
     title: 'Team & Permissions',
     sub: 'Create admin staff accounts, assign module permissions and manage access.',

@@ -19,8 +19,8 @@ class AppConfig {
     this.googleMapsApiKey = '',
     this.paymentCallbackUrl = '',
     this.apiCertSha256Pins = const [],
-    this.connectTimeout = const Duration(seconds: 15),
-    this.receiveTimeout = const Duration(seconds: 30),
+    this.connectTimeout = const Duration(seconds: 45),
+    this.receiveTimeout = const Duration(seconds: 60),
   });
 
   bool get hasGoogleMapsApiKey => googleMapsApiKey.trim().isNotEmpty;

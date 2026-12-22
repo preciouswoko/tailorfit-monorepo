@@ -4,6 +4,7 @@ using Serilog.Context;
 using Serilog.Core;
 using Serilog.Core.Enrichers;
 using TailorFit.BuildingBlocks.Api;
+using TailorFit.BuildingBlocks.Application;
 
 namespace TailorFit.BuildingBlocks.Infrastructure.Observability;
 
@@ -11,6 +12,7 @@ namespace TailorFit.BuildingBlocks.Infrastructure.Observability;
 /// Pushes authenticated identity (<c>userId</c>, <c>role</c>) and search identifiers from route values
 /// (<c>orderId</c>, <c>tripId</c>, <c>scanId</c>, <c>paymentReference</c>) into the Serilog <see cref="LogContext"/>
 /// and the active <see cref="Activity"/> for the duration of the request.
+/// Also records API error responses (4xx/5xx) to <see cref="ISystemErrorSink"/> for the Admin Error Logs dashboard.
 /// Runs immediately after <c>app.UseAuthorization()</c>.
 /// </summary>
 public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
@@ -41,13 +43,59 @@ public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
         if (enrichers.Count == 0)
         {
             await next(context);
+        }
+        else
+        {
+            using (LogContext.Push(enrichers.ToArray()))
+            {
+                await next(context);
+            }
+        }
+
+        await RecordHttpErrorIfNeededAsync(context, userId, role);
+    }
+
+    private static async Task RecordHttpErrorIfNeededAsync(HttpContext context, string? userId, string? role)
+    {
+        var status = context.Response.StatusCode;
+        if (status < 400 || context.Items.ContainsKey("tf_error_logged")) return;
+
+        var path = context.Request.Path.Value ?? "/";
+        if (path == "/" ||
+            path.Equals("/health", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/api/client-errors", StringComparison.OrdinalIgnoreCase))
+        {
             return;
         }
 
-        using (LogContext.Push(enrichers.ToArray()))
-        {
-            await next(context);
-        }
+        var sink = context.RequestServices.GetService<ISystemErrorSink>();
+        if (sink is null) return;
+
+        var routeTemplate = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
+        var traceId = Activity.Current?.TraceId.ToString();
+        if (string.IsNullOrEmpty(traceId) || traceId == "00000000000000000000000000000000")
+            traceId = context.TraceIdentifier;
+
+        var email = context.User.FindFirstValue(ClaimTypes.Email)
+            ?? context.User.FindFirstValue("email")
+            ?? context.Items["tf_auth_attempt_email"] as string;
+        var rawMessage = context.Items["tf_error_message"] as string
+            ?? $"HTTP {status} on {context.Request.Method} {routeTemplate}";
+
+        await sink.RecordAsync(new SystemErrorRecord(
+            Source: "Api",
+            Severity: status >= 500 ? "Error" : "Warning",
+            StatusCode: status,
+            Method: context.Request.Method,
+            Route: routeTemplate,
+            ErrorType: $"Http{status}",
+            Message: rawMessage,
+            TraceId: traceId,
+            UserId: userId,
+            UserEmail: email,
+            UserRole: role,
+            Platform: context.Request.Headers.UserAgent.ToString(),
+            AppVersion: null), context.RequestAborted);
     }
 
     internal static string? TryGetRouteValue(HttpContext context, params string[] keys)

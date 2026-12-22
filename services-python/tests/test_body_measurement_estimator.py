@@ -247,10 +247,10 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         self.assertGreater(broad["waistCm"] - slender["waistCm"], 25.0)
         self.assertGreater(broad["hipsCm"] - slender["hipsCm"], 20.0)
 
-    def test_rejects_photo_with_cropped_feet(self):
-        front, side = _make_synthetic_person()
+    def test_seated_or_adaptive_photo_without_feet_estimates_upper_body(self):
+        front, side = _make_synthetic_person(height_cm=175.0)
         hidden = Point2D(0.0, 0.0, visibility=0.05)
-        cropped_lm = BodyLandmarks(
+        seated_lm = BodyLandmarks(
             nose=front.landmarks.nose,
             left_ear=front.landmarks.left_ear,
             right_ear=front.landmarks.right_ear,
@@ -262,8 +262,8 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             right_wrist=front.landmarks.right_wrist,
             left_hip=front.landmarks.left_hip,
             right_hip=front.landmarks.right_hip,
-            left_knee=front.landmarks.left_knee,
-            right_knee=front.landmarks.right_knee,
+            left_knee=hidden,
+            right_knee=hidden,
             left_ankle=hidden,
             right_ankle=hidden,
             left_heel=hidden,
@@ -271,13 +271,33 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             left_foot_index=hidden,
             right_foot_index=hidden,
         )
+        res = estimate_measurements_from_views(
+            AnalyzedView(landmarks=seated_lm, mask=front.mask),
+            side,
+            height_cm=175.0,
+        )
+        self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
+        self.assertGreater(res["chestCm"], 70.0)
+        self.assertGreater(res["waistCm"], 55.0)
+        self.assertGreater(res["hipsCm"], 75.0)
+
+    def test_rejects_photo_without_upper_body(self):
+        front, side = _make_synthetic_person()
+        hidden = Point2D(0.0, 0.0, visibility=0.05)
+        missing_upper = BodyLandmarks(
+            **{
+                **front.landmarks.__dict__,
+                "left_hip": hidden,
+                "right_hip": hidden,
+            }
+        )
         with self.assertRaises(BodyScanDetectionError) as ctx:
             estimate_measurements_from_views(
-                AnalyzedView(landmarks=cropped_lm, mask=front.mask),
+                AnalyzedView(landmarks=missing_upper, mask=front.mask),
                 side,
                 height_cm=175.0,
             )
-        self.assertIn("full body", str(ctx.exception).lower())
+        self.assertIn("upper body", str(ctx.exception).lower())
 
     def test_rejects_subject_too_small_in_frame(self):
         front, side = _make_synthetic_person(front_px_per_cm=0.35)

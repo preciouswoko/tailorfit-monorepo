@@ -5,6 +5,7 @@ import { useAuth } from '../features/auth/AuthContext';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { UsersPage } from '../features/users/UsersPage';
 import { AuditLogPage } from '../features/audit/AuditLogPage';
+import { ErrorLogsPage } from '../features/audit/ErrorLogsPage';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { BroadcastPage } from '../features/broadcast/BroadcastPage';
 import { ContentPage } from '../features/content/ContentPage';
@@ -65,6 +66,7 @@ export function AppRoutes() {
           <Route element={<RequirePermission permission="compliance" />}>
             <Route path="/compliance" element={<CompliancePage />} />
             <Route path="/audit" element={<AuditLogPage />} />
+            <Route path="/errors" element={<ErrorLogsPage />} />
           </Route>
 
           <Route element={<RequirePermission permission="super_admin" />}>

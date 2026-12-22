@@ -51,7 +51,7 @@ class AuthRemoteDatasource {
         if (Validators.looksLikeEmail(trimmed))
           'email': trimmed
         else
-          'phoneNumber': Validators.normalizePhone(trimmed),
+          'phoneNumber': Validators.normalizeLoginPhone(trimmed),
       };
       final response = await _dio.post<Map<String, dynamic>>(
         ApiPaths.authLogin,

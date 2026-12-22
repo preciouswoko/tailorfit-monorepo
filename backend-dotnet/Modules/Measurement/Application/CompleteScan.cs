@@ -18,7 +18,8 @@ public sealed class CompleteScan(
     IWebhookSignatureVerifier verifier,
     INotificationPublisher notifications,
     TimeProvider clock,
-    TailorFitMetrics? metrics = null)
+    TailorFitMetrics? metrics = null,
+    ISystemErrorSink? errorSink = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -70,7 +71,27 @@ public sealed class CompleteScan(
             }
         }
         if (finalized is null) return Error.Conflict("Scan changed meanwhile. Try again.");
-        if (finalized.Status == ScanStatus.Failed) metrics?.RecordScanFailed();
+        if (finalized.Status == ScanStatus.Failed)
+        {
+            metrics?.RecordScanFailed();
+            if (errorSink is not null)
+            {
+                await errorSink.RecordAsync(new SystemErrorRecord(
+                    Source: "Worker",
+                    Severity: "Error",
+                    StatusCode: 500,
+                    Method: "WEBHOOK",
+                    Route: $"/api/scans/{scanId}/complete",
+                    ErrorType: "BodyScanFailed",
+                    Message: payload.ErrorMessage ?? "Body scan processing failed.",
+                    TraceId: null,
+                    UserId: finalized.UserId,
+                    UserEmail: null,
+                    UserRole: "Customer",
+                    Platform: "Modal",
+                    AppVersion: null), ct);
+            }
+        }
 
         var (title, message) = DescribeOutcome(scanId, payload, finalized);
         await notifications.NotifyUserAsync(finalized.UserId, "Customer", title, message, sendEmail: true, ct);

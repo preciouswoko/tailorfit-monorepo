@@ -44,6 +44,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   MeasurementRelationship _newProfileRelationship =
       MeasurementRelationship.spouse;
   bool _initialTargetApplied = false;
+  bool _isSeatedAdaptiveMode = false;
 
   CameraController? _cameraController;
   List<CameraDescription> _availableCameras = const [];
@@ -302,6 +303,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
           initialPose: initialPose,
           hasFrontAlready: state.hasFrontPhoto,
           hasSideAlready: state.hasSidePhoto,
+          isSeatedMode: _isSeatedAdaptiveMode,
         ),
       ),
     );
@@ -444,6 +446,9 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               _syncTargetProfile();
             },
             onNewProfileNameChanged: _syncTargetProfile,
+            isSeatedAdaptiveMode: _isSeatedAdaptiveMode,
+            onScanModeChanged: (seated) =>
+                setState(() => _isSeatedAdaptiveMode = seated),
             premiumAvailable: premiumAvailable,
             onUpgrade: premiumAvailable ? _openPremiumFromLimit : null,
             onEnterManually: _openManualEntryFromLimit,
@@ -540,6 +545,8 @@ class _CaptureBody extends StatelessWidget {
   final VoidCallback onSelectNewProfile;
   final ValueChanged<MeasurementRelationship> onNewProfileRelationshipChanged;
   final VoidCallback onNewProfileNameChanged;
+  final bool isSeatedAdaptiveMode;
+  final ValueChanged<bool> onScanModeChanged;
   final VoidCallback? onUpgrade;
   final VoidCallback onEnterManually;
   final TextEditingController heightController;
@@ -574,6 +581,8 @@ class _CaptureBody extends StatelessWidget {
     required this.onSelectNewProfile,
     required this.onNewProfileRelationshipChanged,
     required this.onNewProfileNameChanged,
+    required this.isSeatedAdaptiveMode,
+    required this.onScanModeChanged,
     required this.premiumAvailable,
     required this.onUpgrade,
     required this.onEnterManually,
@@ -858,8 +867,56 @@ class _CaptureBody extends StatelessWidget {
                   style: AppTextStyles.heading(fontSize: 18),
                 ),
                 const SizedBox(height: 8),
-                const _HowScanWorksStrip(),
-                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        key: const Key('scan_mode_normal'),
+                        selected: !isSeatedAdaptiveMode,
+                        selectedColor: AppColors.oxblood,
+                        backgroundColor: AppColors.ivory,
+                        label: Center(
+                          child: Text(
+                            'Normal Standing',
+                            style: AppTextStyles.label(
+                              fontSize: 12,
+                              color: !isSeatedAdaptiveMode
+                                  ? AppColors.champagne
+                                  : AppColors.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        onSelected: (_) => onScanModeChanged(false),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        key: const Key('scan_mode_seated_adaptive'),
+                        selected: isSeatedAdaptiveMode,
+                        selectedColor: AppColors.oxblood,
+                        backgroundColor: AppColors.ivory,
+                        label: Center(
+                          child: Text(
+                            'Seated / Adaptive',
+                            style: AppTextStyles.label(
+                              fontSize: 12,
+                              color: isSeatedAdaptiveMode
+                                  ? AppColors.champagne
+                                  : AppColors.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        onSelected: (_) => onScanModeChanged(true),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     _StepPill(
@@ -910,9 +967,13 @@ class _CaptureBody extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         nextPose == ScanPhotoPose.front
-                            ? 'Stand 2–3 m back facing camera, arms slightly out, head to feet inside the guide.'
+                            ? (isSeatedAdaptiveMode
+                                ? 'Seated / Adaptive: sit upright facing camera with head, shoulders & hips visible. Works for wheelchair & all body types.'
+                                : 'Stand 2–3 m back facing camera, arms slightly out, head to feet inside the guide.')
                             : nextPose == ScanPhotoPose.side
-                                ? 'Turn 90° sideways, stand tall with heels together, head to feet inside the guide.'
+                                ? (isSeatedAdaptiveMode
+                                    ? 'Seated / Adaptive: turn 90° sideways in your seat with head, shoulders & hips inside the guide.'
+                                    : 'Turn 90° sideways, stand tall with heels together, head to feet inside the guide.')
                                 : 'Review your previews below or tap Upload & Estimate Measurements.',
                         style: AppTextStyles.body(
                           fontSize: 12,
@@ -1299,6 +1360,8 @@ class _CaptureBody extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 10),
+                const _HowScanWorksStrip(),
                 const SizedBox(height: 10),
                 Row(
                   children: [

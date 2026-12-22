@@ -316,12 +316,8 @@ def _clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
 
 
-def _validate_full_body(view: AnalyzedView, label: str) -> None:
-    lm = view.landmarks
-    has_head = max(lm.nose.visibility, lm.left_ear.visibility, lm.right_ear.visibility) >= MIN_VISIBILITY
-    has_shoulders = max(lm.left_shoulder.visibility, lm.right_shoulder.visibility) >= MIN_VISIBILITY
-    has_hips = max(lm.left_hip.visibility, lm.right_hip.visibility) >= MIN_VISIBILITY
-    has_feet = max(
+def _has_visible_feet(lm: BodyLandmarks) -> bool:
+    return max(
         lm.left_ankle.visibility,
         lm.right_ankle.visibility,
         lm.left_heel.visibility,
@@ -330,16 +326,29 @@ def _validate_full_body(view: AnalyzedView, label: str) -> None:
         lm.right_foot_index.visibility,
     ) >= MIN_VISIBILITY
 
-    if not (has_head and has_shoulders and has_hips and has_feet):
+
+def _validate_upper_body(view: AnalyzedView, label: str) -> bool:
+    """Validates head, shoulders, and hips are visible; returns whether feet are also visible.
+
+    Supporting upper-body-only detection enables seated scans, wheelchair users,
+    and bilateral lower-limb amputees instead of rejecting missing feet.
+    """
+    lm = view.landmarks
+    has_head = max(lm.nose.visibility, lm.left_ear.visibility, lm.right_ear.visibility) >= MIN_VISIBILITY
+    has_shoulders = max(lm.left_shoulder.visibility, lm.right_shoulder.visibility) >= MIN_VISIBILITY
+    has_hips = max(lm.left_hip.visibility, lm.right_hip.visibility) >= MIN_VISIBILITY
+
+    if not (has_head and has_shoulders and has_hips):
         raise BodyScanDetectionError(
-            f"Could not detect your full body in the {label} photo. "
-            "Step back so your head and feet are fully visible in good lighting."
+            f"Could not detect your upper body clearly in the {label} photo. "
+            "Make sure your head, shoulders, and hips are fully visible in good lighting."
         )
+    return _has_visible_feet(lm)
 
 
-def _calibrate_view(view: AnalyzedView, height_cm: float, label: str) -> tuple[float, float, float]:
-    """Returns (cm_per_px, top_y, bottom_y) for one view."""
-    _validate_full_body(view, label)
+def _calibrate_view(view: AnalyzedView, height_cm: float, label: str) -> tuple[float, float, float, bool]:
+    """Returns (cm_per_px, top_y, bottom_y, is_seated_or_upper_only) for one view."""
+    has_feet = _validate_upper_body(view, label)
     lm = view.landmarks
 
     xs = [
@@ -348,39 +357,71 @@ def _calibrate_view(view: AnalyzedView, height_cm: float, label: str) -> tuple[f
         lm.right_shoulder.x,
         lm.left_hip.x,
         lm.right_hip.x,
-        lm.left_ankle.x,
-        lm.right_ankle.x,
-        lm.left_heel.x,
-        lm.right_heel.x,
     ]
+    if has_feet:
+        xs.extend([lm.left_ankle.x, lm.right_ankle.x, lm.left_heel.x, lm.right_heel.x])
+
     pad_x = max(20, int(view.mask.width * 0.12))
     x_min = max(0, int(min(xs)) - pad_x)
     x_max = min(view.mask.width - 1, int(max(xs)) + pad_x)
 
     bounds = view.mask.vertical_bounds(x_min, x_max)
-    foot_y = max(lm.left_heel.y, lm.right_heel.y, lm.left_foot_index.y, lm.right_foot_index.y, lm.left_ankle.y, lm.right_ankle.y)
     shoulder_mid = _mid(lm.left_shoulder, lm.right_shoulder)
+    hip_mid = _mid(lm.left_hip, lm.right_hip)
     head_span_est = max(12.0, abs(shoulder_mid.y - lm.nose.y) * 0.95)
     landmark_top_y = max(0.0, lm.nose.y - head_span_est)
-    landmark_bottom_y = min(float(view.mask.height - 1), foot_y)
 
+    if has_feet:
+        foot_y = max(
+            lm.left_heel.y,
+            lm.right_heel.y,
+            lm.left_foot_index.y,
+            lm.right_foot_index.y,
+            lm.left_ankle.y,
+            lm.right_ankle.y,
+        )
+        # Detect seated posture even if feet are visible (hips-to-feet vertical drop is compressed).
+        torso_span = max(10.0, hip_mid.y - shoulder_mid.y)
+        lower_span = max(0.0, foot_y - hip_mid.y)
+        likely_seated = lower_span < torso_span * 0.72
+    else:
+        foot_y = hip_mid.y
+        likely_seated = True
+
+    if not likely_seated and has_feet:
+        landmark_bottom_y = min(float(view.mask.height - 1), foot_y)
+        if bounds is not None:
+            mask_top, mask_bottom = float(bounds[0]), float(bounds[1])
+            top_y = mask_top if abs(mask_top - landmark_top_y) <= view.mask.height * 0.15 else landmark_top_y
+            bottom_y = mask_bottom if abs(mask_bottom - landmark_bottom_y) <= view.mask.height * 0.15 else landmark_bottom_y
+        else:
+            top_y = landmark_top_y
+            bottom_y = landmark_bottom_y
+
+        px_height = (bottom_y - top_y) + 1.0
+        if px_height < view.mask.height * MIN_SUBJECT_HEIGHT_FRACTION or px_height <= 10.0:
+            raise BodyScanDetectionError(
+                f"You appear too small or cropped in the {label} photo. "
+                "Stand closer so you fill most of the frame from head to toe."
+            )
+        return (height_cm / px_height, top_y, bottom_y, False)
+
+    # Seated / wheelchair / adaptive upper-body calibration using standard sitting-height ratio (0.52 * stature).
+    torso_span = max(10.0, abs(hip_mid.y - shoulder_mid.y))
+    seat_y = min(float(view.mask.height - 1), hip_mid.y + torso_span * 0.18)
     if bounds is not None:
-        mask_top, mask_bottom = float(bounds[0]), float(bounds[1])
-        # Guard against stray background mask blobs far outside the skeleton.
+        mask_top = float(bounds[0])
         top_y = mask_top if abs(mask_top - landmark_top_y) <= view.mask.height * 0.15 else landmark_top_y
-        bottom_y = mask_bottom if abs(mask_bottom - landmark_bottom_y) <= view.mask.height * 0.15 else landmark_bottom_y
     else:
         top_y = landmark_top_y
-        bottom_y = landmark_bottom_y
 
-    px_height = (bottom_y - top_y) + 1.0
-    if px_height < view.mask.height * MIN_SUBJECT_HEIGHT_FRACTION or px_height <= 10.0:
+    seated_px = (seat_y - top_y) + 1.0
+    if seated_px < view.mask.height * 0.18 or seated_px <= 10.0:
         raise BodyScanDetectionError(
             f"You appear too small or cropped in the {label} photo. "
-            "Stand closer so you fill most of the frame from head to toe."
+            "Move closer so your head, shoulders, and hips fill most of the frame."
         )
-
-    return (height_cm / px_height, top_y, bottom_y)
+    return ((height_cm * 0.52) / seated_px, top_y, seat_y, True)
 
 
 def _side_torso_depth_cm(
@@ -573,8 +614,8 @@ def estimate_measurements_from_views(
     if not (60.0 <= height_cm <= 250.0):
         raise BodyScanDetectionError("Height must be between 60 and 250 cm.")
 
-    cm_front, _top_f, _bot_f = _calibrate_view(front, height_cm, "front")
-    cm_side, _top_s, _bot_s = _calibrate_view(side, height_cm, "side")
+    cm_front, _top_f, _bot_f, front_seated = _calibrate_view(front, height_cm, "front")
+    cm_side, _top_s, _bot_s, _side_seated = _calibrate_view(side, height_cm, "side")
 
     flm = front.landmarks
     f_sh = _mid(flm.left_shoulder, flm.right_shoulder)
@@ -680,12 +721,16 @@ def estimate_measurements_from_views(
         sleeve_lengths.append(arm_px * cm_front * 1.04)
     sleeve_cm = statistics.mean(sleeve_lengths) if sleeve_lengths else height_cm * 0.345
 
-    # 7. Inseam (crotch level to ankle midpoint)
+    # 7. Inseam (crotch level to ankle midpoint; falls back cleanly for seated/adaptive scans)
     ankle_mid = _mid(flm.left_ankle, flm.right_ankle)
-    # Crotch sits ~12% of hip-to-ankle length below the hip joint midpoint
-    hip_to_ankle_px = max(10.0, ankle_mid.y - f_hp.y)
-    crotch_y = f_hp.y + hip_to_ankle_px * 0.12
-    inseam_cm = (hip_to_ankle_px * 0.88) * cm_front
+    if front_seated or max(flm.left_ankle.visibility, flm.right_ankle.visibility) < MIN_VISIBILITY:
+        crotch_y = f_hp.y + torso_px * 0.18
+        inseam_cm = height_cm * 0.45
+    else:
+        # Crotch sits ~12% of hip-to-ankle length below the hip joint midpoint
+        hip_to_ankle_px = max(10.0, ankle_mid.y - f_hp.y)
+        crotch_y = f_hp.y + hip_to_ankle_px * 0.12
+        inseam_cm = (hip_to_ankle_px * 0.88) * cm_front
 
     # 8. Back length (nape to natural waist) and top length (nape to crotch level)
     # The nape (7th cervical vertebra) sits about a third of the way from the shoulder joints up to the ears.
@@ -694,44 +739,51 @@ def estimate_measurements_from_views(
     back_length_cm = (waist_y - nape_y) * cm_front
     top_length_cm = (crotch_y - nape_y) * cm_front
 
-    # 9. Outseam (natural waist to the floor at the side of the leg)
-    visible_feet = [
-        p.y
-        for p in (flm.left_heel, flm.right_heel, flm.left_foot_index, flm.right_foot_index)
-        if p.visibility >= MIN_VISIBILITY
-    ]
-    floor_y = max([*visible_feet, ankle_mid.y])
-    outseam_cm = (floor_y - waist_y) * cm_front
+    # 9. Outseam (natural waist to the floor at the side of the leg; proportional fallback if seated)
+    if front_seated:
+        outseam_cm = height_cm * 0.60
+    else:
+        visible_feet = [
+            p.y
+            for p in (flm.left_heel, flm.right_heel, flm.left_foot_index, flm.right_foot_index)
+            if p.visibility >= MIN_VISIBILITY
+        ]
+        floor_y = max([*visible_feet, ankle_mid.y])
+        outseam_cm = (floor_y - waist_y) * cm_front
 
     # 10. Limb girths from the front silhouette, averaged over the limbs that are visible
     biceps, wrists = _arm_girths_cm(front, cm_front, shoulder_joint_px)
-    thighs, knees, ankles = _leg_girths_cm(front, cm_front, crotch_y, hip_joint_px)
+    thighs, knees, ankles = (
+        ([], [], [])
+        if front_seated
+        else _leg_girths_cm(front, cm_front, crotch_y, hip_joint_px)
+    )
     bicep_cm = _mean_or(biceps, height_cm * 0.17)
     wrist_cm = _mean_or(wrists, height_cm * 0.095)
     thigh_cm = _mean_or(thighs, height_cm * 0.32)
     knee_cm = _mean_or(knees, height_cm * 0.215)
     ankle_cm = _mean_or(ankles, height_cm * 0.13)
 
-    # Clamp to anatomically plausible proportions of stature (all within MeasurementValues' 1..300 cm)
+    # Inclusive anatomical bounds supporting petite, normal, athletic, extended plus-size, maternity, and seated builds
     def bounded(value: float, lo: float, hi: float) -> float:
         return round(_clamp(value, height_cm * lo, height_cm * hi), 1)
 
     return {
-        "chestCm": bounded(chest_cm, 0.35, 0.95),
-        "waistCm": bounded(waist_cm, 0.28, 0.90),
-        "hipsCm": bounded(hips_cm, 0.38, 0.95),
-        "shoulderCm": bounded(shoulder_cm, 0.18, 0.36),
+        "chestCm": bounded(chest_cm, 0.34, 1.18),
+        "waistCm": bounded(waist_cm, 0.26, 1.18),
+        "hipsCm": bounded(hips_cm, 0.36, 1.18),
+        "shoulderCm": bounded(shoulder_cm, 0.17, 0.42),
         "sleeveCm": bounded(sleeve_cm, 0.24, 0.46),
-        "neckCm": bounded(neck_cm, 0.15, 0.32),
+        "neckCm": bounded(neck_cm, 0.14, 0.36),
         "inseamCm": bounded(inseam_cm, 0.34, 0.56),
-        "bicepCm": bounded(bicep_cm, 0.12, 0.26),
-        "wristCm": bounded(wrist_cm, 0.075, 0.12),
-        "backLengthCm": bounded(back_length_cm, 0.20, 0.30),
-        "topLengthCm": bounded(top_length_cm, 0.33, 0.48),
+        "bicepCm": bounded(bicep_cm, 0.11, 0.34),
+        "wristCm": bounded(wrist_cm, 0.075, 0.14),
+        "backLengthCm": bounded(back_length_cm, 0.20, 0.32),
+        "topLengthCm": bounded(top_length_cm, 0.33, 0.50),
         "outseamCm": bounded(outseam_cm, 0.52, 0.68),
-        "thighCm": bounded(thigh_cm, 0.26, 0.42),
-        "kneeCm": bounded(knee_cm, 0.18, 0.27),
-        "ankleCm": bounded(ankle_cm, 0.11, 0.17),
+        "thighCm": bounded(thigh_cm, 0.24, 0.52),
+        "kneeCm": bounded(knee_cm, 0.18, 0.30),
+        "ankleCm": bounded(ankle_cm, 0.11, 0.20),
     }
 
 
