@@ -44,6 +44,7 @@ public sealed class OrdersController(
     }
 
     [HttpGet("{orderId}")]
+    [Authorize(Policy = AdminPolicies.OrdersWhenAdmin)]
     public async Task<IActionResult> Get(string orderId, CancellationToken ct)
     {
         var result = await getOrder.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, ct);
@@ -51,6 +52,7 @@ public sealed class OrdersController(
     }
 
     [HttpGet("{orderId}/timeline")]
+    [Authorize(Policy = AdminPolicies.OrdersWhenAdmin)]
     public async Task<IActionResult> Timeline(string orderId, CancellationToken ct)
     {
         var result = await timeline.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, ct);
@@ -58,6 +60,7 @@ public sealed class OrdersController(
     }
 
     [HttpPost("{orderId}/transitions")]
+    [Authorize(Policy = AdminPolicies.OrdersWhenAdmin)]
     public async Task<IActionResult> Transition(string orderId, [FromBody] OrderTransitionRequest request, CancellationToken ct)
     {
         var result = await transition.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, request, ct);

@@ -34,9 +34,9 @@ function RequireAdmin() {
   return <Outlet />;
 }
 
-function RequirePermission({ permission }: { permission: string }) {
+function RequirePermission({ anyOf }: { anyOf: string[] }) {
   const { hasPermission } = useAuth();
-  if (!hasPermission(permission)) {
+  if (!anyOf.some(hasPermission)) {
     return (
       <section className="tf-card">
         <h2 className="tf-panel-heading">Access restricted</h2>
@@ -59,34 +59,37 @@ export function AppRoutes() {
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/account" element={<AccountPage />} />
 
-          <Route element={<RequirePermission permission="users_kyc" />}>
+          <Route element={<RequirePermission anyOf={['users_kyc']} />}>
             <Route path="/users" element={<UsersPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="compliance" />}>
+          <Route element={<RequirePermission anyOf={['compliance', 'users_kyc']} />}>
             <Route path="/compliance" element={<CompliancePage />} />
+          </Route>
+
+          <Route element={<RequirePermission anyOf={['compliance']} />}>
             <Route path="/audit" element={<AuditLogPage />} />
             <Route path="/errors" element={<ErrorLogsPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="super_admin" />}>
+          <Route element={<RequirePermission anyOf={['super_admin']} />}>
             <Route path="/team" element={<TeamPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="orders" />}>
+          <Route element={<RequirePermission anyOf={['orders']} />}>
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/orders/:orderId" element={<OrderDetailPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="support" />}>
+          <Route element={<RequirePermission anyOf={['support', 'orders']} />}>
             <Route path="/support" element={<SupportPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="finance" />}>
+          <Route element={<RequirePermission anyOf={['finance']} />}>
             <Route path="/payouts" element={<PayoutsPage />} />
           </Route>
 
-          <Route element={<RequirePermission permission="content" />}>
+          <Route element={<RequirePermission anyOf={['content']} />}>
             <Route path="/broadcast" element={<BroadcastPage />} />
             <Route path="/content" element={<ContentPage />} />
           </Route>

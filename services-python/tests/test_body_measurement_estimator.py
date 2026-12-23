@@ -281,6 +281,28 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         self.assertGreater(res["waistCm"], 55.0)
         self.assertGreater(res["hipsCm"], 75.0)
 
+    def _without_feet(self, view, photo_height=None):
+        """The same person with no feet detected, in a photo cut off at photo_height."""
+        hidden = Point2D(0.0, 0.0, visibility=0.05)
+        feet = {f"{side}_{part}": hidden for side in ("left", "right") for part in ("ankle", "heel", "foot_index")}
+        height = photo_height or view.mask.height
+        return AnalyzedView(
+            landmarks=BodyLandmarks(**{**view.landmarks.__dict__, **feet}),
+            mask=SilhouetteMask(width=view.mask.width, height=height, row_accessor=view.mask._row),
+        )
+
+    def test_standing_photo_cut_off_below_the_knees_is_rejected(self):
+        front, side = _make_synthetic_person(height_cm=175.0)
+        cropped = self._without_feet(front, photo_height=int(front.landmarks.left_knee.y) + 30)
+        with self.assertRaises(BodyScanDetectionError) as ctx:
+            estimate_measurements_from_views(cropped, side, height_cm=175.0)
+        self.assertIn("step back", str(ctx.exception).lower())
+
+    def test_person_without_lower_legs_who_is_fully_in_the_photo_is_accepted(self):
+        front, side = _make_synthetic_person(height_cm=175.0)
+        res = estimate_measurements_from_views(self._without_feet(front), side, height_cm=175.0)
+        self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
+
     def test_rejects_photo_without_upper_body(self):
         front, side = _make_synthetic_person()
         hidden = Point2D(0.0, 0.0, visibility=0.05)

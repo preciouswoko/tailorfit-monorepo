@@ -11,6 +11,7 @@ import {
   type SystemErrorSummary,
 } from '../../shared/api/errorLogs';
 import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+import { useAuth } from '../auth/AuthContext';
 
 const PAGE_SIZE = 25;
 const SOURCES = ['All', 'Api', 'Mobile', 'Worker', 'Web'] as const;
@@ -60,6 +61,7 @@ const ERROR_LOG_COLUMNS: CsvColumn<SystemErrorLogEntry>[] = [
 ];
 
 export function ErrorLogsPage() {
+  const { hasPermission } = useAuth();
   const [source, setSource] = useState<SourceFilter>('All');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -250,7 +252,7 @@ export function ErrorLogsPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="e.g. okerealex79@gmail.com, /api/auth/login, scan…"
+                placeholder="e.g. customer@example.com, /api/auth/login, scan…"
               />
             </label>
 
@@ -451,8 +453,11 @@ export function ErrorLogsPage() {
                 <div style={{ fontWeight: 600 }}>
                   {selected.userEmail ?? selected.userId ?? 'Anonymous / Guest'}
                 </div>
+                {selected.userEmail && !selected.userId && (
+                  <div className="tf-muted">Typed in the app while signed out, so not verified.</div>
+                )}
                 <div className="tf-muted">{selected.userRole ?? 'Unauthenticated'}</div>
-                {selected.userId && (
+                {selected.userId && hasPermission('users_kyc') && (
                   <Link
                     className="tf-table-link tf-mono"
                     to={`/users?user=${encodeURIComponent(selected.userId)}`}

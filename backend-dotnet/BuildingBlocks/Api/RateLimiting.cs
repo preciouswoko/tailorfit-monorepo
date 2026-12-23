@@ -22,6 +22,12 @@ public static class RateLimits
     public const string Session = "session";
 
     /// <summary>
+    /// App and portal error reports, per client address (CLIENT_ERROR_RATE_LIMIT_PER_MINUTE, default 20). Its own bucket,
+    /// so a burst of errors never uses up <see cref="Session"/> and signs people out.
+    /// </summary>
+    public const string ClientErrors = "client-errors";
+
+    /// <summary>
     /// Calls that start a Paystack checkout or look up a bank account (start a payment, Premium checkout, set a payout
     /// account), per signed-in user (PAYMENT_RATE_LIMIT_PER_MINUTE, default 10). Stops card-testing loops and bank
     /// account lookups by brute force.
@@ -40,6 +46,7 @@ public static class RateLimits
     {
         var auth = PerMinute(config, "AUTH_RATE_LIMIT_PER_MINUTE", 10);
         var session = PerMinute(config, "SESSION_RATE_LIMIT_PER_MINUTE", 60);
+        var clientErrors = PerMinute(config, "CLIENT_ERROR_RATE_LIMIT_PER_MINUTE", 20);
         var payments = PerMinute(config, "PAYMENT_RATE_LIMIT_PER_MINUTE", 10);
         var paymentStatus = PerMinute(config, "PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", 60);
 
@@ -56,6 +63,7 @@ public static class RateLimits
             options.AddPolicy(Login, http => Window($"login:{ClientAddress(http)}", auth));
             options.AddPolicy(Account, http => Window($"account:{ClientAddress(http)}", auth));
             options.AddPolicy(Session, http => Window($"session:{ClientAddress(http)}", session));
+            options.AddPolicy(ClientErrors, http => Window($"client-errors:{ClientAddress(http)}", clientErrors));
             // Payment endpoints need a token, so the user id is always there; the address is only a fallback.
             options.AddPolicy(Payments, http => Window($"payments:{http.User.UserId() ?? ClientAddress(http)}", payments));
             options.AddPolicy(PaymentStatus, http => Window($"payment-status:{http.User.UserId() ?? ClientAddress(http)}", paymentStatus));

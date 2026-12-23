@@ -155,7 +155,8 @@ public sealed class ResolveTicket(ITicketRepository tickets, INotificationPublis
 }
 
 /// <summary>Allows the requester (or an admin) to reopen a resolved ticket/dispute with a follow-up reason.</summary>
-public sealed class ReopenTicket(ITicketRepository tickets, INotificationPublisher notifications, TimeProvider clock)
+public sealed class ReopenTicket(
+    ITicketRepository tickets, INotificationPublisher notifications, IAuditLog audit, TimeProvider clock)
 {
     public async Task<Result<TicketResponse>> HandleAsync(
         string userId, bool isAdmin, string ticketId, ReopenTicketRequest request, CancellationToken ct = default)
@@ -171,6 +172,9 @@ public sealed class ReopenTicket(ITicketRepository tickets, INotificationPublish
         if (!await tickets.TrySaveChangesAsync(ct))
             return Error.Conflict("This ticket was changed by another request. Reload and try again.");
 
+        if (isAdmin)
+            await audit.RecordAsync(
+                userId, AuditActions.SupportTicketReopened, AuditSubjectTypes.SupportTicket, ticket.Id, request.Reason?.Trim(), ct);
         await notifications.NotifyRoleAsync(
             "Admin", $"Support Ticket Reopened ({ticket.Id})", request.Reason?.Trim() ?? ticket.Subject, ct: ct);
         return ticket.ToResponse();

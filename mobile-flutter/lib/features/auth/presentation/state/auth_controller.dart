@@ -35,13 +35,21 @@ class AuthState {
   final bool isBusy;
   final String? errorMessage;
 
+  /// The server refused the email or password, unlike a network or server fault.
+  final bool credentialsRejected;
+
   const AuthState({
     required this.status,
     this.session,
     this.challenge,
     this.isBusy = false,
     this.errorMessage,
+    this.credentialsRejected = false,
   });
+
+  /// Someone's account is open on this device, even if new terms are waiting.
+  bool get isSignedIn =>
+      status == AuthStatus.authenticated || status == AuthStatus.termsRequired;
 
   const AuthState.initializing() : this(status: AuthStatus.initializing);
 
@@ -51,6 +59,7 @@ class AuthState {
     LoginChallenge? challenge,
     bool? isBusy,
     String? errorMessage,
+    bool credentialsRejected = false,
     bool clearError = false,
     bool clearChallenge = false,
     bool clearSession = false,
@@ -61,6 +70,7 @@ class AuthState {
       challenge: clearChallenge ? null : (challenge ?? this.challenge),
       isBusy: isBusy ?? this.isBusy,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      credentialsRejected: credentialsRejected,
     );
   }
 }
@@ -121,7 +131,11 @@ class AuthController extends Notifier<AuthState> {
             statusCode: f.statusCode,
             userEmail: identifier.trim(),
           );
-      state = state.copyWith(isBusy: false, errorMessage: f.message);
+      state = state.copyWith(
+        isBusy: false,
+        errorMessage: f.message,
+        credentialsRejected: f is UnauthorizedFailure,
+      );
       return false;
     }
   }

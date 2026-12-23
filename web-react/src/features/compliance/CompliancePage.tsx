@@ -1,24 +1,22 @@
 import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 import { Blacklist } from './Blacklist';
 import { GuarantorChecks } from './GuarantorChecks';
 import { SecurityAlerts } from './SecurityAlerts';
 
 type Tab = 'guarantors' | 'blacklist' | 'alerts';
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: 'guarantors', label: 'Guarantor checks' },
-  { id: 'blacklist', label: 'Blacklist' },
-  { id: 'alerts', label: 'Security alerts' },
+const TABS: Array<{ id: Tab; label: string; permission: string }> = [
+  { id: 'guarantors', label: 'Guarantor checks', permission: 'users_kyc' },
+  { id: 'blacklist', label: 'Blacklist', permission: 'compliance' },
+  { id: 'alerts', label: 'Security alerts', permission: 'compliance' },
 ];
-
-function isTab(value: string | null): value is Tab {
-  return value === 'guarantors' || value === 'blacklist' || value === 'alerts';
-}
 
 export function CompliancePage() {
   const [params, setParams] = useSearchParams();
-  const requested = params.get('tab');
-  const tab: Tab = isTab(requested) ? requested : 'guarantors';
+  const { hasPermission } = useAuth();
+  const tabs = TABS.filter((item) => hasPermission(item.permission));
+  const tab = (tabs.find((item) => item.id === params.get('tab')) ?? tabs[0]).id;
   const userId = params.get('userId') ?? '';
 
   const changeTab = (next: Tab) => {
@@ -30,7 +28,7 @@ export function CompliancePage() {
   return (
     <section>
       <div className="tf-tabs" role="tablist" aria-label="Risk and compliance">
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <button
             key={item.id}
             role="tab"

@@ -94,10 +94,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (!ok || !mounted) return;
 
     final session = ref.read(authControllerProvider).session;
-    final lockEnabled = ref.read(appLockControllerProvider).biometricEnabled;
-    if (session != null &&
-        _biometricSupported &&
-        (_rememberForBiometrics || lockEnabled)) {
+    if (session != null && _biometricSupported && _rememberForBiometrics) {
       await ref.read(biometricLoginStoreProvider).save(
             SavedBiometricCredential(
               identifier: identifier,
@@ -114,7 +111,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (cred == null) {
       setState(() {
         _biometricError =
-            'Sign in once with "Save for fingerprint sign-in" enabled to use fingerprint login on this device.';
+            'Sign in once with "Enable fingerprint sign-in" ticked to use fingerprint login on this device.';
       });
       return;
     }
@@ -143,7 +140,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
     if (!mounted) return;
     setState(() => _biometricBusy = false);
-    if (!ok) {
+    // Offline or a server fault says nothing about the saved password.
+    if (!ok && ref.read(authControllerProvider).credentialsRejected) {
       await ref.read(biometricLoginStoreProvider).clearRole(cred.role);
       if (mounted) {
         setState(() => _savedCredential = null);

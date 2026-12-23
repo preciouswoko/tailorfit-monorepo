@@ -39,11 +39,6 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
       await ref.read(themeModeProvider.notifier).load();
       await ref.read(appLockControllerProvider.notifier).initialize();
       await ref.read(authControllerProvider.notifier).initialize();
-      final auth = ref.read(authControllerProvider);
-      ref.read(appLockControllerProvider.notifier).setAuthenticated(
-            auth.status == AuthStatus.authenticated,
-            restoredFromStorage: auth.status == AuthStatus.authenticated,
-          );
       await _attachPushTapHandlers();
     });
   }
@@ -126,12 +121,12 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
     });
 
     ref.listen<AuthState>(authControllerProvider, (prev, next) {
-      final wasAuth = prev?.status == AuthStatus.authenticated;
-      final isAuth = next.status == AuthStatus.authenticated;
-      if (wasAuth != isAuth) {
-        ref
-            .read(appLockControllerProvider.notifier)
-            .setAuthenticated(isAuth);
+      final wasSignedIn = prev?.isSignedIn ?? false;
+      if (wasSignedIn != next.isSignedIn) {
+        ref.read(appLockControllerProvider.notifier).setAuthenticated(
+              next.isSignedIn,
+              restoredFromStorage: prev?.status == AuthStatus.initializing,
+            );
       }
     });
 
@@ -139,8 +134,7 @@ class _TailorFitAppState extends ConsumerState<TailorFitApp>
     final auth = ref.watch(authControllerProvider);
     final lockState = ref.watch(appLockControllerProvider);
     final themeMode = ref.watch(themeModeProvider);
-    final showLockOverlay =
-        auth.status == AuthStatus.authenticated && lockState.isLocked;
+    final showLockOverlay = auth.isSignedIn && lockState.isLocked;
 
     return Listener(
       behavior: HitTestBehavior.translucent,

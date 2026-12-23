@@ -176,8 +176,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (status !== 'signedIn') return;
     const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastActivity = Date.now();
+    let signedOut = false;
 
     const handleIdleTimeout = () => {
+      if (signedOut) return;
+      signedOut = true;
       const refreshToken = refreshRef.current;
       if (refreshToken) void logoutRequest(refreshToken).catch(() => undefined);
       clearSession();
@@ -186,7 +190,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNotice('Signed out after 15 minutes of inactivity. Sign in again.');
     };
 
+    // Timers stop while a laptop sleeps, so the clock decides, not the timer.
+    const signOutIfIdle = () => {
+      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) handleIdleTimeout();
+    };
+
     const resetTimer = () => {
+      signOutIfIdle();
+      if (signedOut) return;
+      lastActivity = Date.now();
       if (timer) clearTimeout(timer);
       timer = setTimeout(handleIdleTimeout, IDLE_TIMEOUT_MS);
     };
@@ -201,10 +213,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     for (const evt of events) {
       window.addEventListener(evt, resetTimer, { passive: true });
     }
+    document.addEventListener('visibilitychange', signOutIfIdle);
     resetTimer();
 
     return () => {
       if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', signOutIfIdle);
       for (const evt of events) {
         window.removeEventListener(evt, resetTimer);
       }
@@ -225,8 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const permissions = user?.adminPermissions ?? [];
-  const isSuperAdmin =
-    user?.role === 'Admin' && (permissions.length === 0 || permissions.includes('super_admin'));
+  const isSuperAdmin = user?.role === 'Admin' && permissions.includes('super_admin');
 
   const hasPermission = useCallback(
     (permission: string) => {

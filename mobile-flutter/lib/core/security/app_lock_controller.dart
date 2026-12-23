@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
+import 'biometric_login_store.dart';
 
 /// Abstraction over `local_auth` so widget and unit tests can run without
 /// platform channels.
@@ -129,6 +130,7 @@ class AppLockController extends StateNotifier<AppLockState> {
   final Future<SharedPreferences> Function() _prefsLoader;
   final DateTime Function() _now;
   final InactivitySignOutCallback? _onInactivitySignOut;
+  final Future<void> Function()? _onBiometricDisabled;
 
   Timer? _idleTimer;
   DateTime _lastActivityUtc;
@@ -140,10 +142,12 @@ class AppLockController extends StateNotifier<AppLockState> {
     Future<SharedPreferences> Function()? prefsLoader,
     DateTime Function()? now,
     InactivitySignOutCallback? onInactivitySignOut,
+    Future<void> Function()? onBiometricDisabled,
   })  : _authenticator = authenticator,
         _prefsLoader = prefsLoader ?? SharedPreferences.getInstance,
         _now = now ?? (() => DateTime.now().toUtc()),
         _onInactivitySignOut = onInactivitySignOut,
+        _onBiometricDisabled = onBiometricDisabled,
         _lastActivityUtc = (now ?? (() => DateTime.now().toUtc()))(),
         super(const AppLockState());
 
@@ -227,7 +231,9 @@ class AppLockController extends StateNotifier<AppLockState> {
 
   void onAppPaused() {
     if (!_isAuthenticated) return;
-    _pausedAtUtc = _now();
+    // The system also reports "hidden" on the way back to the foreground, which
+    // must not restart the clock.
+    _pausedAtUtc ??= _now();
     _idleTimer?.cancel();
   }
 
@@ -291,6 +297,7 @@ class AppLockController extends StateNotifier<AppLockState> {
     } catch (_) {
       // Best-effort persistence.
     }
+    if (!enable) await _onBiometricDisabled?.call();
 
     if (!mounted) return false;
     state = state.copyWith(
@@ -397,5 +404,7 @@ final appLockControllerProvider =
   return AppLockController(
     authenticator: ref.watch(biometricAuthenticatorProvider),
     onInactivitySignOut: ref.watch(inactivitySignOutCallbackProvider),
+    // Turning fingerprint off also forgets the sign-in details saved for it.
+    onBiometricDisabled: ref.watch(biometricLoginStoreProvider).clearAll,
   );
 });

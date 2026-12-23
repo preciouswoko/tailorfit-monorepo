@@ -597,7 +597,10 @@ class QuickScanController extends StateNotifier<QuickScanState> {
 final quickScanControllerProvider =
     StateNotifierProvider.autoDispose<QuickScanController, QuickScanState>(
   (ref) {
-    final userEmail = ref.watch(authControllerProvider).session?.email;
+    // Only the email: any other sign-in state change would restart a running scan.
+    final userEmail = ref.watch(
+      authControllerProvider.select((auth) => auth.session?.email),
+    );
     return QuickScanController(
       scanRepository: ref.watch(scanRepositoryProvider),
       pollInterval: ref.watch(scanPollIntervalProvider),

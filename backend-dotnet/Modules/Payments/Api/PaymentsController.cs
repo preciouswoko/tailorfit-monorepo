@@ -23,6 +23,7 @@ public sealed class PaymentsController(StartOrderPayment start, GetPayment getPa
 
     [HttpGet("api/payments/{reference}")]
     [EnableRateLimiting(RateLimits.PaymentStatus)]
+    [Authorize(Policy = AdminPolicies.FinanceWhenAdmin)]
     public async Task<IActionResult> Get(string reference, CancellationToken ct)
     {
         var result = await getPayment.HandleAsync(User.UserId()!, User.RoleOrDefault(), reference, ct);

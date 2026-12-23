@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/core/security/biometric_login_store.dart';
 import 'package:tailorfit_mobile/core/storage/secure_storage.dart';
 import 'package:tailorfit_mobile/core/storage/token_storage.dart';
 import 'package:tailorfit_mobile/features/auth/presentation/state/auth_controller.dart';
@@ -22,6 +23,16 @@ class _InMemorySecureStorage implements SecureStorage {
 
   @override
   Future<void> delete(String key) async => _map.remove(key);
+}
+
+class _RecordingBiometricStore implements BiometricLoginStore {
+  bool cleared = false;
+
+  @override
+  Future<void> clearAll() async => cleared = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeSecurityRepository implements SecurityRepository {
@@ -113,12 +124,14 @@ void main() {
       (tester) async {
     final repo = _FakeSecurityRepository();
     final secureStorage = _InMemorySecureStorage();
+    final savedSignIns = _RecordingBiometricStore();
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           securityRepositoryProvider.overrideWithValue(repo),
           tokenStorageProvider.overrideWithValue(TokenStorage(secureStorage)),
+          biometricLoginStoreProvider.overrideWithValue(savedSignIns),
         ],
         child: const MaterialApp(home: SecurityAlertsPage()),
       ),
@@ -139,6 +152,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.signedOutEverywhere, isTrue);
+    expect(savedSignIns.cleared, isTrue);
     expect(
       container.read(authControllerProvider).status,
       AuthStatus.unauthenticated,

@@ -60,9 +60,11 @@ public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
         var status = context.Response.StatusCode;
         if (status < 400 || context.Items.ContainsKey("tf_error_logged")) return;
 
+        // Throttled calls and paths that match no endpoint (bots scanning the host) must not cost a database write each.
+        if (status == StatusCodes.Status429TooManyRequests || context.GetEndpoint() is not RouteEndpoint endpoint) return;
+
         var path = context.Request.Path.Value ?? "/";
-        if (path == "/" ||
-            path.Equals("/health", StringComparison.OrdinalIgnoreCase) ||
+        if (path.Equals("/health", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/client-errors", StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -71,7 +73,7 @@ public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
         var sink = context.RequestServices.GetService<ISystemErrorSink>();
         if (sink is null) return;
 
-        var routeTemplate = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
+        var routeTemplate = endpoint.RoutePattern.RawText ?? path;
         var traceId = Activity.Current?.TraceId.ToString();
         if (string.IsNullOrEmpty(traceId) || traceId == "00000000000000000000000000000000")
             traceId = context.TraceIdentifier;

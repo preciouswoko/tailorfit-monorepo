@@ -76,6 +76,7 @@ public sealed class ResetPassword(
 
         reset.MarkUsed(now);
         user.SetPasswordHash(hasher.Hash(user, request.NewPassword!));
+        user.ClearPasswordChangeRequirement();
         if (!await refreshTokens.TrySaveChangesAsync(ct))
             return Error.Validation(Messages.InvalidResetLink);
 

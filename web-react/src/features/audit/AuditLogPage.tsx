@@ -53,6 +53,7 @@ const SUBJECT_TYPES: Array<AuditSubjectType | 'All'> = [
 const ACTIONS = [
   'order.moved_by_admin',
   'support.ticket_resolved',
+  'support.ticket_reopened',
   'tailor.verified',
   'tailor.rejected',
   'tailor.admin_upload',

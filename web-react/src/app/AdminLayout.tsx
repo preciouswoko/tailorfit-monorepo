@@ -7,7 +7,8 @@ import { useAuth } from '../features/auth/AuthContext';
 interface NavItem {
   to: string;
   label: string;
-  permission?: string;
+  /** Shown to admins who hold any of these. */
+  permissions?: string[];
 }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -15,26 +16,26 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Command Center',
     items: [
       { to: '/overview', label: 'Overview' },
-      { to: '/users', label: 'Users & KYC', permission: 'users_kyc' },
-      { to: '/compliance', label: 'Risk & Compliance', permission: 'compliance' },
-      { to: '/audit', label: 'Audit log', permission: 'compliance' },
-      { to: '/errors', label: 'Error Logs', permission: 'compliance' },
-      { to: '/team', label: 'Team & Permissions', permission: 'super_admin' },
+      { to: '/users', label: 'Users & KYC', permissions: ['users_kyc'] },
+      { to: '/compliance', label: 'Risk & Compliance', permissions: ['compliance', 'users_kyc'] },
+      { to: '/audit', label: 'Audit log', permissions: ['compliance'] },
+      { to: '/errors', label: 'Error Logs', permissions: ['compliance'] },
+      { to: '/team', label: 'Team & Permissions', permissions: ['super_admin'] },
     ],
   },
   {
     label: 'Operations',
     items: [
-      { to: '/orders', label: 'Orders & Logistics', permission: 'orders' },
-      { to: '/support', label: 'Support & Disputes', permission: 'support' },
-      { to: '/payouts', label: 'Escrow, Payouts & Refunds', permission: 'finance' },
+      { to: '/orders', label: 'Orders & Logistics', permissions: ['orders'] },
+      { to: '/support', label: 'Support & Disputes', permissions: ['support', 'orders'] },
+      { to: '/payouts', label: 'Escrow, Payouts & Refunds', permissions: ['finance'] },
     ],
   },
   {
     label: 'Communications',
     items: [
-      { to: '/broadcast', label: 'Notifications & Broadcast', permission: 'content' },
-      { to: '/content', label: 'Content & Popups', permission: 'content' },
+      { to: '/broadcast', label: 'Notifications & Broadcast', permissions: ['content'] },
+      { to: '/content', label: 'Content & Popups', permissions: ['content'] },
     ],
   },
   {
@@ -109,7 +110,7 @@ export function AdminLayout() {
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    items: group.items.filter((item) => !item.permissions || item.permissions.some(hasPermission)),
   })).filter((group) => group.items.length > 0);
 
   const handleSignOut = async () => {

@@ -92,7 +92,7 @@ public class AdminStaffAndAccountTests
         admin.RequirePasswordChange();
         await users.AddAsync(admin);
 
-        var useCase = new ChangePassword(users, tokens, hasher, sessions, clock);
+        var useCase = new ChangePassword(users, tokens, hasher, sessions, new NeverBlacklisted(), clock);
 
         var badCurrent = await useCase.HandleAsync(
             admin.Id,
@@ -111,6 +111,28 @@ public class AdminStaffAndAccountTests
         Assert.Equal(1, tokens.RevokedAllCalls);
         Assert.NotEmpty(result.Value!.Token);
         Assert.NotEmpty(result.Value!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task ChangePassword_gives_a_suspended_admin_no_new_session()
+    {
+        var users = new InMemoryUsers();
+        var tokens = new InMemoryRefreshTokens();
+        var hasher = new SimpleHasher();
+        var clock = new FixedClock(Now);
+        var sessions = new SessionIssuer(BuildTokenIssuer(clock), tokens, clock);
+        var admin = User.Create("admin@tailorfit.test", "Admin", Roles.Admin);
+        admin.SetPasswordHash(hasher.Hash(admin, "TempPass123!"));
+        admin.Suspend(Now);
+        await users.AddAsync(admin);
+
+        var result = await new ChangePassword(users, tokens, hasher, sessions, new NeverBlacklisted(), clock).HandleAsync(
+            admin.Id,
+            new ChangePasswordRequest("TempPass123!", "BrandNewPass123!"),
+            new ClientOrigin(null, null, "dev-1", null, null));
+
+        Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
+        Assert.True(hasher.Verify(admin, "TempPass123!"));
     }
 
     [Fact]

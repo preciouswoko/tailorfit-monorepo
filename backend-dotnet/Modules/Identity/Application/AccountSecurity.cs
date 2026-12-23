@@ -42,8 +42,12 @@ public interface IIpGeolocator
     string? CurrentCountry();
 }
 
-/// <summary>Settings for account security. <see cref="DormantAfter"/> comes from DORMANT_AFTER_DAYS (default 90).</summary>
-public sealed record AccountSecurityOptions(TimeSpan DormantAfter)
+/// <summary>
+/// Settings for account security. <see cref="DormantAfter"/> comes from DORMANT_AFTER_DAYS (default 90).
+/// <see cref="AllowSignInWhenCodeEmailFails"/> comes from SIGN_IN_ALLOW_WHEN_CODE_EMAIL_FAILS (default false): only for a
+/// staging host that can't send email, because it lets a new device in on the password alone.
+/// </summary>
+public sealed record AccountSecurityOptions(TimeSpan DormantAfter, bool AllowSignInWhenCodeEmailFails = false)
 {
     public static readonly TimeSpan FailedSignInWindow = TimeSpan.FromMinutes(15);
     public const int FailedSignInAlertThreshold = 5;

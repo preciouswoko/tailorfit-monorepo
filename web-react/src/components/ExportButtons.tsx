@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { downloadCsv, downloadJson, type CsvColumn } from '../shared/utils/exportData';
+import { downloadCsv, downloadJson, EXPORT_MAX_ROWS, type CsvColumn } from '../shared/utils/exportData';
 
 interface ExportButtonsProps<T> {
   /** Filename stem without extension or date suffix, e.g. "tailorfit-orders". */
@@ -35,6 +35,11 @@ export function ExportButtons<T>({
         downloadCsv(filename, columns, data);
       } else {
         downloadJson(filename, data);
+      }
+      if (count !== undefined && data.length < count && data.length >= EXPORT_MAX_ROWS) {
+        setExportError(
+          `Only the first ${data.length.toLocaleString()} of ${count.toLocaleString()} rows were exported. Narrow the filters to get the rest.`
+        );
       }
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Export failed.');

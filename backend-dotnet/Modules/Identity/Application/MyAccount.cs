@@ -76,6 +76,7 @@ public sealed class ChangePassword(
     IRefreshTokenRepository refreshTokens,
     IPasswordHasher hasher,
     SessionIssuer sessions,
+    IBlacklist blacklist,
     TimeProvider clock)
 {
     public async Task<Result<AuthResponse>> HandleAsync(
@@ -96,6 +97,12 @@ public sealed class ChangePassword(
         var user = await users.FindByIdAsync(userId, ct);
         if (user is null) return Error.NotFound();
 
+        // This issues a fresh session, so it must refuse whoever sign-in and refresh refuse.
+        if (user.IsSuspended)
+            return Error.Forbidden(Messages.Deactivated);
+        if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
+            return Error.Forbidden(Messages.Blacklisted);
+
         if (!hasher.Verify(user, request.CurrentPassword))
             return Error.Validation("Current password is incorrect.");
 
@@ -105,7 +112,7 @@ public sealed class ChangePassword(
         await users.SaveChangesAsync(ct);
 
         await refreshTokens.RevokeAllForUserAsync(user.Id, now, ct);
-        return await sessions.StartAsync(user, origin.DeviceId, ct);
+        return await sessions.StartAsync(user, DeviceKeys.For(origin), ct);
     }
 }
 

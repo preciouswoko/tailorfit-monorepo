@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Audit.Application;
 using TailorFit.Modules.Audit.Contracts;
+using TailorFit.Modules.Audit.Infrastructure;
 using TailorFit.Modules.Audit.Infrastructure.Persistence;
 
 namespace TailorFit.Modules.Audit;
@@ -16,11 +17,17 @@ public static class AuditModule
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<GetAuditEntries>();
         services.AddScoped<ISystemErrorRepository, SystemErrorRepository>();
+        services.AddSingleton<IErrorTextMask, PiiErrorTextMask>();
         services.AddScoped<ISystemErrorSink, SystemErrorSink>();
         services.AddScoped<ListSystemErrorLogs>();
         services.AddScoped<GetSystemErrorSummary>();
         services.AddScoped<ResolveSystemErrorLog>();
         services.AddScoped<ReportClientError>();
+        services.AddSingleton(sp => new ErrorLogRetention(TimeSpan.FromDays(
+            Math.Max(1, sp.GetRequiredService<IConfiguration>().GetValue("ERROR_LOG_RETENTION_DAYS", 30)))));
+        services.AddScoped<ErrorLogRetentionSweep>();
+        services.AddHostedService<ErrorLogRetentionWorker>();
+        services.AddScoped<Identity.Contracts.IAccountErasure, ErrorLogAccountErasure>();
         return services;
     }
 }

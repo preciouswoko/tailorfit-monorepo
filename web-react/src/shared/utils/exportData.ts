@@ -73,16 +73,17 @@ export function downloadJson<T>(baseName: string, rows: T[]): void {
   triggerFileDownload(json, `${baseName}-${exportDateStamp()}.json`, 'application/json;charset=utf-8;');
 }
 
-/**
- * Fetches all matching pages for the current filter set (capped at maxRows so exports
- * stay fast and never overload the API).
- */
+/** The most rows one export holds, so exports stay fast and never overload the API. */
+export const EXPORT_MAX_ROWS = 1000;
+
+/** Fetches all matching pages for the current filter set, up to maxRows. */
 export async function fetchAllPages<T>(
   fetchPage: (page: number, pageSize: number) => Promise<PagedResponse<T>>,
-  maxRows = 1000
+  maxRows = EXPORT_MAX_ROWS
 ): Promise<T[]> {
-  const pageSize = 100;
-  const first = await fetchPage(1, pageSize);
+  const first = await fetchPage(1, 50);
+  // The API may return smaller pages than asked for (PageRequest.MaxPageSize).
+  const pageSize = first.pageSize;
   const items = [...first.items];
   const totalPages = Math.min(
     Math.ceil(first.total / pageSize),
@@ -91,7 +92,7 @@ export async function fetchAllPages<T>(
   for (let page = 2; page <= totalPages; page++) {
     const next = await fetchPage(page, pageSize);
     items.push(...next.items);
-    if (next.items.length < pageSize) break;
+    if (next.items.length === 0) break;
   }
   return items.slice(0, maxRows);
 }

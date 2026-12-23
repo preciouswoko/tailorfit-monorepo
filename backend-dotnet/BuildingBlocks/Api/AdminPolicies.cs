@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using TailorFit.BuildingBlocks.Application;
 
@@ -14,6 +15,15 @@ public static class AdminPolicies
     public const string Content = "Admin.Content";
     public const string Compliance = "Admin.Compliance";
 
+    /// <summary>For endpoints customers, tailors or riders share with admins: other roles pass, an admin needs Orders.</summary>
+    public const string OrdersWhenAdmin = "Admin.OrdersWhenAdmin";
+
+    /// <summary>Like <see cref="OrdersWhenAdmin"/>, for Support.</summary>
+    public const string SupportWhenAdmin = "Admin.SupportWhenAdmin";
+
+    /// <summary>Like <see cref="OrdersWhenAdmin"/>, for Finance.</summary>
+    public const string FinanceWhenAdmin = "Admin.FinanceWhenAdmin";
+
     public static AuthorizationOptions AddTailorFitAdminPolicies(this AuthorizationOptions options)
     {
         AddPermissionPolicy(options, SuperAdmin, AdminPermissions.SuperAdmin);
@@ -23,6 +33,9 @@ public static class AdminPolicies
         AddPermissionPolicy(options, Finance, AdminPermissions.Finance);
         AddPermissionPolicy(options, Content, AdminPermissions.Content);
         AddPermissionPolicy(options, Compliance, AdminPermissions.Compliance);
+        AddSharedEndpointPolicy(options, OrdersWhenAdmin, AdminPermissions.Orders);
+        AddSharedEndpointPolicy(options, SupportWhenAdmin, AdminPermissions.Support);
+        AddSharedEndpointPolicy(options, FinanceWhenAdmin, AdminPermissions.Finance);
         return options;
     }
 
@@ -31,9 +44,20 @@ public static class AdminPolicies
         options.AddPolicy(policyName, policy =>
         {
             policy.RequireRole("Admin");
-            policy.RequireAssertion(ctx =>
-                ctx.User.HasClaim(AdminPermissions.ClaimType, AdminPermissions.SuperAdmin)
-                || ctx.User.HasClaim(AdminPermissions.ClaimType, requiredPermission));
+            policy.RequireAssertion(ctx => HasPermission(ctx.User, requiredPermission));
         });
     }
+
+    private static void AddSharedEndpointPolicy(AuthorizationOptions options, string policyName, string requiredPermission)
+    {
+        options.AddPolicy(policyName, policy =>
+        {
+            policy.RequireAuthenticatedUser();
+            policy.RequireAssertion(ctx => !ctx.User.IsInRole("Admin") || HasPermission(ctx.User, requiredPermission));
+        });
+    }
+
+    private static bool HasPermission(ClaimsPrincipal user, string requiredPermission) =>
+        user.HasClaim(AdminPermissions.ClaimType, AdminPermissions.SuperAdmin)
+        || user.HasClaim(AdminPermissions.ClaimType, requiredPermission);
 }

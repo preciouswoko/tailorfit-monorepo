@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/core/observability/client_error_reporter.dart';
 import 'package:tailorfit_mobile/core/security/app_lock_controller.dart';
 import 'package:tailorfit_mobile/core/security/biometric_login_store.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/auth_session.dart';
@@ -108,7 +110,15 @@ class _FakeSupportRepo implements SupportRepository {
   }
 }
 
+class _SilentReporter implements ClientErrorReporter {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class _StubAuthRepo implements AuthRepository {
+  _StubAuthRepo({this.failure});
+
+  final AppFailure? failure;
   String? lastIdentifier;
 
   @override
@@ -117,6 +127,7 @@ class _StubAuthRepo implements AuthRepository {
     required String password,
   }) async {
     lastIdentifier = identifier;
+    if (failure != null) throw failure!;
     return LoginAuthenticated(
       AuthSession(
         userId: 'u-1',
@@ -318,4 +329,41 @@ void main() {
 
     expect(authRepo.lastIdentifier, 'amaka@example.com');
   });
+
+  for (final (failure, kept) in <(AppFailure, bool)>[
+    (const NetworkFailure(), true),
+    (const UnauthorizedFailure('Wrong email or password.'), false),
+  ]) {
+    testWidgets(
+        'a ${failure.runtimeType} at fingerprint sign-in '
+        '${kept ? 'keeps' : 'forgets'} the saved details', (tester) async {
+      final bioStore = _FakeBioStore([
+        const SavedBiometricCredential(
+          identifier: 'amaka@example.com',
+          password: 'Password123!',
+          role: UserRole.customer,
+        ),
+      ]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider
+                .overrideWithValue(_StubAuthRepo(failure: failure)),
+            legalRepositoryProvider.overrideWithValue(_StubLegalRepo()),
+            clientErrorReporterProvider.overrideWithValue(_SilentReporter()),
+            biometricAuthenticatorProvider.overrideWithValue(_FakeBiometric()),
+            biometricLoginStoreProvider.overrideWithValue(bioStore),
+          ],
+          child: MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('login_fingerprint_button'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(await bioStore.readForRole(UserRole.customer) != null, kept);
+    });
+  }
 }
