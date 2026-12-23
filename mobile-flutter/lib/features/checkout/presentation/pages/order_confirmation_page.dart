@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../cart/presentation/widgets/continue_cart_checkout.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/checkout_entities.dart';
 
@@ -12,10 +13,15 @@ class OrderConfirmationPage extends StatelessWidget {
   final CustomerOrderDetail order;
   final String tailorBusinessName;
 
+  /// Set for catalogue designs, to offer what's left in the cart from the same
+  /// tailor.
+  final String? tailorId;
+
   const OrderConfirmationPage({
     super.key,
     required this.order,
     required this.tailorBusinessName,
+    this.tailorId,
   });
 
   @override
@@ -74,6 +80,8 @@ class OrderConfirmationPage extends StatelessWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
+                    if (tailorId != null)
+                      ContinueCartCheckout(tailorId: tailorId!),
                     TailorFitPrimaryButton(
                       key: const Key('confirmation_view_order_button'),
                       label: isAlreadyAccepted

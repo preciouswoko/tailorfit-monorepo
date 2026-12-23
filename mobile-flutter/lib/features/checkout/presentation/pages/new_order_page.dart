@@ -94,6 +94,7 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
           tailorBusinessName: widget.design?.tailorBusinessName ??
               widget.customQuote?.tailorBusinessName ??
               '',
+          tailorId: widget.design?.tailorId,
         ),
       ),
     );

@@ -23,6 +23,10 @@ abstract final class AppColors {
   static const Color darkInk = Color(0xFFF6EFE4);
   static const Color darkMuted = Color(0xFFB8A9AE);
 
+  /// Secondary text and icon colour that stays readable in Light & Dark themes.
+  static Color mutedOn(Brightness brightness) =>
+      brightness == Brightness.dark ? darkMuted : muted;
+
   // Soft pastel tints for Chowdeck-style quick-action feature tiles
   static const Color tileGoldBg = Color(0xFFF7EEDB);
   static const Color tileRoseBg = Color(0xFFF6E3E8);
