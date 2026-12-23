@@ -7,14 +7,18 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../cart/presentation/state/cart_providers.dart';
+import '../../../cart/presentation/widgets/cart_view.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/services/customer_order_stepper.dart';
 import '../state/customer_orders_list_provider.dart';
 
-/// Customer Orders tab with Active, Completed and Cancelled segments,
+/// Customer Orders tab with My cart, Active, Completed and Cancelled segments,
 /// infinite scroll, and pull-to-refresh.
 class CustomerOrdersPage extends ConsumerStatefulWidget {
-  const CustomerOrdersPage({super.key});
+  final VoidCallback? onOpenMarket;
+
+  const CustomerOrdersPage({super.key, this.onOpenMarket});
 
   @override
   ConsumerState<CustomerOrdersPage> createState() => _CustomerOrdersPageState();
@@ -22,6 +26,7 @@ class CustomerOrdersPage extends ConsumerStatefulWidget {
 
 class _CustomerOrdersPageState extends ConsumerState<CustomerOrdersPage> {
   final ScrollController _scrollController = ScrollController();
+  bool _showCart = false;
 
   @override
   void initState() {
@@ -57,6 +62,8 @@ class _CustomerOrdersPageState extends ConsumerState<CustomerOrdersPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(customerOrdersListControllerProvider);
     final controller = ref.read(customerOrdersListControllerProvider.notifier);
+    final cartCount =
+        ref.watch(cartControllerProvider.select((cart) => cart.items.length));
 
     return Column(
       children: [
@@ -66,11 +73,22 @@ class _CustomerOrdersPageState extends ConsumerState<CustomerOrdersPage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                _CustomerOrderSegmentChip(
+                  chipKey: 'cart',
+                  label: cartCount == 0 ? 'My cart' : 'My cart ($cartCount)',
+                  selected: _showCart,
+                  onTap: () => setState(() => _showCart = true),
+                ),
+                const SizedBox(width: 8),
                 for (final segment in CustomerOrderSegment.values) ...[
                   _CustomerOrderSegmentChip(
-                    segment: segment,
-                    selected: state.activeSegment == segment,
-                    onTap: () => controller.selectSegment(segment),
+                    chipKey: segment.queryValue,
+                    label: segment.label,
+                    selected: !_showCart && state.activeSegment == segment,
+                    onTap: () {
+                      setState(() => _showCart = false);
+                      controller.selectSegment(segment);
+                    },
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -78,7 +96,14 @@ class _CustomerOrdersPageState extends ConsumerState<CustomerOrdersPage> {
             ),
           ),
         ),
-        Expanded(child: _buildBody(state, controller)),
+        Expanded(
+          child: _showCart
+              ? CartView(
+                  browseLabel: 'Browse designs',
+                  onBrowse: widget.onOpenMarket,
+                )
+              : _buildBody(state, controller),
+        ),
       ],
     );
   }
@@ -166,12 +191,14 @@ class _CustomerOrdersPageState extends ConsumerState<CustomerOrdersPage> {
 }
 
 class _CustomerOrderSegmentChip extends StatelessWidget {
-  final CustomerOrderSegment segment;
+  final String chipKey;
+  final String label;
   final bool selected;
   final VoidCallback onTap;
 
   const _CustomerOrderSegmentChip({
-    required this.segment,
+    required this.chipKey,
+    required this.label,
     required this.selected,
     required this.onTap,
   });
@@ -179,7 +206,7 @@ class _CustomerOrderSegmentChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChoiceChip(
-      key: Key('customer_orders_segment_${segment.queryValue}'),
+      key: Key('customer_orders_segment_$chipKey'),
       selected: selected,
       onSelected: (_) => onTap(),
       selectedColor: AppColors.oxblood,
@@ -188,7 +215,7 @@ class _CustomerOrderSegmentChip extends StatelessWidget {
         color: selected ? AppColors.oxblood : AppColors.border,
       ),
       label: Text(
-        segment.label,
+        label,
         style: AppTextStyles.label(
           color: selected ? AppColors.ivory : AppColors.ink,
           fontSize: 13,
