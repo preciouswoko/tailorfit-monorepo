@@ -88,6 +88,12 @@ public class ObservabilityTests
         }
     }
 
+    [Theory]
+    [InlineData("/api/shared-wishlists/5fY-FH6Cd86A9sa71RAfwjGU-8NUwbR5/items/DSN-1/payments", "/api/shared-wishlists/[redacted]/items/DSN-1/payments")]
+    [InlineData("https://pay.example.com/w/5fY-FH6Cd86A9sa71RAfwjGU-8NUwbR5", "https://pay.example.com/w/[redacted]")]
+    public void Redaction_masks_the_secret_in_wishlist_links(string input, string expected) =>
+        Assert.Equal(expected, PiiRedaction.Mask(input));
+
     [Fact]
     public void Redaction_masks_presigned_urls_passed_as_uri_scalars()
     {

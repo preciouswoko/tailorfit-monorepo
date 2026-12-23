@@ -34,6 +34,7 @@ public static class PaymentsModule
         services.AddScoped<ILedgerQueries, LedgerQueries>();
         services.AddScoped<IEscrow, Escrow>();
         services.AddScoped<StartOrderPayment>();
+        services.AddScoped<IGuestOrderPayments, GuestOrderPayments>();
         services.AddScoped<SettlePayment>();
         services.AddScoped<HandlePaymentWebhook>();
         services.AddScoped<GetPayment>();

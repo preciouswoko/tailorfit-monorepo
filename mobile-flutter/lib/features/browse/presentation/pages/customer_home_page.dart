@@ -17,7 +17,10 @@ import '../widgets/design_card.dart';
 class CustomerHomePage extends ConsumerStatefulWidget {
   final VoidCallback? onOpenMarket;
 
-  const CustomerHomePage({super.key, this.onOpenMarket});
+  /// Opens the market with the cursor already in its search box.
+  final VoidCallback? onSearch;
+
+  const CustomerHomePage({super.key, this.onOpenMarket, this.onSearch});
 
   @override
   ConsumerState<CustomerHomePage> createState() => _CustomerHomePageState();
@@ -51,7 +54,7 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
               child: _HeroBanner(
                 isPremium: premiumSub?.isPremium == true,
                 onPremiumTap: () => context.push('/customer/premium'),
-                onSearchTap: widget.onOpenMarket,
+                onSearchTap: widget.onSearch ?? widget.onOpenMarket,
               ),
             ),
           ),

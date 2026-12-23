@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,11 +11,16 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/catalogue_entities.dart';
 import '../state/catalogue_providers.dart';
+import '../state/recent_searches_provider.dart';
 import '../widgets/customer_feature_icon_grid.dart';
 import '../widgets/design_card.dart';
+import '../widgets/recent_searches_panel.dart';
 
 class MarketPage extends ConsumerStatefulWidget {
-  const MarketPage({super.key});
+  /// Lets the shell put the cursor in the search box from another tab.
+  final FocusNode? searchFocusNode;
+
+  const MarketPage({super.key, this.searchFocusNode});
 
   @override
   ConsumerState<MarketPage> createState() => _MarketPageState();
@@ -22,21 +29,28 @@ class MarketPage extends ConsumerStatefulWidget {
 class _MarketPageState extends ConsumerState<MarketPage> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
+  late final FocusNode _searchFocusNode;
 
   @override
   void initState() {
     super.initState();
+    _searchFocusNode = widget.searchFocusNode ?? FocusNode();
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    if (widget.searchFocusNode == null) _searchFocusNode.dispose();
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
     super.dispose();
   }
+
+  void _onSearchFocusChanged() => setState(() {});
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
@@ -54,6 +68,21 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               ? current.copyWith(clearSearch: true)
               : current.copyWith(search: trimmed),
         );
+    if (trimmed.isNotEmpty) {
+      unawaited(ref.read(recentSearchesProvider.notifier).record(trimmed));
+    }
+  }
+
+  void _searchAgain(String term) {
+    _searchController.text = term;
+    _searchFocusNode.unfocus();
+    _submitSearch(term);
+  }
+
+  void _cancelSearch() {
+    _searchController.text =
+        ref.read(marketSearchControllerProvider).filter.search ?? '';
+    _searchFocusNode.unfocus();
   }
 
   Future<void> _openFilterSheet() async {
@@ -78,6 +107,10 @@ class _MarketPageState extends ConsumerState<MarketPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(marketSearchControllerProvider);
     final filter = state.filter;
+    final recentSearches = ref.watch(recentSearchesProvider);
+    final showRecentSearches = _searchFocusNode.hasFocus &&
+        _searchController.text.isEmpty &&
+        recentSearches.isNotEmpty;
 
     return Column(
       children: [
@@ -88,6 +121,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
+                  focusNode: _searchFocusNode,
                   textInputAction: TextInputAction.search,
                   onSubmitted: _submitSearch,
                   decoration: InputDecoration(
@@ -110,24 +144,31 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'Filters',
-                style: IconButton.styleFrom(
-                  backgroundColor: filter.hasActiveFilters
-                      ? AppColors.oxblood
-                      : AppColors.card,
-                  foregroundColor: filter.hasActiveFilters
-                      ? AppColors.champagne
-                      : AppColors.oxblood,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              if (showRecentSearches)
+                TextButton(
+                  key: const Key('market_search_cancel'),
+                  onPressed: _cancelSearch,
+                  child: const Text('Cancel'),
+                )
+              else
+                IconButton.filled(
+                  tooltip: 'Filters',
+                  style: IconButton.styleFrom(
+                    backgroundColor: filter.hasActiveFilters
+                        ? AppColors.oxblood
+                        : AppColors.card,
+                    foregroundColor: filter.hasActiveFilters
+                        ? AppColors.champagne
+                        : AppColors.oxblood,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(48, 48),
                   ),
-                  minimumSize: const Size(48, 48),
+                  onPressed: _openFilterSheet,
+                  icon: const Icon(Icons.tune_rounded),
                 ),
-                onPressed: _openFilterSheet,
-                icon: const Icon(Icons.tune_rounded),
-              ),
             ],
           ),
         ),
@@ -212,13 +253,24 @@ class _MarketPageState extends ConsumerState<MarketPage> {
               ],
             ),
           ),
-        const CustomerFeatureIconGrid(
-          includeMarketKeys: true,
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
-        ),
-        Expanded(
-          child: _buildBody(state),
-        ),
+        if (showRecentSearches)
+          Expanded(
+            child: RecentSearchesPanel(
+              searches: recentSearches,
+              onSelected: _searchAgain,
+              onRemoved: ref.read(recentSearchesProvider.notifier).remove,
+              onClearAll: ref.read(recentSearchesProvider.notifier).clear,
+            ),
+          )
+        else ...[
+          const CustomerFeatureIconGrid(
+            includeMarketKeys: true,
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
+          ),
+          Expanded(
+            child: _buildBody(state),
+          ),
+        ],
       ],
     );
   }

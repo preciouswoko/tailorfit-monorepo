@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../cart/presentation/state/cart_providers.dart';
 import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/domain/repositories/measurement_repository.dart';
@@ -757,6 +758,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
 final checkoutControllerProvider = StateNotifierProvider.autoDispose
     .family<CheckoutController, CheckoutState, CheckoutControllerArgs>(
   (ref, args) {
+    final cart = ref.watch(cartControllerProvider.notifier);
     final controller = CheckoutController(
       args: args,
       checkoutRepository: ref.watch(checkoutRepositoryProvider),
@@ -765,6 +767,8 @@ final checkoutControllerProvider = StateNotifierProvider.autoDispose
       quoteDebounce: ref.watch(quoteDebounceDurationProvider),
       defaultCountryCode: ref.watch(defaultCountryCodeProvider),
       onOrderPlaced: () {
+        final designId = args.designId;
+        if (designId != null) unawaited(cart.remove(designId));
         unawaited(
           ref
               .read(customerOrdersListControllerProvider.notifier)

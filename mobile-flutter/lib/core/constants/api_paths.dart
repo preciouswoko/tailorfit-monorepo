@@ -177,6 +177,12 @@ abstract final class ApiPaths {
   static String riderMeTripCustomerUnavailable(String tripId) =>
       '/api/riders/me/trips/$tripId/customer-unavailable';
 
+  static const String wishlist = '/api/wishlist';
+  static const String wishlistItems = '/api/wishlist/items';
+  static String wishlistItem(String designId) =>
+      '/api/wishlist/items/$designId';
+  static const String wishlistShare = '/api/wishlist/share';
+
   static const String supportTickets = '/api/support/tickets';
   static String supportTicketReopen(String ticketId) =>
       '/api/support/tickets/$ticketId/reopen';

@@ -13,6 +13,7 @@ import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/browse/domain/entities/catalogue_entities.dart';
 import '../../features/browse/presentation/pages/product_detail_page.dart';
 import '../../features/browse/presentation/pages/tailor_profile_page.dart';
+import '../../features/cart/presentation/pages/cart_page.dart';
 import '../../features/checkout/presentation/pages/new_order_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/pages/customer_kyc_page.dart';
@@ -62,6 +63,7 @@ import '../../features/tailor_studio/presentation/pages/tailor_showcase_photos_p
 import '../../features/vouchers/presentation/pages/create_tailor_voucher_page.dart';
 import '../../features/vouchers/presentation/pages/customer_vouchers_page.dart';
 import '../../features/vouchers/presentation/pages/tailor_vouchers_page.dart';
+import '../../features/wishlist/presentation/pages/wishlist_page.dart';
 
 /// Pure redirect function so role and gate routing can be unit tested directly.
 String? resolveAppRedirect({
@@ -190,6 +192,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const FindTailorPage(),
       ),
       GoRoute(
+        path: '/customer/wishlist',
+        builder: (_, __) => const WishlistPage(),
+      ),
+      GoRoute(
         path: '/customer/custom-requests',
         builder: (_, __) => const CustomerCustomRequestsPage(),
       ),
@@ -223,6 +229,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => TailorProfilePage(
           tailorId: state.pathParameters['tailorId']!,
         ),
+      ),
+      GoRoute(
+        path: '/customer/cart',
+        builder: (_, __) => const CartPage(),
       ),
       GoRoute(
         path: '/customer/orders/new',

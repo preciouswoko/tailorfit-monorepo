@@ -83,7 +83,7 @@ export async function fetchAllPages<T>(
 ): Promise<T[]> {
   const first = await fetchPage(1, 50);
   // The API may return smaller pages than asked for (PageRequest.MaxPageSize).
-  const pageSize = first.pageSize;
+  const pageSize = Math.max(1, first.pageSize || 50);
   const items = [...first.items];
   const totalPages = Math.min(
     Math.ceil(first.total / pageSize),

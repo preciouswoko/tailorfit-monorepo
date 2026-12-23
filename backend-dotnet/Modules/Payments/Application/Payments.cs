@@ -11,14 +11,27 @@ namespace TailorFit.Modules.Payments.Application;
 internal static class PaymentMapper
 {
     public static PaymentResponse ToResponse(Payment p) => new(
-        p.Id, p.OrderId, p.Reference, p.Provider, p.Status.ToString(), p.AmountMinor, p.Currency, p.TaxMinor, p.FailureReason, p.CreatedAtUtc, p.PaidAtUtc);
+        p.Id, p.OrderId, p.Reference, p.Provider, p.Status.ToString(), p.AmountMinor, p.Currency, p.TaxMinor, p.FailureReason, p.CreatedAtUtc, p.PaidAtUtc,
+        p.PayerName);
 }
 
 /// <summary>The customer on an accepted order starts a hosted checkout for the order's price.</summary>
 public sealed class StartOrderPayment(
     IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock, TailorFitMetrics? metrics = null)
 {
-    public async Task<Result<PaymentCheckoutResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default)
+    public Task<Result<PaymentCheckoutResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default) =>
+        StartAsync(customerUserId, orderId, null, null, ct);
+
+    /// <summary>
+    /// The same checkout paid by a guest: they get the provider's receipt and are the one refunded, and land on
+    /// <paramref name="returnUrl"/> afterwards. The caller has checked that the customer lets others pay for this order.
+    /// </summary>
+    public Task<Result<PaymentCheckoutResponse>> HandleForGuestAsync(
+        string customerUserId, string orderId, GuestPayer guest, string returnUrl, CancellationToken ct = default) =>
+        StartAsync(customerUserId, orderId, guest, returnUrl, ct);
+
+    private async Task<Result<PaymentCheckoutResponse>> StartAsync(
+        string customerUserId, string orderId, GuestPayer? guest, string? returnUrl, CancellationToken ct)
     {
         var order = await orders.FindForPaymentAsync(orderId, ct);
         if (order is null || order.CustomerUserId != customerUserId) return Error.NotFound();
@@ -28,13 +41,13 @@ public sealed class StartOrderPayment(
         if (order.TotalMinor <= 0) return Error.Conflict("This order has no checkout total. Place it again.");
         if (!provider.IsConfigured) return Error.Unavailable("Payments are not available right now.");
 
-        var contact = await users.GetContactAsync(customerUserId, ct);
-        if (contact is null) return Error.NotFound();
+        var email = guest?.Email ?? (await users.GetContactAsync(customerUserId, ct))?.Email;
+        if (email is null) return Error.NotFound();
 
         var payment = Payment.Start(
-            order.OrderId, customerUserId, provider.Name, order.TotalMinor, order.Currency, clock.GetUtcNow(), order.TaxMinor, order.TaxAccount);
+            order.OrderId, customerUserId, provider.Name, order.TotalMinor, order.Currency, clock.GetUtcNow(), order.TaxMinor, order.TaxAccount, guest);
         var checkout = await provider.StartCheckoutAsync(
-            new ProviderCheckoutRequest(payment.Reference, contact.Email, payment.AmountMinor, payment.Currency, payment.OrderId), ct);
+            new ProviderCheckoutRequest(payment.Reference, email, payment.AmountMinor, payment.Currency, payment.OrderId, returnUrl), ct);
         if (checkout is null)
         {
             metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Initialise);
@@ -135,19 +148,27 @@ public sealed class SettlePayment(
             .OrderBy(p => p.PaidAtUtc ?? p.CreatedAtUtc)
             .ThenBy(p => p.Id)
             .ToList();
-        if (succeeded.Count > 1 && succeeded[0].Id != payment.Id)
+        // The earliest payment stays. Payments can settle out of order, so the extra one isn't always the one settling now.
+        foreach (var duplicate in succeeded.Skip(1))
         {
-            logger.LogWarning("Duplicate payment {PaymentId} succeeded for order {OrderId}; queueing automatic refund", payment.Id, order.OrderId);
-            await escrow.RefundDuplicatePaymentAsync(order, payment, ct);
-            return;
+            logger.LogWarning("Duplicate payment {PaymentId} succeeded for order {OrderId}; queueing automatic refund", duplicate.Id, order.OrderId);
+            await escrow.RefundDuplicatePaymentAsync(order, duplicate, ct);
         }
+        if (succeeded.Count > 0 && succeeded[0].Id != payment.Id) return;
 
         if (order.IsFunded) return;
 
         if (order.Status == "Accepted")
         {
             var moved = await orders.ApplySystemTransitionAsync(order.OrderId, "Paid", null, ct);
-            if (moved.IsSuccess) return;
+            if (moved.IsSuccess)
+            {
+                if (payment.IsFromGuest)
+                    await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Someone paid for you",
+                        $"{payment.PayerName} paid {Naira.Format(payment.AmountMinor)} for \"{order.Title}\".",
+                        link: new NotificationLink(order.OrderId), ct: ct);
+                return;
+            }
             order = await orders.FindForPaymentAsync(payment.OrderId, ct);
             if (order is null || order.IsFunded) return;
         }
@@ -240,6 +261,30 @@ public sealed class GetPayment(IPaymentRepository payments, SettlePayment settle
             if (settled.IsSuccess) payment = settled.Value!;
         }
         return PaymentMapper.ToResponse(payment);
+    }
+}
+
+/// <summary>Lets the wishlist (or another module) take a guest's payment for a customer's order.</summary>
+public sealed class GuestOrderPayments(StartOrderPayment start, IPaymentRepository payments, SettlePayment settle) : IGuestOrderPayments
+{
+    public async Task<Result<PaymentCheckoutResponse>> StartAsync(GuestPaymentRequest request, CancellationToken ct = default)
+    {
+        var (guest, problem) = GuestPayer.Create(request.PayerName, request.PayerEmail);
+        if (guest is null) return Error.Validation(problem);
+        return await start.HandleForGuestAsync(request.CustomerUserId, request.OrderId, guest, request.ReturnUrl, ct);
+    }
+
+    public async Task<Result<GuestPaymentStatus>> GetStatusAsync(string customerUserId, string reference, CancellationToken ct = default)
+    {
+        var payment = await payments.FindByReferenceAsync(reference, ct);
+        if (payment is null || !payment.IsFromGuest || payment.CustomerUserId != customerUserId) return Error.NotFound();
+
+        if (payment.Status == PaymentStatus.Pending)
+        {
+            var settled = await settle.HandleAsync(reference, ct);
+            if (settled.IsSuccess) payment = settled.Value!;
+        }
+        return new GuestPaymentStatus(payment.Reference, payment.OrderId, payment.Status.ToString(), payment.AmountMinor, payment.Currency);
     }
 }
 

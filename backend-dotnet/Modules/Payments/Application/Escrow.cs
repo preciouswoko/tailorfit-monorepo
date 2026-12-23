@@ -231,7 +231,7 @@ public sealed class OrderEscrow(
         if (refunded > 0)
         {
             await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Refund on the way",
-                $"\"{order.Title}\" was cancelled, so we're refunding {Naira.Format(refunded)} to the card or account you paid with.", ct: ct);
+                $"\"{order.Title}\" was cancelled, so we're refunding {Naira.Format(refunded)} to the card or account that paid.", ct: ct);
         }
     }
 
@@ -256,7 +256,7 @@ public sealed class OrderEscrow(
         if (refund is not null)
         {
             await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Duplicate payment refunded",
-                $"We received an extra payment for \"{order.Title}\", so we're automatically refunding {Naira.Format(refund.AmountMinor)} to you.", ct: ct);
+                $"We received an extra payment for \"{order.Title}\", so we're automatically refunding {Naira.Format(refund.AmountMinor)} to the card or account it came from.", ct: ct);
             await notifications.NotifyRoleAsync("Admin", "Duplicate payment auto-refunded",
                 $"Order {order.OrderId} received duplicate payment {duplicatePayment.Reference}; queued refund {refund.Id} ({Naira.Format(refund.AmountMinor)}).", ct: ct);
         }

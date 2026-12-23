@@ -13,7 +13,7 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261223132419_AddVouchers")]
+    [Migration("20261223141916_AddVouchers")]
     partial class AddVouchers
     {
         /// <inheritdoc />
@@ -2686,6 +2686,14 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset?>("PaidAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PayerEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("PayerName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -4295,6 +4303,53 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("TailorProfiles", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Wishlists.Domain.Wishlist", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ShareToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId")
+                        .IsUnique();
+
+                    b.HasIndex("ShareToken")
+                        .IsUnique();
+
+                    b.ToTable("Wishlists", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Wishlists.Domain.WishlistItem", b =>
+                {
+                    b.Property<string>("WishlistId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("DesignId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("AddedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WishlistId", "DesignId");
+
+                    b.ToTable("WishlistItems", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKycDocument", b =>
                 {
                     b.HasOne("TailorFit.Modules.Compliance.Domain.CustomerKyc", null)
@@ -5003,6 +5058,15 @@ namespace TailorFit.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Wishlists.Domain.WishlistItem", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Wishlists.Domain.Wishlist", null)
+                        .WithMany("Items")
+                        .HasForeignKey("WishlistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Compliance.Domain.CustomerKyc", b =>
                 {
                     b.Navigation("Documents");
@@ -5068,6 +5132,11 @@ namespace TailorFit.Api.Migrations
                     b.Navigation("KycDocuments");
 
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Wishlists.Domain.Wishlist", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

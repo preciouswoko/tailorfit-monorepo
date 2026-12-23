@@ -6,6 +6,12 @@ public interface IDesignCatalogue
     /// <summary>The design when a customer can order it now (Published, available, tailor Verified), otherwise null.</summary>
     Task<OrderableDesign?> FindOrderableAsync(string designId, CancellationToken ct = default);
 
+    /// <summary>
+    /// What a card shows for each of these designs still Published by a Verified tailor; the rest are left out.
+    /// <see cref="DesignCard.IsOrderable"/> is false when the design is unavailable or its tailor is blacklisted.
+    /// </summary>
+    Task<IReadOnlyList<DesignCard>> ListCardsAsync(IReadOnlyCollection<string> designIds, CancellationToken ct = default);
+
     /// <summary>Counts a completed order towards best sellers.</summary>
     Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default);
 
@@ -37,6 +43,11 @@ public record CatalogueSuggestion(
     long PriceMinor,
     string Currency,
     int TurnaroundDays,
+    string? CoverPhotoObjectKey);
+
+/// <summary>A design as a card shows it. The cover photo is a private storage key.</summary>
+public record DesignCard(
+    string DesignId, string TailorId, string TailorBusinessName, string Title, long PriceMinor, string Currency, bool IsOrderable,
     string? CoverPhotoObjectKey);
 
 /// <summary>A design a customer can order now, with where its tailor works (delivery is priced from there).</summary>

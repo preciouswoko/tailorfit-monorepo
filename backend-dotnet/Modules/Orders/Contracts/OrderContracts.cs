@@ -196,6 +196,18 @@ public interface IOrderWorkflow
     Task<IReadOnlyList<string>> ListCustomerOrderIdsAsync(string customerUserId, CancellationToken ct = default);
 }
 
+/// <summary>One of a customer's orders for a design. <paramref name="IsPaid"/> stays true after completion.</summary>
+public record CustomerDesignOrder(
+    string OrderId, string DesignId, string Title, string Status, bool IsPaid, long TotalMinor, string Currency, DateTimeOffset PlacedAtUtc);
+
+/// <summary>A customer's orders by design, so their wishlist can show which items are ordered, payable or paid.</summary>
+public interface ICustomerDesignOrders
+{
+    /// <summary>The customer's orders for these designs that weren't cancelled, newest first.</summary>
+    Task<IReadOnlyList<CustomerDesignOrder>> ListAsync(
+        string customerUserId, IReadOnlyCollection<string> designIds, CancellationToken ct = default);
+}
+
 /// <summary>
 /// An order as dispatch sees it. Trip fees are what the customer pays, frozen at checkout. The rider's pay for each
 /// trip is <paramref name="RiderShareBps"/> of its rider basis (the tariff fee), so a free trip still pays the rider. Coordinates are null when the order has no delivery snapshot (before T20a).

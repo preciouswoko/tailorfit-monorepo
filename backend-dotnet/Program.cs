@@ -19,6 +19,7 @@ using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Riders;
 using TailorFit.Modules.Support;
 using TailorFit.Modules.Tailors;
+using TailorFit.Modules.Wishlists;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddTailorFitObservability();
@@ -47,6 +48,7 @@ builder.Services
     .AddOrdersModule()
     .AddPaymentsModule(builder.Configuration)
     .AddDispatchModule()
+    .AddWishlistsModule(builder.Configuration)
     .AddAdminModule();
 
 builder.Services.AddControllers();

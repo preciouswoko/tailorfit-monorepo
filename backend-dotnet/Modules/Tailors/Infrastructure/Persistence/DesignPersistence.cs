@@ -178,6 +178,25 @@ internal sealed class DesignCatalogue(TailorFitDbContext db, TailorBlacklistScre
         return blocked.Count == 0 ? found.Design : null;
     }
 
+    public async Task<IReadOnlyList<DesignCard>> ListCardsAsync(IReadOnlyCollection<string> designIds, CancellationToken ct = default)
+    {
+        var found = await (
+            from d in db.Set<Design>().AsNoTracking()
+            join p in db.Set<TailorProfile>().AsNoTracking() on d.TailorProfileId equals p.Id
+            where designIds.Contains(d.Id) && d.Status == DesignStatus.Published && p.Status == VerificationStatus.Verified
+            select new
+            {
+                Card = new DesignCard(d.Id, p.Id, p.BusinessName, d.Title, d.PriceMinor, Design.Currency, d.IsAvailable,
+                    d.Photos.OrderBy(ph => ph.CreatedAtUtc).Select(ph => ph.ObjectKey).FirstOrDefault()),
+                p.UserId,
+                p.BusinessPhone
+            })
+            .ToListAsync(ct);
+
+        var blocked = await screen.BlockedAsync(found.Select(f => new TailorToScreen(f.UserId, f.BusinessPhone)).ToList(), ct);
+        return found.Select(f => blocked.Contains(f.UserId) ? f.Card with { IsOrderable = false } : f.Card).ToList();
+    }
+
     public Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default) =>
         db.Set<Design>().Where(d => d.Id == designId)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.CompletedOrders, d => d.CompletedOrders + 1), ct);
