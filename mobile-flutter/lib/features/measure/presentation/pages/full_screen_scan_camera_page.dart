@@ -234,8 +234,10 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
       }
 
       if (shouldAutoAdvanceToSide) {
-        await _acceptedFront?.deleteFromDevice();
+        final replaced = _acceptedFront;
         _acceptedFront = captured;
+        await replaced?.deleteFromDevice();
+        if (!mounted) return;
         setState(() {
           _pose = ScanPhotoPose.side;
         });
@@ -300,11 +302,13 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
     _pendingReviewBytes = null;
 
     if (photo.pose == ScanPhotoPose.front) {
-      await _acceptedFront?.deleteFromDevice();
+      final replaced = _acceptedFront;
       _acceptedFront = photo;
+      await replaced?.deleteFromDevice();
     } else {
-      await _acceptedSide?.deleteFromDevice();
+      final replaced = _acceptedSide;
       _acceptedSide = photo;
+      await replaced?.deleteFromDevice();
     }
 
     final hasFront = _acceptedFront != null || widget.hasFrontAlready;

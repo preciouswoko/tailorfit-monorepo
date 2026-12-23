@@ -49,7 +49,8 @@ public static class IdentityModule
                         if (!string.IsNullOrEmpty(accessToken) && ctx.HttpContext.Request.Path.StartsWithSegments(HubPath))
                             ctx.Token = accessToken;
                         return Task.CompletedTask;
-                    }
+                    },
+                    OnTokenValidated = AdminTokenValidation.RefreshAsync
                 };
             });
         services.AddAuthorization(options => options.AddTailorFitAdminPolicies());
@@ -107,7 +108,9 @@ public static class IdentityModule
         // Account security (T08a): devices, geo-tagged events, sign-in codes, alerts and dormancy.
         services.AddHttpContextAccessor();
         services.AddSingleton<IIpGeolocator, HeaderIpGeolocator>();
-        services.AddSingleton(new AccountSecurityOptions(TimeSpan.FromDays(Math.Max(1, config.GetValue("DORMANT_AFTER_DAYS", 90)))));
+        services.AddSingleton(new AccountSecurityOptions(
+            TimeSpan.FromDays(Math.Max(1, config.GetValue("DORMANT_AFTER_DAYS", 90))),
+            bool.TryParse(config["SIGN_IN_ALLOW_WHEN_CODE_EMAIL_FAILS"], out var allowWithoutCode) && allowWithoutCode));
         services.AddScoped<IKnownDeviceRepository, KnownDeviceRepository>();
         services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
         services.AddScoped<ILoginChallengeRepository, LoginChallengeRepository>();

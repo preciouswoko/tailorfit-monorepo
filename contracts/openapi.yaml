@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.35.0
+  version: 1.36.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -12,7 +12,11 @@ info:
     allows location. Without a device id, the device is identified by its User-Agent.
     Rate limits (T41): sign-in, sign-up and password reset are limited per client address (10 a minute by default),
     session refresh per address (60 a minute), starting a checkout or setting a payout account per user (10 a minute),
-    and payment status checks per user (60 a minute, enough to poll every 2 seconds).
+    payment status checks per user (60 a minute, enough to poll every 2 seconds), and client error reports per address
+    (20 a minute).
+    Admin permissions: an Admin's token is checked against the account on every call, so a suspension (401) or a changed
+    permission (403) applies at once. On endpoints shared with other roles an Admin needs the matching permission too:
+    orders for one order, its timeline, tracking and moves; support for tickets; finance for a payment.
     A throttled call gets 429 with Retry-After: 60.
 servers:
   - url: https://api.tailorfit.app
@@ -509,6 +513,64 @@ components:
           maxLength: 2000
           description: Short text. Never tokens, passwords, document links or personal data beyond ids.
         createdAtUtc: { type: string, format: date-time }
+        actorEmail: { type: [string, 'null'], description: Looked up when read; not stored in the entry }
+        subjectEmail: { type: [string, 'null'], description: 'Looked up when read, when the subject is a user' }
+    ReportClientErrorRequest:
+      type: object
+      required: [message]
+      properties:
+        source: { type: [string, 'null'], enum: [Mobile, Web, null], description: Anything else counts as Mobile }
+        route: { type: [string, 'null'], description: The screen where it happened }
+        errorType: { type: [string, 'null'] }
+        message: { type: string, description: 'Emails, phone numbers, tokens and signed links are masked before storage' }
+        statusCode: { type: [integer, 'null'], description: Ignored outside 100 to 599 }
+        userEmail: { type: [string, 'null'], description: Used only when the caller is signed out; not verified }
+        platform: { type: [string, 'null'] }
+        appVersion: { type: [string, 'null'] }
+    ErrorLog:
+      type: object
+      description: One API, app, portal or worker error. Deleted after ERROR_LOG_RETENTION_DAYS (30) or with the account.
+      required: [id, occurredAtUtc, source, severity, message]
+      properties:
+        id: { type: string }
+        occurredAtUtc: { type: string, format: date-time }
+        source: { type: string, enum: [Api, Mobile, Worker, Web] }
+        severity: { type: string, enum: [Error, Warning] }
+        statusCode: { type: [integer, 'null'] }
+        method: { type: [string, 'null'] }
+        route: { type: [string, 'null'] }
+        errorType: { type: [string, 'null'] }
+        message: { type: string }
+        traceId: { type: [string, 'null'] }
+        userId: { type: [string, 'null'] }
+        userEmail: { type: [string, 'null'], description: Not verified when userId is null }
+        userRole: { type: [string, 'null'] }
+        platform: { type: [string, 'null'] }
+        appVersion: { type: [string, 'null'] }
+        resolvedAtUtc: { type: [string, 'null'], format: date-time }
+        resolvedByUserId: { type: [string, 'null'] }
+    ErrorLogPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ErrorLog' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    ErrorLogSummary:
+      type: object
+      required: [last24Hours, unresolved, serverErrors24h, authErrors24h, affectedUsers24h]
+      properties:
+        last24Hours: { type: integer }
+        unresolved: { type: integer }
+        serverErrors24h: { type: integer }
+        authErrors24h: { type: integer }
+        affectedUsers24h: { type: integer }
+    ReopenTicketRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000, description: Added to the end of the ticket; the original complaint is kept }
     AuditEntryPage:
       type: object
       required: [items, page, pageSize, total]
@@ -3158,6 +3220,7 @@ paths:
         '401': { description: Invalid credentials }
         '403': { description: 'The account''s email, phone or device is blacklisted' }
         '429': { description: Too many sign-in attempts from this address }
+        '503': { description: 'The sign-in needs a code but it could not be emailed, so nobody was signed in. Try again.' }
   /api/auth/login/verify:
     post:
       summary: Finish a sign-in that needed a code. Anonymous; the challenge id and emailed code are the proof.
@@ -3356,6 +3419,8 @@ paths:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '400': { description: Current password is incorrect or new password fails validation }
         '401': { description: Missing or invalid bearer token }
+        '403': { description: The account is suspended or blacklisted }
+        '429': { description: Too many attempts from this address }
   /api/users/me/consents:
     post:
       summary: Record consent to a purpose under the current policy version (NDPA)
@@ -3587,7 +3652,7 @@ paths:
         '403': { description: Admin role required }
   /api/support/tickets:
     get:
-      summary: List tickets (Admin sees all; other roles see only their own)
+      summary: List tickets (an Admin with the support permission sees all; other roles see only their own)
       security: [{ BearerAuth: [] }]
       responses:
         '200': { description: Ticket list }
@@ -3623,6 +3688,85 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such ticket }
         '409': { description: Already resolved }
+  /api/support/tickets/{ticketId}/reopen:
+    post:
+      summary: Reopen a resolved ticket (its owner, or an Admin with the support permission)
+      description: Tells the admins. A reopening by an admin writes a support.ticket_reopened audit entry.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReopenTicketRequest' }
+      responses:
+        '200':
+          description: Reopened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '400': { description: The reason is missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: 'Someone else''s ticket, or an Admin without the support permission' }
+        '404': { description: No such ticket }
+        '409': { description: Already open, or changed by another request }
+  /api/client-errors:
+    post:
+      summary: Report an error seen in the app or portal. Anonymous, so sign-in failures can be reported too.
+      requestBody:
+        required: true
+        description: At most 16 KB
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportClientErrorRequest' }
+      responses:
+        '202': { description: Accepted }
+        '400': { description: message is missing }
+        '413': { description: Larger than 16 KB }
+        '429': { description: Too many reports from this address }
+  /api/admin/error-logs:
+    get:
+      summary: Error logs, newest first (Admin with the compliance permission)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: source, in: query, schema: { type: string, enum: [Api, Mobile, Worker, Web] } }
+        - { name: search, in: query, schema: { type: string }, description: 'Part of the email, route, message or trace id' }
+        - { name: statusCode, in: query, schema: { type: integer } }
+        - { name: unresolvedOnly, in: query, schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLogPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Compliance permission required }
+  /api/admin/error-logs/summary:
+    get:
+      summary: Error counts for the dashboard (Admin with the compliance permission)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorLogSummary' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Compliance permission required }
+  /api/admin/error-logs/{errorLogId}/resolve:
+    post:
+      summary: Mark an error as resolved (Admin with the compliance permission)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: errorLogId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Resolved }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Compliance permission required }
+        '404': { description: No such entry }
   /api/admin/support/tickets:
     get:
       summary: The support desk across customers, tailors and riders, open tickets first then newest (Admin only)
@@ -7102,6 +7246,20 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/OnboardingSlideItem' }
+  /api/content/banners/me:
+    get:
+      summary: Active promo banners targeting the signed-in user, newest first; dismissing the pop-up does not hide them
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Active banners for the caller
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PopupCampaignItem' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer, Tailor or Rider role required }
   /api/content/popups/me:
     get:
       summary: Active undismissed popup designs targeting the signed-in user (Customer, Tailor, or Rider)

@@ -70,5 +70,7 @@ internal static class Messages
     public const string InvalidCredentials = "Invalid credentials.";
     public const string InvalidSession = "Session expired. Please sign in again.";
     public const string Blacklisted = "This account can't be used. Contact support.";
+    public const string Deactivated = "This account has been deactivated. Contact a TailorFit Super Admin.";
+    public const string CodeNotSent = "We couldn't email your sign-in code. Please try again in a few minutes.";
     public const string InvalidResetLink = "This reset link is invalid or has expired. Request a new one.";
 }

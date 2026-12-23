@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/security/biometric_login_store.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
@@ -53,7 +56,9 @@ class _SecurityAlertsPageState extends ConsumerState<SecurityAlertsPage> {
     });
     try {
       await ref.read(securityRepositoryProvider).signOutEverywhere();
+      final savedSignIns = ref.read(biometricLoginStoreProvider);
       await ref.read(authControllerProvider.notifier).clearLocalSession();
+      unawaited(savedSignIns.clearAll());
     } on AppFailure catch (f) {
       if (mounted) {
         setState(() => _actionError = f.message);

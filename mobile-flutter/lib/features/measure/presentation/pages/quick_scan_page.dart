@@ -307,7 +307,11 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted) {
+      await result?.frontPhoto?.deleteFromDevice();
+      await result?.sidePhoto?.deleteFromDevice();
+      return;
+    }
     if (result != null) {
       final notifier = ref.read(quickScanControllerProvider.notifier);
       if (result.frontPhoto != null) {

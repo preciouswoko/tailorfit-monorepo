@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { RingTLoader } from '../../components/RingTLoader';
 import { fetchAdminStats, type AdminStats } from '../../shared/api/client';
 import { fetchSystemErrorSummary, type SystemErrorSummary } from '../../shared/api/errorLogs';
+import { useAuth } from '../auth/AuthContext';
 import { KYC_CHANGED_EVENT } from '../../shared/events';
 
 interface Kpi {
@@ -10,25 +11,29 @@ interface Kpi {
   value: number;
   note: string;
   tone?: 'dark' | 'danger';
-  to?: string;
+  to: string;
+  permission: string;
 }
 
 const WORKSPACES = [
-  { title: 'Users & KYC', status: 'Directory, customer, tailor & rider verification', to: '/users' },
-  { title: 'Orders & Logistics', status: 'Live tracking, handover & exceptions', to: '/orders' },
-  { title: 'Support & Disputes', status: 'Tickets, claims & dispute resolution', to: '/support' },
-  { title: 'Escrow, Payouts & Refunds', status: 'Payouts, refunds, invoices & settings', to: '/payouts' },
-  { title: 'System Error Logs', status: 'API, mobile & scan errors by affected user', to: '/errors' },
-  { title: 'Audit Log', status: 'Append-only record of every admin decision', to: '/audit' },
-  { title: 'Notifications & Broadcast', status: 'Targeted announcements & alerts', to: '/broadcast' },
-  { title: 'Team & Permissions', status: 'Admin staff accounts & role access', to: '/team' },
+  { title: 'Users & KYC', status: 'Directory, customer, tailor & rider verification', to: '/users', permission: 'users_kyc' },
+  { title: 'Orders & Logistics', status: 'Live tracking, handover & exceptions', to: '/orders', permission: 'orders' },
+  { title: 'Support & Disputes', status: 'Tickets, claims & dispute resolution', to: '/support', permission: 'support' },
+  { title: 'Escrow, Payouts & Refunds', status: 'Payouts, refunds, invoices & settings', to: '/payouts', permission: 'finance' },
+  { title: 'System Error Logs', status: 'API, mobile & scan errors by affected user', to: '/errors', permission: 'compliance' },
+  { title: 'Audit Log', status: 'Append-only record of every admin decision', to: '/audit', permission: 'compliance' },
+  { title: 'Notifications & Broadcast', status: 'Targeted announcements & alerts', to: '/broadcast', permission: 'content' },
+  { title: 'Team & Permissions', status: 'Admin staff accounts & role access', to: '/team', permission: 'super_admin' },
 ];
 
 export function OverviewPage() {
+  const { hasPermission } = useAuth();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [errorSummary, setErrorSummary] = useState<SystemErrorSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const canReadErrors = hasPermission('compliance');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -36,7 +41,7 @@ export function OverviewPage() {
     try {
       const [adminStats, errSummary] = await Promise.all([
         fetchAdminStats(),
-        fetchSystemErrorSummary().catch(() => null),
+        canReadErrors ? fetchSystemErrorSummary().catch(() => null) : null,
       ]);
       setStats(adminStats);
       setErrorSummary(errSummary);
@@ -45,7 +50,7 @@ export function OverviewPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canReadErrors]);
 
   useEffect(() => {
     void load();
@@ -80,15 +85,16 @@ export function OverviewPage() {
   }
 
   const kpis: Kpi[] = [
-    { label: 'Customers', value: stats.usersByRole.customer, note: 'Registered customer accounts', to: '/users' },
-    { label: 'Tailors', value: stats.usersByRole.tailor, note: 'Registered tailor accounts', to: '/users' },
-    { label: 'Riders', value: stats.usersByRole.rider, note: 'Registered dispatch riders', to: '/users' },
+    { label: 'Customers', value: stats.usersByRole.customer, note: 'Registered customer accounts', to: '/users', permission: 'users_kyc' },
+    { label: 'Tailors', value: stats.usersByRole.tailor, note: 'Registered tailor accounts', to: '/users', permission: 'users_kyc' },
+    { label: 'Riders', value: stats.usersByRole.rider, note: 'Registered dispatch riders', to: '/users', permission: 'users_kyc' },
     {
       label: 'Open support tickets',
       value: stats.openTickets,
       note: 'Awaiting an admin resolution',
       tone: stats.openTickets > 0 ? 'danger' : undefined,
       to: '/support',
+      permission: 'support',
     },
     {
       label: 'Pending KYC',
@@ -96,6 +102,7 @@ export function OverviewPage() {
       note: 'Profiles awaiting a KYC decision',
       tone: 'dark',
       to: '/users',
+      permission: 'users_kyc',
     },
     ...(errorSummary
       ? [
@@ -105,6 +112,7 @@ export function OverviewPage() {
             note: `${errorSummary.affectedUsers24h} affected user${errorSummary.affectedUsers24h === 1 ? '' : 's'} in last 24h`,
             tone: errorSummary.unresolved > 0 ? ('danger' as const) : undefined,
             to: '/errors',
+            permission: 'compliance',
           },
         ]
       : []),
@@ -113,20 +121,32 @@ export function OverviewPage() {
   return (
     <section>
       <div className="tf-kpi-grid">
-        {kpis.map((kpi) => (
-          <Link
-            key={kpi.label}
-            to={kpi.to ?? '/'}
-            style={{ textDecoration: 'none' }}
-            className={`tf-card tf-kpi tf-kpi-interactive${kpi.tone === 'dark' ? ' tf-card-dark' : ''}`}
-          >
-            <div className="tf-kpi-label">{kpi.label}</div>
-            <div className={`tf-kpi-value${kpi.tone === 'danger' ? ' tf-kpi-danger' : ''}`}>
-              {kpi.value.toLocaleString()}
+        {kpis.map((kpi) => {
+          const className = `tf-card tf-kpi${kpi.tone === 'dark' ? ' tf-card-dark' : ''}`;
+          const content = (
+            <>
+              <div className="tf-kpi-label">{kpi.label}</div>
+              <div className={`tf-kpi-value${kpi.tone === 'danger' ? ' tf-kpi-danger' : ''}`}>
+                {kpi.value.toLocaleString()}
+              </div>
+              <div className="tf-kpi-note">{kpi.note}</div>
+            </>
+          );
+          return hasPermission(kpi.permission) ? (
+            <Link
+              key={kpi.label}
+              to={kpi.to}
+              style={{ textDecoration: 'none' }}
+              className={`${className} tf-kpi-interactive`}
+            >
+              {content}
+            </Link>
+          ) : (
+            <div key={kpi.label} className={className}>
+              {content}
             </div>
-            <div className="tf-kpi-note">{kpi.note}</div>
-          </Link>
-        ))}
+          );
+        })}
       </div>
 
       <div className="tf-overview-grid">
@@ -140,7 +160,7 @@ export function OverviewPage() {
             JSON reports.
           </p>
           <div className="tf-mini-grid">
-            {WORKSPACES.map((ws) => (
+            {WORKSPACES.filter((ws) => hasPermission(ws.permission)).map((ws) => (
               <Link key={ws.to} to={ws.to} className="tf-mini tf-mini-link">
                 <strong>{ws.title}</strong>
                 <span>{ws.status}</span>

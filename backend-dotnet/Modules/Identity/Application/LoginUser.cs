@@ -19,6 +19,7 @@ public sealed class LoginUser(
     AccountActivity activity,
     LoginChallenges challenges,
     IBlacklist blacklist,
+    AccountSecurityOptions options,
     ILogger<LoginUser> logger)
 {
     public async Task<Result<LoginOutcome>> HandleAsync(LoginRequest request, ClientOrigin origin, CancellationToken ct = default)
@@ -31,7 +32,7 @@ public sealed class LoginUser(
         }
 
         if (user.IsSuspended)
-            return Error.Forbidden("This account has been deactivated. Contact a TailorFit Super Admin.");
+            return Error.Forbidden(Messages.Deactivated);
 
         // Only after the password matched, so the 403 can't be used to learn whether an email is blacklisted.
         if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
@@ -50,7 +51,13 @@ public sealed class LoginUser(
                     return new LoginOutcome(null, challenge);
                 }
 
-                logger.LogWarning("Risky sign-in allowed without a code because email delivery failed or timed out.");
+                if (!options.AllowSignInWhenCodeEmailFails)
+                {
+                    logger.LogWarning("Risky sign-in refused because the sign-in code could not be emailed.");
+                    return Error.Unavailable(Messages.CodeNotSent);
+                }
+
+                logger.LogWarning("Risky sign-in allowed without a code: the email failed and SIGN_IN_ALLOW_WHEN_CODE_EMAIL_FAILS is on.");
             }
             else
             {

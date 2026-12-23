@@ -11,6 +11,7 @@ namespace TailorFit.Modules.Dispatch.Api;
 /// </summary>
 [ApiController]
 [Authorize(Roles = "Customer,Tailor,Admin")]
+[Authorize(Policy = AdminPolicies.OrdersWhenAdmin)]
 [Route("api/orders/{orderId}/tracking")]
 public sealed class OrderTrackingController(GetOrderTracking tracking) : ControllerBase
 {

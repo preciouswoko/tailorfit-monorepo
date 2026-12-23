@@ -12,7 +12,7 @@ namespace TailorFit.Modules.Notification.Infrastructure.Channels;
 /// <see cref="SmtpClient.SendMailAsync(MailMessage, CancellationToken)"/>) and trips a short cooldown when outbound
 /// SMTP is blocked by the host (e.g. Render free tier) so sign-in and notifications never hang.
 /// </summary>
-internal sealed class SmtpEmailChannel(IConfiguration config, ILogger<SmtpEmailChannel> logger) : IEmailChannel
+public sealed class SmtpEmailChannel(IConfiguration config, ILogger<SmtpEmailChannel> logger) : IEmailChannel
 {
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan UnreachableCooldown = TimeSpan.FromMinutes(5);
@@ -68,6 +68,12 @@ internal sealed class SmtpEmailChannel(IConfiguration config, ILogger<SmtpEmailC
         catch (Exception ex) when (ex is SmtpException or SocketException or FormatException or InvalidOperationException
                                        || (ex is TaskCanceledException or OperationCanceledException && !ct.IsCancellationRequested))
         {
+            if (!MeansUnreachable(ex))
+            {
+                logger.LogWarning("SMTP email delivery failed ({ErrorType}).", ex.GetType().Name);
+                return false;
+            }
+
             var until = DateTimeOffset.UtcNow.Add(UnreachableCooldown).Ticks;
             Interlocked.Exchange(ref _cooldownUntilUtcTicks, until);
             logger.LogWarning("SMTP email delivery failed ({ErrorType}); pausing SMTP attempts for {Minutes}m.",
@@ -75,4 +81,13 @@ internal sealed class SmtpEmailChannel(IConfiguration config, ILogger<SmtpEmailC
             return false;
         }
     }
+
+    /// <summary>Only an unreachable server pauses all email. One bad or refused address must not stop everyone else's.</summary>
+    public static bool MeansUnreachable(Exception ex) => ex switch
+    {
+        SmtpFailedRecipientException => false,
+        SmtpException smtp => smtp.StatusCode is SmtpStatusCode.GeneralFailure or SmtpStatusCode.ServiceNotAvailable,
+        SocketException or OperationCanceledException => true,
+        _ => false
+    };
 }

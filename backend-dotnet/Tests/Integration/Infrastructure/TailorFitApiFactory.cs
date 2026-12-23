@@ -52,6 +52,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("JWT_SECRET", JwtSecret);
         builder.UseSetting("AUTH_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("SESSION_RATE_LIMIT_PER_MINUTE", "100000");
+        builder.UseSetting("CLIENT_ERROR_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("PAYMENT_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("BOOTSTRAP_ADMIN_EMAIL", AdminEmail);

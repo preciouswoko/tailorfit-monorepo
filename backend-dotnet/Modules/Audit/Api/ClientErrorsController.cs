@@ -19,7 +19,8 @@ public sealed class ClientErrorsController(ReportClientError report) : Controlle
 {
     [AllowAnonymous]
     [HttpPost]
-    [EnableRateLimiting(RateLimits.Session)]
+    [RequestSizeLimit(16 * 1024)]
+    [EnableRateLimiting(RateLimits.ClientErrors)]
     public async Task<IActionResult> Report([FromBody] ReportClientErrorRequest request, CancellationToken ct)
     {
         var userId = User.UserId();

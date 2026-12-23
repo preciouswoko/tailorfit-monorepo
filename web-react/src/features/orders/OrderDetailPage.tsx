@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { RingTLoader } from '../../components/RingTLoader';
 import { fetchAdminOrder, type AdminOrderDetail, type OrderAddress } from '../../shared/api/orders';
 import { fetchTickets, type AdminTicket } from '../../shared/api/support';
+import { useAuth } from '../auth/AuthContext';
 import { errorText, formatDate, formatMinor } from '../payouts/format';
 import { OrderActions } from './OrderActions';
 import { OrderMoneyCard } from './OrderMoneyCard';
@@ -12,6 +13,7 @@ import { orderChipClass, statusLabel } from './orderFormat';
 /** One order for operations: who is on it, its timeline, trips, money and support tickets, and the admin moves. */
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
+  const { hasPermission } = useAuth();
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +172,7 @@ export function OrderDetailPage() {
           <h3 className="tf-panel-heading">People on this order</h3>
           <dl className="tf-detail-list">
             <Contact label="Customer" contact={detail.customer} />
-            <Contact label="Tailor" contact={detail.tailor} linkToUser />
+            <Contact label="Tailor" contact={detail.tailor} linkToUser={hasPermission('users_kyc')} />
             {detail.riders.length === 0 ? (
               <>
                 <dt>Rider</dt>
@@ -220,11 +222,13 @@ export function OrderDetailPage() {
           </ol>
         </div>
 
-        <OrderTicketsCard orderId={order.orderId} />
+        {hasPermission('support') && <OrderTicketsCard orderId={order.orderId} />}
       </div>
 
       {order.deliveryMethod === 'Delivery' && <OrderTripsCard key={`trips-${version}`} orderId={order.orderId} onChanged={changed} />}
-      <OrderMoneyCard key={`money-${version}`} orderId={order.orderId} orderStatus={order.status} />
+      {hasPermission('finance') && (
+        <OrderMoneyCard key={`money-${version}`} orderId={order.orderId} orderStatus={order.status} />
+      )}
     </section>
   );
 }

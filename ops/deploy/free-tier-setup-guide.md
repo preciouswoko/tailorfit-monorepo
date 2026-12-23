@@ -247,7 +247,7 @@ Use these instead of steps 2 to 4 and 11. Cloudflare, Firebase, Paystack, Gmail 
 | **Modal** (scan worker, $30 of free credit a month) | [modal.com](https://modal.com) | From a computer: `pip install modal`, `modal setup`, create secret `tailorfit-secrets` with `MODAL_API_TOKEN`, `MODAL_WEBHOOK_HMAC_SECRET` and `ALLOWED_CALLBACK_ORIGIN=https://tailorfit-api.onrender.com`, then `modal deploy services-python/modal_body_scan.py`. Copy the `process_scan` URL. |
 | **Render** (API, free) | [render.com](https://render.com) | **New > Web Service** from the repo, root directory `backend-dotnet`, runtime **Docker**, instance type **Free**. Add the variables below. |
 
-Render variables: everything in `ops/deploy/staging.env.example` except `APP_DOMAIN`, `ADMIN_DOMAIN` and `POSTGRES_*`. Keep the `SMTP_*` lines; email works the same on Render. Then add:
+Render variables: everything in `ops/deploy/staging.env.example` except `APP_DOMAIN`, `ADMIN_DOMAIN` and `POSTGRES_*`. Keep the `SMTP_*` lines; email uses the same settings on Render. If the API logs show `SMTP email delivery failed`, the host is blocking SMTP: use Resend, or set `SIGN_IN_ALLOW_WHEN_CODE_EMAIL_FAILS` = `true` so testers can sign in on new devices without the emailed code (staging only). Then add:
 
 - `PORT` = `8080`
 - `ConnectionStrings__DefaultConnection` = `Host=<neon host>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require`

@@ -71,5 +71,8 @@ internal sealed class SystemErrorRepository(TailorFitDbContext db) : ISystemErro
         return new ErrorLogSummaryResponse(last24h, unresolved, serverErrors, authErrors, affectedEmails);
     }
 
+    public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoffUtc, CancellationToken ct = default) =>
+        Logs.Where(e => e.OccurredAtUtc < cutoffUtc).ExecuteDeleteAsync(ct);
+
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }

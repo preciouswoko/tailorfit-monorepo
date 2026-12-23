@@ -16,6 +16,7 @@ import {
 } from '../../shared/api/client';
 import { isAlertEvent, locationUrl } from '../../shared/security';
 import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+import { useAuth } from '../auth/AuthContext';
 import { TailorDebtPanel } from '../payouts/TailorDebtPanel';
 
 const USER_COLUMNS: CsvColumn<AdminUserSummary>[] = [
@@ -242,6 +243,7 @@ export function UserDirectory() {
 }
 
 function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { hasPermission } = useAuth();
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -314,9 +316,9 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             </ul>
           )}
 
-          {detail.role === 'Tailor' && <TailorDebtPanel tailorUserId={detail.userId} />}
+          {detail.role === 'Tailor' && hasPermission('finance') && <TailorDebtPanel tailorUserId={detail.userId} />}
           <DueDiligenceSection userId={userId} />
-          <SecuritySection userId={userId} />
+          {hasPermission('compliance') && <SecuritySection userId={userId} />}
         </>
       )}
     </aside>

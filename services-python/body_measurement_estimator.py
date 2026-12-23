@@ -327,6 +327,27 @@ def _has_visible_feet(lm: BodyLandmarks) -> bool:
     ) >= MIN_VISIBILITY
 
 
+def _standing_but_cropped(
+    view: AnalyzedView,
+    shoulder_mid: Point2D,
+    hip_mid: Point2D,
+    bounds: Optional[tuple[int, int]],
+) -> bool:
+    """True when a standing person's legs run out of the bottom of the photo.
+
+    Without this check they would be measured as seated, with estimated legs. A seated person's thighs are
+    foreshortened, and someone without lower legs ends above the photo's edge, so both still pass.
+    """
+    lm = view.landmarks
+    knee = _mid(lm.left_knee, lm.right_knee)
+    if knee.visibility < MIN_VISIBILITY or bounds is None:
+        return False
+    torso_span = max(10.0, hip_mid.y - shoulder_mid.y)
+    thighs_hang_straight = knee.y - hip_mid.y >= torso_span * 0.6
+    reaches_bottom_edge = bounds[1] >= view.mask.height * 0.98
+    return thighs_hang_straight and reaches_bottom_edge
+
+
 def _validate_upper_body(view: AnalyzedView, label: str) -> bool:
     """Validates head, shoulders, and hips are visible; returns whether feet are also visible.
 
@@ -385,6 +406,10 @@ def _calibrate_view(view: AnalyzedView, height_cm: float, label: str) -> tuple[f
         lower_span = max(0.0, foot_y - hip_mid.y)
         likely_seated = lower_span < torso_span * 0.72
     else:
+        if _standing_but_cropped(view, shoulder_mid, hip_mid, bounds):
+            raise BodyScanDetectionError(
+                f"Your feet are outside the {label} photo. Step back so you are visible from head to toe."
+            )
         foot_y = hip_mid.y
         likely_seated = True
 

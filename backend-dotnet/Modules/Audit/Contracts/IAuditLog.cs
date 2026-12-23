@@ -78,6 +78,7 @@ public static class AuditActions
     public const string FabricInvoiceWaived = "fabric_invoice.waived";
     public const string OrderMovedByAdmin = "order.moved_by_admin";
     public const string SupportTicketResolved = "support.ticket_resolved";
+    public const string SupportTicketReopened = "support.ticket_reopened";
     public const string MeasurementReminderSettingsChanged = "measurement.reminder_settings_changed";
     public const string PremiumSettingsChanged = "premium.settings_changed";
     public const string PremiumSubscriptionSynced = "premium.subscription_synced";
@@ -133,6 +134,7 @@ public static class AuditActions
         FabricInvoiceWaived,
         OrderMovedByAdmin,
         SupportTicketResolved,
+        SupportTicketReopened,
         PremiumSettingsChanged,
         PremiumSubscriptionSynced,
         ScanQuotaGranted,

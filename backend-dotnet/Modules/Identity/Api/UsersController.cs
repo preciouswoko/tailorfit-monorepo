@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
@@ -32,6 +33,7 @@ public sealed class UsersController(
     }
 
     [HttpPost("password")]
+    [EnableRateLimiting(RateLimits.Account)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
     {
         var result = await changePassword.HandleAsync(User.UserId()!, request, HttpContext.ClientOrigin(), ct);

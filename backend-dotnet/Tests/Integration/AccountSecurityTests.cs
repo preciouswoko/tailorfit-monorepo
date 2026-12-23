@@ -81,6 +81,19 @@ public partial class AccountSecurityTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task A_new_device_is_refused_when_the_code_cannot_be_emailed()
+    {
+        var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);
+        api.Emails.FailFor(email);
+
+        var refused = await LoginAsync(email, NewPhone);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        // The device they already use still works.
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(email, PhoneDevice)).StatusCode);
+    }
+
+    [Fact]
     public async Task Five_wrong_codes_end_the_challenge()
     {
         var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);

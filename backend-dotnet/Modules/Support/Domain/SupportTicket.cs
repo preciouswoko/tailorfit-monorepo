@@ -61,8 +61,6 @@ public sealed class SupportTicket
             return new(TicketRefusalKind.Invalid, "Reopen reason is too long (max 1000 characters).");
 
         var historyParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(Description))
-            historyParts.Add(Description.Trim());
         if (!string.IsNullOrWhiteSpace(ResolutionNote))
         {
             var resolvedStamp = (ResolvedAtUtc ?? now).ToString("yyyy-MM-dd HH:mm 'UTC'");
@@ -71,15 +69,24 @@ public sealed class SupportTicket
         var reopenedStamp = now.ToString("yyyy-MM-dd HH:mm 'UTC'");
         historyParts.Add($"[Reopened {reopenedStamp}] {trimmedReason}");
 
-        var combined = string.Join("\n\n", historyParts);
-        Description = combined.Length <= MaxDescriptionLength
-            ? combined
-            : combined[^MaxDescriptionLength..];
+        Description = AppendHistory(Description.Trim(), string.Join("\n\n", historyParts));
         Status = TicketStatus.Open;
         ResolutionNote = null;
         ResolvedAtUtc = null;
         ResolvedByUserId = null;
         return null;
+    }
+
+    /// <summary>Adds the newest history. When it doesn't fit, the start (the original complaint) is kept and later text is cut.</summary>
+    private static string AppendHistory(string description, string newest)
+    {
+        const string separator = "\n\n";
+        const string shortened = "\n[older history shortened]";
+        if (description.Length + separator.Length + newest.Length <= MaxDescriptionLength)
+            return description + separator + newest;
+
+        var room = Math.Max(0, MaxDescriptionLength - newest.Length - separator.Length - shortened.Length);
+        return description[..Math.Min(room, description.Length)] + shortened + separator + newest;
     }
 }
 

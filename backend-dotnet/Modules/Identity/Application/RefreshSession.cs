@@ -40,7 +40,7 @@ public sealed class RefreshSession(
         if (user.IsSuspended)
         {
             await RevokeFamilyAsync(current.FamilyId, now, ct);
-            return Error.Forbidden("This account has been deactivated. Contact a TailorFit Super Admin.");
+            return Error.Forbidden(Messages.Deactivated);
         }
 
         if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
