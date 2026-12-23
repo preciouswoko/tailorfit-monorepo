@@ -60,6 +60,7 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
   Uint8List? _pendingReviewBytes;
   CapturedScanPhoto? _acceptedFront;
   CapturedScanPhoto? _acceptedSide;
+  bool _returnedResult = false;
 
   @override
   void initState() {
@@ -294,6 +295,10 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
     final photo = _pendingReview;
     if (photo == null) return;
 
+    // Clear pending reference immediately so dispose() never deletes the accepted photo.
+    _pendingReview = null;
+    _pendingReviewBytes = null;
+
     if (photo.pose == ScanPhotoPose.front) {
       await _acceptedFront?.deleteFromDevice();
       _acceptedFront = photo;
@@ -306,15 +311,15 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
     final hasSide = _acceptedSide != null || widget.hasSideAlready;
 
     if (hasFront && !hasSide && photo.pose == ScanPhotoPose.front) {
+      if (!mounted) return;
       setState(() {
-        _pendingReview = null;
-        _pendingReviewBytes = null;
         _pose = ScanPhotoPose.side;
       });
       return;
     }
 
     if (!mounted) return;
+    _returnedResult = true;
     Navigator.of(context).pop(
       GuidedCameraStudioResult(
         frontPhoto: _acceptedFront,
@@ -324,9 +329,13 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
   }
 
   Future<void> _closeStudio() async {
-    await _pendingReview?.deleteFromDevice();
+    final pending = _pendingReview;
+    _pendingReview = null;
+    _pendingReviewBytes = null;
+    await pending?.deleteFromDevice();
     if (!mounted) return;
     if (_acceptedFront != null || _acceptedSide != null) {
+      _returnedResult = true;
       Navigator.of(context).pop(
         GuidedCameraStudioResult(
           frontPhoto: _acceptedFront,
@@ -340,7 +349,16 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
 
   @override
   void dispose() {
-    unawaited(_pendingReview?.deleteFromDevice());
+    final pending = _pendingReview;
+    if (pending != null &&
+        !identical(pending, _acceptedFront) &&
+        !identical(pending, _acceptedSide)) {
+      unawaited(pending.deleteFromDevice());
+    }
+    if (!_returnedResult) {
+      unawaited(_acceptedFront?.deleteFromDevice());
+      unawaited(_acceptedSide?.deleteFromDevice());
+    }
     _controller?.dispose();
     super.dispose();
   }

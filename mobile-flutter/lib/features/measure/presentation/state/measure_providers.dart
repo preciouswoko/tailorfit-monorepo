@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/observability/client_error_reporter.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../data/datasources/measurement_remote_datasource.dart';
 import '../../data/repositories/measurement_repository_impl.dart';
 import '../../data/repositories/measurement_scan_history_repository.dart';
@@ -204,6 +206,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   final ScanRepository _scanRepo;
   final Duration _pollInterval;
   final int _maxPollAttempts;
+  final ClientErrorReporter? _errorReporter;
+  final String? _userEmail;
 
   CapturedScanPhoto? _frontPhoto;
   CapturedScanPhoto? _sidePhoto;
@@ -213,9 +217,13 @@ class QuickScanController extends StateNotifier<QuickScanState> {
     required ScanRepository scanRepository,
     required Duration pollInterval,
     required int maxPollAttempts,
+    ClientErrorReporter? errorReporter,
+    String? userEmail,
   })  : _scanRepo = scanRepository,
         _pollInterval = pollInterval,
         _maxPollAttempts = maxPollAttempts,
+        _errorReporter = errorReporter,
+        _userEmail = userEmail,
         super(const QuickScanState()) {
     checkConsent();
   }
@@ -308,6 +316,15 @@ class QuickScanController extends StateNotifier<QuickScanState> {
   }
 
   Future<void> setCapturedPhoto(CapturedScanPhoto photo) async {
+    if (photo.isDeleted) {
+      _errorReporter?.report(
+        route: '/customer/measure/scan',
+        errorType: 'CapturedPhotoDeleted',
+        message: 'Captured ${photo.pose.name} photo was cleared before upload.',
+        userEmail: _userEmail,
+      );
+      return;
+    }
     Uint8List? previewBytes;
     try {
       previewBytes = Uint8List.fromList(await photo.readBytes());
@@ -440,6 +457,13 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         error: failure,
       );
     } on AppFailure catch (failure) {
+      _errorReporter?.report(
+        route: '/customer/measure/scan',
+        errorType: failure.errorCode,
+        message: failure.message,
+        statusCode: failure.statusCode,
+        userEmail: _userEmail,
+      );
       await front.deleteFromDevice();
       await side.deleteFromDevice();
       _frontPhoto = null;
@@ -453,7 +477,13 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         clearSidePreview: true,
         error: failure,
       );
-    } catch (_) {
+    } catch (e) {
+      _errorReporter?.report(
+        route: '/customer/measure/scan',
+        errorType: 'QuickScanUnexpectedError',
+        message: e.toString(),
+        userEmail: _userEmail,
+      );
       await front.deleteFromDevice();
       await side.deleteFromDevice();
       _frontPhoto = null;
@@ -567,10 +597,13 @@ class QuickScanController extends StateNotifier<QuickScanState> {
 final quickScanControllerProvider =
     StateNotifierProvider.autoDispose<QuickScanController, QuickScanState>(
   (ref) {
+    final userEmail = ref.watch(authControllerProvider).session?.email;
     return QuickScanController(
       scanRepository: ref.watch(scanRepositoryProvider),
       pollInterval: ref.watch(scanPollIntervalProvider),
       maxPollAttempts: ref.watch(scanMaxPollAttemptsProvider),
+      errorReporter: ref.watch(clientErrorReporterProvider),
+      userEmail: userEmail,
     );
   },
 );
