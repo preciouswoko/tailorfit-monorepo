@@ -267,6 +267,8 @@ public sealed class CustomerKycAndConfirmationsTests
 
     private sealed class RecordingNotifications : INotificationPublisher
     {
+        public Task NotifyRoleAsync(string targetRole, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) =>
+            Task.CompletedTask;
         public Task NotifyRoleAsync(string targetRole, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>
             Task.CompletedTask;
         public Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>

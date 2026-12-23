@@ -13,9 +13,16 @@ public sealed class NotificationPublisher(
     IPushChannel push,
     IEmailChannel email) : INotificationPublisher
 {
-    public async Task NotifyRoleAsync(string targetRole, string title, string body, bool sendEmail = false, CancellationToken ct = default)
+    public Task NotifyRoleAsync(string targetRole, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>
+        SendToRoleAsync(NotificationRecord.ForRole(targetRole, title, body), sendEmail, ct);
+
+    public Task NotifyRoleAsync(
+        string targetRole, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) =>
+        SendToRoleAsync(NotificationRecord.ForRole(targetRole, title, body, Checked(link.OrderId), Checked(link.TripId)), sendEmail, ct);
+
+    private async Task SendToRoleAsync(NotificationRecord record, bool sendEmail, CancellationToken ct)
     {
-        var record = NotificationRecord.ForRole(targetRole, title, body);
+        var (targetRole, title, body) = (record.TargetRole, record.Title, record.Body);
         await notifications.AddAsync(record, ct);
 
         if (sendEmail && email.IsConfigured)
@@ -27,7 +34,7 @@ public sealed class NotificationPublisher(
         await realtime.SendToRoleAsync(targetRole, ToPayload(record), ct);
 
         if (push.IsConfigured)
-            await push.SendToRoleTopicAsync(targetRole, title, body, ct);
+            await push.SendToRoleTopicAsync(targetRole, title, body, PushData(record), ct);
     }
 
     public Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>

@@ -1155,6 +1155,33 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("PasswordResetTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Identity.Domain.PasswordThrottle", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("BlockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("LastAttemptAtUtc");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PasswordThrottles", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<string>("Id")
@@ -4417,6 +4444,14 @@ namespace TailorFit.Api.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Identity.Domain.PasswordThrottle", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Identity.Domain.RefreshToken", b =>

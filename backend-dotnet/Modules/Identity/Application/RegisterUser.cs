@@ -73,4 +73,10 @@ internal static class Messages
     public const string Deactivated = "This account has been deactivated. Contact a TailorFit Super Admin.";
     public const string CodeNotSent = "We couldn't email your sign-in code. Please try again in a few minutes.";
     public const string InvalidResetLink = "This reset link is invalid or has expired. Request a new one.";
+
+    public static string TooManyWrongPasswords(TimeSpan wait)
+    {
+        var minutes = (int)Math.Ceiling(wait.TotalMinutes);
+        return $"Too many wrong passwords. Wait {minutes} {(minutes == 1 ? "minute" : "minutes")} and try again, or reset your password.";
+    }
 }

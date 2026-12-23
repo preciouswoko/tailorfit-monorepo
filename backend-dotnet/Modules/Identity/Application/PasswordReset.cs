@@ -55,6 +55,7 @@ public sealed class ResetPassword(
     IRefreshTokenRepository refreshTokens,
     IUserRepository users,
     IPasswordHasher hasher,
+    PasswordAttempts attempts,
     TimeProvider clock)
 {
     public async Task<Result<bool>> HandleAsync(PasswordResetConfirmRequest request, CancellationToken ct = default)
@@ -81,6 +82,7 @@ public sealed class ResetPassword(
             return Error.Validation(Messages.InvalidResetLink);
 
         await refreshTokens.RevokeAllForUserAsync(user.Id, now, ct);
+        await attempts.ClearAsync(user.Id, ct);
         return true;
     }
 }

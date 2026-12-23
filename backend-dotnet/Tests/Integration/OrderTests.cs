@@ -104,7 +104,7 @@ public class OrderTests(TailorFitApiFactory api)
         Assert.Equal(["Cancelled", "Completed", "Paid", "Rework"], (await TimelineAsync(admin, orderId)).NextActions.OrderBy(a => a));
         Assert.Equal(reason, disputed.Events[^1].Reason);
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Order disputed" && n.Body.Contains(reason));
-        Assert.Contains(await InboxAsync(admin), n => n.Body.Contains(orderId) && n.Body.Contains(reason));
+        Assert.Contains(await InboxAsync(admin), n => n.OrderId == orderId && n.Body.Contains(orderId) && n.Body.Contains(reason));
 
         var resumed = await MoveAsync(admin, orderId, new("Paid", "Tailor answered", null));
         Assert.Equal("Paid", resumed.Status);

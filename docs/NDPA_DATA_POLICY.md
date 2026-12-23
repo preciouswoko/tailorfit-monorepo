@@ -26,6 +26,7 @@ TailorFit records sign-in activity to protect accounts (T08a). It is personal da
 
 - **What:** for sign-up, sign-in (successful and failed), new devices, removed devices, sign-out-everywhere, dormancy and KYC submission: time, IP address, country from IP geolocation (only when a trusted edge header such as `CF-IPCountry` is configured), the device's own location when the user allows the app to share it (rounded to 4 decimal places, about 11 m), and a device label from the User-Agent.
 - **Devices:** a list of devices that signed in (app install id or a User-Agent hash, label, first and last seen, last IP and country). Users can see and remove their devices.
+- **Wrong-password counts (T41c):** how many wrong passwords in a row were tried for an account, when the last one was and until when the next must wait. For an email or phone without an account only its SHA-256 hash is kept. Deleted when the right password is used, on a password reset, or by the daily sweep a day after the last try.
 - **Sign-in codes:** only a hash of each 6-digit code is stored. Codes expire after 10 minutes and the records are deleted a day later.
 - **Who sees it:** the account owner (their own devices and history) and admins. Nothing is shared with other users.
 - **Retention:** security events are deleted 12 months after they happen, by the daily account-security sweep. Devices and events are deleted with the account.
@@ -67,6 +68,7 @@ A customer can turn on a link that lets anyone see their wishlist and pay for an
 | Fabric photos and concepts on orders and custom requests | R2 `design-ideas/` | Until the account is deleted | Erased with the account |
 | Security events (sign-ins, IP, country, device location) | `SecurityEvents` | 12 months | Daily account-security sweep |
 | Sign-in codes | `LoginChallenges` | 1 day after expiry | Daily account-security sweep |
+| Wrong-password counts | `PasswordThrottles` | Until the right password, or 1 day after the last try | Daily account-security sweep |
 | Error logs (error text with personal data masked, plus the email of the person affected) | `SystemErrorLogs` | 30 days (`ERROR_LOG_RETENTION_DAYS`) | `ErrorLogRetentionSweep` daily; a user's entries are erased with their account |
 | Known devices | `KnownDevices` | While the account is open | Removed by the user; deleted with the account |
 | Rider live location | Redis GEO set | Only while the rider is online | Removed when the rider goes offline or the presence sweep takes them offline; no history is stored |

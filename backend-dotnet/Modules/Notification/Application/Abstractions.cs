@@ -36,7 +36,8 @@ public interface IRealtimeChannel
 public interface IPushChannel
 {
     bool IsConfigured { get; }
-    Task SendToRoleTopicAsync(string targetRole, string title, string body, CancellationToken ct = default);
+    Task SendToRoleTopicAsync(
+        string targetRole, string title, string body, IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default);
     Task SendToDeviceAsync(
         string userId, string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data = null,
         CancellationToken ct = default);

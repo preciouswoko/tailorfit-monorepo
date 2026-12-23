@@ -38,7 +38,6 @@ try:
 
     class ScanDispatchRequest(BaseModel):
         scan_id: str
-        user_id: str
         height_cm: float = Field(..., ge=60, le=250)
         front_image_url: str
         side_image_url: str
@@ -50,7 +49,6 @@ except ImportError:  # Allows running stdlib unit tests without pydantic install
     @dataclass
     class ScanDispatchRequest:
         scan_id: str
-        user_id: str
         height_cm: float
         front_image_url: str
         side_image_url: str
@@ -244,7 +242,6 @@ def build_estimate_payload(
 
     return {
         "scanId": req.scan_id,
-        "userId": req.user_id,
         "status": "Completed",
         "isEstimate": True,
         "method": used_method,
@@ -262,7 +259,6 @@ def build_failure_payload(
 ) -> dict:
     return {
         "scanId": req.scan_id,
-        "userId": req.user_id,
         "status": "Failed",
         "isEstimate": True,
         "method": method,

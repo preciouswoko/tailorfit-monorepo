@@ -40,7 +40,6 @@ class TestScanLogging(unittest.TestCase):
 
         req = worker.ScanDispatchRequest(
             scan_id="SCN-LOG-01",
-            user_id="usr-123",
             height_cm=174.5,
             front_image_url=front_url,
             side_image_url=side_url,
@@ -112,7 +111,6 @@ class TestScanLogging(unittest.TestCase):
         logger, handler = self._make_logger()
         req = worker.ScanDispatchRequest(
             scan_id="SCN-LOG-02",
-            user_id="usr-456",
             height_cm=168.0,
             front_image_url="https://r2.tailorfit.ng/uploads/u2/f.jpg?X-Amz-Signature=leakme123",
             side_image_url="https://r2.tailorfit.ng/uploads/u2/s.jpg?X-Amz-Signature=leakme456",

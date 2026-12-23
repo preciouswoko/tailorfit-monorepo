@@ -106,7 +106,6 @@ public class ScanWebhookTests(TailorFitApiFactory api)
     private static string Payload(string scanId) => JsonSerializer.Serialize(new
     {
         scanId,
-        userId = "ignored",
         status = "Completed",
         isEstimate = true,
         method = "height-ratio",

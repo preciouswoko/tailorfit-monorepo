@@ -123,7 +123,8 @@ public sealed class OpenTicket(ITicketRepository tickets, INotificationPublisher
         tickets.Add(ticket);
         await tickets.SaveChangesAsync(ct);
 
-        await notifications.NotifyRoleAsync("Admin", $"New {userRole} Ticket ({ticket.Id})", subject, ct: ct);
+        await notifications.NotifyRoleAsync("Admin", $"New {userRole} Ticket ({ticket.Id})", subject,
+            link: new NotificationLink(ticket.OrderId), ct: ct);
         return ticket.ToResponse();
     }
 }
@@ -176,7 +177,8 @@ public sealed class ReopenTicket(
             await audit.RecordAsync(
                 userId, AuditActions.SupportTicketReopened, AuditSubjectTypes.SupportTicket, ticket.Id, request.Reason?.Trim(), ct);
         await notifications.NotifyRoleAsync(
-            "Admin", $"Support Ticket Reopened ({ticket.Id})", request.Reason?.Trim() ?? ticket.Subject, ct: ct);
+            "Admin", $"Support Ticket Reopened ({ticket.Id})", request.Reason?.Trim() ?? ticket.Subject,
+            link: new NotificationLink(ticket.OrderId), ct: ct);
         return ticket.ToResponse();
     }
 }
@@ -191,7 +193,8 @@ public sealed class SupportDesk(ITicketRepository tickets, INotificationPublishe
             userId, role, orderId, Cut(subject.Trim(), SupportTicket.MaxSubjectLength), Cut(description.Trim(), SupportTicket.MaxDescriptionLength));
         tickets.Add(ticket);
         await tickets.SaveChangesAsync(ct);
-        await notifications.NotifyRoleAsync("Admin", $"New {role} Ticket ({ticket.Id})", ticket.Subject, ct: ct);
+        await notifications.NotifyRoleAsync("Admin", $"New {role} Ticket ({ticket.Id})", ticket.Subject,
+            link: new NotificationLink(ticket.OrderId), ct: ct);
         return ticket.Id;
     }
 

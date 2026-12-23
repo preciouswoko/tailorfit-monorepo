@@ -126,7 +126,8 @@ public sealed class LateOrderSweep(
             $"Sorry, \"{order.Title}\" wasn't ready by {order.CompletionDate:d MMM yyyy}. You can keep waiting, or cancel in the app and get a full refund.",
             link: link, ct: ct);
         await notifications.NotifyRoleAsync("Admin", "Order late",
-            $"Order {order.Id} ({order.Title}) missed its completion date of {order.CompletionDate:d MMM yyyy}.", ct: ct);
+            $"Order {order.Id} ({order.Title}) missed its completion date of {order.CompletionDate:d MMM yyyy}.",
+            link: new NotificationLink(order.Id), ct: ct);
         return true;
     }
 }
@@ -172,7 +173,8 @@ public sealed class FileItemClaim(OrderStateMachine machine, IOrderRepository or
         else
         {
             await notifications.NotifyRoleAsync("Admin", "Claim on a disputed order",
-                $"The {role.ToLowerInvariant()} reported the {what} on order {order.Id}, which is already on hold (ticket {ticketId}).", ct: ct);
+                $"The {role.ToLowerInvariant()} reported the {what} on order {order.Id}, which is already on hold (ticket {ticketId}).",
+                link: new NotificationLink(order.Id), ct: ct);
         }
         return new ClaimResponse(ticketId, order.Id, status);
     }

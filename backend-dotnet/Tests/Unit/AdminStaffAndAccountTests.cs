@@ -92,7 +92,7 @@ public class AdminStaffAndAccountTests
         admin.RequirePasswordChange();
         await users.AddAsync(admin);
 
-        var useCase = new ChangePassword(users, tokens, hasher, sessions, new NeverBlacklisted(), clock);
+        var useCase = new ChangePassword(users, tokens, hasher, Unthrottled(clock), sessions, new NeverBlacklisted(), clock);
 
         var badCurrent = await useCase.HandleAsync(
             admin.Id,
@@ -126,7 +126,7 @@ public class AdminStaffAndAccountTests
         admin.Suspend(Now);
         await users.AddAsync(admin);
 
-        var result = await new ChangePassword(users, tokens, hasher, sessions, new NeverBlacklisted(), clock).HandleAsync(
+        var result = await new ChangePassword(users, tokens, hasher, Unthrottled(clock), sessions, new NeverBlacklisted(), clock).HandleAsync(
             admin.Id,
             new ChangePasswordRequest("TempPass123!", "BrandNewPass123!"),
             new ClientOrigin(null, null, "dev-1", null, null));
@@ -177,7 +177,7 @@ public class AdminStaffAndAccountTests
         var create = new CreateAdminStaff(users, hasher, audit);
         var update = new UpdateAdminStaff(users, tokens, audit, clock);
         var suspend = new SetAdminStaffSuspension(users, tokens, audit, clock);
-        var resetPw = new ResetAdminStaffPassword(users, tokens, hasher, audit, clock);
+        var resetPw = new ResetAdminStaffPassword(users, tokens, hasher, Unthrottled(clock), audit, clock);
 
         // Cannot demote or suspend the last active Super Admin
         var demoteSelf = await update.HandleAsync(founder.Id, founder.Id, new UpdateAdminStaffRequest(null, null, null, null, ["support"]));
@@ -295,6 +295,23 @@ public class AdminStaffAndAccountTests
             Task.FromResult<IReadOnlyList<User>>(_items.Where(u => u.Role == role && !u.IsDeleted).ToList());
         public Task AddAsync(User user, CancellationToken ct = default) { _items.Add(user); return Task.CompletedTask; }
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private static PasswordAttempts Unthrottled(TimeProvider clock) => new(new NoThrottles(), new NoDevices(), clock);
+
+    private sealed class NoThrottles : IPasswordThrottleRepository
+    {
+        public Task<TimeSpan?> TryCountAsync(string key, string? userId, DateTimeOffset now, CancellationToken ct = default) => Task.FromResult<TimeSpan?>(null);
+        public Task DeleteAsync(string key, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DeleteForUserAsync(string userId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default) => Task.FromResult(0);
+    }
+
+    private sealed class NoDevices : IKnownDeviceRepository
+    {
+        public Task<IReadOnlyList<KnownDevice>> ListForUserAsync(string userId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<KnownDevice>>([]);
+        public Task<KnownDevice?> FindAsync(string userId, string deviceId, CancellationToken ct = default) => Task.FromResult<KnownDevice?>(null);
+        public void Add(KnownDevice device) { }
     }
 
     private sealed class InMemoryRefreshTokens : IRefreshTokenRepository

@@ -73,7 +73,7 @@ public class FamilyMeasurementTests
             scans, new StubQuotaRepo(), sets, new AlwaysValidVerifier(), new RecordingNotifications(), new FixedClock(Now));
 
         var body1 = JsonSerializer.Serialize(new ScanCompleteWebhook(
-            scanForSpouse.Id, "USR-1", ScanStatus.Completed, true, "ml", null,
+            scanForSpouse.Id, ScanStatus.Completed, true, "ml", null,
             new BodyMeasurements(93, 73, 98, 40, 58, 34, 76), null));
         var res1 = await complete.HandleAsync(scanForSpouse.Id, body1, "1", "sig");
         Assert.True(res1.IsSuccess, res1.Error?.Message);
@@ -85,7 +85,7 @@ public class FamilyMeasurementTests
         Assert.Equal(93, spouseSet.Current.Values.ChestCm);
 
         var body2 = JsonSerializer.Serialize(new ScanCompleteWebhook(
-            scanForChild.Id, "USR-1", ScanStatus.Completed, true, "ml", null,
+            scanForChild.Id, ScanStatus.Completed, true, "ml", null,
             new BodyMeasurements(60, 54, 62, 28, 38, 26, 48), null));
         var res2 = await complete.HandleAsync(scanForChild.Id, body2, "1", "sig");
         Assert.True(res2.IsSuccess, res2.Error?.Message);
@@ -186,6 +186,8 @@ public class FamilyMeasurementTests
 
     private sealed class RecordingNotifications : INotificationPublisher
     {
+        public Task NotifyRoleAsync(string targetRole, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) =>
+            Task.CompletedTask;
         public Task NotifyRoleAsync(string targetRole, string title, string body, bool sendEmail = false, CancellationToken ct = default) => Task.CompletedTask;
         public Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default) => Task.CompletedTask;
         public Task NotifyUserAsync(string userId, string role, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) => Task.CompletedTask;

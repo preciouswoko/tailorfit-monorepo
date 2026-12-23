@@ -17,8 +17,8 @@ public sealed class NotificationRecord
     /// <summary>The rider trip this notification is about (job offers and trips); null otherwise.</summary>
     public string? TripId { get; private set; }
 
-    public static NotificationRecord ForRole(string targetRole, string title, string body) =>
-        new() { TargetRole = targetRole, Title = title, Body = body };
+    public static NotificationRecord ForRole(string targetRole, string title, string body, string? orderId = null, string? tripId = null) =>
+        new() { TargetRole = targetRole, Title = title, Body = body, OrderId = Blank(orderId), TripId = Blank(tripId) };
 
     public static NotificationRecord ForUser(string userId, string role, string title, string body, string? orderId = null, string? tripId = null) =>
         new() { UserId = userId, TargetRole = role, Title = title, Body = body, OrderId = Blank(orderId), TripId = Blank(tripId) };

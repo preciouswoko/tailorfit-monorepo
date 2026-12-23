@@ -331,13 +331,15 @@ public class ObservabilityTests
     }
 
     [Fact]
-    public async Task Modal_scan_client_propagates_w3c_traceparent_header()
+    public async Task Modal_scan_client_propagates_w3c_traceparent_header_and_never_sends_the_user_id()
     {
         string? capturedTraceparent = null;
+        string? capturedBody = null;
         var handler = new CapturingHttpHandler(req =>
         {
             if (req.Headers.TryGetValues("traceparent", out var values))
                 capturedTraceparent = values.FirstOrDefault();
+            capturedBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.Accepted);
         });
         var config = new ConfigurationBuilder()
@@ -358,10 +360,12 @@ public class ObservabilityTests
         using var activity = new Activity("DispatchScan").SetIdFormat(ActivityIdFormat.W3C).Start();
 
         var errorStatus = await client.DispatchAsync(
-            new ScanWorkRequest("SCN-1", "usr-1", 172, null, "https://r2.test/f.jpg", "https://r2.test/s.jpg"));
+            new ScanWorkRequest("SCN-1", 172, null, "https://r2.test/f.jpg", "https://r2.test/s.jpg"));
 
         Assert.Null(errorStatus);
         Assert.Equal(activity.Id, capturedTraceparent);
+        Assert.Contains("\"scan_id\":\"SCN-1\"", capturedBody);
+        Assert.DoesNotContain("user", capturedBody, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class CapturingSink : ILogEventSink
@@ -434,6 +438,8 @@ public class ObservabilityTests
 
     private sealed class NoopNotificationPublisher : INotificationPublisher
     {
+        public Task NotifyRoleAsync(string targetRole, string title, string body, NotificationLink link, bool sendEmail = false, CancellationToken ct = default) =>
+            Task.CompletedTask;
         public Task NotifyRoleAsync(string targetRole, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>
             Task.CompletedTask;
         public Task NotifyUserAsync(string userId, string role, string title, string body, bool sendEmail = false, CancellationToken ct = default) =>

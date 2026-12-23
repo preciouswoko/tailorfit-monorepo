@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.39.0
+  version: 1.40.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -21,6 +21,11 @@ info:
     PasswordChangeRequired body, except /api/auth/*, GET /api/users/me and POST /api/users/me/password. The realtime hub
     answers 401.
     A throttled call gets 429 with Retry-After: 60.
+    Wrong passwords (T41c): after 5 wrong passwords in a row for one account, the next try must wait 30 seconds, then
+    twice as long each time, up to 15 minutes, whichever address it comes from. Until then sign-in, changing the
+    password and asking for account deletion return 429 with the seconds left in Retry-After, even for the right
+    password. The right password, a password reset or 24 quiet hours start the count again. A device id the account
+    already uses is counted on its own, and an email or phone without an account is slowed the same way.
 servers:
   - url: https://api.tailorfit.app
     description: Production VM (Caddy HTTPS)
@@ -858,10 +863,9 @@ components:
           description: Up to 3 plain sentences naming the measurements that disagree most. Empty unless retakeRecommended.
     ScanCompleteWebhook:
       type: object
-      required: [scanId, userId, status, isEstimate]
+      required: [scanId, status, isEstimate]
       properties:
         scanId: { type: string }
-        userId: { type: string }
         status: { type: string, enum: [Completed, Failed] }
         isEstimate: { type: boolean }
         method: { type: string }
@@ -902,8 +906,8 @@ components:
         body: { type: string }
         read: { type: boolean, description: Read state of this notification for the authenticated user. }
         createdAtUtc: { type: string, format: date-time }
-        orderId: { type: string, nullable: true, description: 'The order this notification is about, so the app can open it (order moves, new orders, rider jobs and trips, handovers). Null for broadcasts and account notices.' }
-        tripId: { type: string, nullable: true, description: 'The rider trip it is about: set on "New delivery job" and "New trip assigned" for the rider, and on "Your rider is confirmed" and "Rider on the way". The same orderId and tripId come in the SignalR notification payload and in the FCM data payload (with notificationId).' }
+        orderId: { type: string, nullable: true, description: 'The order this notification is about, so the app can open it (order moves, new orders, rider jobs and trips, handovers, and admin alerts about an order, payment, payout, refund or ticket). Null for broadcasts and account notices.' }
+        tripId: { type: string, nullable: true, description: 'The rider trip it is about: set on "New delivery job" and "New trip assigned" for the rider, on "Your rider is confirmed" and "Rider on the way", and on admin alerts about a trip. The same orderId and tripId come in the SignalR notification payload and in the FCM data payload (with notificationId).' }
     NotificationsMarkedRead:
       type: object
       required: [marked]
@@ -3436,7 +3440,7 @@ paths:
               schema: { $ref: '#/components/schemas/LoginChallenge' }
         '401': { description: Invalid credentials }
         '403': { description: 'The account''s email, phone or device is blacklisted' }
-        '429': { description: Too many sign-in attempts from this address }
+        '429': { description: 'Too many sign-in attempts from this address, or too many wrong passwords for this account (Retry-After says how long to wait)' }
         '503': { description: 'The sign-in needs a code but it could not be emailed, so nobody was signed in. Try again.' }
   /api/auth/login/verify:
     post:
@@ -3637,7 +3641,7 @@ paths:
         '400': { description: Current password is incorrect or new password fails validation }
         '401': { description: Missing or invalid bearer token }
         '403': { description: The account is suspended or blacklisted }
-        '429': { description: Too many attempts from this address }
+        '429': { description: 'Too many attempts from this address, or too many wrong passwords (Retry-After says how long to wait)' }
   /api/users/me/consents:
     post:
       summary: Record consent to a purpose under the current policy version (NDPA)
@@ -3702,7 +3706,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin accounts are not deleted from the app }
         '409': { description: Something must be finished first; the message lists what }
-        '429': { description: 'Too many attempts from this address (Retry-After: 60)' }
+        '429': { description: 'Too many attempts from this address, or too many wrong passwords (Retry-After says how long to wait)' }
     delete:
       summary: Cancel a scheduled deletion (T41b)
       security: [{ BearerAuth: [] }]
@@ -3723,7 +3727,7 @@ paths:
         '200': { description: Token saved }
   /api/scans:
     post:
-      summary: Create a scan job and return real R2 pre-signed PUT upload URLs
+      summary: Create a scan job and return real R2 pre-signed PUT upload URLs. Customers only.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -3738,6 +3742,7 @@ paths:
               schema: { $ref: '#/components/schemas/CreateScanResponse' }
         '400': { description: Height out of range }
         '401': { description: Missing or invalid bearer token }
+        '403': { description: The caller isn't a Customer }
         '402': { description: 'The free scans for this month are used up (see GET /api/scans/me/quota). Upgrade to Premium or wait for resetsAtUtc.' }
         '428': { description: 'Consent to BodyScanProcessing under the current policy version is required first (POST /api/users/me/consents)' }
         '503': { description: Photo storage is not configured }
@@ -3793,12 +3798,13 @@ paths:
         '404': { description: Scan not found for this user }
   /api/scans/{scanId}/dispatch:
     post:
-      summary: Trigger the Modal body-scan worker after R2 upload completes
+      summary: Trigger the Modal body-scan worker after R2 upload completes. Customers only.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: scanId, in: path, required: true, schema: { type: string } }
       responses:
         '202': { description: Dispatched to worker }
+        '403': { description: The caller isn't a Customer }
   /api/scans/{scanId}/complete:
     post:
       summary: Fail-closed HMAC-signed webhook with 5-minute replay window
