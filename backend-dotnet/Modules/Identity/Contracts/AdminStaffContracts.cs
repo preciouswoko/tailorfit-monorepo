@@ -38,3 +38,9 @@ public sealed record UpdateAdminStaffRequest(
     IReadOnlyList<string>? Permissions);
 
 public sealed record ResetAdminStaffPasswordRequest(string TemporaryPassword);
+
+/// <summary>403 body while an admin still uses a temporary password.</summary>
+public sealed record PasswordChangeRequiredResponse(string Error, string Code)
+{
+    public const string ErrorCode = "password_change_required";
+}

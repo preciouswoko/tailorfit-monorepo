@@ -103,7 +103,11 @@ public static class IdentityModule
         services.AddScoped<GetAdminUser>();
         services.AddScoped<LegalDocumentSeeder>();
         services.AddScoped<TermsGateFilter>();
-        services.Configure<MvcOptions>(options => options.Filters.AddService<TermsGateFilter>());
+        services.Configure<MvcOptions>(options =>
+        {
+            options.Filters.Add(new TemporaryPasswordFilter());
+            options.Filters.AddService<TermsGateFilter>();
+        });
 
         // Account security (T08a): devices, geo-tagged events, sign-in codes, alerts and dormancy.
         services.AddHttpContextAccessor();
