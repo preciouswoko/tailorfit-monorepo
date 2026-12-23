@@ -166,7 +166,7 @@ public static class OrderNotices
         var (title, body) = change.ToStatus switch
         {
             OrderStatus.Accepted => ("Order accepted", $"Good news! Your tailor accepted {name}. You can pay now to get it started."),
-            OrderStatus.Paid => ("Payment received", $"Thank you! We've received your payment for {name} and are holding it safely until you have your garment."),
+            OrderStatus.Paid => ("Payment received", $"Thank you! We've received the payment for {name} and are holding it safely until you have your garment."),
             OrderStatus.MaterialPickup => ("Material pickup", $"A rider is on the way to collect your fabric for {name}."),
             OrderStatus.MaterialReceived => ("Material received", $"Your fabric for {name} has arrived safely with the tailor."),
             OrderStatus.TimelineIssued => ("Completion date set", $"Your tailor plans to have {name} ready by {order.CompletionDate:d MMM yyyy}."),
@@ -231,6 +231,20 @@ public sealed class ConfirmReceipt(OrderStateMachine machine)
 {
     public Task<Result<OrderTimelineResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default) =>
         machine.MoveAsync(orderId, nameof(OrderStatus.Completed), OrderActor.Customer, customerUserId, null, null, ct);
+}
+
+/// <summary>The customer's orders for given designs, for modules that show a design's order beside it.</summary>
+public sealed class CustomerDesignOrders(IOrderQueries queries) : ICustomerDesignOrders
+{
+    public async Task<IReadOnlyList<CustomerDesignOrder>> ListAsync(
+        string customerUserId, IReadOnlyCollection<string> designIds, CancellationToken ct = default) =>
+        designIds.Count == 0
+            ? []
+            : (await queries.ListForDesignsAsync(customerUserId, designIds, ct))
+                .Select(o => new CustomerDesignOrder(
+                    o.Id, o.DesignId!, o.Title, o.Status.ToString(), OrderStatuses.IsFunded(o.Status) || o.Status is OrderStatus.Disputed or OrderStatus.Completed,
+                    o.Charges?.TotalMinor ?? 0, o.Currency, o.PlacedAtUtc))
+                .ToList();
 }
 
 /// <summary>The platform's own moves, for payments, dispatch and timers.</summary>

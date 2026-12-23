@@ -49,7 +49,7 @@ public sealed class FakePaystack
 
     public static byte[] Event(string type, object data) => JsonSerializer.SerializeToUtf8Bytes(new { @event = type, data });
 
-    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status, string? Plan = null, string? Metadata = null);
+    public sealed record Transaction(string Reference, string Email, long AmountMinor, string Currency, string Status, string? Plan = null, string? Metadata = null, string? PaidAt = null);
 
     // Premium (T25): plans, customers by email, and subscriptions made when a plan charge succeeds.
     private readonly ConcurrentDictionary<string, (long AmountMinor, string Currency)> _plans = new();
@@ -108,10 +108,10 @@ public sealed class FakePaystack
     public Transaction? Find(string reference) => _transactions.GetValueOrDefault(reference);
 
     /// <summary>What Paystack will report for this reference from now on.</summary>
-    public void Complete(string reference, string status = "success", long? amountMinor = null, string? currency = null)
+    public void Complete(string reference, string status = "success", long? amountMinor = null, string? currency = null, string? paidAt = null)
     {
         var t = _transactions[reference];
-        _transactions[reference] = t = t with { Status = status, AmountMinor = amountMinor ?? t.AmountMinor, Currency = currency ?? t.Currency };
+        _transactions[reference] = t = t with { Status = status, AmountMinor = amountMinor ?? t.AmountMinor, Currency = currency ?? t.Currency, PaidAt = paidAt ?? t.PaidAt };
         SubscribeIfPlanCharge(t);
     }
 
@@ -161,7 +161,7 @@ public sealed class FakePaystack
                     reference = t.Reference,
                     amount = t.AmountMinor,
                     currency = t.Currency,
-                    paid_at = t.Status == "success" ? (t.Plan is null ? "2026-12-05T10:00:00.000Z" : DateTimeOffset.UtcNow.ToString("O")) : null,
+                    paid_at = t.Status == "success" ? (t.Plan is null ? t.PaidAt ?? "2026-12-05T10:00:00.000Z" : DateTimeOffset.UtcNow.ToString("O")) : null,
                     plan = t.Plan,
                     metadata = t.Metadata,
                     customer = new { id = CustomerIdFor(t.Email), customer_code = CustomerCodeFor(t.Email), email = t.Email }

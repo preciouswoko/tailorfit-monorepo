@@ -1,0 +1,105 @@
+/* The public wishlist page (/w/...). Colours come from the tokens in brand.css. */
+.tf-wishlist-page {
+  min-height: 100vh;
+  background: var(--tf-ivory);
+}
+.tf-wishlist-header {
+  padding: 28px 20px;
+  background: var(--tf-header-bg);
+  text-align: center;
+}
+.tf-wishlist-header p {
+  color: var(--tf-on-header-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tf-wishlist-header h1 {
+  margin-top: 4px;
+  color: var(--tf-on-header);
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+.tf-wishlist-page main {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.tf-wishlist-page .tf-muted {
+  color: var(--tf-muted);
+}
+.tf-wishlist-items {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+}
+.tf-wishlist-item {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--tf-border);
+  border-radius: 14px;
+  background: var(--tf-card);
+}
+.tf-wishlist-item img,
+.tf-wishlist-photo-empty {
+  width: 104px;
+  height: 132px;
+  border-radius: 10px;
+  background: var(--tf-border);
+  object-fit: cover;
+}
+.tf-wishlist-item-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-content: start;
+}
+.tf-wishlist-item h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.tf-wishlist-price {
+  color: var(--tf-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.tf-wishlist-price span {
+  color: var(--tf-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.tf-wishlist-paid {
+  color: var(--tf-gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tf-wishlist-item .tf-button {
+  min-height: 44px;
+  margin-top: 4px;
+}
+.tf-wishlist-form {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 6px;
+}
+/* 16px stops iPhones zooming in when a field is tapped. */
+.tf-wishlist-form .tf-input {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+}
+@media (max-width: 480px) {
+  .tf-wishlist-item {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .tf-wishlist-item img,
+  .tf-wishlist-photo-empty {
+    width: 84px;
+    height: 108px;
+  }
+}

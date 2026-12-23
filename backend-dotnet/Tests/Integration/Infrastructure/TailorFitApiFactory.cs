@@ -34,6 +34,8 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
 
     public const string ResetLinkBase = "https://app.integration.test/reset-password";
 
+    public const string WishlistLinkBase = "https://app.integration.test/w";
+
     /// <summary>Stands in for a trusted edge header such as CF-IPCountry.</summary>
     public const string CountryHeader = "X-Test-Country";
 
@@ -60,6 +62,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);
         builder.UseSetting("SEED_DEV_DATA", "false");
         builder.UseSetting("PASSWORD_RESET_URL", ResetLinkBase);
+        builder.UseSetting("WISHLIST_SHARE_URL", WishlistLinkBase);
         builder.UseSetting("GEOIP_COUNTRY_HEADER", CountryHeader);
         // Production launches with no tax; the tests run with 7.5% Nigeria VAT so the tax paths are exercised.
         builder.UseSetting("PRICING_DEFAULT_VAT_BPS", "750");

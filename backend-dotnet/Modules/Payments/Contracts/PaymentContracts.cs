@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Application;
+
 namespace TailorFit.Modules.Payments.Contracts;
 
 /// <summary>AmountMinor is the order's tax-inclusive checkout total; TaxMinor is the tax inside it.</summary>
@@ -16,7 +18,26 @@ public record PaymentResponse(
     long TaxMinor,
     string? FailureReason,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? PaidAtUtc);
+    DateTimeOffset? PaidAtUtc,
+    string? PaidByName = null);
+
+/// <summary>A guest pays for one of <paramref name="CustomerUserId"/>'s orders and returns to <paramref name="ReturnUrl"/>.</summary>
+public record GuestPaymentRequest(string CustomerUserId, string OrderId, string? PayerName, string? PayerEmail, string ReturnUrl);
+
+/// <summary>Status is Pending, Succeeded or Failed.</summary>
+public record GuestPaymentStatus(string Reference, string OrderId, string Status, long AmountMinor, string Currency);
+
+/// <summary>
+/// Someone without an account pays for a customer's accepted order, at the order's own total, through the same checkout,
+/// verification, escrow and refunds as the customer. The caller must first check that the customer allowed it.
+/// </summary>
+public interface IGuestOrderPayments
+{
+    Task<Result<PaymentCheckoutResponse>> StartAsync(GuestPaymentRequest request, CancellationToken ct = default);
+
+    /// <summary>A guest's payment for this customer; a pending one is first confirmed with the provider. NotFound for any other payment.</summary>
+    Task<Result<GuestPaymentStatus>> GetStatusAsync(string customerUserId, string reference, CancellationToken ct = default);
+}
 
 public record LedgerEntryResponse(string TransactionId, string Kind, string Account, long AmountMinor, string Description, DateTimeOffset CreatedAtUtc);
 

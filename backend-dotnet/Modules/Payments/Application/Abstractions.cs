@@ -83,7 +83,9 @@ public sealed record ProviderRefundRequest(string PaymentReference, long AmountM
 
 public sealed record ProviderRefundResult(ProviderOutcome Outcome, string? RefundId, string? Detail);
 
-public sealed record ProviderCheckoutRequest(string Reference, string Email, long AmountMinor, string Currency, string OrderId);
+/// <param name="CallbackUrl">Where the payer lands after paying; null uses the configured default.</param>
+public sealed record ProviderCheckoutRequest(
+    string Reference, string Email, long AmountMinor, string Currency, string OrderId, string? CallbackUrl = null);
 
 public sealed record ProviderCheckout(string AuthorizationUrl, string? AccessCode);
 

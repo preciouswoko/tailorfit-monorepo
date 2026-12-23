@@ -8,6 +8,7 @@ import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../wishlist/presentation/widgets/wishlist_heart_button.dart';
 import '../state/catalogue_providers.dart';
 import '../../domain/entities/catalogue_entities.dart';
 
@@ -36,7 +37,10 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
     final detailAsync = ref.watch(designDetailProvider(widget.designId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Design Details')),
+      appBar: AppBar(
+        title: const Text('Design Details'),
+        actions: [WishlistHeartButton(designId: widget.designId)],
+      ),
       body: detailAsync.when(
         loading: () => const RingTLoadingView(message: 'Loading design...'),
         error: (err, _) => ErrorStateView(
