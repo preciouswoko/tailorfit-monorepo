@@ -13,6 +13,7 @@ import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/browse/domain/entities/catalogue_entities.dart';
 import '../../features/browse/presentation/pages/product_detail_page.dart';
 import '../../features/browse/presentation/pages/tailor_profile_page.dart';
+import '../../features/cart/presentation/pages/cart_page.dart';
 import '../../features/checkout/presentation/pages/new_order_page.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/pages/customer_kyc_page.dart';
@@ -225,6 +226,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => TailorProfilePage(
           tailorId: state.pathParameters['tailorId']!,
         ),
+      ),
+      GoRoute(
+        path: '/customer/cart',
+        builder: (_, __) => const CartPage(),
       ),
       GoRoute(
         path: '/customer/orders/new',

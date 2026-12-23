@@ -1149,14 +1149,6 @@ fieldset.tf-form-stack > legend.tf-panel-heading {
   flex: 1;
   margin-top: 0;
 }
-.tf-temp-pw-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
 /* ---------- Export buttons & quick filter pills ---------- */
 .tf-export-wrap {
   display: inline-flex;

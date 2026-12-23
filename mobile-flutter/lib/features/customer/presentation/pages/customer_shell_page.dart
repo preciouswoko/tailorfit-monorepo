@@ -12,6 +12,7 @@ import '../../../../shared/widgets/profile_security_section.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../browse/presentation/pages/customer_home_page.dart';
 import '../../../browse/presentation/pages/market_page.dart';
+import '../../../cart/presentation/widgets/cart_icon_button.dart';
 import '../../../compliance/presentation/state/customer_kyc_provider.dart';
 import '../../../customer_orders/presentation/pages/customer_orders_page.dart';
 import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
@@ -40,6 +41,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
   late int _tabIndex;
   StreamSubscription<RemoteMessage>? _fcmMessageSub;
   final Set<String> _seenNotificationIds = <String>{};
+  final FocusNode _marketSearchFocus = FocusNode();
 
   static const _tabs = [
     ('Home', Icons.home_outlined),
@@ -124,7 +126,18 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _fcmMessageSub?.cancel();
+    _marketSearchFocus.dispose();
     super.dispose();
+  }
+
+  void _openMarket() => setState(() => _tabIndex = 2);
+
+  void _openMarketSearch() {
+    _openMarket();
+    // The search box only accepts focus once the market tab is showing.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _marketSearchFocus.requestFocus();
+    });
   }
 
   void _handleNotificationsUpdate(NotificationsState next) {
@@ -173,6 +186,7 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
       appBar: AppBar(
         title: Text('TailorFit — ${current.$1}'),
         actions: [
+          const CartIconButton(),
           const NotificationBellButton(),
           IconButton(
             tooltip: 'Sign out',
@@ -187,7 +201,8 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
           ExcludeFocus(
             excluding: _tabIndex != 0,
             child: CustomerHomePage(
-              onOpenMarket: () => setState(() => _tabIndex = 2),
+              onOpenMarket: _openMarket,
+              onSearch: _openMarketSearch,
             ),
           ),
           ExcludeFocus(
@@ -196,11 +211,11 @@ class _CustomerShellPageState extends ConsumerState<CustomerShellPage>
           ),
           ExcludeFocus(
             excluding: _tabIndex != 2,
-            child: const MarketPage(),
+            child: MarketPage(searchFocusNode: _marketSearchFocus),
           ),
           ExcludeFocus(
             excluding: _tabIndex != 3,
-            child: const CustomerOrdersPage(),
+            child: CustomerOrdersPage(onOpenMarket: _openMarket),
           ),
           ExcludeFocus(
             excluding: _tabIndex != 4,

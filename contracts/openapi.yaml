@@ -17,6 +17,9 @@ info:
     Admin permissions: an Admin's token is checked against the account on every call, so a suspension (401) or a changed
     permission (403) applies at once. On endpoints shared with other roles an Admin needs the matching permission too:
     orders for one order, its timeline, tracking and moves; support for tickets; finance for a payment.
+    Temporary passwords: while an Admin's mustChangePassword is true, every call returns 403 with a
+    PasswordChangeRequired body, except /api/auth/*, GET /api/users/me and POST /api/users/me/password. The realtime hub
+    answers 401.
     A throttled call gets 429 with Retry-After: 60.
 servers:
   - url: https://api.tailorfit.app
@@ -566,6 +569,12 @@ components:
         serverErrors24h: { type: integer }
         authErrors24h: { type: integer }
         affectedUsers24h: { type: integer }
+    PasswordChangeRequired:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code: { type: string, const: password_change_required }
     ReopenTicketRequest:
       type: object
       required: [reason]

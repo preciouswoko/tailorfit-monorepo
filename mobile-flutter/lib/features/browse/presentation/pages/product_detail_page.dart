@@ -8,6 +8,8 @@ import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../cart/presentation/widgets/add_to_cart_button.dart';
+import '../../../cart/presentation/widgets/cart_icon_button.dart';
 import '../../../wishlist/presentation/widgets/wishlist_heart_button.dart';
 import '../state/catalogue_providers.dart';
 import '../../domain/entities/catalogue_entities.dart';
@@ -39,7 +41,10 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Design Details'),
-        actions: [WishlistHeartButton(designId: widget.designId)],
+        actions: [
+          WishlistHeartButton(designId: widget.designId),
+          const CartIconButton(),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const RingTLoadingView(message: 'Loading design...'),
@@ -249,21 +254,36 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                 ),
                 child: SafeArea(
                   top: false,
-                  child: TailorFitPrimaryButton(
-                    label: design.isAvailable
-                        ? 'Order now'
-                        : 'Currently unavailable',
-                    onPressed: design.isAvailable
-                        ? () => context.push(
-                              '/customer/orders/new',
-                              extra: widget.designIdeaId == null
-                                  ? design
-                                  : DesignIdeaOrderArgs(
-                                      design: design,
-                                      designIdeaId: widget.designIdeaId!,
-                                    ),
-                            )
-                        : null,
+                  child: Row(
+                    children: [
+                      if (design.isAvailable) ...[
+                        Expanded(
+                          child: AddToCartButton(
+                            design: design,
+                            designIdeaId: widget.designIdeaId,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: TailorFitPrimaryButton(
+                          label: design.isAvailable
+                              ? 'Order now'
+                              : 'Currently unavailable',
+                          onPressed: design.isAvailable
+                              ? () => context.push(
+                                    '/customer/orders/new',
+                                    extra: widget.designIdeaId == null
+                                        ? design
+                                        : DesignIdeaOrderArgs(
+                                            design: design,
+                                            designIdeaId: widget.designIdeaId!,
+                                          ),
+                                  )
+                              : null,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

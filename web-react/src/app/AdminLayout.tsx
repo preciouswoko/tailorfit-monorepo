@@ -192,14 +192,6 @@ export function AdminLayout() {
         </header>
 
         <div className="tf-content">
-          {user?.mustChangePassword && section !== '/account' && (
-            <div className="tf-notice tf-notice-danger tf-temp-pw-banner" role="alert">
-              <span>You are signed in with a temporary password. Please set a personal password.</span>
-              <Link className="tf-table-link" to="/account">
-                Change password
-              </Link>
-            </div>
-          )}
           <Outlet />
         </div>
       </main>

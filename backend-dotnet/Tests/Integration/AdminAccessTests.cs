@@ -13,6 +13,7 @@ namespace TailorFit.Api.Tests.Integration;
 public class AdminAccessTests(TailorFitApiFactory api)
 {
     private const string TemporaryPassword = "Temporary-Password-1";
+    private const string ChosenPassword = "Chosen-Password-1";
 
     [Theory]
     [InlineData("GET", "/api/orders/ORD-UNKNOWN", "orders")]
@@ -42,7 +43,7 @@ public class AdminAccessTests(TailorFitApiFactory api)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await staff.Http.GetAsync("/api/admin/staff")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await staff.Http.PostAsync($"/api/admin/staff/{staff.UserId}/reactivate", null)).StatusCode);
-        var renew = await staff.Http.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest(TemporaryPassword, "Another-Password-1"));
+        var renew = await staff.Http.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest(ChosenPassword, "Another-Password-1"));
         Assert.Equal(HttpStatusCode.Unauthorized, renew.StatusCode);
     }
 
@@ -62,7 +63,7 @@ public class AdminAccessTests(TailorFitApiFactory api)
     [Fact]
     public async Task Choosing_a_password_by_email_ends_the_temporary_password_reminder()
     {
-        var staff = await StaffAsync("support");
+        var staff = await StaffWithTemporaryPasswordAsync("support");
         var before = await staff.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me");
         Assert.True(before!.MustChangePassword);
 
@@ -70,10 +71,31 @@ public class AdminAccessTests(TailorFitApiFactory api)
         await anonymous.PostAsJsonAsync("/api/auth/password-reset/request", new PasswordResetRequest(before.Email));
         var token = Regex.Match(api.Emails.SentTo(before.Email).Last().Text, @"token=([\w%\-\.~]+)").Groups[1].Value;
         var confirm = await anonymous.PostAsJsonAsync(
-            "/api/auth/password-reset/confirm", new PasswordResetConfirmRequest(Uri.UnescapeDataString(token), "Chosen-Password-1"));
+            "/api/auth/password-reset/confirm", new PasswordResetConfirmRequest(Uri.UnescapeDataString(token), ChosenPassword));
 
         Assert.Equal(HttpStatusCode.NoContent, confirm.StatusCode);
         Assert.False((await staff.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.MustChangePassword);
+    }
+
+    [Fact]
+    public async Task A_temporary_password_opens_nothing_until_it_is_changed()
+    {
+        var staff = await StaffWithTemporaryPasswordAsync("super_admin");
+
+        foreach (var path in new[] { "/api/admin/staff", "/api/admin/orders", "/api/support/tickets", "/api/security/me/events" })
+        {
+            var blocked = await staff.Http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+            Assert.Equal(PasswordChangeRequiredResponse.ErrorCode,
+                (await blocked.Content.ReadFromJsonAsync<PasswordChangeRequiredResponse>())!.Code);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await staff.Http.PostAsync("/hubs/tailorfit/negotiate?negotiateVersion=1", null)).StatusCode);
+        Assert.True((await staff.Http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.MustChangePassword);
+
+        await ChoosePasswordAsync(staff.Http);
+
+        Assert.Equal(HttpStatusCode.OK, (await staff.Http.GetAsync("/api/admin/staff")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.Http.PostAsync("/hubs/tailorfit/negotiate?negotiateVersion=1", null)).StatusCode);
     }
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path) =>
@@ -82,6 +104,21 @@ public class AdminAccessTests(TailorFitApiFactory api)
             : client.PostAsJsonAsync(path, new { to = "Accepted", reason = "Still unresolved" });
 
     private async Task<TestUserClient> StaffAsync(params string[] permissions)
+    {
+        var staff = await StaffWithTemporaryPasswordAsync(permissions);
+        await ChoosePasswordAsync(staff.Http);
+        return staff;
+    }
+
+    private static async Task ChoosePasswordAsync(HttpClient client)
+    {
+        var changed = await client.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest(TemporaryPassword, ChosenPassword));
+        changed.EnsureSuccessStatusCode();
+        var auth = (await changed.Content.ReadFromJsonAsync<AuthResponse>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+    }
+
+    private async Task<TestUserClient> StaffWithTemporaryPasswordAsync(params string[] permissions)
     {
         var root = await api.CreateClientAsync(TestRoles.Admin);
         var email = $"staff-{Guid.NewGuid():N}@integration.test";

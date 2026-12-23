@@ -24,7 +24,7 @@ const GUARANTOR_COLUMNS: CsvColumn<AdminGuarantor>[] = [
   { header: 'Occupation', value: (g) => g.occupation },
   { header: 'Relationship', value: (g) => g.relationship },
   { header: 'ID Type', value: (g) => g.idType },
-  { header: 'ID Number', value: (g) => g.idNumber },
+  { header: 'ID Number (last 4)', value: (g) => g.idNumber },
   { header: 'User Email', value: (g) => g.userEmail },
   { header: 'User Role', value: (g) => g.userRole },
   { header: 'Status', value: (g) => g.status },
@@ -32,6 +32,12 @@ const GUARANTOR_COLUMNS: CsvColumn<AdminGuarantor>[] = [
   { header: 'Decided (UTC)', value: (g) => g.decidedAtUtc ?? '' },
   { header: 'Rejection Reason', value: (g) => g.rejectionReason ?? '' },
 ];
+
+/** Export files leave the portal, so they carry only the last 4 characters. The full number stays in the check panel. */
+function withMaskedId(guarantor: AdminGuarantor): AdminGuarantor {
+  const { idNumber } = guarantor;
+  return { ...guarantor, idNumber: idNumber.length > 4 ? `****${idNumber.slice(-4)}` : '****' };
+}
 
 const STATUSES = ['Pending', 'Verified', 'Rejected'];
 const PAGE_SIZE = 20;
@@ -88,7 +94,10 @@ export function GuarantorChecks() {
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const loadAllForExport = useCallback(
-    () => fetchAllPages((p, ps) => fetchGuarantorQueue({ status, page: p, pageSize: ps })),
+    async () => {
+      const guarantors = await fetchAllPages((p, ps) => fetchGuarantorQueue({ status, page: p, pageSize: ps }));
+      return guarantors.map(withMaskedId);
+    },
     [status]
   );
 
