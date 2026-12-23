@@ -40,6 +40,11 @@ public static class RateLimits
     /// </summary>
     public const string PaymentStatus = "payment-status";
 
+    /// <summary>
+    /// Typing in a voucher code, per signed-in user (VOUCHER_RATE_LIMIT_PER_MINUTE, default 10). Stops guessing codes.
+    /// </summary>
+    public const string Vouchers = "vouchers";
+
     public const string RejectedMessage = "Too many requests. Please wait a minute and try again.";
 
     public static IServiceCollection AddTailorFitRateLimits(this IServiceCollection services, IConfiguration config)
@@ -49,6 +54,7 @@ public static class RateLimits
         var clientErrors = PerMinute(config, "CLIENT_ERROR_RATE_LIMIT_PER_MINUTE", 20);
         var payments = PerMinute(config, "PAYMENT_RATE_LIMIT_PER_MINUTE", 10);
         var paymentStatus = PerMinute(config, "PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", 60);
+        var vouchers = PerMinute(config, "VOUCHER_RATE_LIMIT_PER_MINUTE", 10);
 
         return services.AddRateLimiter(options =>
         {
@@ -67,6 +73,7 @@ public static class RateLimits
             // Payment endpoints need a token, so the user id is always there; the address is only a fallback.
             options.AddPolicy(Payments, http => Window($"payments:{http.User.UserId() ?? ClientAddress(http)}", payments));
             options.AddPolicy(PaymentStatus, http => Window($"payment-status:{http.User.UserId() ?? ClientAddress(http)}", paymentStatus));
+            options.AddPolicy(Vouchers, http => Window($"vouchers:{http.User.UserId() ?? ClientAddress(http)}", vouchers));
         });
     }
 

@@ -141,6 +141,11 @@ abstract final class ApiPaths {
       '/api/orders/$orderId/payments';
   static String payment(String reference) => '/api/payments/$reference';
   static const String pricingMeFreeTrips = '/api/pricing/me/free-trips';
+  static const String pricingMeVouchers = '/api/pricing/me/vouchers';
+  static const String pricingMeTailorVouchers =
+      '/api/pricing/me/tailor-vouchers';
+  static String pricingMeTailorVoucherStop(String voucherId) =>
+      '/api/pricing/me/tailor-vouchers/$voucherId/stop';
   static const String customerHandoverPin = '/api/customers/me/handover-pin';
 
   static const String payoutBanks = '/api/payouts/banks';

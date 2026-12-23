@@ -86,6 +86,12 @@ export function OrderDetailPage() {
         <div className="tf-mini-grid">
           <Mini label="Customer pays" value={formatMinor(order.charges?.totalMinor ?? order.priceMinor, order.currency)} />
           <Mini label="Garment price" value={formatMinor(order.priceMinor, order.currency)} />
+          {order.charges?.voucherCode && (
+            <Mini
+              label={`Voucher ${order.charges.voucherCode}`}
+              value={formatMinor(order.charges.lines.find((line) => line.kind === 'Discount')?.amountMinor, order.currency)}
+            />
+          )}
           <Mini label="Delivery" value={order.deliveryMethod === 'SelfPickup' ? 'Customer collects' : 'TailorFit rider'} />
           <Mini label="Fabric to collect" value={order.requiresMaterialPickup ? 'Yes' : 'No'} />
           <Mini

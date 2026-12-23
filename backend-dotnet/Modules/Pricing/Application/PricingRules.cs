@@ -125,7 +125,7 @@ public sealed class RetirePricingRule(IPricingRuleRepository rules, IAuditLog au
 /// <summary>Resolves the values for an order; also backs the admin preview endpoint.</summary>
 public sealed class PricingResolution(
     IPricingRuleRepository rules, ITaxRuleRepository taxes, IDeliveryTariffRepository tariffs, IDeliverySettingsRepository settings,
-    FreeTripAllowance freeTrips, TimeProvider clock) : IPricingRules
+    FreeTripAllowance freeTrips, VoucherLookup vouchers, TimeProvider clock) : IPricingRules
 {
     public async Task<Result<CheckoutQuote>> QuoteAsync(CheckoutQuoteRequest request, CancellationToken ct = default)
     {
@@ -145,6 +145,16 @@ public sealed class PricingResolution(
         var totals = CheckoutCalculator.Calculate(
             request.GarmentMinor, delivery?.TotalMinor ?? 0, pricing.ServiceFeeBps, tax, delivery?.ExtrasBufferMinor ?? 0);
 
+        AppliedVoucher? applied = null;
+        if (!string.IsNullOrWhiteSpace(request.VoucherCode))
+        {
+            var discount = await ApplyVoucherAsync(request, totals, pricing.TailorShareBps, moment, ct);
+            if (!discount.IsSuccess) return discount.Error!;
+            var (voucher, discountMinor) = discount.Value!;
+            totals = CheckoutCalculator.WithDiscount(totals, discountMinor, tax);
+            applied = new AppliedVoucher(voucher.Id, voucher.Code, discountMinor, -totals.Lines[^1].TaxMinor, voucher.TailorUserId is not null);
+        }
+
         return new CheckoutQuote(
             pricing,
             totals.Lines.Select(l => new ChargeLine(l.Kind.ToString(), l.AmountMinor, l.TaxMinor)).ToList(),
@@ -152,7 +162,24 @@ public sealed class PricingResolution(
             totals.TaxMinor,
             request.Currency,
             tax is null ? null : new AppliedTax(tax.Id, tax.Name, tax.CountryCode, tax.RateBps),
-            delivery);
+            delivery,
+            applied);
+    }
+
+    private sealed record VoucherApplication(Voucher Voucher, long DiscountMinor);
+
+    private async Task<Result<VoucherApplication>> ApplyVoucherAsync(
+        CheckoutQuoteRequest request, CheckoutTotals totals, int tailorShareBps, DateTimeOffset moment, CancellationToken ct)
+    {
+        var found = await vouchers.FindUsableAsync(request.CustomerUserId, request.VoucherCode, moment, ct);
+        if (!found.IsSuccess) return found.Error!;
+        var voucher = found.Value!;
+        if (!voucher.WorksWith(request.TailorUserId)) return Error.Validation(VoucherMessages.OtherTailor);
+        if (voucher.Currency != request.Currency) return Error.Validation(VoucherMessages.NothingOff);
+        if (request.GarmentMinor < voucher.MinOrderMinor)
+            return Error.Validation($"This voucher works on designs from ₦{voucher.MinOrderMinor / 100m:#,0.##}.");
+        var discount = VoucherDiscount.Calculate(voucher, totals, tailorShareBps);
+        return discount <= 0 ? Error.Validation(VoucherMessages.NothingOff) : new VoucherApplication(voucher, discount);
     }
 
     public async Task<PricingSnapshot> ResolveAsync(

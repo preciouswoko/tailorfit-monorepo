@@ -90,6 +90,7 @@ abstract final class PlaceOrderRequestBuilder {
     required bool samePickupAsDelivery,
     required bool express,
     String? notes,
+    String? voucherCode,
   }) {
     final hasDesign = designId != null && designId.trim().isNotEmpty;
     final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
@@ -132,6 +133,7 @@ abstract final class PlaceOrderRequestBuilder {
       deliveryMethod: deliveryMethod,
       express: isDelivery && express,
       acceptCancellationTerms: false,
+      voucherCode: voucherCode,
     );
   }
 
@@ -151,6 +153,7 @@ abstract final class PlaceOrderRequestBuilder {
     required bool acceptCancellationTerms,
     String? preferredRiderId,
     String? designIdeaId,
+    String? voucherCode,
   }) {
     final hasDesign = designId != null && designId.trim().isNotEmpty;
     final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
@@ -220,6 +223,7 @@ abstract final class PlaceOrderRequestBuilder {
               trimmedPreferredRider.isNotEmpty
           ? trimmedPreferredRider
           : null,
+      voucherCode: voucherCode,
     );
   }
 

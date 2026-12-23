@@ -104,7 +104,10 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
             order.CustomRequestId,
             order.CustomQuoteId,
             order.PreferredRiderId,
-            seesWork ? designSpecs.ToResponse(order.DesignSpec) : null);
+            seesWork ? designSpecs.ToResponse(order.DesignSpec) : null,
+            viewer is OrderActor.Tailor && order.Charges is { DiscountPaidByTailor: true, VoucherCode: { } code } charges
+                ? new OrderTailorVoucherResponse(code, charges.DiscountMinor)
+                : null);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -114,10 +117,12 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
         if (c.DeliveryFeeMinor > 0) lines.Add(new("Delivery", c.DeliveryFeeMinor, c.DeliveryTaxMinor));
         if (c.ServiceFeeMinor > 0) lines.Add(new("ServiceFee", c.ServiceFeeMinor, c.ServiceFeeTaxMinor));
         if (c.DeliveryExtrasMinor > 0) lines.Add(new("DeliveryExtras", c.DeliveryExtrasMinor, 0));
+        if (c.DiscountMinor > 0) lines.Add(new("Discount", -c.DiscountMinor, -c.DiscountTaxMinor));
         return new OrderChargesResponse(
             lines, c.TotalMinor, c.TaxMinor, currency, c.DeliveryLegs,
             c.TaxName is null ? null : new OrderTaxResponse(c.TaxName, c.TaxCountryCode, c.TaxRateBps),
-            ToResponse(delivery, c.DeliveryExtrasMinor));
+            ToResponse(delivery, c.DeliveryExtrasMinor),
+            c.VoucherCode);
     }
 
     private static OrderDeliveryResponse? ToResponse(OrderDelivery? d, long extrasMinor)
@@ -157,6 +162,7 @@ public sealed class PlaceOrder(
     IPricingRules pricing,
     IRoutePlanner routes,
     IFreeTrips freeTrips,
+    IVouchers vouchers,
     INotificationPublisher notifications,
     DesignSpecs designSpecs,
     OrderDetailMapper mapper,
@@ -225,10 +231,15 @@ public sealed class PlaceOrder(
         }
 
         orders.Add(order);
-        // Free trips are taken in the same save as the order: both happen or neither does.
+        // Free trips and the voucher are taken in the same save as the order: all of it happens or none does.
         if (quote.Delivery is not null)
         {
             var staged = await freeTrips.StageAsync(customerUserId, order.Id, quote.Delivery.Trips, ct);
+            if (!staged.IsSuccess) return staged.Error!;
+        }
+        if (quote.Voucher is not null)
+        {
+            var staged = await vouchers.StageAsync(customerUserId, order.Id, quote.Voucher, ct);
             if (!staged.IsSuccess) return staged.Error!;
         }
         if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
@@ -326,7 +337,8 @@ public sealed class PlaceOrder(
         var quoted = await pricing.QuoteAsync(
             new CheckoutQuoteRequest(
                 customerUserId, source.TailorUserId, source.PriceMinor, source.Currency, delivery!.CountryCode,
-                deliveryRoute is null ? null : new DeliveryQuoteRequest(delivery.City, deliveryRoute.DistanceMeters, pickupRoute?.DistanceMeters, request.Express)),
+                deliveryRoute is null ? null : new DeliveryQuoteRequest(delivery.City, deliveryRoute.DistanceMeters, pickupRoute?.DistanceMeters, request.Express),
+                VoucherCode: request.VoucherCode),
             ct);
         if (!quoted.IsSuccess) return quoted.Error!;
         var quote = quoted.Value!;
@@ -443,7 +455,9 @@ public sealed class PlaceOrder(
             service?.AmountMinor ?? 0, service?.TaxMinor ?? 0,
             quote.TotalMinor, quote.TaxMinor,
             quote.Tax?.TaxRuleId, quote.Tax?.Name, quote.Tax?.CountryCode ?? countryCode, quote.Tax?.RateBps ?? 0,
-            extras?.AmountMinor ?? 0).Checked();
+            extras?.AmountMinor ?? 0,
+            quote.Voucher?.DiscountMinor ?? 0, quote.Voucher?.DiscountTaxMinor ?? 0,
+            quote.Voucher?.VoucherId, quote.Voucher?.Code, quote.Voucher?.PaidByTailor ?? false).Checked();
     }
 
     private static (OrderAddress? Address, string? Problem) ToAddress(string label, OrderAddressDto dto) =>

@@ -112,7 +112,7 @@ export interface OrderAddress {
 }
 
 export interface OrderChargeLine {
-  kind: 'Garment' | 'Delivery' | 'ServiceFee' | 'DeliveryExtras';
+  kind: 'Garment' | 'Delivery' | 'ServiceFee' | 'DeliveryExtras' | 'Discount';
   amountMinor: number;
   taxMinor: number;
 }
@@ -122,6 +122,7 @@ export interface OrderCharges {
   totalMinor: number;
   taxMinor: number;
   currency: string;
+  voucherCode: string | null;
 }
 
 export interface CompletionExtension {

@@ -8,7 +8,10 @@ public enum ChargeKind
     ServiceFee,
 
     /// <summary>The refundable delivery extras buffer: a deposit, not a sale, so never taxed.</summary>
-    DeliveryExtras
+    DeliveryExtras,
+
+    /// <summary>A voucher: a negative line that takes money, and the tax inside it, off the garment.</summary>
+    Discount
 }
 
 /// <summary>One line of a checkout. <see cref="AmountMinor"/> is what the customer pays and already includes <see cref="TaxMinor"/>.</summary>
@@ -43,10 +46,25 @@ public static class CheckoutCalculator
         return new CheckoutTotals(lines, lines.Sum(l => l.AmountMinor), lines.Sum(l => l.TaxMinor));
     }
 
+    /// <summary>
+    /// The same checkout with a voucher taken off. A discount on a taxed garment lowers the tax too, so its line carries
+    /// both as negative amounts and the totals still add up.
+    /// </summary>
+    public static CheckoutTotals WithDiscount(CheckoutTotals totals, long discountMinor, TaxRule? tax)
+    {
+        if (discountMinor <= 0 || discountMinor >= totals.TotalMinor) throw new ArgumentOutOfRangeException(nameof(discountMinor));
+        var discountTax = tax is not null && tax.Taxes(ChargeKind.Garment) ? IncludedTax(discountMinor, tax.RateBps) : 0;
+        return new CheckoutTotals(
+            [.. totals.Lines, new ChargeLineValue(ChargeKind.Discount, -discountMinor, -discountTax)],
+            totals.TotalMinor - discountMinor,
+            totals.TaxMinor - discountTax);
+    }
+
     /// <summary>The tax already inside a tax-inclusive amount.</summary>
     public static long IncludedTax(long inclusiveMinor, int rateBps) =>
         rateBps == 0 ? 0 : (long)Math.Round((decimal)inclusiveMinor * rateBps / (10_000m + rateBps), MidpointRounding.AwayFromZero);
 
-    private static long Percent(long amountMinor, int bps) =>
+    /// <summary>Basis points of an amount, rounded half away from zero.</summary>
+    internal static long Percent(long amountMinor, int bps) =>
         (long)Math.Round((decimal)amountMinor * bps / 10_000m, MidpointRounding.AwayFromZero);
 }

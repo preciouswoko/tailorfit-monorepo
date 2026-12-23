@@ -68,6 +68,21 @@ public static class PricingModule
         services.AddScoped<GrantFreeTrips>();
         services.AddScoped<ListFreeTripGrants>();
         services.AddScoped<RevokeFreeTripGrant>();
+
+        services.AddScoped<IVoucherRepository, VoucherRepository>();
+        services.AddScoped<VoucherLookup>();
+        services.AddScoped<IVouchers, Vouchers>();
+        services.AddScoped<ListMyVouchers>();
+        services.AddScoped<SaveMyVoucher>();
+        services.AddScoped<ListVouchers>();
+        services.AddScoped<VoucherIssuer>();
+        services.AddScoped<VoucherTailorNames>();
+        services.AddScoped<CreateVoucher>();
+        services.AddScoped<ListTailorVouchers>();
+        services.AddScoped<CreateTailorVoucher>();
+        services.AddScoped<StopTailorVoucher>();
+        services.AddScoped<StopVoucher>();
+        services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, PricingAccountErasure>();
         return services;
     }
 

@@ -17,6 +17,7 @@ import '../../domain/entities/checkout_entities.dart';
 import '../../domain/services/place_order_request_builder.dart';
 import '../state/checkout_providers.dart';
 import '../widgets/address_form_section.dart';
+import '../widgets/checkout_voucher_section.dart';
 import '../widgets/order_charges_summary_card.dart';
 import 'order_confirmation_page.dart';
 
@@ -152,6 +153,12 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
             _DeliverySection(
               state: state,
               controller: controller,
+            ),
+            const SizedBox(height: 16),
+            CheckoutVoucherSection(
+              state: state,
+              controller: controller,
+              tailorId: widget.design?.tailorId ?? widget.customQuote?.tailorId,
             ),
             const SizedBox(height: 16),
             _QuoteSection(
@@ -785,7 +792,8 @@ class _PreferredRiderSection extends StatelessWidget {
     );
   }
 
-  IconData _vehicleIcon(String vehicleType) => switch (vehicleType.toLowerCase()) {
+  IconData _vehicleIcon(String vehicleType) =>
+      switch (vehicleType.toLowerCase()) {
         'car' => Icons.directions_car_outlined,
         'bicycle' => Icons.pedal_bike_outlined,
         _ => Icons.two_wheeler_outlined,

@@ -56,10 +56,11 @@ public record OrderAddressDto(
 
 /// <param name="DeliveryMethod">Delivery (a TailorFit rider, the default) or SelfPickup (the customer collects from the tailor).</param>
 /// <param name="Express">Express delivery, for an extra fee.</param>
+/// <param name="VoucherCode">One voucher to take off the price. A code the customer can't use is refused with the reason.</param>
 public record PlaceOrderRequest(
     string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
     string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false, string? CustomQuoteId = null,
-    string? PreferredRiderId = null, string? DesignIdeaId = null);
+    string? PreferredRiderId = null, string? DesignIdeaId = null, string? VoucherCode = null);
 
 public record OrderMeasurementsResponse(
     string VersionId,
@@ -87,8 +88,8 @@ public record OrderSummaryResponse(
     string? PreferredRiderId = null);
 
 /// <summary>
-/// Kind is Garment, Delivery, ServiceFee or DeliveryExtras (the refundable buffer, never taxed). AmountMinor already
-/// includes TaxMinor.
+/// Kind is Garment, Delivery, ServiceFee, DeliveryExtras (the refundable buffer, never taxed) or Discount (a voucher; both
+/// amounts are negative). AmountMinor already includes TaxMinor.
 /// </summary>
 public record OrderChargeLine(string Kind, long AmountMinor, long TaxMinor);
 
@@ -97,7 +98,7 @@ public record OrderTaxResponse(string Name, string CountryCode, int RateBps);
 /// <summary>What the customer pays, line by line. Prices include tax; TaxMinor is the tax inside TotalMinor.</summary>
 public record OrderChargesResponse(
     IReadOnlyList<OrderChargeLine> Lines, long TotalMinor, long TaxMinor, string Currency, int DeliveryLegs, OrderTaxResponse? Tax,
-    OrderDeliveryResponse? Delivery = null);
+    OrderDeliveryResponse? Delivery = null, string? VoucherCode = null);
 
 /// <summary>One rider trip the customer pays for. Kind is Delivery (tailor to customer) or MaterialPickup (fabric to tailor).</summary>
 public record OrderDeliveryTripResponse(
@@ -136,7 +137,13 @@ public record OrderDetailResponse(
     string? CustomRequestId = null,
     string? CustomQuoteId = null,
     string? PreferredRiderId = null,
-    DesignSpecResponse? DesignSpec = null);
+    DesignSpecResponse? DesignSpec = null,
+    OrderTailorVoucherResponse? TailorVoucher = null);
+
+/// <summary>
+/// Shown to the tailor when the customer used one of the tailor's own codes: the discount comes out of their share.
+/// </summary>
+public record OrderTailorVoucherResponse(string Code, long DiscountMinor);
 
 public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
 
@@ -239,11 +246,12 @@ public record OrderPaymentInfo(
 /// <summary>
 /// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every
 /// amount is tax-inclusive with its tax given beside it. <paramref name="DeliveryExtrasMinor"/> is the refundable
-/// buffer, never taxed.
+/// buffer, never taxed. <paramref name="TailorDiscountMinor"/> is what the tailor's own voucher took off, before tax: it
+/// comes out of their share.
 /// </summary>
 public record OrderMoneySplit(
     long GarmentMinor, long GarmentTaxMinor, long DeliveryFeeMinor, long DeliveryTaxMinor, long ServiceFeeMinor, long ServiceFeeTaxMinor,
-    long DeliveryExtrasMinor, int TailorShareBps);
+    long DeliveryExtrasMinor, int TailorShareBps, long TailorDiscountMinor = 0);
 
 /// <summary>A person on an order, as the admin orders table shows them.</summary>
 public record AdminOrderParty(string UserId, string? FullName);

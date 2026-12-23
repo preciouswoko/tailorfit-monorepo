@@ -74,6 +74,11 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             c.Property(x => x.TaxCountryCode).HasColumnName("ChargeTaxCountryCode").HasMaxLength(2);
             c.Property(x => x.TaxRateBps).HasColumnName("ChargeTaxRateBps");
             c.Property(x => x.DeliveryExtrasMinor).HasColumnName("ChargeDeliveryExtrasMinor");
+            c.Property(x => x.DiscountMinor).HasColumnName("ChargeDiscountMinor");
+            c.Property(x => x.DiscountTaxMinor).HasColumnName("ChargeDiscountTaxMinor");
+            c.Property(x => x.VoucherId).HasColumnName("ChargeVoucherId").HasMaxLength(16);
+            c.Property(x => x.VoucherCode).HasColumnName("ChargeVoucherCode").HasMaxLength(20);
+            c.Property(x => x.DiscountPaidByTailor).HasColumnName("ChargeDiscountPaidByTailor");
         });
 
         builder.OwnsOne(o => o.Delivery, d =>

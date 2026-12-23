@@ -76,9 +76,10 @@ public interface IPricingRules
 
 /// <param name="CountryCode">The delivery address country, which decides the tax and the delivery tariff.</param>
 /// <param name="Delivery">The rider trips the customer pays for; null when the customer collects from the tailor.</param>
+/// <param name="VoucherCode">A voucher to take off; a code this customer can't use fails the quote with the reason.</param>
 public record CheckoutQuoteRequest(
     string CustomerUserId, string TailorUserId, long GarmentMinor, string Currency, string CountryCode, DeliveryQuoteRequest? Delivery,
-    DateTimeOffset? At = null);
+    DateTimeOffset? At = null, string? VoucherCode = null);
 
 /// <param name="City">The delivery address city: a city tariff beats the country one.</param>
 /// <param name="DeliveryMeters">Road distance from the tailor to the customer.</param>
@@ -104,7 +105,10 @@ public record DeliveryTripQuote(
 public record DeliveryQuote(
     string? TariffId, string? FixedFeeRuleId, IReadOnlyList<DeliveryTripQuote> Trips, long TotalMinor, long ExtrasBufferMinor);
 
-/// <summary>Kind is Garment, Delivery or ServiceFee. AmountMinor already includes TaxMinor.</summary>
+/// <summary>
+/// Kind is Garment, Delivery, ServiceFee, DeliveryExtras or Discount (a voucher; both amounts are negative). AmountMinor
+/// already includes TaxMinor.
+/// </summary>
 public record ChargeLine(string Kind, long AmountMinor, long TaxMinor);
 
 /// <summary>The tax rule used. Null on a quote means the country has no tax rule (no tax).</summary>
@@ -112,7 +116,7 @@ public record AppliedTax(string TaxRuleId, string Name, string CountryCode, int 
 
 public record CheckoutQuote(
     PricingSnapshot Pricing, IReadOnlyList<ChargeLine> Lines, long TotalMinor, long TaxMinor, string Currency, AppliedTax? Tax,
-    DeliveryQuote? Delivery = null);
+    DeliveryQuote? Delivery = null, AppliedVoucher? Voucher = null);
 
 /// <summary>
 /// A delivery tariff. Empty countryCode is the global tariff; a city needs its country. Amounts are in minor units of

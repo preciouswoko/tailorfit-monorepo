@@ -10,14 +10,16 @@ import { PremiumSettingsPanel } from './PremiumSettingsPanel';
 import { PricingRules } from './PricingRules';
 import { RefundQueue } from './RefundQueue';
 import { TailorMatchingSettingsPanel } from './TailorMatchingSettingsPanel';
+import { Vouchers } from './Vouchers';
 
-type Tab = 'payouts' | 'refunds' | 'fabric' | 'pricing' | 'premium' | 'matching' | 'settings';
+type Tab = 'payouts' | 'refunds' | 'fabric' | 'pricing' | 'vouchers' | 'premium' | 'matching' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'payouts', label: 'Payout queue' },
   { id: 'refunds', label: 'Refunds' },
   { id: 'fabric', label: 'Fabric invoices' },
   { id: 'pricing', label: 'Pricing rules' },
+  { id: 'vouchers', label: 'Vouchers' },
   { id: 'premium', label: 'Premium' },
   { id: 'matching', label: 'Tailor matching' },
   { id: 'settings', label: 'Settings' },
@@ -82,6 +84,7 @@ export function PayoutsPage() {
       {tab === 'refunds' && <RefundQueue onChanged={changed} />}
       {tab === 'fabric' && <FabricInvoiceQueue />}
       {tab === 'pricing' && <PricingRules />}
+      {tab === 'vouchers' && <Vouchers />}
       {tab === 'premium' && <PremiumSettingsPanel />}
       {tab === 'matching' && <TailorMatchingSettingsPanel />}
       {tab === 'settings' && <PayoutSettings onChanged={changed} />}

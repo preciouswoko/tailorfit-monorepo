@@ -14,6 +14,7 @@ public static class AuditSubjectTypes
     public const string Rider = "Rider";
     public const string DeliveryTrip = "DeliveryTrip";
     public const string FreeTripGrant = "FreeTripGrant";
+    public const string Voucher = "Voucher";
     public const string Payout = "Payout";
     public const string Refund = "Refund";
     public const string FabricInvoice = "FabricInvoice";
@@ -34,7 +35,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, CustomerKyc, KycConfirmation, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Voucher, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, CustomerKyc, KycConfirmation, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -66,6 +67,8 @@ public static class AuditActions
     public const string DeliveryTripReassigned = "dispatch.trip_reassigned";
     public const string FreeTripsGranted = "pricing.free_trips_granted";
     public const string FreeTripsRevoked = "pricing.free_trips_revoked";
+    public const string VoucherCreated = "pricing.voucher_created";
+    public const string VoucherStopped = "pricing.voucher_stopped";
     public const string PayoutsFrozen = "payouts.frozen";
     public const string PayoutsUnfrozen = "payouts.unfrozen";
     public const string PayoutHeld = "payouts.held";
@@ -122,6 +125,8 @@ public static class AuditActions
         DeliveryTripReassigned,
         FreeTripsGranted,
         FreeTripsRevoked,
+        VoucherCreated,
+        VoucherStopped,
         PayoutsFrozen,
         PayoutsUnfrozen,
         PayoutHeld,

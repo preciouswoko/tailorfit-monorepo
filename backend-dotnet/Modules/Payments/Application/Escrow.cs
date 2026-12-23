@@ -102,7 +102,8 @@ public sealed class OrderEscrow(
             if (await SinglePaymentAsync(order, token) is null) return null;
 
             var amount = EscrowRelease.TailorAdvance(
-                split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, advanceBps, await AvailableAsync(orderId, token), split.DeliveryExtrasMinor);
+                split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, advanceBps, await AvailableAsync(orderId, token), split.DeliveryExtrasMinor,
+                split.TailorDiscountMinor);
             if (amount <= 0) return null;
 
             var now = clock.GetUtcNow();
@@ -142,7 +143,8 @@ public sealed class OrderEscrow(
             var available = await AvailableAsync(orderId, token);
             var advance = await ledger.EscrowDebitsAsync(orderId, LedgerTransactionKind.TailorAdvance, token);
             var (extras, tailor, revenue) = EscrowRelease.Split(
-                available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor, advance);
+                available, split.GarmentMinor - split.GarmentTaxMinor, split.TailorShareBps, split.DeliveryExtrasMinor, advance,
+                split.TailorDiscountMinor);
             if (extras + tailor + revenue == 0) return null;
 
             var now = clock.GetUtcNow();

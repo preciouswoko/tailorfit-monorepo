@@ -463,6 +463,9 @@ class CustomRequestPhotoUploadSlot {
 class CustomQuoteCheckoutArgs {
   final String customQuoteId;
   final String title;
+
+  /// Finds the tailor's vouchers at checkout.
+  final String? tailorId;
   final String tailorBusinessName;
   final int priceMinor;
   final int turnaroundDays;
@@ -471,6 +474,7 @@ class CustomQuoteCheckoutArgs {
   const CustomQuoteCheckoutArgs({
     required this.customQuoteId,
     required this.title,
+    this.tailorId,
     required this.tailorBusinessName,
     required this.priceMinor,
     required this.turnaroundDays,

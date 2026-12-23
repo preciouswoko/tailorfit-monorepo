@@ -107,7 +107,9 @@ public sealed record OrderPricing(
 /// <summary>
 /// What the customer pays, frozen when the order is placed. Every amount is tax-inclusive and its tax is the part
 /// already inside it. <see cref="TotalMinor"/> is the checkout amount; <see cref="TaxMinor"/> is recorded separately in
-/// the ledger. Later pricing or tax rule changes never alter it.
+/// the ledger. Later pricing or tax rule changes never alter it. <see cref="DiscountMinor"/> is what a voucher took off, as
+/// a positive amount. The other lines stay at full price: TailorFit pays for its own codes, and a tailor's code comes out
+/// of their share (<see cref="DiscountPaidByTailor"/>).
 /// </summary>
 public sealed record OrderCharges(
     long GarmentMinor,
@@ -123,7 +125,12 @@ public sealed record OrderCharges(
     string? TaxName,
     string TaxCountryCode,
     int TaxRateBps,
-    long DeliveryExtrasMinor = 0)
+    long DeliveryExtrasMinor = 0,
+    long DiscountMinor = 0,
+    long DiscountTaxMinor = 0,
+    string? VoucherId = null,
+    string? VoucherCode = null,
+    bool DiscountPaidByTailor = false)
 {
     /// <summary>
     /// What the customer is told about <see cref="DeliveryExtrasMinor"/>: it's held, not charged, and refunded if unused.
@@ -135,9 +142,11 @@ public sealed record OrderCharges(
     public OrderCharges Checked()
     {
         if (DeliveryExtrasMinor < 0) throw new InvalidOperationException("The extras buffer can't be negative.");
-        if (GarmentMinor + DeliveryFeeMinor + ServiceFeeMinor + DeliveryExtrasMinor != TotalMinor)
+        if (DiscountMinor < 0 || DiscountTaxMinor < 0 || DiscountTaxMinor > DiscountMinor)
+            throw new InvalidOperationException("A discount and the tax inside it can't be negative.");
+        if (GarmentMinor + DeliveryFeeMinor + ServiceFeeMinor + DeliveryExtrasMinor - DiscountMinor != TotalMinor)
             throw new InvalidOperationException("Charges don't add up to the total.");
-        if (GarmentTaxMinor + DeliveryTaxMinor + ServiceFeeTaxMinor != TaxMinor) throw new InvalidOperationException("Taxes don't add up.");
+        if (GarmentTaxMinor + DeliveryTaxMinor + ServiceFeeTaxMinor - DiscountTaxMinor != TaxMinor) throw new InvalidOperationException("Taxes don't add up.");
         if (TaxMinor < 0 || TaxMinor > TotalMinor) throw new InvalidOperationException("Tax must be part of the total.");
         return this;
     }

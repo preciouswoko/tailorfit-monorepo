@@ -249,7 +249,7 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
         o.Charges is { } m && o.Pricing is { } p
             ? new OrderMoneySplit(
                 m.GarmentMinor, m.GarmentTaxMinor, m.DeliveryFeeMinor, m.DeliveryTaxMinor, m.ServiceFeeMinor, m.ServiceFeeTaxMinor,
-                m.DeliveryExtrasMinor, p.TailorShareBps)
+                m.DeliveryExtrasMinor, p.TailorShareBps, m.DiscountPaidByTailor ? m.DiscountMinor - m.DiscountTaxMinor : 0)
             : null,
         o.CancelledForLateTailor,
         o.UpdatedAtUtc);

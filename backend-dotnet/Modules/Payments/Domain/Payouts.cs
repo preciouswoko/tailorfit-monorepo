@@ -314,14 +314,16 @@ public static class EscrowRelease
     /// gets the rest of their share of the garment price before tax (their share less the advance already paid to them,
     /// capped by what is left), and TailorFit keeps the remainder (commission, service fee and the rider commission). A
     /// partial refund given earlier therefore reduces TailorFit's part before the tailor's.
+    /// <paramref name="tailorDiscountMinor"/> is a discount the tailor gave with their own code, taken off their share.
     /// </summary>
     public static (long ExtrasRefundMinor, long TailorMinor, long RevenueMinor) Split(
-        long availableMinor, long garmentNetMinor, int tailorShareBps, long extrasBufferMinor, long tailorPaidMinor = 0)
+        long availableMinor, long garmentNetMinor, int tailorShareBps, long extrasBufferMinor, long tailorPaidMinor = 0,
+        long tailorDiscountMinor = 0)
     {
         if (availableMinor <= 0) return (0, 0, 0);
         var extras = Math.Clamp(extrasBufferMinor, 0, availableMinor);
         var rest = availableMinor - extras;
-        var tailor = Math.Clamp(Share(garmentNetMinor, tailorShareBps) - tailorPaidMinor, 0, rest);
+        var tailor = Math.Clamp(TailorShare(garmentNetMinor, tailorShareBps, tailorDiscountMinor) - tailorPaidMinor, 0, rest);
         return (extras, tailor, rest - tailor);
     }
 
@@ -330,8 +332,13 @@ public static class EscrowRelease
     /// than escrow holds beyond the delivery-extras buffer.
     /// </summary>
     public static long TailorAdvance(
-        long garmentNetMinor, int tailorShareBps, int advanceBps, long availableMinor, long extrasBufferMinor) =>
-        Math.Clamp(Share(Share(garmentNetMinor, tailorShareBps), advanceBps), 0, Math.Max(0, availableMinor - Math.Max(0, extrasBufferMinor)));
+        long garmentNetMinor, int tailorShareBps, int advanceBps, long availableMinor, long extrasBufferMinor,
+        long tailorDiscountMinor = 0) =>
+        Math.Clamp(Share(TailorShare(garmentNetMinor, tailorShareBps, tailorDiscountMinor), advanceBps), 0, Math.Max(0, availableMinor - Math.Max(0, extrasBufferMinor)));
+
+    /// <summary>The tailor's share of the garment price before tax, less the discount they gave with their own code.</summary>
+    private static long TailorShare(long garmentNetMinor, int tailorShareBps, long tailorDiscountMinor) =>
+        Math.Max(0, Share(garmentNetMinor, tailorShareBps) - tailorDiscountMinor);
 
     /// <summary>Basis points of an amount, rounded half away from zero, never negative.</summary>
     public static long Share(long amountMinor, int bps) =>

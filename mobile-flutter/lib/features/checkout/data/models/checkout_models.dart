@@ -24,6 +24,7 @@ abstract final class CheckoutModels {
           ? _parseDelivery(Map<String, dynamic>.from(rawDelivery))
           : null,
       tax: rawTax is Map ? _parseTax(Map<String, dynamic>.from(rawTax)) : null,
+      voucherCode: json['voucherCode']?.toString(),
     );
   }
 

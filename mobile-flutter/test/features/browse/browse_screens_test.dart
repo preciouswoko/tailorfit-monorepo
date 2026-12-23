@@ -210,6 +210,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('₦45,000'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Best Sellers'), findsOneWidget);
     expect(find.text('Royal Oxblood Agbada'), findsOneWidget);
     expect(find.text('₦45,000'), findsOneWidget);
@@ -234,6 +239,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
     expect(find.text('You appear to be offline'), findsWidgets);
     expect(find.text('Try Again'), findsWidgets);
   });

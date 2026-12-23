@@ -143,6 +143,7 @@ class PlaceOrderRequest {
   /// The design idea whose chosen catalogue option is [designId] (T38), so the
   /// order keeps the customer's fabric, answers and choice as its design spec.
   final String? designIdeaId;
+  final String? voucherCode;
 
   const PlaceOrderRequest({
     this.designId,
@@ -156,6 +157,7 @@ class PlaceOrderRequest {
     required this.acceptCancellationTerms,
     this.preferredRiderId,
     this.designIdeaId,
+    this.voucherCode,
   });
 
   Map<String, dynamic> toJson() {
@@ -188,6 +190,7 @@ class PlaceOrderRequest {
           trimmedIdea != null &&
           trimmedIdea.isNotEmpty)
         'designIdeaId': trimmedIdea,
+      if (voucherCode != null) 'voucherCode': voucherCode,
     };
   }
 }
@@ -197,6 +200,7 @@ enum OrderChargeLineKind {
   delivery('Delivery', 'Delivery'),
   serviceFee('ServiceFee', 'Service fee'),
   deliveryExtras('DeliveryExtras', 'Refundable delivery buffer'),
+  discount('Discount', 'Voucher'),
   other('Other', 'Additional charge');
 
   final String apiValue;
@@ -334,6 +338,9 @@ class OrderCharges {
   final OrderDelivery? delivery;
   final OrderTaxSummary? tax;
 
+  /// The voucher used, if any. Its discount is the negative Discount line.
+  final String? voucherCode;
+
   const OrderCharges({
     required this.lines,
     required this.totalMinor,
@@ -342,7 +349,13 @@ class OrderCharges {
     required this.deliveryLegs,
     this.delivery,
     this.tax,
+    this.voucherCode,
   });
+
+  /// What the voucher took off, as a positive amount.
+  int get discountMinor => lines
+      .where((line) => line.kind == OrderChargeLineKind.discount)
+      .fold(0, (sum, line) => sum - line.amountMinor);
 
   String get taxLabel {
     final trimmed = tax?.name.trim();
