@@ -213,7 +213,13 @@ void main() {
 
       await expectLater(
         () => dio.get<Map<String, dynamic>>('/api/orders'),
-        throwsA(isA<DioException>()),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'type',
+            DioExceptionType.connectionError,
+          ),
+        ),
       );
       expect(expiredCount, 0);
       expect((await tokenStorage.read())?.refreshToken, 'refresh-1');

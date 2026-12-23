@@ -70,7 +70,7 @@ internal static class WireEnum
 
 internal static class Messages
 {
-    public const string NoProfile = "Create your tailor profile first (PUT /api/tailors/me).";
+    public const string NoProfile = "Complete your tailor profile first.";
     public const string ChangedConcurrently = "The profile was changed by another request. Reload and try again.";
     public const string StorageUnavailable = "Photo storage is not configured.";
 }

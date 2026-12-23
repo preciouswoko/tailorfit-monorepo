@@ -279,12 +279,24 @@ class RiderProfileController extends StateNotifier<RiderProfileState> {
         );
       }
       rethrow;
+    } on NotFoundFailure catch (failure) {
+      if (mounted) {
+        state = state.copyWith(
+          isTogglingOnline: false,
+          onlineConflictMessage: failure.message,
+        );
+      }
+      rethrow;
     } catch (_) {
       if (mounted) {
         state = state.copyWith(isTogglingOnline: false);
       }
       rethrow;
     }
+  }
+
+  void setOnlineConflictMessage(String message) {
+    state = state.copyWith(onlineConflictMessage: message);
   }
 
   Future<void> goOffline() async {

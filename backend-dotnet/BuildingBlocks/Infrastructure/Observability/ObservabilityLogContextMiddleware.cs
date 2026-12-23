@@ -17,6 +17,17 @@ namespace TailorFit.BuildingBlocks.Infrastructure.Observability;
 /// </summary>
 public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
 {
+    // Expected empty-state GET existence checks where 404 simply means the user
+    // has not created their profile, payout account, or KYC record yet.
+    private static readonly HashSet<string> ExpectedEmptyStateGetRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "api/riders/me",
+        "api/tailors/me",
+        "api/tailors/me/designs",
+        "api/payouts/account",
+        "api/compliance/me/kyc"
+    };
+
     public async Task InvokeAsync(HttpContext context)
     {
         var enrichers = new List<ILogEventEnricher>(6);
@@ -70,10 +81,16 @@ public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
             return;
         }
 
+        var routeTemplate = endpoint.RoutePattern.RawText ?? path;
+        if (status == StatusCodes.Status404NotFound &&
+            HttpMethods.IsGet(context.Request.Method) &&
+            ExpectedEmptyStateGetRoutes.Contains(routeTemplate.TrimStart('/')))
+        {
+            return;
+        }
+
         var sink = context.RequestServices.GetService<ISystemErrorSink>();
         if (sink is null) return;
-
-        var routeTemplate = endpoint.RoutePattern.RawText ?? path;
         var traceId = Activity.Current?.TraceId.ToString();
         if (string.IsNullOrEmpty(traceId) || traceId == "00000000000000000000000000000000")
             traceId = context.TraceIdentifier;

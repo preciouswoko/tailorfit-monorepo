@@ -30,14 +30,14 @@ public sealed record RiderSearch(
 
 internal static class Messages
 {
-    public const string NoProfile = "Create your rider profile first (PUT /api/riders/me).";
+    public const string NoProfile = "Complete your rider profile and vehicle details first.";
     public const string ChangedConcurrently = "The profile was changed by another request. Reload and try again.";
     public const string StorageUnavailable = "Photo storage is not configured.";
     public const string LocationUnavailable = "Rider location storage is unavailable.";
     public const string NotVerified = "Your rider profile is not verified. Submit your documents and wait for KYC approval before going online.";
     public const string LicenceExpired = "Your driving licence has expired. Update your profile and resubmit it for review.";
     public const string DueDiligenceIncomplete =
-        "Finish your due diligence before going online: add two guarantors and have at least one pass investigation (GET /api/compliance/me).";
+        "Finish your due diligence before going online: add two guarantors and have at least one pass verification.";
     public const string NotOnline = "Go online before sending a location.";
 }
 

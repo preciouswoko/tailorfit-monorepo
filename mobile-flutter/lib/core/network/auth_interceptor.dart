@@ -105,9 +105,14 @@ class AuthInterceptor extends Interceptor {
     }
 
     final alreadyRetried = requestOptions.extra[_retriedKey] == true;
-    if (status != 401 ||
-        alreadyRetried ||
-        _isUnauthenticatedPath(requestOptions.path)) {
+    if (status != 401 || _isUnauthenticatedPath(requestOptions.path)) {
+      handler.next(err);
+      return;
+    }
+
+    if (alreadyRetried) {
+      await _tokenStorage.clear();
+      await _onSessionExpired();
       handler.next(err);
       return;
     }
@@ -129,7 +134,17 @@ class AuthInterceptor extends Interceptor {
         return;
 
       case TokenRefreshTransientFailure():
-        handler.next(err);
+        // Refresh failed transiently (e.g. cold-starting server or flaky
+        // network). Keep stored tokens and surface a retryable network error
+        // rather than a misleading 401 "Your session has expired" message.
+        handler.next(
+          DioException.connectionError(
+            requestOptions: requestOptions,
+            reason:
+                'Unable to reach TailorFit right now. Please try again in a moment.',
+            error: err,
+          ),
+        );
         return;
 
       case TokenRefreshSucceeded(:final tokens):

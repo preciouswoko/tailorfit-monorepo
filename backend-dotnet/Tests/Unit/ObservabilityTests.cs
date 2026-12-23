@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -366,6 +367,54 @@ public class ObservabilityTests
         Assert.Equal(activity.Id, capturedTraceparent);
         Assert.Contains("\"scan_id\":\"SCN-1\"", capturedBody);
         Assert.DoesNotContain("user", capturedBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Expected_empty_state_get_404_routes_are_not_recorded_as_system_errors()
+    {
+        var recorded = new List<SystemErrorRecord>();
+        var services = new ServiceCollection()
+            .AddSingleton<ISystemErrorSink>(new RecordingSystemErrorSink(recorded))
+            .BuildServiceProvider();
+
+        async Task RunAsync(string method, string routeTemplate, int statusCode)
+        {
+            var middleware = new ObservabilityLogContextMiddleware(ctx =>
+            {
+                ctx.Response.StatusCode = statusCode;
+                return Task.CompletedTask;
+            });
+            var ctx = new DefaultHttpContext { RequestServices = services };
+            ctx.Request.Method = method;
+            ctx.Request.Path = "/" + routeTemplate.TrimStart('/');
+            ctx.SetEndpoint(new RouteEndpoint(
+                _ => Task.CompletedTask,
+                RoutePatternFactory.Parse(routeTemplate),
+                order: 0,
+                EndpointMetadataCollection.Empty,
+                displayName: routeTemplate));
+            await middleware.InvokeAsync(ctx);
+        }
+
+        await RunAsync("GET", "api/riders/me", StatusCodes.Status404NotFound);
+        await RunAsync("GET", "api/tailors/me", StatusCodes.Status404NotFound);
+        await RunAsync("GET", "api/tailors/me/designs", StatusCodes.Status404NotFound);
+        await RunAsync("GET", "api/payouts/account", StatusCodes.Status404NotFound);
+        await RunAsync("GET", "api/compliance/me/kyc", StatusCodes.Status404NotFound);
+        Assert.Empty(recorded);
+
+        await RunAsync("POST", "api/riders/me/online", StatusCodes.Status404NotFound);
+        await RunAsync("GET", "api/orders/{orderId}", StatusCodes.Status404NotFound);
+        Assert.Equal(2, recorded.Count);
+    }
+
+    private sealed class RecordingSystemErrorSink(List<SystemErrorRecord> records) : ISystemErrorSink
+    {
+        public Task RecordAsync(SystemErrorRecord record, CancellationToken ct = default)
+        {
+            records.Add(record);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class CapturingSink : ILogEventSink

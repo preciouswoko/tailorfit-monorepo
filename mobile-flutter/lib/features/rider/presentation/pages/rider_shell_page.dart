@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../shared/themes/app_colors.dart';
+import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/profile_security_section.dart';
+import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../earnings/presentation/pages/earnings_page.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
@@ -208,7 +210,21 @@ class _RiderShellPageState extends ConsumerState<RiderShellPage>
 
     final profileState = ref.watch(riderProfileControllerProvider);
     final current = _tabs[_tabIndex];
-    final showOnboardingFirst = profileState.needsOnboarding;
+    final Widget primaryTabChild;
+    if (!profileState.hasLoaded && profileState.isLoading) {
+      primaryTabChild = const RingTLoadingView(
+        message: 'Loading rider profile...',
+      );
+    } else if (!profileState.hasLoaded && profileState.error != null) {
+      primaryTabChild = ErrorStateView(
+        error: profileState.error!,
+        onRetry: () => ref.read(riderProfileControllerProvider.notifier).load(),
+      );
+    } else if (profileState.needsOnboarding) {
+      primaryTabChild = const RiderOnboardingPage(embedded: true);
+    } else {
+      primaryTabChild = const RiderTripsPage();
+    }
 
     return PopupModalHost(
       child: Scaffold(
@@ -228,9 +244,7 @@ class _RiderShellPageState extends ConsumerState<RiderShellPage>
         children: [
           ExcludeFocus(
             excluding: _tabIndex != 0,
-            child: showOnboardingFirst
-                ? const RiderOnboardingPage(embedded: true)
-                : const RiderTripsPage(),
+            child: primaryTabChild,
           ),
           ExcludeFocus(
             excluding: _tabIndex != 1,

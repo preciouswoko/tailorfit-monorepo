@@ -17,12 +17,15 @@ import '../features/rider/presentation/state/rider_trips_provider.dart';
 import '../features/tailor_orders/presentation/state/tailor_orders_providers.dart';
 
 /// Invalidates all user-scoped non-autoDispose providers whenever the signed-in
-/// user changes or signs out, preventing stale state and cross-account PII leaks.
+/// user changes, signs out, or signs in, preventing stale state, cached 401
+/// failures from logout tear-down, and cross-account PII leaks.
 final authSessionCleanupBinderProvider = Provider<void>((ref) {
   String? lastUserId = ref.read(authControllerProvider).session?.userId;
 
   void resetUserScopedState() {
     ref.invalidate(payoutAccountProvider);
+    ref.invalidate(payoutBanksProvider);
+    ref.invalidate(tailorDebtProvider);
     ref.invalidate(earningsFeedControllerProvider);
     ref.invalidate(customerOrdersListControllerProvider);
     ref.invalidate(tailorOrdersQueueControllerProvider);
@@ -37,10 +40,26 @@ final authSessionCleanupBinderProvider = Provider<void>((ref) {
   ref.listen<AuthState>(authControllerProvider, (_, next) {
     final nextUserId =
         next.status == AuthStatus.authenticated ? next.session?.userId : null;
-    if (lastUserId != null && nextUserId != lastUserId) {
-      resetUserScopedState();
-    }
+    if (nextUserId == lastUserId) return;
+
+    final previousUserId = lastUserId;
     lastUserId = nextUserId;
+
+    if (nextUserId != null) {
+      // Signing in or switching accounts: clear any cached state/errors
+      // immediately before the new role shell reads providers.
+      resetUserScopedState();
+    } else if (previousUserId != null) {
+      // Signing out: wait one microtask so the router can unmount the active
+      // shell before invalidation; otherwise watched providers immediately
+      // refetch with cleared tokens and cache 401 UnauthorizedFailure.
+      Future.microtask(() {
+        final current = ref.read(authControllerProvider);
+        if (current.status != AuthStatus.authenticated) {
+          resetUserScopedState();
+        }
+      });
+    }
   });
 });
 

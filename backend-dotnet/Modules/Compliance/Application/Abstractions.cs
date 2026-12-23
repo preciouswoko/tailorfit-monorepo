@@ -66,7 +66,7 @@ internal static class Messages
     public const string ChangedConcurrently = "This was changed by another request. Reload and try again.";
     public const string GuarantorBlacklisted = "This guarantor can't be accepted. Contact support.";
     public const string StorageUnavailable = "Document storage is not configured.";
-    public const string NoCustomerKyc = "Save your ID details first (PUT /api/compliance/me/kyc).";
+    public const string NoCustomerKyc = "Save your ID details before uploading documents.";
 }
 
 internal static class WireEnum

@@ -48,7 +48,7 @@ class CartLine {
 
   String get title => current?.title ?? item.title;
   int get priceMinor => current?.priceMinor ?? item.priceMinor;
-  String? get photoUrl => current?.galleryUrls.first;
+  String? get photoUrl => current?.galleryUrls.firstOrNull;
   bool get isAvailable => !isRemoved && (current?.isAvailable ?? true);
   bool get hasPriceChanged => priceMinor != item.priceMinor;
 }

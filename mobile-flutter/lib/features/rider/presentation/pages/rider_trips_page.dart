@@ -94,6 +94,14 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
       return;
     }
 
+    final profileState = ref.read(riderProfileControllerProvider);
+    if (profileState.hasLoaded && profileState.profile == null) {
+      profileController.setOnlineConflictMessage(
+        'Complete your rider profile and vehicle details before going online.',
+      );
+      return;
+    }
+
     // Going online requires location permission with a clear rationale first.
     final locationService = ref.read(riderLocationServiceProvider);
     var perm = await locationService.checkPermission();
@@ -152,6 +160,8 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
       await profileController.goOnline();
     } on ConflictFailure {
       // Handled inline in state.onlineConflictMessage with action button.
+    } on NotFoundFailure {
+      // Handled inline in state.onlineConflictMessage with profile setup action.
     } on AppFailure catch (failure) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -217,6 +227,9 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
     }
     if (lower.contains('next of kin')) {
       return ('Update next of kin', '/profile/next-of-kin');
+    }
+    if (lower.contains('rider profile') || lower.contains('vehicle')) {
+      return ('Set up rider profile', '/rider/onboarding');
     }
     return ('Review rider profile', '/rider/onboarding');
   }

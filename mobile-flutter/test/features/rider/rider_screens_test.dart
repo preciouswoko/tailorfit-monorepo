@@ -647,6 +647,38 @@ void main() {
       expect(find.text('Manage guarantors'), findsOneWidget);
     });
 
+    testWidgets(
+        'shows friendly setup rider profile banner when toggling online without a profile',
+        (tester) async {
+      final repo = _FakeRiderRepo(profile: null);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            riderRepositoryProvider.overrideWithValue(repo),
+            riderLocationServiceProvider
+                .overrideWithValue(_FakeLocationService()),
+            riderOfferPollIntervalProvider
+                .overrideWithValue(const Duration(hours: 1)),
+            riderOfferAlertCallbackProvider.overrideWithValue(() async {}),
+          ],
+          child: const MaterialApp(home: Scaffold(body: RiderTripsPage())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('rider_online_switch')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Complete your rider profile and vehicle details before going online.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Set up rider profile'), findsOneWidget);
+    });
+
     testWidgets('shows offer countdown and drops offer card on Accept 409',
         (tester) async {
       final repo = _FakeRiderRepo(
