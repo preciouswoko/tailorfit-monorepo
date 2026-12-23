@@ -77,6 +77,7 @@ class _CustomerCustomRequestDetailPageState
       extra: CustomQuoteCheckoutArgs(
         customQuoteId: quote.quoteId,
         title: detail.title,
+        tailorId: quote.tailorId,
         tailorBusinessName: quote.tailorBusinessName,
         priceMinor: quote.priceMinor,
         turnaroundDays: quote.turnaroundDays,
@@ -103,7 +104,8 @@ class _CustomerCustomRequestDetailPageState
           color: AppColors.oxblood,
           onRefresh: () async {
             ref.invalidate(customRequestDetailProvider(widget.requestId));
-            await ref.read(customRequestDetailProvider(widget.requestId).future);
+            await ref
+                .read(customRequestDetailProvider(widget.requestId).future);
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -251,8 +253,8 @@ class _CustomerCustomRequestDetailPageState
                               backgroundColor: AppColors.gold,
                               foregroundColor: AppColors.ivory,
                             ),
-                            onPressed: () =>
-                                context.push('/customer/orders/${detail.orderId}'),
+                            onPressed: () => context
+                                .push('/customer/orders/${detail.orderId}'),
                             child: const Text('View order'),
                           ),
                         ],

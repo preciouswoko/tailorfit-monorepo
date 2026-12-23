@@ -151,6 +151,7 @@ abstract final class TailorOrderModels {
 
   static OrderDetail parseDetail(Map<String, dynamic> json) {
     final rawEvents = json['events'] as List<dynamic>? ?? const [];
+    final rawVoucher = json['tailorVoucher'];
     return OrderDetail(
       orderId: (json['orderId'] ?? '').toString(),
       designId: json['designId'] as String?,
@@ -172,6 +173,12 @@ abstract final class TailorOrderModels {
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
       exceptions: parseOrderExceptions(json['exceptions']),
+      tailorVoucher: rawVoucher is Map
+          ? OrderTailorVoucher(
+              code: (rawVoucher['code'] ?? '').toString(),
+              discountMinor: _toInt(rawVoucher['discountMinor']),
+            )
+          : null,
     );
   }
 

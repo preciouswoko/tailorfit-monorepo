@@ -250,7 +250,8 @@ void main() {
             const AppConfig(apiBaseUrl: 'https://api.example'),
           ),
           checkoutRepositoryProvider.overrideWithValue(repo),
-          measurementRepositoryProvider.overrideWithValue(_FakeMeasurementRepo()),
+          measurementRepositoryProvider
+              .overrideWithValue(_FakeMeasurementRepo()),
           lastAddressesStoreProvider.overrideWithValue(_FakeAddressesStore()),
           quoteDebounceDurationProvider.overrideWithValue(Duration.zero),
           defaultCountryCodeProvider.overrideWithValue('NG'),
@@ -262,7 +263,8 @@ void main() {
       );
     }
 
-    testWidgets('lists available riders, allows picking one, and sends preferredRiderId',
+    testWidgets(
+        'lists available riders, allows picking one, and sends preferredRiderId',
         (tester) async {
       final repo = _FakeCheckoutRepo(
         riders: const [
@@ -313,6 +315,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final termsFinder = find.byKey(const Key('cancellation-terms-accept'));
+      await tester.scrollUntilVisible(
+        termsFinder,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(termsFinder);
       await tester.pumpAndSettle();
       await tester.tap(termsFinder);
@@ -327,7 +334,8 @@ void main() {
       expect(repo.lastPlacedRequest?.preferredRiderId, 'RDR-TRUSTED');
     });
 
-    testWidgets('hides preferred rider section on SelfPickup and clears selection',
+    testWidgets(
+        'hides preferred rider section on SelfPickup and clears selection',
         (tester) async {
       final repo = _FakeCheckoutRepo(
         riders: const [
@@ -358,7 +366,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Scroll back up so the SelfPickup ChoiceChip is well clear of the AppBar
-      final selfPickupChip = find.byKey(const Key('delivery_method_self_pickup'));
+      final selfPickupChip =
+          find.byKey(const Key('delivery_method_self_pickup'));
       await tester.scrollUntilVisible(
         selfPickupChip,
         -250,

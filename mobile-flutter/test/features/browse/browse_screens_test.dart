@@ -213,6 +213,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('₦45,000'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Best Sellers'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Royal Oxblood Agbada'),

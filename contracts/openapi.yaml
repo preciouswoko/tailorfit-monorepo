@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.38.0
+  version: 1.39.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1389,6 +1389,7 @@ components:
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
         preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider to offer delivery trips to first (Delivery only). Falls back automatically to nearest verified rider if offline, busy, or declined.' }
         designIdeaId: { type: string, nullable: true, description: 'Optional (T38, designId orders only): the customer''s design idea whose chosen option is this same catalogue design. Its spec is copied onto the order as designSpec. 400 when nothing is chosen, the choice is a concept or another design. Orders from a quote inherit the custom request''s designSpec instead.' }
+        voucherCode: { type: string, maxLength: 20, nullable: true, description: 'Optional discount code, any letter case. The quote shows what it takes off; placing the order uses it. 400 with the reason when it can''t be used on this order.' }
         acceptCancellationTerms:
           type: boolean
           description: >-
@@ -1443,7 +1444,7 @@ components:
       type: object
       required: [kind, amountMinor, taxMinor]
       properties:
-        kind: { type: string, enum: [Garment, Delivery, ServiceFee, DeliveryExtras], description: 'DeliveryExtras is the refundable buffer: a deposit, never taxed' }
+        kind: { type: string, enum: [Garment, Delivery, ServiceFee, DeliveryExtras, Discount], description: 'DeliveryExtras is the refundable buffer: a deposit, never taxed. Discount is a voucher: its amountMinor and taxMinor are negative' }
         amountMinor: { type: integer, format: int64, description: What the customer pays for this line, tax included }
         taxMinor: { type: integer, format: int64, description: The tax inside amountMinor }
     OrderCharges:
@@ -1457,6 +1458,7 @@ components:
         totalMinor: { type: integer, format: int64, description: The amount the customer pays }
         taxMinor: { type: integer, format: int64 }
         currency: { type: string, enum: [NGN] }
+        voucherCode: { type: string, nullable: true, description: 'The voucher used, if any; its discount is the Discount line' }
         deliveryLegs: { type: integer, description: 'Rider trips the customer pays for: delivery, plus fabric pickup; 0 for self-pickup' }
         delivery: { allOf: [{ $ref: '#/components/schemas/OrderDelivery' }], nullable: true, description: Null only for orders placed before distance-based delivery }
         tax:
@@ -1527,6 +1529,14 @@ components:
             preferredRiderId: { type: string, nullable: true, description: 'Customer-chosen preferred rider offered trips first, if any' }
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
             designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38). Customer, tailor and Admin only.' }
+            tailorVoucher:
+              type: object
+              nullable: true
+              description: Tailor only, when the customer used the tailor's own code. It comes out of the tailor's share.
+              required: [code, discountMinor]
+              properties:
+                code: { type: string }
+                discountMinor: { type: integer, format: int64, description: 'What it took off, tax included; positive' }
     AvailableRiderSummary:
       type: object
       description: 'Public non-PII summary of a verified rider a customer may prefer at checkout. Never includes phone, email, plate, licence, documents, or live coordinates.'
@@ -3229,6 +3239,137 @@ components:
       required: [items, page, pageSize, total]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/FreeTripGrant' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    VoucherKind:
+      type: string
+      description: 'Percent takes a share of the garment price; Amount takes a fixed amount off'
+      enum: [Percent, Amount]
+    SaveVoucherRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, maxLength: 20, description: Any letter case }
+    MyVoucher:
+      type: object
+      description: >-
+        A voucher the customer can use now. A TailorFit voucher never takes off more than TailorFit's own fee on the
+        order, so a small order can get less than the voucher says; the quote shows the exact discount.
+      required: [voucherId, code, description, kind, minOrderMinor, currency, usesLeft]
+      properties:
+        voucherId: { type: string }
+        code: { type: string }
+        description: { type: string }
+        kind: { $ref: '#/components/schemas/VoucherKind' }
+        percentBps: { type: integer, nullable: true, description: 'Percent only; 1000 is 10% of the garment price' }
+        amountMinor: { type: integer, format: int64, nullable: true, description: Amount only; kobo off }
+        maxDiscountMinor: { type: integer, format: int64, nullable: true, description: The most a Percent voucher takes off }
+        minOrderMinor: { type: integer, format: int64, description: The lowest garment price it works on }
+        currency: { type: string, enum: [NGN] }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        usesLeft: { type: integer, description: How many more times this customer can use it }
+        tailorId: { type: string, nullable: true, description: Set when it only works on orders with this tailor }
+        tailorName: { type: string, nullable: true }
+    CreateTailorVoucherRequest:
+      type: object
+      required: [code, description, kind]
+      properties:
+        code: { type: string, minLength: 4, maxLength: 20, pattern: '^[A-Za-z0-9-]{4,20}$', description: Kept in upper case; unique across TailorFit and every tailor }
+        description: { type: string, maxLength: 120, description: Shown to customers }
+        kind: { $ref: '#/components/schemas/VoucherKind' }
+        percentBps: { type: integer, minimum: 1, maximum: 10000, nullable: true, description: Required for Percent }
+        amountMinor: { type: integer, format: int64, minimum: 1, nullable: true, description: Required for Amount }
+        maxDiscountMinor: { type: integer, format: int64, minimum: 1, nullable: true, description: Percent only }
+        minOrderMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: 0 by default }
+        expiresAtUtc: { type: string, format: date-time, nullable: true, description: Leave out for no end }
+        maxUses: { type: integer, minimum: 1, nullable: true, description: Leave out for no overall limit }
+        maxUsesPerCustomer: { type: integer, minimum: 1, maximum: 100, nullable: true, description: 1 by default }
+        listed: { type: boolean, default: false, description: Show it to every customer checking out with this tailor. Otherwise only people given the code can use it. }
+    TailorVoucher:
+      type: object
+      required: [voucherId, code, description, kind, minOrderMinor, currency, maxUsesPerCustomer, listed, uses, discountGivenMinor, createdAtUtc, state]
+      properties:
+        voucherId: { type: string }
+        code: { type: string }
+        description: { type: string }
+        kind: { $ref: '#/components/schemas/VoucherKind' }
+        percentBps: { type: integer, nullable: true, description: 'Percent only; 1000 is 10% of the garment price' }
+        amountMinor: { type: integer, format: int64, nullable: true, description: Amount only; kobo off }
+        maxDiscountMinor: { type: integer, format: int64, nullable: true, description: The most a Percent voucher takes off }
+        minOrderMinor: { type: integer, format: int64, description: The lowest garment price it works on }
+        currency: { type: string, enum: [NGN] }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        maxUses: { type: integer, nullable: true }
+        maxUsesPerCustomer: { type: integer }
+        listed: { type: boolean }
+        uses: { type: integer, description: Orders that used it, leaving out cancelled ones }
+        discountGivenMinor: { type: integer, format: int64, description: 'What it has taken off those orders in total' }
+        createdAtUtc: { type: string, format: date-time }
+        state: { type: string, enum: [Active, Ended, Stopped], description: Ended is past its end date or fully used }
+    TailorVoucherPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TailorVoucher' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CreateVoucherRequest:
+      type: object
+      required: [code, description, kind, reason]
+      properties:
+        code: { type: string, minLength: 4, maxLength: 20, pattern: '^[A-Za-z0-9-]{4,20}$', description: Kept in upper case; unique across TailorFit and every tailor }
+        description: { type: string, maxLength: 120, description: Shown to customers }
+        kind: { $ref: '#/components/schemas/VoucherKind' }
+        percentBps: { type: integer, minimum: 1, maximum: 10000, nullable: true, description: Required for Percent }
+        amountMinor: { type: integer, format: int64, minimum: 1, nullable: true, description: Required for Amount }
+        maxDiscountMinor: { type: integer, format: int64, minimum: 1, nullable: true, description: Percent only }
+        minOrderMinor: { type: integer, format: int64, minimum: 0, nullable: true, description: 0 by default }
+        startsAtUtc: { type: string, format: date-time, nullable: true, description: Leave out for now }
+        expiresAtUtc: { type: string, format: date-time, nullable: true, description: Leave out for no end }
+        maxUses: { type: integer, minimum: 1, nullable: true, description: Leave out for no overall limit }
+        maxUsesPerCustomer: { type: integer, minimum: 1, maximum: 100, nullable: true, description: 1 by default }
+        listed: { type: boolean, default: false, description: Show it to every customer in the app. Otherwise only people given the code can use it. }
+        reason: { type: string, maxLength: 500, description: Kept in the audit log }
+    StopVoucherRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+    Voucher:
+      type: object
+      required: [voucherId, code, description, kind, minOrderMinor, currency, startsAtUtc, maxUsesPerCustomer, listed, uses, discountGivenMinor, reason, createdByUserId, createdAtUtc]
+      properties:
+        voucherId: { type: string }
+        code: { type: string }
+        description: { type: string }
+        kind: { $ref: '#/components/schemas/VoucherKind' }
+        percentBps: { type: integer, nullable: true, description: 'Percent only; 1000 is 10% of the garment price' }
+        amountMinor: { type: integer, format: int64, nullable: true, description: Amount only; kobo off }
+        maxDiscountMinor: { type: integer, format: int64, nullable: true, description: The most a Percent voucher takes off }
+        minOrderMinor: { type: integer, format: int64, description: The lowest garment price it works on }
+        currency: { type: string, enum: [NGN] }
+        startsAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time, nullable: true }
+        maxUses: { type: integer, nullable: true }
+        maxUsesPerCustomer: { type: integer }
+        listed: { type: boolean }
+        uses: { type: integer, description: Orders that used it, leaving out cancelled ones }
+        discountGivenMinor: { type: integer, format: int64, description: 'What it has taken off those orders in total' }
+        reason: { type: string }
+        createdByUserId: { type: string }
+        createdAtUtc: { type: string, format: date-time }
+        stoppedAtUtc: { type: string, format: date-time, nullable: true }
+        stoppedByUserId: { type: string, nullable: true }
+        stopReason: { type: string, nullable: true }
+        tailorId: { type: string, nullable: true, description: Set on a tailor's own code }
+        tailorUserId: { type: string, nullable: true }
+    VoucherPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Voucher' } }
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
@@ -6978,6 +7119,146 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such grant }
         '409': { description: Already revoked }
+  /api/admin/pricing/vouchers:
+    get:
+      summary: Discount vouchers, TailorFit's and tailors', newest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: code, in: query, schema: { type: string }, description: Part of a code }
+        - { name: fromTailors, in: query, schema: { type: boolean }, description: 'true for tailors'' own codes, false for TailorFit''s; leave out for both' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page of vouchers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+    post:
+      summary: Add a TailorFit discount voucher (Admin only; audit-logged). TailorFit pays for it out of its fee; tailors and riders earn the same.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateVoucherRequest' }
+      responses:
+        '201':
+          description: The voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Voucher' }
+        '400': { description: A value is missing or out of range }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: The code is already taken }
+  /api/admin/pricing/vouchers/{voucherId}/stop:
+    post:
+      summary: Stop any voucher, a tailor's too (Admin only; audit-logged). Orders already placed keep their discount.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: voucherId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StopVoucherRequest' }
+      responses:
+        '200':
+          description: The stopped voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Voucher' }
+        '400': { description: Reason missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such voucher }
+        '409': { description: Already stopped }
+  /api/pricing/me/vouchers:
+    get:
+      summary: Vouchers the signed-in customer can use now (Customer only)
+      description: Listed TailorFit vouchers and codes the customer saved. With tailorId, also that tailor's listed codes, and no other tailor's.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: query, schema: { type: string }, description: The tailor the customer is checking out with }
+      responses:
+        '200':
+          description: Vouchers
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MyVoucher' } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+    post:
+      summary: Save a code the customer was given (Customer only). Saving it again changes nothing.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveVoucherRequest' }
+      responses:
+        '200':
+          description: The saved voucher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyVoucher' }
+        '400': { description: 'The code can''t be used; the error says why' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '429': { description: Too many tries; wait a minute }
+  /api/pricing/me/tailor-vouchers:
+    get:
+      summary: The signed-in tailor's own discount codes, newest first (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: One page of codes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorVoucherPage' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+    post:
+      summary: Add a discount code for orders with this tailor (Tailor only). It comes out of the tailor's share, never more than all of it.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTailorVoucherRequest' }
+      responses:
+        '201':
+          description: The code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorVoucher' }
+        '400': { description: A value is missing or out of range }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '409': { description: 'The code is taken, the tailor has no business profile yet, or already has 20 active codes' }
+        '429': { description: Too many tries; wait a minute }
+  /api/pricing/me/tailor-vouchers/{voucherId}/stop:
+    post:
+      summary: Stop one of the tailor's own codes (Tailor only). Orders already placed keep their discount.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: voucherId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The stopped code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TailorVoucher' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Not one of this tailor's codes }
+        '409': { description: Already stopped }
   /api/pricing/me/free-trips:
     get:
       summary: The signed-in customer's free delivery trips (Customer only)

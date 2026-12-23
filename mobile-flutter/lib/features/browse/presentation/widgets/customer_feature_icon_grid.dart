@@ -6,7 +6,7 @@ import '../../../../shared/themes/app_text_styles.dart';
 
 /// Chowdeck-style airy icon tile grid for customer fabric & custom design tools:
 /// Find a Tailor, Drop a Design, Fabric Ideas, and My Requests. On Home, a
-/// second row of wide tiles holds the Wishlist.
+/// second row of wide tiles holds the Wishlist and Vouchers.
 class CustomerFeatureIconGrid extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final bool includeMarketKeys;
@@ -102,6 +102,18 @@ class CustomerFeatureIconGrid extends StatelessWidget {
                     iconColor: AppColors.oxblood,
                     isDark: isDark,
                     onTap: () => context.push('/customer/wishlist'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _WideFeatureTile(
+                    tileKey: const Key('home_vouchers_tile'),
+                    icon: Icons.confirmation_number_rounded,
+                    label: 'Vouchers',
+                    lightBg: AppColors.tileGoldBg,
+                    iconColor: AppColors.gold,
+                    isDark: isDark,
+                    onTap: () => context.push('/customer/vouchers'),
                   ),
                 ),
               ],

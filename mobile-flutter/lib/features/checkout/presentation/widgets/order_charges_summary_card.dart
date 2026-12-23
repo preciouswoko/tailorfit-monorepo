@@ -72,8 +72,14 @@ class OrderChargesSummaryCard extends StatelessWidget {
             const SizedBox(height: 12),
             for (final line in charges.lines) ...[
               _ChargeRow(
-                label: line.kind.displayLabel,
+                label: line.kind == OrderChargeLineKind.discount &&
+                        charges.voucherCode != null
+                    ? 'Voucher ${charges.voucherCode}'
+                    : line.kind.displayLabel,
                 amountText: CurrencyFormatter.formatNaira(line.amountMinor),
+                color: line.kind == OrderChargeLineKind.discount
+                    ? AppColors.success
+                    : AppColors.ink,
               ),
               if (line.kind == OrderChargeLineKind.deliveryExtras &&
                   delivery?.extrasPolicy != null &&
@@ -146,10 +152,12 @@ class OrderChargesSummaryCard extends StatelessWidget {
 class _ChargeRow extends StatelessWidget {
   final String label;
   final String amountText;
+  final Color color;
 
   const _ChargeRow({
     required this.label,
     required this.amountText,
+    required this.color,
   });
 
   @override
@@ -160,7 +168,7 @@ class _ChargeRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: AppTextStyles.body(fontSize: 14, color: AppColors.ink),
+            style: AppTextStyles.body(fontSize: 14, color: color),
           ),
         ),
         const SizedBox(width: 12),
@@ -169,7 +177,7 @@ class _ChargeRow extends StatelessWidget {
           style: AppTextStyles.body(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: AppColors.ink,
+            color: color,
           ),
         ),
       ],

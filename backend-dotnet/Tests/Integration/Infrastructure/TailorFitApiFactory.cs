@@ -57,6 +57,7 @@ public sealed class TailorFitApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("CLIENT_ERROR_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("PAYMENT_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE", "100000");
+        builder.UseSetting("VOUCHER_RATE_LIMIT_PER_MINUTE", "100000");
         builder.UseSetting("BOOTSTRAP_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("BOOTSTRAP_ADMIN_PASSWORD", Password);
         builder.UseSetting("MODAL_WEBHOOK_HMAC_SECRET", WebhookSecret);

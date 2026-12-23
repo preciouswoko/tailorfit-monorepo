@@ -85,6 +85,14 @@ class TailorStudioHomePage extends ConsumerWidget {
                 onTap: () => context.push('/tailor/photos'),
               ),
               const SizedBox(height: 12),
+              _StudioActionCard(
+                icon: Icons.confirmation_number_outlined,
+                title: 'Discount Codes',
+                subtitle: 'Codes your customers can use on orders with you',
+                trailingLabel: 'Manage',
+                onTap: () => context.push('/tailor/vouchers'),
+              ),
+              const SizedBox(height: 12),
               if (onOpenCatalogue != null)
                 _StudioActionCard(
                   icon: Icons.collections_outlined,

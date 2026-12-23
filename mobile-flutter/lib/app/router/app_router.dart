@@ -60,6 +60,9 @@ import '../../features/tailor_studio/presentation/pages/tailor_design_form_page.
 import '../../features/tailor_studio/presentation/pages/tailor_kyc_page.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_profile_form_page.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_showcase_photos_page.dart';
+import '../../features/vouchers/presentation/pages/create_tailor_voucher_page.dart';
+import '../../features/vouchers/presentation/pages/customer_vouchers_page.dart';
+import '../../features/vouchers/presentation/pages/tailor_vouchers_page.dart';
 import '../../features/wishlist/presentation/pages/wishlist_page.dart';
 
 /// Pure redirect function so role and gate routing can be unit tested directly.
@@ -280,6 +283,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/customer/vouchers',
+        builder: (_, __) => const CustomerVouchersPage(),
+      ),
+      GoRoute(
         path: '/tailor',
         builder: (_, state) => TailorShellPage(
           initialTab: state.uri.queryParameters['tab'],
@@ -313,6 +320,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/tailor/photos',
         builder: (_, __) => const TailorShowcasePhotosPage(),
+      ),
+      GoRoute(
+        path: '/tailor/vouchers',
+        builder: (_, __) => const TailorVouchersPage(),
+      ),
+      GoRoute(
+        path: '/tailor/vouchers/new',
+        builder: (_, __) => const CreateTailorVoucherPage(),
       ),
       GoRoute(
         path: '/tailor/kyc',

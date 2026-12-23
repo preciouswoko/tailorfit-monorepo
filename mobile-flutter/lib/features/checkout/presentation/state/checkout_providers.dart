@@ -12,6 +12,7 @@ import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/domain/repositories/measurement_repository.dart';
 import '../../../measure/presentation/state/measure_providers.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../../vouchers/domain/entities/voucher_entities.dart';
 import '../../data/datasources/checkout_remote_datasource.dart';
 import '../../data/repositories/checkout_repository_impl.dart';
 import '../../domain/entities/checkout_entities.dart';
@@ -72,6 +73,12 @@ class CheckoutState {
   final String notes;
   final bool acceptCancellationTerms;
 
+  /// The voucher on this order, in upper case.
+  final String? voucherCode;
+
+  /// Why the last voucher can't be used, in the API's words.
+  final String? voucherError;
+
   final OrderCharges? quote;
   final bool isLoadingQuote;
   final AppFailure? quoteError;
@@ -104,6 +111,8 @@ class CheckoutState {
     this.addressPrefillVersion = 0,
     this.notes = '',
     this.acceptCancellationTerms = false,
+    this.voucherCode,
+    this.voucherError,
     this.quote,
     this.isLoadingQuote = false,
     this.quoteError,
@@ -142,6 +151,10 @@ class CheckoutState {
     int? addressPrefillVersion,
     String? notes,
     bool? acceptCancellationTerms,
+    String? voucherCode,
+    bool clearVoucher = false,
+    String? voucherError,
+    bool clearVoucherError = false,
     OrderCharges? quote,
     bool clearQuote = false,
     bool? isLoadingQuote,
@@ -183,6 +196,9 @@ class CheckoutState {
       notes: notes ?? this.notes,
       acceptCancellationTerms:
           acceptCancellationTerms ?? this.acceptCancellationTerms,
+      voucherCode: clearVoucher ? null : (voucherCode ?? this.voucherCode),
+      voucherError:
+          clearVoucherError ? null : (voucherError ?? this.voucherError),
       quote: clearQuote ? null : (quote ?? this.quote),
       isLoadingQuote: isLoadingQuote ?? this.isLoadingQuote,
       quoteError: clearQuoteError ? null : (quoteError ?? this.quoteError),
@@ -510,6 +526,37 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     );
   }
 
+  /// Puts a voucher on the order and prices the order with it. Only the API
+  /// knows if it can be used, so a refusal arrives with the new quote.
+  void applyVoucher(String code) {
+    final problem = VoucherRules.codeProblem(code);
+    if (problem != null) {
+      state = state.copyWith(voucherError: problem);
+      return;
+    }
+    state = state.copyWith(
+      voucherCode: VoucherRules.normalizeCode(code),
+      clearVoucherError: true,
+      clearPlaceOrderError: true,
+    );
+    _scheduleQuote(immediate: true);
+  }
+
+  void removeVoucher() {
+    state = state.copyWith(
+      clearVoucher: true,
+      clearVoucherError: true,
+      clearPlaceOrderError: true,
+    );
+    _scheduleQuote(immediate: true);
+  }
+
+  void clearVoucherError() {
+    if (state.voucherError != null) {
+      state = state.copyWith(clearVoucherError: true);
+    }
+  }
+
   void retryQuote() {
     _scheduleQuote(immediate: true);
   }
@@ -531,18 +578,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     _activeQuoteCancelToken?.cancel();
     _activeQuoteCancelToken = null;
 
-    final request = PlaceOrderRequestBuilder.buildQuoteRequest(
-      designId: state.designId,
-      customQuoteId: state.customQuoteId,
-      requiresMaterialPickup: state.requiresMaterialPickup,
-      measurementVersionId: state.selectedMeasurementVersionId,
-      deliveryMethod: state.deliveryMethod,
-      deliveryAddress: state.deliveryAddress,
-      materialPickupAddress: state.materialPickupAddress,
-      samePickupAsDelivery: state.samePickupAsDelivery,
-      express: state.express,
-      notes: state.notes,
-    );
+    final request = _buildQuoteRequest();
 
     if (request == null) {
       if (state.isLoadingQuote ||
@@ -566,6 +602,22 @@ class CheckoutController extends StateNotifier<CheckoutState> {
       if (!mounted) return;
       unawaited(_runQuote(request));
     });
+  }
+
+  PlaceOrderRequest? _buildQuoteRequest() {
+    return PlaceOrderRequestBuilder.buildQuoteRequest(
+      designId: state.designId,
+      customQuoteId: state.customQuoteId,
+      requiresMaterialPickup: state.requiresMaterialPickup,
+      measurementVersionId: state.selectedMeasurementVersionId,
+      deliveryMethod: state.deliveryMethod,
+      deliveryAddress: state.deliveryAddress,
+      materialPickupAddress: state.materialPickupAddress,
+      samePickupAsDelivery: state.samePickupAsDelivery,
+      express: state.express,
+      notes: state.notes,
+      voucherCode: state.voucherCode,
+    );
   }
 
   Future<void> _runQuote(PlaceOrderRequest request) async {
@@ -598,6 +650,10 @@ class CheckoutController extends StateNotifier<CheckoutState> {
           cancelToken.isCancelled) {
         return;
       }
+      if (failure is ValidationFailure && request.voucherCode != null) {
+        await _quoteWithoutVoucher(failure);
+        return;
+      }
       state = state.copyWith(
         isLoadingQuote: false,
         quoteError: failure,
@@ -614,6 +670,21 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         quoteError: const UnknownFailure(),
       );
     }
+  }
+
+  /// A refused quote doesn't say if the voucher or something else was wrong.
+  /// The same order is priced without the voucher: if that works, the voucher
+  /// was the problem, so it comes off with the reason and checkout carries on.
+  Future<void> _quoteWithoutVoucher(ValidationFailure refusal) async {
+    final refusedCode = state.voucherCode;
+    state = state.copyWith(clearVoucher: true);
+    final request = _buildQuoteRequest();
+    if (request == null) return;
+    await _runQuote(request);
+    if (!mounted || state.voucherCode != null) return;
+    state = state.quoteError == null
+        ? state.copyWith(voucherError: refusal.message)
+        : state.copyWith(voucherCode: refusedCode);
   }
 
   Future<CustomerOrderDetail?> placeOrder() async {
@@ -635,6 +706,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         acceptCancellationTerms: state.acceptCancellationTerms,
         preferredRiderId: state.selectedPreferredRiderId,
         designIdeaId: state.designIdeaId,
+        voucherCode: state.voucherCode,
       );
     } on AppFailure catch (failure) {
       state = state.copyWith(placeOrderError: failure);
@@ -659,6 +731,10 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         isPlacingOrder: false,
         placeOrderError: failure,
       );
+      // The voucher may have run out since the quote: show the price as it is now.
+      if (failure is ValidationFailure && request.voucherCode != null) {
+        _scheduleQuote(immediate: true);
+      }
       return null;
     } catch (_) {
       if (!mounted) return null;

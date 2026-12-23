@@ -408,6 +408,14 @@ class OrderTimeline {
   }
 }
 
+/// The tailor's own discount code, used on this order.
+class OrderTailorVoucher {
+  final String code;
+  final int discountMinor;
+
+  const OrderTailorVoucher({required this.code, required this.discountMinor});
+}
+
 /// Tailor-visible order detail. Never includes customer addresses or charges.
 class OrderDetail {
   final String orderId;
@@ -431,6 +439,9 @@ class OrderDetail {
   final List<OrderEvent> events;
   final OrderExceptions? exceptions;
 
+  /// Set only when the customer used this tailor's own code.
+  final OrderTailorVoucher? tailorVoucher;
+
   const OrderDetail({
     required this.orderId,
     this.designId,
@@ -450,6 +461,7 @@ class OrderDetail {
     required this.nextActions,
     required this.events,
     this.exceptions,
+    this.tailorVoucher,
   });
 
   OrderDetail withTimeline(OrderTimeline timeline) {
@@ -472,6 +484,7 @@ class OrderDetail {
       nextActions: timeline.nextActions,
       events: timeline.events,
       exceptions: timeline.exceptions ?? exceptions,
+      tailorVoucher: tailorVoucher,
     );
   }
 }
@@ -656,7 +669,8 @@ class TripTracking {
     if (!isActive || stage == TripStage.awaitingCustomer) return false;
     return switch (kind) {
       TripKind.materialPickup || TripKind.returnTrip => true,
-      TripKind.delivery || TripKind.fabricReturn =>
+      TripKind.delivery ||
+      TripKind.fabricReturn =>
         returningToTailor || !_hasPickedUp,
       TripKind.unknown => true,
     };

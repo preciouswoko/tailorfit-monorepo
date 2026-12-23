@@ -47,6 +47,7 @@ public static class OrdersModule
         services.AddScoped<LateOrderSweep>();
         services.AddHostedService<Infrastructure.LateOrderWorker>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
+        services.AddScoped<IOrderStatusChangedHandler, ReleaseVoucherOnCancel>();
         return services;
     }
 }

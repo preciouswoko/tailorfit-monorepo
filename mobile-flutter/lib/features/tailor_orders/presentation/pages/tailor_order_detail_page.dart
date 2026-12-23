@@ -404,7 +404,8 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
                       enabled: !submitting,
                       decoration: InputDecoration(
                         labelText: 'Reason',
-                        hintText: 'Explain to the customer why you need more time',
+                        hintText:
+                            'Explain to the customer why you need more time',
                         errorText: errorText,
                       ),
                       onChanged: (_) {
@@ -418,8 +419,7 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed:
-                      submitting ? null : () => Navigator.of(ctx).pop(),
+                  onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
@@ -722,6 +722,14 @@ class _OrderHeaderCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (detail.tailorVoucher != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Your code ${detail.tailorVoucher!.code} took ${CurrencyFormatter.formatNaira(detail.tailorVoucher!.discountMinor)} off. It comes out of your share.',
+                key: const Key('tailor_voucher_note'),
+                style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
+              ),
+            ],
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
