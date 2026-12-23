@@ -22,6 +22,7 @@ using TailorFit.Modules.Pricing;
 using TailorFit.Modules.Riders;
 using TailorFit.Modules.Support;
 using TailorFit.Modules.Tailors;
+using TailorFit.Modules.Wishlists;
 using Xunit;
 
 namespace TailorFit.Api.Tests.Architecture;
@@ -46,7 +47,7 @@ public class CompositionTests
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
         services.AddHttpClient();
         services.AddSingleton<IRoutePlanner, GoogleRoutePlanner>();
-        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddDesignIdeasModule().AddOrdersModule().AddPaymentsModule(config).AddRidersModule(config).AddDispatchModule().AddAdminModule();
+        services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddDesignIdeasModule().AddOrdersModule().AddPaymentsModule(config).AddRidersModule(config).AddDispatchModule().AddWishlistsModule(config).AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
@@ -57,7 +58,7 @@ public class CompositionTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using var scope = provider.CreateScope();
 
-        Assert.Equal(54, controllerTypes.Count);
+        Assert.Equal(56, controllerTypes.Count);
         foreach (var type in controllerTypes)
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(type));
     }

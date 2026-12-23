@@ -60,6 +60,7 @@ import '../../features/tailor_studio/presentation/pages/tailor_design_form_page.
 import '../../features/tailor_studio/presentation/pages/tailor_kyc_page.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_profile_form_page.dart';
 import '../../features/tailor_studio/presentation/pages/tailor_showcase_photos_page.dart';
+import '../../features/wishlist/presentation/pages/wishlist_page.dart';
 
 /// Pure redirect function so role and gate routing can be unit tested directly.
 String? resolveAppRedirect({
@@ -186,6 +187,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer/find-tailor',
         builder: (_, __) => const FindTailorPage(),
+      ),
+      GoRoute(
+        path: '/customer/wishlist',
+        builder: (_, __) => const WishlistPage(),
       ),
       GoRoute(
         path: '/customer/custom-requests',

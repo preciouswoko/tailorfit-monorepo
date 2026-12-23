@@ -31,6 +31,9 @@ public class EndpointCoverageTests(TailorFitApiFactory api)
         "GET /api/legal/documents/current",
         "GET /api/content/onboarding",
         "POST /api/client-errors",
+        "GET /api/shared-wishlists/{shareToken}",
+        "POST /api/shared-wishlists/{shareToken}/items/{designId}/payments",
+        "GET /api/shared-wishlists/{shareToken}/payments/{paymentReference}",
     };
 
     [Fact]

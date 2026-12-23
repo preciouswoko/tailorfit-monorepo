@@ -21,14 +21,50 @@ public static partial class PiiRedaction
 
     private static readonly string[] SensitivePropertyFragments =
     [
-        "password", "passwd", "secret", "token", "jwt", "authorization", "cookie",
-        "signature", "handovercode", "pickupcode", "dropoffcode", "pin",
-        "email", "phone", "street", "address", "accountnumber", "bankaccount",
-        "idnumber", "latitude", "longitude", "measurement",
-        "chestcm", "waistcm", "hipscm", "shouldercm", "sleevecm", "neckcm",
-        "inseamcm", "bicepcm", "wristcm", "backlengthcm", "toplengthcm",
-        "outseamcm", "thighcm", "kneecm", "anklecm", "heightcm", "weightkg",
-        "frontimageurl", "sideimageurl", "uploadurl", "downloadurl", "presignedurl"
+        "password",
+        "passwd",
+        "secret",
+        "token",
+        "jwt",
+        "authorization",
+        "cookie",
+        "signature",
+        "handovercode",
+        "pickupcode",
+        "dropoffcode",
+        "pin",
+        "email",
+        "phone",
+        "street",
+        "address",
+        "accountnumber",
+        "bankaccount",
+        "idnumber",
+        "latitude",
+        "longitude",
+        "measurement",
+        "chestcm",
+        "waistcm",
+        "hipscm",
+        "shouldercm",
+        "sleevecm",
+        "neckcm",
+        "inseamcm",
+        "bicepcm",
+        "wristcm",
+        "backlengthcm",
+        "toplengthcm",
+        "outseamcm",
+        "thighcm",
+        "kneecm",
+        "anklecm",
+        "heightcm",
+        "weightkg",
+        "frontimageurl",
+        "sideimageurl",
+        "uploadurl",
+        "downloadurl",
+        "presignedurl"
     ];
 
     public static bool IsSensitivePropertyName(string? name)
@@ -51,6 +87,7 @@ public static partial class PiiRedaction
         masked = JwtRegex().Replace(masked, Placeholder);
         masked = BearerRegex().Replace(masked, Placeholder);
         masked = PaystackSecretRegex().Replace(masked, Placeholder);
+        masked = SharedWishlistLinkRegex().Replace(masked, Placeholder);
         masked = EmailRegex().Replace(masked, Placeholder);
         masked = NigerianPhoneRegex().Replace(masked, Placeholder);
         masked = InternationalPhoneRegex().Replace(masked, Placeholder);
@@ -77,6 +114,12 @@ public static partial class PiiRedaction
         @"\bsk_(?:live|test)_[A-Za-z0-9]{8,}\b",
         RegexOptions.CultureInvariant)]
     private static partial Regex PaystackSecretRegex();
+
+    // The secret in a wishlist link opens the list without signing in. Matches the API path and the page's /w/ path.
+    [GeneratedRegex(
+        @"(?<=/shared-wishlists/|/w/)[A-Za-z0-9_-]{16,}",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SharedWishlistLinkRegex();
 
     [GeneratedRegex(
         @"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",

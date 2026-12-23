@@ -216,6 +216,14 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
     public async Task<IReadOnlyList<Order>> FindManyAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>
         await db.Set<Order>().AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Order>> ListForDesignsAsync(
+        string customerUserId, IReadOnlyCollection<string> designIds, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.CustomerUserId == customerUserId && o.DesignId != null && designIds.Contains(o.DesignId)
+                && o.Status != OrderStatus.Cancelled)
+            .OrderByDescending(o => o.PlacedAtUtc)
+            .ToListAsync(ct);
+
     public Task<int> CountAwaitingAsync(string customerUserId, CancellationToken ct = default) =>
         db.Set<Order>().CountAsync(o => o.CustomerUserId == customerUserId && Awaiting.Contains(o.Status), ct);
 

@@ -19,6 +19,9 @@ import 'package:tailorfit_mobile/features/checkout/presentation/state/checkout_p
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
+import 'package:tailorfit_mobile/features/wishlist/presentation/state/wishlist_providers.dart';
+
+import '../wishlist/wishlist_test_support.dart';
 
 DesignSummary _sampleDesign({
   String id = 'des-1',
@@ -211,6 +214,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Best Sellers'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Royal Oxblood Agbada'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Royal Oxblood Agbada'), findsOneWidget);
     expect(find.text('₦45,000'), findsOneWidget);
 
@@ -234,6 +242,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+    await tester.pumpAndSettle();
     expect(find.text('You appear to be offline'), findsWidgets);
     expect(find.text('Try Again'), findsWidgets);
   });
@@ -297,6 +307,8 @@ void main() {
       ProviderScope(
         overrides: [
           catalogueRepositoryProvider.overrideWithValue(repo),
+          wishlistRepositoryProvider
+              .overrideWithValue(FakeWishlistRepository()),
           measurementRepositoryProvider.overrideWithValue(
             _StubMeasurementRepo(),
           ),

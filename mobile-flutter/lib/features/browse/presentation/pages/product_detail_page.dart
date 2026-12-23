@@ -10,6 +10,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../cart/presentation/widgets/add_to_cart_button.dart';
 import '../../../cart/presentation/widgets/cart_icon_button.dart';
+import '../../../wishlist/presentation/widgets/wishlist_heart_button.dart';
 import '../state/catalogue_providers.dart';
 import '../../domain/entities/catalogue_entities.dart';
 
@@ -40,7 +41,10 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Design Details'),
-        actions: const [CartIconButton()],
+        actions: [
+          WishlistHeartButton(designId: widget.designId),
+          const CartIconButton(),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const RingTLoadingView(message: 'Loading design...'),

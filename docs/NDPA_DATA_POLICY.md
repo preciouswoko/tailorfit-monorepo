@@ -49,6 +49,14 @@ A customer's fabric photo and the AI concept images drawn from it (FLUX.1 [schne
 - **Ideas an order or custom request used are kept** with that order or request, because both the customer and the tailor see the chosen design's pictures there. Copying the design marks the idea as used (`UsedAtUtc`). The migration marked ideas already on orders and requests.
 - Catalogue cover photos shown as options belong to the tailor's design and are never deleted by this sweep.
 
+## Shared wishlists
+
+A customer can turn on a link that lets anyone see their wishlist and pay for an item without an account.
+
+- **What the link shows:** the customer's first name and, for each item, the design, tailor, price and whether it can be paid for. Never the order, address, phone number, measurements or who paid.
+- **Control:** the link is a random secret, off by default, and stops working when the customer stops sharing. The secret is masked in logs and traces.
+- **The person paying** gives a name (shown to the customer) and an email (sent to Paystack for the receipt, never shown to the customer). The page says so before they pay. They are not sent marketing.
+
 ## Retention schedule (T41)
 
 | Data | Where | Kept for | How it is deleted |
@@ -64,6 +72,8 @@ A customer's fabric photo and the AI concept images drawn from it (FLUX.1 [schne
 | Rider live location | Redis GEO set | Only while the rider is online | Removed when the rider goes offline or the presence sweep takes them offline; no history is stored |
 | Guarantors and next of kin | `Guarantors`, `NextOfKin` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Restricted to admins; export files show only the last 4 characters of a guarantor's ID number; permanently deleted by `AccountDeletionSweep` when the 2 years end |
 | Tailor, rider and customer KYC documents, identity checks and admin confirmation attachments | R2 `kyc/`, `riders/*/kyc/`, `kyc-confirmations/` | While the account is open, then 2 years after closure (decided 19 Dec 2026, subject to legal confirmation) | Removed by the user while Draft or Rejected (or by an admin for confirmation attachments); restricted to admins after closure; `AccountDeletionSweep` deletes the files and records (and blanks the rider's plate and licence numbers) when the 2 years end |
+| Wishlist and its share link | `Wishlists`, `WishlistItems` | Until the customer removes an item or stops sharing | Everything is erased with the account |
+| Name and email of someone who pays for a customer's order from a shared wishlist | `Payments` | With the payment record, so refunds and disputes can be handled | Removed when the customer's account is deleted |
 | Payout bank accounts | `PayoutAccounts` | While the account is open, then 2 years after deletion | `AccountDeletionSweep` keeps only the bank and the last four digits |
 | Handover photos | R2 `handovers/` | 90 days after the order is Completed or Cancelled (decided 19 Dec 2026) | `HandoverPhotoRetentionSweep` daily (`HANDOVER_PHOTO_SWEEP_HOURS`). Kept while the order is running or Disputed, has an open support ticket, or has an unpaid fabric damage invoice. The handover record stays as custody history |
 | Orders, payments, ledger | Database | As long as the law requires (period to confirm with an accountant) | Account deletion never removes transaction history, reconciliation, refunds or disputes (decided 19 Dec 2026); the customer's street address, phone, directions, map pin and notes on their orders are removed, trip pins are rounded to about 1 km, and the account name and email are anonymised |

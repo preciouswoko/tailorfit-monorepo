@@ -63,7 +63,7 @@ public sealed class RequestRefund(
         await audit.RecordAsync(adminUserId, AuditActions.RefundIssued, AuditSubjectTypes.Refund, refund.Id,
             $"Order {orderId}: {refund.AmountMinor} {refund.Currency}. {reason}", ct);
         await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Refund on the way",
-            $"We're refunding {Naira.Format(refund.AmountMinor)} for \"{order.Title}\" to the card or account you paid with.", ct: ct);
+            $"We're refunding {Naira.Format(refund.AmountMinor)} for \"{order.Title}\" to the card or account that paid.", ct: ct);
         return PayoutMapper.ToResponse(refund);
     }
 }

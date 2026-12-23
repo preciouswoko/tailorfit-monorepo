@@ -43,7 +43,8 @@ internal sealed class PaystackProvider(IHttpClientFactory httpFactory, IConfigur
             ["reference"] = request.Reference,
             ["metadata"] = JsonSerializer.Serialize(new { order_id = request.OrderId })
         };
-        if (!string.IsNullOrWhiteSpace(_callbackUrl)) body["callback_url"] = _callbackUrl;
+        var callbackUrl = request.CallbackUrl ?? _callbackUrl;
+        if (!string.IsNullOrWhiteSpace(callbackUrl)) body["callback_url"] = callbackUrl;
 
         try
         {

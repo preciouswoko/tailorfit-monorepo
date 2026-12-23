@@ -9,7 +9,7 @@ public class ArchitectureTests
 {
     private static readonly System.Reflection.Assembly Api = typeof(TailorFitDbContext).Assembly;
 
-    private static readonly string[] ModuleNames = ["Identity", "Audit", "Measurement", "Notification", "Support", "Tailors", "Pricing", "Admin", "Compliance", "Orders", "Payments", "Riders", "Dispatch", "DesignIdeas"];
+    private static readonly string[] ModuleNames = ["Identity", "Audit", "Measurement", "Notification", "Support", "Tailors", "Pricing", "Admin", "Compliance", "Orders", "Payments", "Riders", "Dispatch", "DesignIdeas", "Wishlists"];
 
     public static readonly TheoryData<string> Modules = new(ModuleNames);
 

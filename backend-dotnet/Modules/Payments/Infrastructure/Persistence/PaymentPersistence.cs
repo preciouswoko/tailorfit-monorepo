@@ -17,6 +17,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Id).HasMaxLength(16);
         builder.Property(p => p.OrderId).HasMaxLength(16);
         builder.Property(p => p.CustomerUserId).HasMaxLength(64);
+        builder.Property(p => p.PayerName).HasMaxLength(GuestPayer.MaxNameLength);
+        builder.Property(p => p.PayerEmail).HasMaxLength(GuestPayer.MaxEmailLength);
+        builder.Ignore(p => p.IsFromGuest);
         builder.Property(p => p.Provider).HasMaxLength(32);
         builder.Property(p => p.Reference).HasMaxLength(64);
         builder.Property(p => p.Currency).HasMaxLength(3);

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.37.0
+  version: 1.38.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -13,7 +13,7 @@ info:
     Rate limits (T41): sign-in, sign-up and password reset are limited per client address (10 a minute by default),
     session refresh per address (60 a minute), starting a checkout or setting a payout account per user (10 a minute),
     payment status checks per user (60 a minute, enough to poll every 2 seconds), and client error reports per address
-    (20 a minute).
+    (20 a minute). Shared wishlists use the checkout and payment status limits per client address.
     Admin permissions: an Admin's token is checked against the account on every call, so a suspension (401) or a changed
     permission (403) applies at once. On endpoints shared with other roles an Admin needs the matching permission too:
     orders for one order, its timeline, tracking and moves; support for tickets; finance for a payment.
@@ -2114,6 +2114,73 @@ components:
         failureReason: { type: string, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         paidAtUtc: { type: string, format: date-time, nullable: true }
+        paidByName: { type: string, nullable: true, description: 'Who paid from a shared wishlist; null when the customer paid' }
+    WishlistItemStatus:
+      type: string
+      enum: [NeedsDetails, WaitingForTailor, ReadyToPay, Paid, Unavailable]
+      description: >-
+        NeedsDetails: no order yet, the customer still has to give measurements and delivery. WaitingForTailor: ordered,
+        not accepted yet. ReadyToPay: accepted and unpaid. Unavailable: the design can no longer be ordered.
+    WishlistItem:
+      type: object
+      required: [designId, title, currency, status, addedAtUtc]
+      properties:
+        designId: { type: string }
+        title: { type: string }
+        tailorBusinessName: { type: string, nullable: true }
+        coverPhotoUrl: { type: string, format: uri, nullable: true, description: Expires after 60 minutes }
+        priceMinor: { type: integer, format: int64, nullable: true, description: The design's price }
+        currency: { type: string, enum: [NGN] }
+        status: { $ref: '#/components/schemas/WishlistItemStatus' }
+        amountToPayMinor: { type: integer, format: int64, nullable: true, description: 'The order''s full total, delivery and fees included. Set only when ReadyToPay' }
+        orderId: { type: string, nullable: true, description: The order placed for this design, if any }
+        addedAtUtc: { type: string, format: date-time }
+    Wishlist:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/WishlistItem' }, description: Newest first }
+        shareUrl: { type: string, format: uri, nullable: true, description: The link anyone can open and pay from; null while the list is private }
+    SharedWishlistItem:
+      type: object
+      required: [designId, title, currency, status]
+      properties:
+        designId: { type: string }
+        title: { type: string }
+        tailorBusinessName: { type: string, nullable: true }
+        coverPhotoUrl: { type: string, format: uri, nullable: true, description: Expires after 60 minutes }
+        priceMinor: { type: integer, format: int64, nullable: true }
+        currency: { type: string, enum: [NGN] }
+        status: { $ref: '#/components/schemas/WishlistItemStatus' }
+        amountToPayMinor: { type: integer, format: int64, nullable: true, description: Set only when ReadyToPay }
+    SharedWishlist:
+      type: object
+      required: [ownerFirstName, items]
+      properties:
+        ownerFirstName: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/SharedWishlistItem' }, description: Items that can no longer be ordered are left out }
+    PayWishlistItemRequest:
+      type: object
+      required: [payerName, payerEmail]
+      properties:
+        payerName: { type: string, maxLength: 80, description: Shown to the wishlist's owner }
+        payerEmail: { type: string, format: email, maxLength: 254, description: Gets the payment provider's receipt; never shown to the owner }
+    WishlistCheckout:
+      type: object
+      required: [reference, authorizationUrl, amountMinor, currency]
+      properties:
+        reference: { type: string }
+        authorizationUrl: { type: string, format: uri, description: 'The provider''s checkout page. It returns to the share link with ?reference=...' }
+        amountMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
+    WishlistPayment:
+      type: object
+      required: [reference, status, amountMinor, currency]
+      properties:
+        reference: { type: string }
+        status: { type: string, enum: [Pending, Succeeded, Failed] }
+        amountMinor: { type: integer, format: int64 }
+        currency: { type: string, enum: [NGN] }
     LedgerEntry:
       type: object
       required: [transactionId, kind, account, amountMinor, description, createdAtUtc]
@@ -4914,6 +4981,99 @@ paths:
         '429': { description: 'More than 10 payment calls by this user in a minute (Retry-After: 60)' }
         '502': { description: 'The payment provider didn''t respond' }
         '503': { description: Payments are not configured }
+  /api/wishlist:
+    get:
+      summary: The customer's wishlist (empty when they never saved anything)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/Wishlist' } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+  /api/wishlist/items:
+    post:
+      summary: Save a design. Saving it twice changes nothing.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [designId], properties: { designId: { type: string } } }
+      responses:
+        '200': { description: The updated list, content: { application/json: { schema: { $ref: '#/components/schemas/Wishlist' } } } }
+        '400': { description: designId is missing }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: The design isn't in the marketplace }
+        '409': { description: The wishlist is full or was changed by another request }
+  /api/wishlist/items/{designId}:
+    delete:
+      summary: Take a design off the list. An order already placed for it is not touched.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed, or it wasn't on the list }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: The wishlist was changed by another request }
+  /api/wishlist/share:
+    post:
+      summary: Turn the share link on, or return the one already on
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: The list with its shareUrl, content: { application/json: { schema: { $ref: '#/components/schemas/Wishlist' } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: 'The list is empty, or was changed by another request' }
+        '503': { description: Sharing is not configured (WISHLIST_SHARE_URL) }
+    delete:
+      summary: Turn the share link off for good. Sharing again makes a new link.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: The old link no longer works }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '409': { description: The wishlist was changed by another request }
+  /api/shared-wishlists/{shareToken}:
+    get:
+      summary: A shared wishlist, for people without an account (public; the secret in the link is the proof)
+      parameters:
+        - { name: shareToken, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SharedWishlist' } } } }
+        '404': { description: The link is wrong or was turned off }
+        '429': { description: 'More than 60 reads from this address in a minute (Retry-After: 60)' }
+  /api/shared-wishlists/{shareToken}/items/{designId}/payments:
+    post:
+      summary: Pay for one item without an account (public; the secret in the link is the proof)
+      description: >-
+        Starts a hosted checkout for the customer's accepted order. The amount is the order's total, never sent by the
+        caller. The money goes through the order's normal escrow, and a refund goes back to whoever paid. If two people
+        pay for the same item, the later payment is refunded automatically.
+      parameters:
+        - { name: shareToken, in: path, required: true, schema: { type: string } }
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PayWishlistItemRequest' } } }
+      responses:
+        '201': { description: Checkout started, content: { application/json: { schema: { $ref: '#/components/schemas/WishlistCheckout' } } } }
+        '400': { description: Name or email is missing or invalid }
+        '404': { description: 'The link is wrong or was turned off, or the item isn''t on the list' }
+        '409': { description: 'The item is already paid for, or isn''t ready to be paid for' }
+        '429': { description: 'More than 10 checkouts from this address in a minute (Retry-After: 60)' }
+        '502': { description: The payment provider didn't respond }
+        '503': { description: Payments are not configured }
+  /api/shared-wishlists/{shareToken}/payments/{paymentReference}:
+    get:
+      summary: Whether a payment made from this link worked (public; only payments made through shared links)
+      parameters:
+        - { name: shareToken, in: path, required: true, schema: { type: string } }
+        - { name: paymentReference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The payment, content: { application/json: { schema: { $ref: '#/components/schemas/WishlistPayment' } } } }
+        '404': { description: 'The link is wrong or was turned off, or it isn''t a payment made from it' }
+        '429': { description: 'More than 60 reads from this address in a minute (Retry-After: 60)' }
   /api/payments/{reference}:
     get:
       summary: A payment's status (its customer, or Admin). A pending payment is first confirmed with the provider.

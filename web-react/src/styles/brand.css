@@ -9,6 +9,9 @@
   --tf-muted: #6C5A60;
   --tf-border: #E4D8C7;
   --tf-input-bg: #FFFFFF;
+  --tf-header-bg: #4A1424;
+  --tf-on-header: #F6EFE4;
+  --tf-on-header-accent: #D9BC82;
 }
 [data-theme="dark"] {
   --tf-oxblood: #C89B62;

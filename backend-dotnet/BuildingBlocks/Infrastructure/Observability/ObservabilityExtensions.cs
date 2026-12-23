@@ -55,6 +55,11 @@ public static class ObservabilityExtensions
                     {
                         opt.Filter = ctx => !ctx.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase);
                         opt.RecordException = false;
+                        opt.EnrichWithHttpResponse = (activity, _) =>
+                        {
+                            if (activity.GetTagItem("url.path") is string path)
+                                activity.SetTag("url.path", PiiRedaction.Mask(path));
+                        };
                     })
                     .AddHttpClientInstrumentation(opt =>
                     {

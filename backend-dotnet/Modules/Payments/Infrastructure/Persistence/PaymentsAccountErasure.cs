@@ -8,7 +8,7 @@ namespace TailorFit.Modules.Payments.Infrastructure.Persistence;
 /// <summary>
 /// Account deletion (T41b). Money still moving blocks deletion: an unpaid fabric invoice, a payout or refund not yet
 /// in the bank, or a Premium plan that still renews. Payments, refunds, payouts, invoices, subscriptions and the ledger
-/// are financial records TailorFit must keep, and stay. Payout bank accounts are kept for 2 years after deletion,
+/// are financial records TailorFit must keep, and stay, but lose the name and email of any guest who paid for the user. Payout bank accounts are kept for 2 years after deletion,
 /// then reduced to the bank and last four digits.
 /// </summary>
 internal sealed class PaymentsAccountErasure(TailorFitDbContext db) : IAccountErasure
@@ -47,7 +47,12 @@ internal sealed class PaymentsAccountErasure(TailorFitDbContext db) : IAccountEr
         return blockers;
     }
 
-    public Task EraseAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default) => Task.CompletedTask;
+    public async Task EraseAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var fromGuests = await db.Set<Payment>().Where(p => p.CustomerUserId == userId && p.PayerEmail != null).ToListAsync(ct);
+        foreach (var payment in fromGuests) payment.EraseGuest();
+        await db.SaveChangesAsync(ct);
+    }
 
     public async Task PurgeRetainedAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default)
     {
