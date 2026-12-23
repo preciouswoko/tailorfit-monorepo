@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Identity.Api;
 using TailorFit.Modules.Identity.Application;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Identity.Domain;
@@ -29,6 +30,17 @@ internal static class AdminTokenValidation
         }
 
         var identity = (ClaimsIdentity)principal.Identity!;
+        if (user.MustChangePassword)
+        {
+            // Live admin alerts wait too; TemporaryPasswordFilter answers for the API.
+            if (context.HttpContext.Request.Path.StartsWithSegments(IdentityModule.HubPath))
+            {
+                context.Fail("The temporary password has not been changed.");
+                return;
+            }
+            identity.AddClaim(new Claim(TemporaryPasswordFilter.ClaimType, "true"));
+        }
+
         foreach (var claim in identity.FindAll(AdminPermissions.ClaimType).ToList())
             identity.RemoveClaim(claim);
         foreach (var permission in AdminPermissions.ResolveEffective(user.AdminPermissions))

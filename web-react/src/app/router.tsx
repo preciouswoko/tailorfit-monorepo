@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { RingTLoader } from '../components/RingTLoader';
 import { SignInPage } from '../features/auth/SignInPage';
+import { TemporaryPasswordPage } from '../features/auth/TemporaryPasswordPage';
 import { useAuth } from '../features/auth/AuthContext';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { UsersPage } from '../features/users/UsersPage';
@@ -18,7 +19,7 @@ import { TeamPage } from '../features/team/TeamPage';
 import { AdminLayout } from './AdminLayout';
 
 function RequireAdmin() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
 
   if (status === 'restoring') {
     return (
@@ -30,6 +31,7 @@ function RequireAdmin() {
   }
 
   if (status === 'signedOut') return <Navigate to="/sign-in" replace />;
+  if (user?.mustChangePassword) return <TemporaryPasswordPage />;
 
   return <Outlet />;
 }
