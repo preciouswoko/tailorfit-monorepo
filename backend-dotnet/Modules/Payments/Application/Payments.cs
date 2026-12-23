@@ -106,7 +106,8 @@ public sealed class SettlePayment(
                 logger.LogWarning("Payment {PaymentId} amount mismatch: {Reason}", payment.Id, payment.FailureReason);
                 await payments.TrySaveChangesAsync(ct);
                 await notifications.NotifyRoleAsync(
-                    "Admin", "Payment amount mismatch", $"Payment {payment.Reference} for order {payment.OrderId}: {payment.FailureReason}", ct: ct);
+                    "Admin", "Payment amount mismatch", $"Payment {payment.Reference} for order {payment.OrderId}: {payment.FailureReason}",
+                    link: new NotificationLink(payment.OrderId), ct: ct);
                 return payment;
             }
 
@@ -183,7 +184,7 @@ public sealed class SettlePayment(
         await notifications.NotifyRoleAsync(
             "Admin", "Refund needed",
             $"Payment {payment.Reference} arrived for order {order.OrderId}, which is {order.Status}. The money is held in escrow; refund it.",
-            ct: ct);
+            link: new NotificationLink(order.OrderId), ct: ct);
     }
 }
 

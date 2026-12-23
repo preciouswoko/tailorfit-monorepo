@@ -119,6 +119,8 @@ public static class IdentityModule
         services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
         services.AddScoped<ILoginChallengeRepository, LoginChallengeRepository>();
         services.AddScoped<IDormancyQueries, DormancyQueries>();
+        services.AddScoped<IPasswordThrottleRepository, PasswordThrottleRepository>();
+        services.AddScoped<PasswordAttempts>();
         services.AddScoped<AccountActivity>();
         services.AddScoped<LoginChallenges>();
         services.AddScoped<VerifyLogin>();

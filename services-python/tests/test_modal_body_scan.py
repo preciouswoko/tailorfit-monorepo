@@ -26,7 +26,6 @@ from modal_body_scan import (
 def _sample_req() -> ScanDispatchRequest:
     return ScanDispatchRequest(
         scan_id="SCN-123",
-        user_id="USR-1",
         height_cm=175.0,
         front_image_url="https://pub.r2.cloudflarestorage.com/scans/front.jpg?sig=abc",
         side_image_url="https://pub.r2.cloudflarestorage.com/scans/side.jpg?sig=def",
@@ -35,6 +34,10 @@ def _sample_req() -> ScanDispatchRequest:
 
 
 class TestModalBodyScan(unittest.TestCase):
+    def test_callback_payloads_never_carry_a_user_id(self):
+        self.assertNotIn("userId", build_estimate_payload(_sample_req()))
+        self.assertNotIn("userId", build_failure_payload(_sample_req(), "No person found"))
+
     def test_sign_payload_deterministic(self):
         sig1 = sign_payload("1700000000", '{"a":1}', "secret-key")
         sig2 = sign_payload("1700000000", '{"a":1}', "secret-key")

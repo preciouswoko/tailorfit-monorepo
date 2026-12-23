@@ -127,16 +127,110 @@ public partial class AccountSecurityTests(TailorFitApiFactory api)
         var (owner, email, _) = await SignUpAsync("Tailor", PhoneDevice);
         var client = api.CreateAnonymousClient();
 
-        for (var attempt = 0; attempt < 6; attempt++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "wrong-password"));
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+        // From here the account is slowed down; a refused try isn't checked, so it isn't recorded either.
+        Assert.Equal(HttpStatusCode.TooManyRequests,
+            (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "wrong-password"))).StatusCode);
 
         var notifications = await owner.GetFromJsonAsync<List<NotificationResponse>>("/api/notifications/me");
         Assert.Single(notifications!, n => n.Title == "Someone is trying to sign in to your account");
         var events = await owner.GetFromJsonAsync<PagedResponse<SecurityEventResponse>>("/api/security/me/events?pageSize=50");
-        Assert.Equal(6, events!.Items.Count(e => e.Type == "SignInFailed"));
+        Assert.Equal(5, events!.Items.Count(e => e.Type == "SignInFailed"));
+    }
+
+    [Fact]
+    public async Task Five_wrong_passwords_make_even_the_right_one_wait_and_say_how_long()
+    {
+        var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);
+        await GuessAsync(email, 5);
+
+        var refused = await api.CreateAnonymousClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(email, Password));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.InRange(refused.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 30);
+        Assert.Contains("Wait 1 minute and try again", await refused.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task A_strangers_guesses_never_lock_the_owner_out_of_their_own_phone()
+    {
+        var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);
+        await GuessAsync(email, 5);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(email, NewPhone)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(email, PhoneDevice)).StatusCode);
+        // The owner signing in doesn't give the stranger more tries.
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(email, NewPhone)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Guesses_sent_at_the_same_time_cannot_get_past_the_limit()
+    {
+        var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);
+
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 20).Select(async _ =>
+            (await api.CreateAnonymousClient().PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "wrong-password"))).StatusCode));
+
+        Assert.Equal(5, statuses.Count(s => s == HttpStatusCode.Unauthorized));
+        Assert.Equal(15, statuses.Count(s => s == HttpStatusCode.TooManyRequests));
+    }
+
+    [Fact]
+    public async Task An_email_without_an_account_is_slowed_the_same_way()
+    {
+        var unknown = $"nobody-{Guid.NewGuid():N}@integration.test";
+        await GuessAsync(unknown, 5);
+
+        var refused = await api.CreateAnonymousClient().PostAsJsonAsync("/api/auth/login", new LoginRequest($" {unknown.ToUpperInvariant()} ", "x"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_right_password_and_a_password_reset_both_start_the_count_again()
+    {
+        var (_, email, _) = await SignUpAsync("Customer", PhoneDevice);
+        await GuessAsync(email, 4);
+        Assert.Equal(HttpStatusCode.Accepted, (await LoginAsync(email, NewPhone)).StatusCode);
+        await GuessAsync(email, 5);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(email, NewPhone)).StatusCode);
+
+        var anonymous = api.CreateAnonymousClient();
+        await anonymous.PostAsJsonAsync("/api/auth/password-reset/request", new PasswordResetRequest(email));
+        var link = api.Emails.SentTo(email).Last(e => e.Subject.Contains("Reset")).Text;
+        var token = Uri.UnescapeDataString(Regex.Match(link, @"token=(\S+)").Groups[1].Value);
+        var reset = await anonymous.PostAsJsonAsync("/api/auth/password-reset/confirm", new PasswordResetConfirmRequest(token, Password));
+
+        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await LoginAsync(email, NewPhone)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/users/me/password", """{"currentPassword":"wrong","newPassword":"NewPassword123!"}""")]
+    [InlineData("/api/users/me/deletion", """{"password":"wrong","confirmation":"DELETE"}""")]
+    public async Task Guessing_the_password_from_inside_a_session_is_slowed_too(string path, string body)
+    {
+        var (owner, _, _) = await SignUpAsync("Customer", PhoneDevice);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostJsonAsync(owner, path, body)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await PostJsonAsync(owner, path, body)).StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string path, string body) =>
+        client.PostAsync(path, new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+    private async Task GuessAsync(string email, int times)
+    {
+        var client = api.CreateAnonymousClient();
+        for (var attempt = 0; attempt < times; attempt++)
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "wrong-password"))).StatusCode);
     }
 
     [Fact]

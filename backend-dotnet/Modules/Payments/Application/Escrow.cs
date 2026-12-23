@@ -225,7 +225,8 @@ public sealed class OrderEscrow(
                 ct: ct);
             await notifications.NotifyRoleAsync("Admin", "Late tailor charged",
                 $"Order {orderId} was cancelled for a late tailor. {Naira.Format(charged)} is now owed by tailor {order.TailorUserId} " +
-                "and will be taken from their payouts. Hold any of their queued payouts for this order if needed.", ct: ct);
+                "and will be taken from their payouts. Hold any of their queued payouts for this order if needed.",
+                link: new NotificationLink(orderId), ct: ct);
         }
 
         if (refunded > 0)
@@ -258,7 +259,8 @@ public sealed class OrderEscrow(
             await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Duplicate payment refunded",
                 $"We received an extra payment for \"{order.Title}\", so we're automatically refunding {Naira.Format(refund.AmountMinor)} to the card or account it came from.", ct: ct);
             await notifications.NotifyRoleAsync("Admin", "Duplicate payment auto-refunded",
-                $"Order {order.OrderId} received duplicate payment {duplicatePayment.Reference}; queued refund {refund.Id} ({Naira.Format(refund.AmountMinor)}).", ct: ct);
+                $"Order {order.OrderId} received duplicate payment {duplicatePayment.Reference}; queued refund {refund.Id} ({Naira.Format(refund.AmountMinor)}).",
+                link: new NotificationLink(order.OrderId), ct: ct);
         }
     }
 
@@ -313,7 +315,8 @@ public sealed class OrderEscrow(
         {
             logger.LogWarning("Order {OrderId} has {Count} unrefunded succeeded payments; escrow not released", order.OrderId, active.Count);
             await notifications.NotifyRoleAsync("Admin", "Escrow needs a review",
-                $"Order {order.OrderId} was paid {active.Count} times. Its escrow is held until you refund the extra payment.", ct: ct);
+                $"Order {order.OrderId} was paid {active.Count} times. Its escrow is held until you refund the extra payment.",
+                link: new NotificationLink(order.OrderId), ct: ct);
         }
         return null;
     }

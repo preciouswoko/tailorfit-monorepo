@@ -113,7 +113,6 @@ public class StaleScanTests(TailorFitApiFactory api)
         var body = JsonSerializer.Serialize(new
         {
             scanId,
-            userId = "ignored",
             status = "Completed",
             isEstimate = true,
             method = "mediapipe_pose_silhouette_v1",

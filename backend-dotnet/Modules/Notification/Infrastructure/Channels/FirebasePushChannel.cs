@@ -24,12 +24,13 @@ internal sealed class FirebasePushChannel : IPushChannel
 
     public bool IsConfigured { get; }
 
-    public async Task SendToRoleTopicAsync(string targetRole, string title, string body, CancellationToken ct = default)
+    public async Task SendToRoleTopicAsync(
+        string targetRole, string title, string body, IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default)
     {
         var topic = $"tailorfit_{targetRole.ToLowerInvariant()}";
         try
         {
-            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, topic: topic), ct);
+            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, topic: topic, data: data), ct);
         }
         catch (Exception ex)
         {

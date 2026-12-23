@@ -17,7 +17,6 @@ ENV = {
 def _req(scan_id: str = "SCN-1", callback_url: str = "http://api:8080/api/scans/SCN-1/complete") -> ScanDispatchRequest:
     return ScanDispatchRequest(
         scan_id=scan_id,
-        user_id="USR-1",
         height_cm=170.0,
         front_image_url="https://acct.r2.cloudflarestorage.com/scans/front.jpg?sig=a",
         side_image_url="https://acct.r2.cloudflarestorage.com/scans/side.jpg?sig=b",

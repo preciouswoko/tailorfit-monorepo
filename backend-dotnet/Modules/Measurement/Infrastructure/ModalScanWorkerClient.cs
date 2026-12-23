@@ -21,7 +21,6 @@ internal sealed class ModalScanWorkerClient(IHttpClientFactory httpFactory, ICon
         var body = JsonSerializer.Serialize(new
         {
             scan_id = request.ScanId,
-            user_id = request.UserId,
             height_cm = request.HeightCm,
             weight_kg = request.WeightKg,
             front_image_url = request.FrontImageUrl,

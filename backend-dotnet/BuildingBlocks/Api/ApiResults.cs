@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using TailorFit.BuildingBlocks.Application;
 
@@ -25,6 +26,18 @@ public static class ApiResults
 
         return error.Message is null
             ? new StatusCodeResult(status)
-            : new ObjectResult(new { error = error.Message }) { StatusCode = status };
+            : new ErrorResult(error.Message, error.RetryAfter) { StatusCode = status };
+    }
+
+    /// <summary>The error body, plus a Retry-After header in whole seconds when the wait is known.</summary>
+    private sealed class ErrorResult(string message, TimeSpan? retryAfter) : ObjectResult(new { error = message })
+    {
+        public override void OnFormatting(ActionContext context)
+        {
+            base.OnFormatting(context);
+            if (retryAfter is { } wait)
+                context.HttpContext.Response.Headers.RetryAfter =
+                    Math.Max(1, (long)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
     }
 }

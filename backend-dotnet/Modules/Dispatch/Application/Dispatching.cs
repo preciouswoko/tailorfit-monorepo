@@ -108,7 +108,8 @@ public sealed class LegDispatcher(
             {
                 await notifications.NotifyRoleAsync("Admin", "No rider nearby",
                     $"We couldn't find a free rider for the {Describe(leg.Kind)} on order {leg.OrderId} ({leg.FromArea}). " +
-                    "We'll keep looking every 30 seconds, and you can assign a rider from the dispatch screen.", ct: ct);
+                    "We'll keep looking every 30 seconds, and you can assign a rider from the dispatch screen.",
+                    link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
             }
             return false;
         }

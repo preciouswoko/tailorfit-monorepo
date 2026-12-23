@@ -33,9 +33,9 @@ public interface IScanWorkerClient
     Task<int?> DispatchAsync(ScanWorkRequest request, CancellationToken ct = default);
 }
 
+/// <summary>What the worker gets. It never learns whose scan it is (T41c).</summary>
 public sealed record ScanWorkRequest(
     string ScanId,
-    string UserId,
     double HeightCm,
     double? WeightKg,
     string FrontImageUrl,

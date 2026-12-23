@@ -7,6 +7,10 @@ using TailorFit.Modules.Measurement.Contracts;
 
 namespace TailorFit.Modules.Measurement.Api;
 
+/// <summary>
+/// Body scans. Only customers can start one (T41c). Reading and erasing stay open to every role, so anyone who scanned
+/// before that rule can still see and delete their own data.
+/// </summary>
 [ApiController]
 [Route("api/scans")]
 public sealed class ScansController(
@@ -18,7 +22,7 @@ public sealed class ScansController(
     DeleteMyScanData deleteMyScanData,
     GetMyScanQuota getMyQuota) : ControllerBase
 {
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateScanRequest request, CancellationToken ct)
     {
@@ -28,7 +32,7 @@ public sealed class ScansController(
             : result.Error!.ToActionResult();
     }
 
-    [Authorize]
+    [Authorize(Roles = "Customer")]
     [HttpPost("{scanId}/dispatch")]
     public async Task<IActionResult> Dispatch(string scanId, CancellationToken ct)
     {

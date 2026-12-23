@@ -23,7 +23,6 @@ public sealed class DispatchScan(
 
         var failedStatus = await worker.DispatchAsync(new ScanWorkRequest(
             scan.Id,
-            scan.UserId,
             scan.HeightCm,
             scan.WeightKg,
             // The links last as long as the worker has to answer, so a slow worker start doesn't fail on expired photos.

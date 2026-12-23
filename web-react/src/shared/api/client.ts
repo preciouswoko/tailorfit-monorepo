@@ -245,6 +245,23 @@ export interface AuthSession {
 
 export const REFRESH_TOKEN_KEY = 'tailorfit.admin.refreshToken';
 
+const DEVICE_ID_KEY = 'tailorfit.admin.deviceId';
+
+/**
+ * A random id for this browser, sent on every call. The API counts wrong passwords per known device, so someone else
+ * guessing an admin's password can't lock the admin out of the browser they already use.
+ */
+function deviceId(): string {
+  let id = localStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+const DEVICE_ID_HEADER = 'X-TailorFit-Device-Id';
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 /** Shared with the realtime hook so the hub uses the same host as the API. */
@@ -292,6 +309,7 @@ async function send<T>(path: string, init: RequestInit, canRefresh: boolean): Pr
   const headers = new Headers(init.headers);
   const token = hooks?.getAccessToken() ?? null;
   if (token) headers.set('Authorization', `Bearer ${token}`);
+  headers.set(DEVICE_ID_HEADER, deviceId());
   if (init.body != null && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
   const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
@@ -316,7 +334,7 @@ async function performRefresh(): Promise<boolean> {
   try {
     const response = await fetch(`${baseUrl}/api/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', [DEVICE_ID_HEADER]: deviceId() },
       body: JSON.stringify({ refreshToken: token }),
     });
 
@@ -344,7 +362,7 @@ export function refreshAccessToken(): Promise<boolean> {
 export async function loginRequest(email: string, password: string): Promise<AuthResponse> {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', [DEVICE_ID_HEADER]: deviceId() },
     body: JSON.stringify({ email, password }),
   });
 

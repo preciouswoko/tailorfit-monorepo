@@ -23,8 +23,11 @@ public enum ErrorKind
     PaymentRequired
 }
 
-/// <summary>A use-case failure. <see cref="Message"/> is safe to show to the caller; null means no body.</summary>
-public sealed record Error(ErrorKind Kind, string? Message = null)
+/// <summary>
+/// A use-case failure. <see cref="Message"/> is safe to show to the caller; null means no body. <see cref="RetryAfter"/>
+/// is how long to wait before trying again, when that is known.
+/// </summary>
+public sealed record Error(ErrorKind Kind, string? Message = null, TimeSpan? RetryAfter = null)
 {
     public static Error Validation(string? message = null) => new(ErrorKind.Validation, message);
     public static Error Unauthorized(string? message = null) => new(ErrorKind.Unauthorized, message);
@@ -33,7 +36,8 @@ public sealed record Error(ErrorKind Kind, string? Message = null)
     public static Error Conflict(string? message = null) => new(ErrorKind.Conflict, message);
     public static Error Unavailable(string? message = null) => new(ErrorKind.Unavailable, message);
     public static Error UpstreamFailure(string? message = null) => new(ErrorKind.UpstreamFailure, message);
-    public static Error TooManyRequests(string? message = null) => new(ErrorKind.TooManyRequests, message);
+    public static Error TooManyRequests(string? message = null, TimeSpan? retryAfter = null) =>
+        new(ErrorKind.TooManyRequests, message, retryAfter);
     public static Error PreconditionRequired(string? message = null) => new(ErrorKind.PreconditionRequired, message);
     public static Error PaymentRequired(string? message = null) => new(ErrorKind.PaymentRequired, message);
 }

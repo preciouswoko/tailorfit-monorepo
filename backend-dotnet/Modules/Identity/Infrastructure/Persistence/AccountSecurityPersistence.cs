@@ -57,6 +57,19 @@ internal sealed class LoginChallengeConfiguration : IEntityTypeConfiguration<Log
     }
 }
 
+internal sealed class PasswordThrottleConfiguration : IEntityTypeConfiguration<PasswordThrottle>
+{
+    public void Configure(EntityTypeBuilder<PasswordThrottle> builder)
+    {
+        builder.ToTable("PasswordThrottles");
+        builder.HasKey(t => t.Key);
+        builder.Property(t => t.Key).HasMaxLength(128);
+        builder.HasIndex(t => t.UserId);
+        builder.HasIndex(t => t.LastAttemptAtUtc);
+        builder.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class KnownDeviceRepository(TailorFitDbContext db) : IKnownDeviceRepository
 {
     private DbSet<KnownDevice> Devices => db.Set<KnownDevice>();
@@ -123,6 +136,41 @@ internal sealed class LoginChallengeRepository(TailorFitDbContext db) : ILoginCh
         Challenges.Where(c => c.ExpiresAtUtc < now).ExecuteDeleteAsync(ct);
 }
 
+internal sealed class PasswordThrottleRepository(TailorFitDbContext db) : IPasswordThrottleRepository
+{
+    private DbSet<PasswordThrottle> Throttles => db.Set<PasswordThrottle>();
+
+    public async Task<TimeSpan?> TryCountAsync(string key, string? userId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        // The lock makes tries sent at the same time count one after another, also before the first row exists.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({key}))", ct);
+
+        var throttle = await Throttles.FirstOrDefaultAsync(t => t.Key == key, ct);
+        if (throttle is null)
+        {
+            throttle = PasswordThrottle.Start(key, userId);
+            Throttles.Add(throttle);
+        }
+
+        var wait = throttle.TryCount(now);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        // The row is deleted without the change tracker, so it must not stay tracked.
+        db.Entry(throttle).State = EntityState.Detached;
+        return wait;
+    }
+
+    public Task DeleteAsync(string key, CancellationToken ct = default) => Throttles.Where(t => t.Key == key).ExecuteDeleteAsync(ct);
+
+    public Task DeleteForUserAsync(string userId, CancellationToken ct = default) =>
+        Throttles.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+
+    public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default) =>
+        Throttles.Where(t => t.LastAttemptAtUtc < cutoff).ExecuteDeleteAsync(ct);
+}
+
 internal sealed class DormancyQueries(TailorFitDbContext db) : IDormancyQueries
 {
     public async Task<IReadOnlyList<User>> ListNewlyDormantAsync(DateTimeOffset inactiveSince, int limit, CancellationToken ct = default) =>
@@ -157,6 +205,7 @@ internal sealed class AccountDeletionStore(TailorFitDbContext db) : IAccountDele
         await db.Set<RefreshToken>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<PasswordResetToken>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<LoginChallenge>().Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<PasswordThrottle>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<KnownDevice>().Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<SecurityEvent>().Where(e => e.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<ConsentRecord>()

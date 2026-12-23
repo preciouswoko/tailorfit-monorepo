@@ -153,7 +153,8 @@ public sealed class OrderStateMachine(
             await notifications.NotifyUserAsync(userId, role, title, body, link: new NotificationLink(order.Id), ct: ct);
 
         if (order.Status == OrderStatus.Disputed && actor != OrderActor.Admin)
-            await notifications.NotifyRoleAsync("Admin", "Order disputed", $"Order {order.Id} ({order.Title}) was disputed: {latest.Reason}", ct: ct);
+            await notifications.NotifyRoleAsync("Admin", "Order disputed", $"Order {order.Id} ({order.Title}) was disputed: {latest.Reason}",
+                link: new NotificationLink(order.Id), ct: ct);
     }
 }
 

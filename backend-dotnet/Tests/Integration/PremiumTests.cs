@@ -396,7 +396,7 @@ public class PremiumTests(TailorFitApiFactory api)
 
     private Task<HttpResponseMessage> FailScanAsync(string scanId)
     {
-        var body = JsonSerializer.Serialize(new { scanId, userId = "ignored", status = "Failed", isEstimate = true, errorMessage = "No person found" });
+        var body = JsonSerializer.Serialize(new { scanId, status = "Failed", isEstimate = true, errorMessage = "No person found" });
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/scans/{scanId}/complete")
         {

@@ -293,6 +293,7 @@ public sealed class ResetAdminStaffPassword(
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
     IPasswordHasher hasher,
+    PasswordAttempts attempts,
     IAuditLog audit,
     TimeProvider clock)
 {
@@ -313,6 +314,7 @@ public sealed class ResetAdminStaffPassword(
         user.RequirePasswordChange();
         await users.SaveChangesAsync(ct);
         await refreshTokens.RevokeAllForUserAsync(user.Id, clock.GetUtcNow(), ct);
+        await attempts.ClearAsync(user.Id, ct);
 
         await audit.RecordAsync(
             actorUserId,

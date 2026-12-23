@@ -52,7 +52,6 @@ public record ScanDataDeletedResponse(int DeletedScans, int DeletedPhotos);
 /// <summary>Body of the HMAC-signed callback the scan worker posts to /api/scans/{scanId}/complete.</summary>
 public record ScanCompleteWebhook(
     string ScanId,
-    string UserId,
     string Status,
     bool IsEstimate,
     string? Method,

@@ -28,7 +28,7 @@ public interface IAccountDeletionStore
     Task<IReadOnlyList<User>> ListDueForRetainedPurgeAsync(DateTimeOffset deletedBefore, int limit, CancellationToken ct = default);
 
     /// <summary>
-    /// Deletes sessions, reset tokens, sign-in codes, known devices and security events, and withdraws every consent
+    /// Deletes sessions, reset tokens, sign-in codes, wrong-password counts, known devices and security events, and withdraws every consent
     /// still held. Consent records stay as proof of what was agreed and when.
     /// </summary>
     Task DeleteSignInDataAsync(string userId, DateTimeOffset now, CancellationToken ct = default);
@@ -64,6 +64,7 @@ public sealed class GetAccountDeletionStatus(IUserRepository users, AccountDelet
 public sealed class RequestAccountDeletion(
     IUserRepository users,
     IPasswordHasher passwordHasher,
+    PasswordAttempts attempts,
     AccountDeletionBlockers blockers,
     ISecurityEventRepository events,
     INotificationPublisher notifications,
@@ -79,8 +80,12 @@ public sealed class RequestAccountDeletion(
 
         if (!string.Equals(request.Confirmation?.Trim(), AccountDeletionOptions.ConfirmationWord, StringComparison.OrdinalIgnoreCase))
             return Error.Validation($"Type {AccountDeletionOptions.ConfirmationWord} to confirm.");
+
+        var attempt = await attempts.BeginAsync(user, origin, ct);
+        if (attempt.Refusal is not null) return attempt.Refusal;
         if (string.IsNullOrEmpty(request.Password) || !passwordHasher.Verify(user, request.Password))
             return Error.Validation("That password isn't right.");
+        await attempts.SucceededAsync(attempt, ct);
 
         if (user.IsDeletionPending)
             return await AccountDeletionMapper.ToResponseAsync(user, blockers, options, ct);

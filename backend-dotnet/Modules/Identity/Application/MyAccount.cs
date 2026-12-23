@@ -75,6 +75,7 @@ public sealed class ChangePassword(
     IUserRepository users,
     IRefreshTokenRepository refreshTokens,
     IPasswordHasher hasher,
+    PasswordAttempts attempts,
     SessionIssuer sessions,
     IBlacklist blacklist,
     TimeProvider clock)
@@ -103,8 +104,11 @@ public sealed class ChangePassword(
         if (await blacklist.IsBlacklistedAsync(new BlacklistCheck(user.Email, user.PhoneNumber, origin.DeviceId), ct))
             return Error.Forbidden(Messages.Blacklisted);
 
+        var attempt = await attempts.BeginAsync(user, origin, ct);
+        if (attempt.Refusal is not null) return attempt.Refusal;
         if (!hasher.Verify(user, request.CurrentPassword))
             return Error.Validation("Current password is incorrect.");
+        await attempts.SucceededAsync(attempt, ct);
 
         var now = clock.GetUtcNow();
         user.SetPasswordHash(hasher.Hash(user, request.NewPassword!));

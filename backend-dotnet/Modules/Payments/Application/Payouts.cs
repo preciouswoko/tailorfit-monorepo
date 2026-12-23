@@ -244,7 +244,8 @@ public sealed class PayoutSender(
             if (payout.Hold("The bank account failed a compliance check.", now) is null && await payouts.TrySaveChangesAsync(ct))
             {
                 await notifications.NotifyRoleAsync("Admin", "Payout held",
-                    $"Payout {payout.Id} ({Naira.Format(payout.AmountMinor)}) is held: its bank account is blacklisted.", ct: ct);
+                    $"Payout {payout.Id} ({Naira.Format(payout.AmountMinor)}) is held: its bank account is blacklisted.",
+                    link: new NotificationLink(payout.OrderId), ct: ct);
             }
             return;
         }
@@ -327,7 +328,7 @@ public sealed class PayoutSender(
                 logger.LogWarning("Payout {PayoutId} failed: {Reason}", payout.Id, reason);
                 await notifications.NotifyRoleAsync("Admin", "Payout failed",
                     $"Payout {payout.Id} ({Naira.Format(payout.AmountMinor)}) to a {payout.PayeeRole.ToString().ToLowerInvariant()} failed: {reason} " +
-                    "Retry it from the payouts screen once the cause is fixed.", ct: ct);
+                    "Retry it from the payouts screen once the cause is fixed.", link: new NotificationLink(payout.OrderId), ct: ct);
                 break;
             case ProviderOutcome.Unreachable:
                 metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.PayoutTransfer);
@@ -427,7 +428,8 @@ public sealed class RefundSender(
             logger.LogWarning("Refund {RefundId}: provider unreachable, outcome unknown", refund.Id);
             await notifications.NotifyRoleAsync("Admin", "Refund needs checking",
                 $"We couldn't confirm refund {refund.Id} ({Naira.Format(refund.AmountMinor)}) for order {refund.OrderId} with the payment provider. " +
-                $"Check payment {refund.PaymentReference} on the provider's dashboard before retrying.", ct: ct);
+                $"Check payment {refund.PaymentReference} on the provider's dashboard before retrying.",
+                link: new NotificationLink(refund.OrderId), ct: ct);
             return;
         }
         await ApplyAsync(refund, result, ct);
@@ -471,7 +473,7 @@ public sealed class RefundSender(
                 metrics?.RecordPaymentFailed(TailorFitMetrics.PaymentStages.Refund);
                 await notifications.NotifyRoleAsync("Admin", "Refund failed",
                     $"Refund {refund.Id} ({Naira.Format(refund.AmountMinor)}) for order {refund.OrderId} failed: {reason} The money is back in escrow.",
-                    ct: ct);
+                    link: new NotificationLink(refund.OrderId), ct: ct);
                 break;
         }
     }

@@ -313,12 +313,14 @@ public sealed class GetUserSecurityOverview(IUserRepository users, IKnownDeviceR
 
 /// <summary>
 /// Daily housekeeping: alerts accounts that have been inactive for <see cref="AccountSecurityOptions.DormantAfter"/>
-/// (payouts stay frozen until they sign in again), and deletes security events past their retention and old challenges.
+/// (payouts stay frozen until they sign in again), and deletes security events past their retention, old challenges and
+/// wrong-password counts that no longer matter.
 /// </summary>
 public sealed class AccountSecuritySweep(
     IDormancyQueries dormancy,
     ISecurityEventRepository events,
     ILoginChallengeRepository challenges,
+    IPasswordThrottleRepository throttles,
     IUserRepository users,
     INotificationPublisher notifications,
     AccountSecurityOptions options,
@@ -343,6 +345,7 @@ public sealed class AccountSecuritySweep(
 
         var purged = await events.DeleteOlderThanAsync(now - SecurityEvent.Retention, ct);
         var expired = await challenges.DeleteExpiredAsync(now - TimeSpan.FromDays(1), ct);
+        await throttles.DeleteOlderThanAsync(now - PasswordThrottle.ForgetAfter, ct);
         if (dormant.Count > 0 || purged > 0 || expired > 0)
             logger.LogInformation(
                 "Account security sweep: {Dormant} dormant alerts, {Purged} old events and {Expired} old challenges removed.",

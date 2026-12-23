@@ -203,7 +203,8 @@ public sealed class ConfirmHandover(
             $"Your rider entered the wrong code too many times for \"{order.Title}\", so we've made a new one. Open the order to see it. " +
             "Only read it out to the rider in person.", link: new NotificationLink(order.OrderId), ct: ct);
         await notifications.NotifyRoleAsync("Admin", "Handover code locked",
-            $"Too many wrong {stage.ToString().ToLowerInvariant()} codes on trip {leg.Id} (order {leg.OrderId}). The code was replaced.", ct: ct);
+            $"Too many wrong {stage.ToString().ToLowerInvariant()} codes on trip {leg.Id} (order {leg.OrderId}). The code was replaced.",
+            link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
     }
 }
 

@@ -104,7 +104,7 @@ public sealed class ReportCustomerUnavailable(
     private Task TellAdminsAsync(DeliveryLeg leg, OrderDispatchInfo order, int misses, string? note, CancellationToken ct) =>
         notifications.NotifyRoleAsync("Admin", "Customer keeps missing the rider",
             $"Order {order.OrderId}: the customer missed the {LegDispatcher.Describe(leg.Kind)} {misses} times. Please contact them." +
-            (note is null ? string.Empty : $" Rider's note: {note}"), ct: ct);
+            (note is null ? string.Empty : $" Rider's note: {note}"), link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
 }
 
 /// <summary>
