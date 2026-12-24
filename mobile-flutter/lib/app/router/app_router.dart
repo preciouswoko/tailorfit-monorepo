@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/observability/observability_providers.dart';
 import '../../core/observability/route_breadcrumb_observer.dart';
+import '../../features/account/presentation/pages/edit_profile_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/password_reset_confirm_page.dart';
 import '../../features/auth/presentation/pages/password_reset_request_page.dart';
@@ -374,6 +375,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           initialTrip:
               state.extra is RiderTrip ? state.extra as RiderTrip : null,
         ),
+      ),
+      GoRoute(
+        path: '/profile/edit',
+        builder: (_, __) => const EditProfilePage(),
       ),
       GoRoute(
         path: '/profile/next-of-kin',

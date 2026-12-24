@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/security/app_lock_controller.dart';
+import '../../features/account/presentation/state/account_provider.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/state/compliance_provider.dart';
@@ -22,6 +23,8 @@ class ProfileSecuritySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authControllerProvider).session;
+    final profile =
+        session != null ? ref.watch(myUserProfileProvider).valueOrNull : null;
     final statusAsync = ref.watch(dueDiligenceStatusProvider);
     final lockState = ref.watch(appLockControllerProvider);
     final themeMode = ref.watch(themeModeProvider);
@@ -36,23 +39,119 @@ class ProfileSecuritySection extends ConsumerWidget {
       data: (status) {
         final isRider = status.role.toLowerCase() == 'rider';
         final isCustomer = status.role.toLowerCase() == 'customer';
+        final displayName = (profile?.fullName.trim().isNotEmpty ?? false)
+            ? profile!.fullName.trim()
+            : (session?.email ?? status.role);
+        final displayEmail = profile?.email ?? session?.email;
+        final photoUrl = profile?.profilePhotoUrl;
+        final initialsSource =
+            displayName.isNotEmpty ? displayName : status.role;
+        final initialsParts = initialsSource
+            .split(RegExp(r'\s+'))
+            .where((p) => p.isNotEmpty)
+            .toList();
+        final initials = initialsParts.length >= 2
+            ? '${initialsParts[0][0]}${initialsParts[1][0]}'.toUpperCase()
+            : initialsSource.substring(0, initialsSource.length >= 2 ? 2 : 1).toUpperCase();
+
         return RefreshIndicator(
           color: AppColors.oxblood,
           onRefresh: () async {
+            ref.invalidate(myUserProfileProvider);
             ref.invalidate(dueDiligenceStatusProvider);
             await ref.read(dueDiligenceStatusProvider.future);
           },
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text(
-                session?.email ?? status.role,
-                style: AppTextStyles.display(fontSize: 24),
+              Row(
+                children: [
+                  GestureDetector(
+                    key: const Key('profile_header_avatar'),
+                    onTap: () => context.push('/profile/edit'),
+                    child: (photoUrl != null && photoUrl.isNotEmpty)
+                        ? CircleAvatar(
+                            radius: 30,
+                            backgroundColor: AppColors.champagne,
+                            backgroundImage: NetworkImage(photoUrl),
+                          )
+                        : CircleAvatar(
+                            radius: 30,
+                            backgroundColor: AppColors.oxblood,
+                            child: Text(
+                              initials,
+                              style: AppTextStyles.heading(
+                                fontSize: 19,
+                                color: AppColors.champagne,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayName,
+                          style: AppTextStyles.display(fontSize: 22),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (displayEmail != null &&
+                            displayEmail.isNotEmpty &&
+                            displayEmail != displayName) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            displayEmail,
+                            style: AppTextStyles.body(
+                              fontSize: 13,
+                              color: AppColors.muted,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        const SizedBox(height: 2),
+                        Text(
+                          '${status.role} account',
+                          style: AppTextStyles.body(
+                            fontSize: 12.5,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('profile_edit_icon_button'),
+                    tooltip: 'Edit profile',
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: AppColors.oxblood,
+                    ),
+                    onPressed: () => context.push('/profile/edit'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                '${status.role} account',
-                style: AppTextStyles.body(color: AppColors.muted),
+              const SizedBox(height: 16),
+              Card(
+                child: ListTile(
+                  key: const Key('profile_edit_account_tile'),
+                  leading: const Icon(
+                    Icons.person_outline,
+                    color: AppColors.oxblood,
+                  ),
+                  title: const Text('Account & Profile'),
+                  subtitle: Text(
+                    profile?.phoneNumber != null &&
+                            profile!.phoneNumber!.isNotEmpty
+                        ? '${profile.phoneNumber} · Photo, name & password'
+                        : 'Update photo, name, phone number & password',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/edit'),
+                ),
               ),
               const SizedBox(height: 16),
               _DueDiligenceCard(status: status),

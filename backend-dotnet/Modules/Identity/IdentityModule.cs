@@ -61,6 +61,7 @@ public static class IdentityModule
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<IConsentRepository, ConsentRepository>();
+        services.AddScoped<IProfileChangeLogRepository, ProfileChangeLogRepository>();
         services.AddSingleton<IPasswordHasher, AspNetPasswordHasher>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
         services.TryAddSingleton(TimeProvider.System);
@@ -75,6 +76,8 @@ public static class IdentityModule
         services.AddScoped<ResetPassword>();
         services.AddScoped<GetMyProfile>();
         services.AddScoped<UpdateMyProfile>();
+        services.AddScoped<RequestProfilePhotoUpload>();
+        services.AddScoped<RemoveProfilePhoto>();
         services.AddScoped<ChangePassword>();
         services.AddScoped<ListAdminStaff>();
         services.AddScoped<CreateAdminStaff>();

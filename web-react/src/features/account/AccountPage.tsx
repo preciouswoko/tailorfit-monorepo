@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { updateMyProfile } from '../../shared/api/client';
+import {
+  fetchMe,
+  removeMyProfilePhoto,
+  requestMyProfilePhotoUpload,
+  updateMyProfile,
+  uploadPresignedFile,
+} from '../../shared/api/client';
 import { useAuth } from '../auth/AuthContext';
 import { PasswordForm } from './PasswordForm';
 
@@ -21,8 +27,42 @@ export function AccountPage() {
   const [jobTitle, setJobTitle] = useState(user?.jobTitle ?? '');
   const [department, setDepartment] = useState(user?.department ?? '');
   const [profileBusy, setProfileBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+
+  const handlePhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setProfileError(null);
+    setProfileSuccess(null);
+    try {
+      const slot = await requestMyProfilePhotoUpload(file.type);
+      await uploadPresignedFile(slot.uploadUrl, file);
+      const refreshed = await fetchMe();
+      updateUserProfile(refreshed);
+      setProfileSuccess('Your profile picture has been updated.');
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Could not upload your profile picture.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoBusy(true);
+    setProfileError(null);
+    setProfileSuccess(null);
+    try {
+      const updated = await removeMyProfilePhoto();
+      updateUserProfile(updated);
+      setProfileSuccess('Your profile picture has been removed.');
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Could not remove your profile picture.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -61,8 +101,73 @@ export function AccountPage() {
       <section className="tf-card">
         <h2 className="tf-panel-heading">Profile details</h2>
         <p className="tf-muted tf-account-sub">
-          Update your name, international phone number (E.164 format, e.g. +2348012345678), title and department.
+          Update your photo, name, international phone number (E.164 format, e.g. +2348012345678), title and department.
         </p>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 18 }}>
+          {user?.profilePhotoUrl ? (
+            <img
+              src={user.profilePhotoUrl}
+              alt={user.fullName}
+              style={{
+                width: 68,
+                height: 68,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: '1px solid var(--tf-border)',
+              }}
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                width: 68,
+                height: 68,
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 600,
+                fontSize: 22,
+                background: 'var(--tf-oxblood)',
+                color: 'var(--tf-champagne)',
+              }}
+            >
+              {(user?.fullName || user?.email || 'TF').trim().slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label className="tf-button tf-button-secondary tf-button-inline" style={{ cursor: photoBusy ? 'wait' : 'pointer' }}>
+                {photoBusy ? 'Uploading…' : user?.profilePhotoUrl ? 'Change photo' : 'Upload photo'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={photoBusy}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    void handlePhotoUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              {user?.profilePhotoUrl && (
+                <button
+                  type="button"
+                  className="tf-link-button"
+                  disabled={photoBusy}
+                  onClick={() => void handleRemovePhoto()}
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+            <span className="tf-field-hint">
+              JPEG, PNG, or WebP.
+              {typeof user?.profileUpdateCount === 'number' && ` Profile updates: ${user.profileUpdateCount}.`}
+            </span>
+          </div>
+        </div>
 
         <form className="tf-form-stack" onSubmit={(e) => void handleSaveProfile(e)}>
           <label className="tf-field">

@@ -65,6 +65,8 @@ abstract final class ApiPaths {
       '/api/tailors/me/designs/$designId/photos/$photoId';
 
   static const String userMe = '/api/users/me';
+  static const String userMePhoto = '/api/users/me/photo';
+  static const String userMePassword = '/api/users/me/password';
   static const String userConsents = '/api/users/me/consents';
   static const String accountDeletion = '/api/users/me/deletion';
   static String userConsent(String purpose) =>

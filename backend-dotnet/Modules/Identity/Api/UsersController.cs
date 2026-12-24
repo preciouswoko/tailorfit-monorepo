@@ -14,6 +14,8 @@ namespace TailorFit.Modules.Identity.Api;
 public sealed class UsersController(
     GetMyProfile getMyProfile,
     UpdateMyProfile updateMyProfile,
+    RequestProfilePhotoUpload requestPhotoUpload,
+    RemoveProfilePhoto removePhoto,
     ChangePassword changePassword,
     GrantConsent grantConsent,
     WithdrawConsent withdrawConsent) : ControllerBase
@@ -29,6 +31,21 @@ public sealed class UsersController(
     public async Task<IActionResult> Update([FromBody] UpdateProfileRequest request, CancellationToken ct)
     {
         var result = await updateMyProfile.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("photo")]
+    [EnableRateLimiting(RateLimits.Account)]
+    public async Task<IActionResult> UploadPhoto([FromBody] ProfilePhotoUploadRequest request, CancellationToken ct)
+    {
+        var result = await requestPhotoUpload.HandleAsync(User.UserId()!, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpDelete("photo")]
+    public async Task<IActionResult> DeletePhoto(CancellationToken ct)
+    {
+        var result = await removePhoto.HandleAsync(User.UserId()!, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

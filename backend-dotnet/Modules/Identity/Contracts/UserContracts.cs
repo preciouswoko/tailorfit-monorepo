@@ -11,7 +11,10 @@ public record UserProfileResponse(
     string? JobTitle = null,
     string? Department = null,
     IReadOnlyList<string>? AdminPermissions = null,
-    bool MustChangePassword = false);
+    bool MustChangePassword = false,
+    string? ProfilePhotoUrl = null,
+    int ProfileUpdateCount = 0,
+    DateTimeOffset? LastProfileUpdatedAtUtc = null);
 
 /// <summary>Fields left null are unchanged. Send an empty string to clear optional fields.</summary>
 public record UpdateProfileRequest(
@@ -19,6 +22,14 @@ public record UpdateProfileRequest(
     string? PhoneNumber,
     string? JobTitle = null,
     string? Department = null);
+
+public record ProfilePhotoUploadRequest(string ContentType);
+
+public record ProfilePhotoUploadResponse(
+    string ObjectKey,
+    string UploadUrl,
+    string? PhotoUrl,
+    int ExpiresInSeconds);
 
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 

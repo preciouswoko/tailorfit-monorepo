@@ -51,6 +51,12 @@ public interface IConsentRepository
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 
+public interface IProfileChangeLogRepository
+{
+    void AddRange(IEnumerable<ProfileChangeLog> entries);
+    Task<IReadOnlyList<ProfileChangeLog>> ListForUserAsync(string userId, int limit = 100, CancellationToken ct = default);
+}
+
 public interface IPasswordHasher
 {
     string Hash(User user, string password);

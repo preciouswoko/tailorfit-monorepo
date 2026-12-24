@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/api_client.dart';
 import '../core/services/fcm_notification_service.dart';
+import '../features/account/presentation/state/account_provider.dart';
 import '../features/auth/domain/entities/user_role.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
 import '../features/customer_orders/presentation/state/customer_orders_list_provider.dart';
@@ -23,6 +24,7 @@ final authSessionCleanupBinderProvider = Provider<void>((ref) {
   String? lastUserId = ref.read(authControllerProvider).session?.userId;
 
   void resetUserScopedState() {
+    ref.invalidate(myUserProfileProvider);
     ref.invalidate(payoutAccountProvider);
     ref.invalidate(payoutBanksProvider);
     ref.invalidate(tailorDebtProvider);

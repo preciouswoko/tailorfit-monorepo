@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.40.0
+  version: 1.41.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -113,11 +113,27 @@ components:
           description: Effective admin permission keys for Admin accounts (empty for other roles)
           items: { type: string }
         mustChangePassword: { type: boolean }
+        profilePhotoUrl: { type: string, format: uri, nullable: true, description: Short-lived pre-signed GET URL for the user's profile picture }
+        profileUpdateCount: { type: integer, description: Total profile edits and photo changes recorded for this account }
+        lastProfileUpdatedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         consents:
           type: array
           description: Consents the user currently holds
           items: { $ref: '#/components/schemas/Consent' }
+    ProfilePhotoUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    ProfilePhotoUploadResponse:
+      type: object
+      required: [objectKey, uploadUrl, expiresInSeconds]
+      properties:
+        objectKey: { type: string }
+        uploadUrl: { type: string, format: uri }
+        photoUrl: { type: string, format: uri, nullable: true }
+        expiresInSeconds: { type: integer }
     RequestAccountDeletionRequest:
       type: object
       required: [password, confirmation]
@@ -593,6 +609,16 @@ components:
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    AdminProfileChange:
+      type: object
+      required: [id, fieldName, changedByUserId, changedAtUtc]
+      properties:
+        id: { type: string }
+        fieldName: { type: string, enum: [FullName, PhoneNumber, JobTitle, Department, ProfilePhoto] }
+        oldValue: { type: string, nullable: true }
+        newValue: { type: string, nullable: true }
+        changedByUserId: { type: string }
+        changedAtUtc: { type: string, format: date-time }
     AdminUserSummary:
       type: object
       required: [userId, email, fullName, role, createdAtUtc]
@@ -602,15 +628,19 @@ components:
         fullName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         phoneNumber: { type: string, nullable: true, description: E.164 }
+        profilePhotoUrl: { type: string, format: uri, nullable: true }
+        profileUpdateCount: { type: integer }
+        lastProfileUpdatedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
     AdminUserDetail:
-      description: The directory row plus every legal document version the user has accepted, newest first.
+      description: The directory row plus legal acceptances and profile update history, newest first.
       allOf:
         - $ref: '#/components/schemas/AdminUserSummary'
         - type: object
           required: [termsAccepted]
           properties:
             termsAccepted: { type: array, items: { $ref: '#/components/schemas/AcceptedTerms' } }
+            profileChanges: { type: array, items: { $ref: '#/components/schemas/AdminProfileChange' } }
     AdminUserPage:
       type: object
       required: [items, page, pageSize, total]
@@ -3623,6 +3653,36 @@ paths:
         '400': { description: Invalid name or phone number }
         '401': { description: Missing or invalid bearer token }
         '409': { description: Phone number already used by another account }
+  /api/users/me/photo:
+    post:
+      summary: Request a pre-signed R2 upload URL for the signed-in user's profile picture
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfilePhotoUploadRequest' }
+      responses:
+        '201':
+          description: Pre-signed upload URL ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfilePhotoUploadResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Account is blacklisted }
+        '429': { description: Too many attempts from this address }
+        '503': { description: Photo storage is not configured }
+    delete:
+      summary: Remove the signed-in user's profile picture
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated profile without a profile picture
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { description: Missing or invalid bearer token }
   /api/users/me/password:
     post:
       summary: Change the signed-in user's password and rotate active sessions

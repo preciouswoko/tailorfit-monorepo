@@ -1182,6 +1182,42 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("PasswordThrottles", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Identity.Domain.ProfileChangeLog", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChangedByUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FieldName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChangedAtUtc");
+
+                    b.ToTable("ProfileChangeLogs", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<string>("Id")
@@ -1371,6 +1407,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<DateTimeOffset?>("LastActiveAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("LastProfileUpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("boolean");
 
@@ -1381,6 +1420,13 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ProfilePhotoObjectKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("ProfileUpdateCount")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("RetainedRecordsPurgedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -4452,6 +4498,15 @@ namespace TailorFit.Api.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Identity.Domain.ProfileChangeLog", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Identity.Domain.RefreshToken", b =>

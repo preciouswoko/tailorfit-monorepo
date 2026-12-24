@@ -162,6 +162,53 @@ public class AdminStaffAndAccountTests
     }
 
     [Fact]
+    public async Task Profile_updates_and_photo_changes_increment_count_and_record_field_diffs()
+    {
+        var users = new InMemoryUsers();
+        var consents = new EmptyConsents();
+        var logs = new InMemoryProfileChangeLogs();
+        var storage = new StubObjectStorage();
+        var clock = new FixedClock(Now);
+        var customer = User.Create("ada@tailorfit.test", "Ada Okafor", Roles.Customer, "+2348011112222");
+        await users.AddAsync(customer);
+
+        var update = new UpdateMyProfile(users, consents, new NeverBlacklisted(), logs, storage, clock);
+
+        // No-op save with identical values should not bump count or log entries.
+        var noop = await update.HandleAsync(customer.Id, new UpdateProfileRequest("Ada Okafor", "+2348011112222"));
+        Assert.True(noop.IsSuccess);
+        Assert.Equal(0, noop.Value!.ProfileUpdateCount);
+        Assert.Empty(logs.Entries);
+
+        // Change name and phone in one save -> count = 1, 2 field change records.
+        var first = await update.HandleAsync(customer.Id, new UpdateProfileRequest("Ada Nwosu", "+2348099990000"));
+        Assert.True(first.IsSuccess);
+        Assert.Equal(1, first.Value!.ProfileUpdateCount);
+        Assert.Equal(Now, first.Value.LastProfileUpdatedAtUtc);
+        Assert.Equal(2, logs.Entries.Count);
+        Assert.Contains(logs.Entries, e => e.FieldName == ProfileChangeLog.FieldNames.FullName && e.OldValue == "Ada Okafor" && e.NewValue == "Ada Nwosu");
+        Assert.Contains(logs.Entries, e => e.FieldName == ProfileChangeLog.FieldNames.PhoneNumber && e.OldValue == "+2348011112222" && e.NewValue == "+2348099990000");
+
+        // Upload profile photo -> count = 2, pre-signed URL issued, photo change logged.
+        var upload = new RequestProfilePhotoUpload(users, new NeverBlacklisted(), storage, logs, clock);
+        var uploaded = await upload.HandleAsync(customer.Id, new ProfilePhotoUploadRequest("image/jpeg"));
+        Assert.True(uploaded.IsSuccess);
+        Assert.StartsWith($"profiles/{customer.Id}/", uploaded.Value!.ObjectKey);
+        Assert.Contains("https://r2.test/put/", uploaded.Value.UploadUrl);
+        Assert.Equal(2, customer.ProfileUpdateCount);
+        Assert.Contains(logs.Entries, e => e.FieldName == ProfileChangeLog.FieldNames.ProfilePhoto && e.OldValue == null && e.NewValue == "Updated photo");
+
+        // Remove profile photo -> count = 3, old object deleted, removal logged.
+        var remove = new RemoveProfilePhoto(users, consents, storage, logs, clock);
+        var removed = await remove.HandleAsync(customer.Id);
+        Assert.True(removed.IsSuccess);
+        Assert.Null(removed.Value!.ProfilePhotoUrl);
+        Assert.Equal(3, removed.Value.ProfileUpdateCount);
+        Assert.Single(storage.DeletedKeys);
+        Assert.Contains(logs.Entries, e => e.FieldName == ProfileChangeLog.FieldNames.ProfilePhoto && e.OldValue == "Previous photo" && e.NewValue == null);
+    }
+
+    [Fact]
     public async Task AdminStaff_lifecycle_enforces_last_super_admin_guard_and_revokes_sessions()
     {
         var users = new InMemoryUsers();
@@ -264,6 +311,28 @@ public class AdminStaffAndAccountTests
             Task.FromResult<IReadOnlyList<ConsentRecord>>([]);
         public void Add(ConsentRecord record) { }
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class InMemoryProfileChangeLogs : IProfileChangeLogRepository
+    {
+        public List<ProfileChangeLog> Entries { get; } = [];
+        public void AddRange(IEnumerable<ProfileChangeLog> entries) => Entries.AddRange(entries);
+        public Task<IReadOnlyList<ProfileChangeLog>> ListForUserAsync(string userId, int limit = 100, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ProfileChangeLog>>(Entries.Where(e => e.UserId == userId).OrderByDescending(e => e.ChangedAtUtc).Take(limit).ToList());
+    }
+
+    private sealed class StubObjectStorage : IObjectStorage
+    {
+        public bool IsConfigured => true;
+        public List<string> DeletedKeys { get; } = [];
+        public string CreatePresignedPutUrl(string objectKey, string contentType, int expiresMinutes = 15) => $"https://r2.test/put/{objectKey}";
+        public string CreatePresignedGetUrl(string objectKey, int expiresMinutes = 15) => $"https://r2.test/get/{objectKey}";
+        public Task<bool> ExistsAsync(string objectKey, CancellationToken ct) => Task.FromResult(true);
+        public Task<int> DeleteObjectsAsync(IReadOnlyCollection<string> objectKeys, CancellationToken ct)
+        {
+            DeletedKeys.AddRange(objectKeys);
+            return Task.FromResult(objectKeys.Count);
+        }
     }
 
     private sealed class RecordingAudit : IAuditLog

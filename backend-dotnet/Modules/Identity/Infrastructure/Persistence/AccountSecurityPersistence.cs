@@ -208,6 +208,7 @@ internal sealed class AccountDeletionStore(TailorFitDbContext db) : IAccountDele
         await db.Set<PasswordThrottle>().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<KnownDevice>().Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<SecurityEvent>().Where(e => e.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<ProfileChangeLog>().Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Set<ConsentRecord>()
             .Where(c => c.UserId == userId && c.WithdrawnAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.WithdrawnAtUtc, now), ct);

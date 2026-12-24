@@ -5,6 +5,15 @@ public sealed class User
     public const int MaxFullNameLength = 120;
     public const int MaxJobTitleLength = 100;
     public const int MaxDepartmentLength = 80;
+    public const int MaxProfilePhotoKeyLength = 256;
+
+    public static readonly IReadOnlyDictionary<string, string> AllowedProfilePhotoContentTypes =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["image/jpeg"] = "jpg",
+            ["image/png"] = "png",
+            ["image/webp"] = "webp"
+        };
 
     private User() { }
 
@@ -21,6 +30,15 @@ public sealed class User
 
     /// <summary>Optional department or team name (used primarily for admin staff accounts).</summary>
     public string? Department { get; private set; }
+
+    /// <summary>Private R2 object key for the user's profile picture, served via pre-signed URL.</summary>
+    public string? ProfilePhotoObjectKey { get; private set; }
+
+    /// <summary>Number of profile update operations recorded for this account.</summary>
+    public int ProfileUpdateCount { get; private set; }
+
+    /// <summary>Timestamp of the most recent profile edit or photo change.</summary>
+    public DateTimeOffset? LastProfileUpdatedAtUtc { get; private set; }
 
     /// <summary>
     /// Comma-separated canonical RBAC permission keys for <see cref="Roles.Admin"/> accounts.
@@ -93,6 +111,9 @@ public sealed class User
         PhoneNumber = null;
         JobTitle = null;
         Department = null;
+        ProfilePhotoObjectKey = null;
+        ProfileUpdateCount = 0;
+        LastProfileUpdatedAtUtc = null;
         AdminPermissions = null;
         PasswordHash = unusablePasswordHash;
         DormantAlertedAtUtc = null;
@@ -132,6 +153,14 @@ public sealed class User
 
     public void ChangeDepartment(string? department) =>
         Department = string.IsNullOrWhiteSpace(department) ? null : department.Trim();
+
+    public void SetProfilePhoto(string? objectKey) => ProfilePhotoObjectKey = objectKey;
+
+    public void RecordProfileUpdate(DateTimeOffset now)
+    {
+        ProfileUpdateCount++;
+        LastProfileUpdatedAtUtc = now;
+    }
 
     public void SetAdminPermissions(string? storedPermissions) => AdminPermissions = storedPermissions;
 

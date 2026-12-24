@@ -33,6 +33,8 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", "/api/auth/logout", """{"refreshToken":"unknown"}""", AnyRole },
         { "GET", "/api/users/me", "", AnyRole },
         { "PATCH", "/api/users/me", """{"fullName":"Renamed"}""", AnyRole },
+        { "POST", "/api/users/me/photo", """{"contentType":"image/jpeg"}""", AnyRole },
+        { "DELETE", "/api/users/me/photo", "", AnyRole },
         { "POST", "/api/users/me/password", """{"currentPassword":"wrong","newPassword":"NewPassword123!"}""", AnyRole },
         { "POST", "/api/users/me/consents", """{"purpose":"BodyScanProcessing","policyVersion":"old"}""", AnyRole },
         { "DELETE", "/api/users/me/consents/BodyScanProcessing", "", AnyRole },

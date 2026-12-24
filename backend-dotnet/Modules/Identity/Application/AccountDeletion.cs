@@ -147,6 +147,7 @@ public sealed class AccountDeletionSweep(
     AccountDeletionBlockers blockers,
     IEnumerable<IAccountErasure> erasures,
     ITransactionalEmail email,
+    IObjectStorage storage,
     AccountDeletionOptions options,
     ILogger<AccountDeletionSweep> logger)
 {
@@ -172,8 +173,17 @@ public sealed class AccountDeletionSweep(
                 }
 
                 var address = user.Email;
+                var profilePhotoKey = user.ProfilePhotoObjectKey;
                 foreach (var erasure in erasures)
                     await erasure.EraseAsync(user.Id, user.Role, now, ct);
+                if (!string.IsNullOrWhiteSpace(profilePhotoKey) && storage.IsConfigured)
+                {
+                    try { await storage.DeleteObjectsAsync([profilePhotoKey], ct); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Couldn't delete profile photo for erased account {UserId}.", user.Id);
+                    }
+                }
                 await store.DeleteSignInDataAsync(user.Id, now, ct);
                 user.Erase(now, passwordHasher.Hash(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
                 await users.SaveChangesAsync(ct);

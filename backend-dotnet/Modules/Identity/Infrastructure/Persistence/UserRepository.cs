@@ -200,3 +200,18 @@ internal sealed class ConsentRepository(TailorFitDbContext db) : IConsentReposit
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }
+
+internal sealed class ProfileChangeLogRepository(TailorFitDbContext db) : IProfileChangeLogRepository
+{
+    private DbSet<ProfileChangeLog> Logs => db.Set<ProfileChangeLog>();
+
+    public void AddRange(IEnumerable<ProfileChangeLog> entries) => Logs.AddRange(entries);
+
+    public async Task<IReadOnlyList<ProfileChangeLog>> ListForUserAsync(string userId, int limit = 100, CancellationToken ct = default) =>
+        await Logs.AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .OrderByDescending(c => c.ChangedAtUtc)
+            .ThenByDescending(c => c.Id)
+            .Take(Math.Clamp(limit, 1, 500))
+            .ToListAsync(ct);
+}

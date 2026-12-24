@@ -17,8 +17,18 @@ export interface UserProfile {
   department?: string | null;
   adminPermissions?: string[];
   mustChangePassword?: boolean;
+  profilePhotoUrl?: string | null;
+  profileUpdateCount?: number;
+  lastProfileUpdatedAtUtc?: string | null;
   createdAtUtc: string;
   consents: { purpose: string; policyVersion: string; grantedAtUtc: string }[];
+}
+
+export interface ProfilePhotoUploadResponse {
+  objectKey: string;
+  uploadUrl: string;
+  photoUrl?: string | null;
+  expiresInSeconds: number;
 }
 
 export interface UpdateMyProfileRequest {
@@ -101,12 +111,24 @@ export interface PagedResponse<T> {
   total: number;
 }
 
+export interface AdminProfileChange {
+  id: string;
+  fieldName: string;
+  oldValue: string | null;
+  newValue: string | null;
+  changedByUserId: string;
+  changedAtUtc: string;
+}
+
 export interface AdminUserSummary {
   userId: string;
   email: string;
   fullName: string;
   role: string;
   phoneNumber: string | null;
+  profilePhotoUrl?: string | null;
+  profileUpdateCount?: number;
+  lastProfileUpdatedAtUtc?: string | null;
   createdAtUtc: string;
 }
 
@@ -118,6 +140,7 @@ export interface AcceptedTerms {
 
 export interface AdminUserDetail extends AdminUserSummary {
   termsAccepted: AcceptedTerms[];
+  profileChanges?: AdminProfileChange[];
 }
 
 export interface TailorReviewSummary {
@@ -774,6 +797,29 @@ export function updateMyProfile(request: UpdateMyProfileRequest): Promise<UserPr
     { method: 'PATCH', body: JSON.stringify(request) },
     true
   );
+}
+
+export function requestMyProfilePhotoUpload(contentType: string): Promise<ProfilePhotoUploadResponse> {
+  return send<ProfilePhotoUploadResponse>(
+    '/api/users/me/photo',
+    { method: 'POST', body: JSON.stringify({ contentType }) },
+    true
+  );
+}
+
+export function removeMyProfilePhoto(): Promise<UserProfile> {
+  return send<UserProfile>('/api/users/me/photo', { method: 'DELETE' }, true);
+}
+
+export async function uploadPresignedFile(uploadUrl: string, file: File): Promise<void> {
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`Photo upload failed (HTTP ${response.status}).`);
+  }
 }
 
 export function changeMyPassword(request: ChangePasswordRequest): Promise<AuthResponse> {

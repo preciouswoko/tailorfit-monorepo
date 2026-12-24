@@ -14,6 +14,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PhoneNumber).HasMaxLength(16);
         builder.Property(u => u.JobTitle).HasMaxLength(User.MaxJobTitleLength);
         builder.Property(u => u.Department).HasMaxLength(User.MaxDepartmentLength);
+        builder.Property(u => u.ProfilePhotoObjectKey).HasMaxLength(User.MaxProfilePhotoKeyLength);
         builder.Property(u => u.AdminPermissions).HasMaxLength(500);
         builder.HasIndex(u => u.PhoneNumber).IsUnique().HasFilter("\"PhoneNumber\" IS NOT NULL");
         builder.HasIndex(u => u.DeletionScheduledForUtc).HasFilter("\"DeletionScheduledForUtc\" IS NOT NULL AND \"DeletedAtUtc\" IS NULL");
@@ -61,6 +62,20 @@ internal sealed class ConsentRecordConfiguration : IEntityTypeConfiguration<Cons
         builder.HasKey(c => c.Id);
         builder.HasIndex(c => new { c.UserId, c.Purpose });
         builder.Ignore(c => c.IsActive);
+        builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ProfileChangeLogConfiguration : IEntityTypeConfiguration<ProfileChangeLog>
+{
+    public void Configure(EntityTypeBuilder<ProfileChangeLog> builder)
+    {
+        builder.ToTable("ProfileChangeLogs");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.FieldName).HasMaxLength(ProfileChangeLog.MaxFieldNameLength);
+        builder.Property(c => c.OldValue).HasMaxLength(ProfileChangeLog.MaxValueLength);
+        builder.Property(c => c.NewValue).HasMaxLength(ProfileChangeLog.MaxValueLength);
+        builder.HasIndex(c => new { c.UserId, c.ChangedAtUtc });
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

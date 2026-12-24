@@ -8,6 +8,7 @@ import {
   fetchAdminUsers,
   fetchUserDueDiligence,
   fetchUserSecurity,
+  type AdminProfileChange,
   type AdminUserDetail,
   type AdminUserSummary,
   type DueDiligenceStatus,
@@ -25,9 +26,92 @@ const USER_COLUMNS: CsvColumn<AdminUserSummary>[] = [
   { header: 'Email', value: (u) => u.email },
   { header: 'Role', value: (u) => u.role },
   { header: 'Phone Number', value: (u) => u.phoneNumber ?? '' },
+  { header: 'Profile Updates', value: (u) => u.profileUpdateCount ?? 0 },
+  { header: 'Last Profile Update (UTC)', value: (u) => u.lastProfileUpdatedAtUtc ?? '' },
   { header: 'Joined (UTC)', value: (u) => u.createdAtUtc },
   { header: 'Joined (Local)', value: (u) => new Date(u.createdAtUtc).toLocaleDateString() },
 ];
+
+const PROFILE_CHANGE_COLUMNS: CsvColumn<AdminProfileChange>[] = [
+  { header: 'Change ID', value: (c) => c.id },
+  { header: 'Field', value: (c) => formatFieldLabel(c.fieldName) },
+  { header: 'Previous Value', value: (c) => c.oldValue ?? '' },
+  { header: 'New Value', value: (c) => c.newValue ?? '' },
+  { header: 'Changed By', value: (c) => c.changedByUserId },
+  { header: 'Changed At (UTC)', value: (c) => c.changedAtUtc },
+];
+
+function formatFieldLabel(fieldName: string): string {
+  switch (fieldName) {
+    case 'FullName':
+      return 'Full name';
+    case 'PhoneNumber':
+      return 'Phone number';
+    case 'ProfilePhoto':
+      return 'Profile photo';
+    case 'JobTitle':
+      return 'Job title';
+    case 'Department':
+      return 'Department';
+    default:
+      return fieldName;
+  }
+}
+
+function initialsFor(name: string, email: string): string {
+  const parts = (name || email).trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return (parts[0]?.slice(0, 2) || 'TF').toUpperCase();
+}
+
+function UserAvatar({
+  photoUrl,
+  name,
+  email,
+  size = 32,
+}: {
+  photoUrl?: string | null;
+  name: string;
+  email: string;
+  size?: number;
+}) {
+  if (photoUrl) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: '50%',
+          objectFit: 'cover',
+          flexShrink: 0,
+          border: '1px solid var(--tf-border)',
+        }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: Math.max(11, Math.round(size * 0.38)),
+        fontWeight: 600,
+        background: 'var(--tf-oxblood)',
+        color: 'var(--tf-champagne)',
+        flexShrink: 0,
+      }}
+    >
+      {initialsFor(name, email)}
+    </span>
+  );
+}
 
 const ROLES = ['All', 'Customer', 'Tailor', 'Rider', 'Admin'];
 const PAGE_SIZE = 20;
@@ -182,6 +266,7 @@ export function UserDirectory() {
                     <th>Email</th>
                     <th>Role</th>
                     <th>Phone</th>
+                    <th>Updates</th>
                     <th>Joined</th>
                   </tr>
                 </thead>
@@ -199,12 +284,20 @@ export function UserDirectory() {
                         }
                       }}
                     >
-                      <td>{user.fullName}</td>
+                      <td>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <UserAvatar photoUrl={user.profilePhotoUrl} name={user.fullName} email={user.email} size={30} />
+                          <span>{user.fullName}</span>
+                        </span>
+                      </td>
                       <td>{user.email}</td>
                       <td>
                         <span className="tf-chip">{user.role}</span>
                       </td>
                       <td>{user.phoneNumber ?? '—'}</td>
+                      <td>
+                        <span className="tf-chip">{user.profileUpdateCount ?? 0}</span>
+                      </td>
                       <td>{new Date(user.createdAtUtc).toLocaleDateString()}</td>
                     </tr>
                   ))}
@@ -287,6 +380,14 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
         </div>
       ) : (
         <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+            <UserAvatar photoUrl={detail.profilePhotoUrl} name={detail.fullName} email={detail.email} size={56} />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 16 }}>{detail.fullName}</div>
+              <div className="tf-muted" style={{ fontSize: 13 }}>{detail.email}</div>
+            </div>
+          </div>
+
           <dl className="tf-detail-list">
             <dt>Name</dt>
             <dd>{detail.fullName}</dd>
@@ -298,9 +399,49 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             </dd>
             <dt>Phone</dt>
             <dd>{detail.phoneNumber ?? '—'}</dd>
+            <dt>Profile updates</dt>
+            <dd>
+              <strong>{detail.profileUpdateCount ?? 0}</strong>
+              {detail.lastProfileUpdatedAtUtc && (
+                <span className="tf-muted"> · last {formatDate(detail.lastProfileUpdatedAtUtc)}</span>
+              )}
+            </dd>
             <dt>Joined</dt>
             <dd>{formatDate(detail.createdAtUtc)}</dd>
           </dl>
+
+          <section>
+            <div className="tf-section-head">
+              <h4 className="tf-panel-heading">Profile change history</h4>
+              {(detail.profileChanges?.length ?? 0) > 0 && (
+                <ExportButtons
+                  filename={`tailorfit-profile-changes-${detail.userId.toLowerCase()}`}
+                  columns={PROFILE_CHANGE_COLUMNS}
+                  loadRows={async () => detail.profileChanges ?? []}
+                  count={detail.profileChanges?.length ?? 0}
+                />
+              )}
+            </div>
+            {!detail.profileChanges || detail.profileChanges.length === 0 ? (
+              <p className="tf-muted">No profile changes recorded yet.</p>
+            ) : (
+              <ul className="tf-plain-list">
+                {detail.profileChanges.map((change) => (
+                  <li key={change.id} className="tf-event-row">
+                    <div className="tf-inline-row">
+                      <span className="tf-chip">{formatFieldLabel(change.fieldName)}</span>
+                      <span className="tf-muted">{formatDate(change.changedAtUtc)}</span>
+                    </div>
+                    <div style={{ fontSize: 13, marginTop: 4 }}>
+                      <span className="tf-muted">{change.oldValue ?? '(empty)'}</span>
+                      {' → '}
+                      <strong>{change.newValue ?? '(cleared)'}</strong>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
           <h4 className="tf-panel-heading">Terms accepted</h4>
           {detail.termsAccepted.length === 0 ? (
