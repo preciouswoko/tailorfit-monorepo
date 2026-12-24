@@ -14,6 +14,7 @@ import '../../domain/entities/rider_entities.dart';
 import '../../domain/services/rider_trip_stepper.dart';
 import '../state/rider_profile_provider.dart';
 import '../state/rider_trips_provider.dart';
+import '../widgets/rider_trip_map.dart';
 
 /// Single rider trip screen (`/rider/trips/:tripId`).
 /// Loads `GET /api/riders/me/trips/{tripId}`, displays server-driven steps,
@@ -466,6 +467,13 @@ class _RiderTripDetailPageState extends ConsumerState<RiderTripDetailPage> {
               ),
               const SizedBox(height: 12),
             ],
+            RiderTripMapCard(
+              tripId: trip.tripId,
+              stops: stops,
+              nextHandover: trip.nextHandover,
+              onNavigateNextStop: _navigateToStop,
+            ),
+            const SizedBox(height: 12),
           ] else if (!trip.isAssigned) ...[
             const SizedBox(height: 14),
             Card(

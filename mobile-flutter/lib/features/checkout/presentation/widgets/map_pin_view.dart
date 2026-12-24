@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' as fmap;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart' as osm;
 
 import '../../../../core/errors/app_failure.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/osm_map_tile_layer.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../domain/services/maps_platform_bridge.dart';
 
 /// Swappable map pin selector backed by `google_maps_flutter` when
-/// `GOOGLE_MAPS_API_KEY` is provided via `--dart-define`. Falls back cleanly
-/// to the GPS button + manual coordinate fields when no key is configured.
-/// Only coordinates are passed to the maps provider.
+/// `GOOGLE_MAPS_API_KEY` is provided via `--dart-define`, and backed by free
+/// interactive OpenStreetMap (`flutter_map`) plus manual coordinate fields
+/// otherwise. Only coordinates are passed to the maps provider.
 class MapPinView extends ConsumerStatefulWidget {
   final String fieldPrefix;
   final double? latitude;
@@ -35,6 +38,8 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
 
   late final TextEditingController _latController;
   late final TextEditingController _lngController;
+  final fmap.MapController _osmController = fmap.MapController();
+  bool _osmMapReady = false;
   GoogleMapController? _mapController;
   bool _locating = false;
   String? _locationError;
@@ -70,6 +75,7 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
   @override
   void dispose() {
     _mapController?.dispose();
+    _osmController.dispose();
     _latController.dispose();
     _lngController.dispose();
     super.dispose();
@@ -92,7 +98,7 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
       if (!mounted) return;
       setState(
         () => _locationError =
-            'Could not get your current location. Enter coordinates manually.',
+            'Could not get your current location. Tap the map or enter coordinates manually.',
       );
     } finally {
       if (mounted) setState(() => _locating = false);
@@ -108,12 +114,18 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
     _mapController?.animateCamera(
       CameraUpdate.newLatLng(LatLng(roundedLat, roundedLng)),
     );
+    if (_osmMapReady) {
+      _osmController.move(osm.LatLng(roundedLat, roundedLng), 15);
+    }
   }
 
   void _onManualChanged() {
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
     widget.onChanged(lat, lng);
+    if (lat != null && lng != null && _osmMapReady) {
+      _osmController.move(osm.LatLng(lat, lng), 15);
+    }
   }
 
   @override
@@ -186,6 +198,65 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
             style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
           ),
         ] else ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              key: Key('${widget.fieldPrefix}_osm_map'),
+              height: 190,
+              width: double.infinity,
+              child: Stack(
+                children: [
+                  fmap.FlutterMap(
+                    mapController: _osmController,
+                    options: fmap.MapOptions(
+                      initialCenter: osm.LatLng(
+                        pinTarget.latitude,
+                        pinTarget.longitude,
+                      ),
+                      initialZoom: hasPin ? 15 : 12,
+                      onMapReady: () => _osmMapReady = true,
+                      onTap: (_, pos) => _applyPin(pos.latitude, pos.longitude),
+                    ),
+                    children: [
+                      buildOsmTileLayer(),
+                      fmap.MarkerLayer(
+                        markers: [
+                          fmap.Marker(
+                            point: osm.LatLng(
+                              pinTarget.latitude,
+                              pinTarget.longitude,
+                            ),
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.topCenter,
+                            child: OsmPinMarker(
+                              icon: Icons.location_on_rounded,
+                              backgroundColor:
+                                  hasPin ? AppColors.oxblood : AppColors.gold,
+                              iconColor: AppColors.champagne,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: OsmAttributionChip(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hasPin
+                ? 'Pin set (${widget.latitude!.toStringAsFixed(5)}, ${widget.longitude!.toStringAsFixed(5)}). Tap anywhere on the map to adjust.'
+                : 'Tap anywhere on the map or use your current location to drop a pin.',
+            style: AppTextStyles.body(fontSize: 12, color: AppColors.muted),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
