@@ -1015,7 +1015,7 @@ class TailorTransitionActionSpec {
           buttonLabel: 'Ready',
           confirmTitle: 'Mark garment as ready?',
           confirmMessage:
-              'Take a photo of the finished garment. The customer will see it.',
+              'Take a photo of the finished garment only, with no people in it. The customer will see it.',
         );
       case OrderStatus.delivered:
         return const TailorTransitionActionSpec(

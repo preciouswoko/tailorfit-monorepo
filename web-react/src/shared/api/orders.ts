@@ -99,6 +99,8 @@ export interface OrderEvent {
   actor: 'Customer' | 'Tailor' | 'Rider' | 'Admin' | 'System';
   reason: string | null;
   occurredAtUtc: string;
+  /** The rider's first name when a rider's handover moved the order. */
+  actorName?: string | null;
 }
 
 export interface OrderAddress {
@@ -134,6 +136,31 @@ export interface CompletionExtension {
   answeredAtUtc: string | null;
 }
 
+/** The customer's fabric going home after a cancellation. */
+export interface FabricReturn {
+  dueAtUtc: string;
+  photoNeeded: boolean;
+  collectedAtUtc: string | null;
+  closedAtUtc: string | null;
+  payoutsPaused: boolean | null;
+}
+
+export type OrderPhotoKind = 'Ready' | 'FabricReturn';
+
+/** A photo the tailor took as proof. The link is null once the photo was deleted. */
+export interface OrderPhoto {
+  kind: OrderPhotoKind | (string & {});
+  takenAtUtc: string;
+  url: string | null;
+}
+
+export interface UnusualMeasurement {
+  field: string;
+  valueCm: number;
+  usualMinCm: number;
+  usualMaxCm: number;
+}
+
 export interface OrderExceptions {
   originalCompletionDate: string | null;
   extension: CompletionExtension | null;
@@ -143,6 +170,10 @@ export interface OrderExceptions {
   remakesLeft: number;
   remakeAllowedUntilUtc: string | null;
   cancelledForLateTailor: boolean;
+  remakeDueDate: string | null;
+  /** Marked ready only after the order was late. */
+  finishedLate: boolean;
+  fabricReturn: FabricReturn | null;
 }
 
 export interface OrderDetail {
@@ -156,7 +187,7 @@ export interface OrderDetail {
   completionDate: string | null;
   nextActions: OrderStatus[];
   events: OrderEvent[];
-  exceptions?: OrderExceptions | null;
+  measurements?: { unusual?: UnusualMeasurement[] | null } | null;
   designId: string | null;
   tailorId: string;
   placedAtUtc: string;
@@ -166,6 +197,12 @@ export interface OrderDetail {
   charges: OrderCharges | null;
   deliveryMethod: 'Delivery' | 'SelfPickup';
   cancellationTermsAcceptedAtUtc: string | null;
+}
+
+/** What the timeline endpoint adds to the order. */
+export interface OrderTimeline {
+  exceptions: OrderExceptions | null;
+  photos: OrderPhoto[] | null;
 }
 
 export interface AdminOrderDetail {
@@ -180,6 +217,9 @@ export interface TripHandover {
   stage: string;
   recordedAtUtc: string;
   photoUrl: string | null;
+  riderUserId?: string | null;
+  /** On a transfer, the rider who gave the goods. */
+  fromRiderUserId?: string | null;
 }
 
 export interface AdminTrip {
@@ -202,6 +242,8 @@ export interface AdminTrip {
   pickedUpAtUtc: string | null;
   handoverLockedUntilUtc: string | null;
   handovers: TripHandover[] | null;
+  /** The rider who still has the goods although the trip is someone else's now. */
+  goodsWithRiderUserId?: string | null;
 }
 
 export interface OrderPayment {
@@ -246,6 +288,16 @@ export function fetchAdminOrder(orderId: string): Promise<AdminOrderDetail> {
   return apiRequest<AdminOrderDetail>(`/api/admin/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' });
 }
 
+/** Deadlines, the fabric return and the tailor's photos, which come with the timeline and not the order. */
+export function fetchOrderTimeline(orderId: string): Promise<OrderTimeline> {
+  return apiRequest<OrderTimeline>(`/api/orders/${encodeURIComponent(orderId)}/timeline`, { cache: 'no-store' });
+}
+
+/** Pauses the tailor's payouts until the fabric is collected, or closes a return that was settled another way. */
+export function changeFabricReturn(orderId: string, action: 'PausePayouts' | 'Close', reason: string): Promise<OrderTimeline> {
+  return apiRequest<OrderTimeline>(`/api/admin/orders/${encodeURIComponent(orderId)}/fabric-return`, post({ action, reason }));
+}
+
 /** An admin moves the order. The API audit-logs every admin move with its reason. */
 export function moveOrder(orderId: string, to: OrderStatus, reason: string, completionDate?: string): Promise<unknown> {
   const payload = completionDate ? { to, reason, completionDate } : { to, reason };
@@ -273,8 +325,11 @@ export async function fetchOrderTrips(orderId: string): Promise<PagedResponse<Ad
 }
 
 /** Moves a trip to a named rider, or back to dispatch to find the next one when riderId is empty. Audit-logged. */
-export function reassignTrip(tripId: string, riderId: string | null, reason: string): Promise<AdminTrip> {
-  return apiRequest<AdminTrip>(`/api/admin/dispatch/trips/${encodeURIComponent(tripId)}/reassign`, post({ riderId, reason }));
+export function reassignTrip(
+  tripId: string,
+  request: { riderId: string | null; reason: string; goodsAlreadyPassed: boolean },
+): Promise<AdminTrip> {
+  return apiRequest<AdminTrip>(`/api/admin/dispatch/trips/${encodeURIComponent(tripId)}/reassign`, post(request));
 }
 
 export function fetchOrderMoney(orderId: string): Promise<OrderMoney> {

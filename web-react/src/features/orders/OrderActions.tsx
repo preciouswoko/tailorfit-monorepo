@@ -8,6 +8,13 @@ function describe(detail: AdminOrderDetail, to: OrderStatus): { label: string; e
   const from = detail.order.status;
   if (to === 'Disputed')
     return { label: 'Open a dispute', effect: 'The order pauses and the tailor advance is held until the dispute is settled.', danger: true };
+  if (from === 'Disputed' && to === 'Cancelled')
+    return {
+      label: 'Settle: cancel and refund',
+      effect:
+        "The customer gets a refund. If the tailor was late, or finished late and the customer says it isn't finished, the refund is full and the tailor repays what they were paid; check their photo first. Any fabric goes back to the customer.",
+      danger: true,
+    };
   if (to === 'Cancelled')
     return { label: 'Cancel the order', effect: 'Everything still held in escrow is refunded to the customer, and any trips are cancelled.', danger: true };
   if (from === 'Disputed' && to === 'Completed')
