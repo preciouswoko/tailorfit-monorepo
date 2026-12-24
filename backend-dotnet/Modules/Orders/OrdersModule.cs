@@ -15,6 +15,8 @@ public static class OrdersModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderQueries, OrderQueries>();
+        services.AddScoped<Tailors.Contracts.IDesignPhotoUse, OrderDesignPhotoUse>();
+        services.AddScoped<OrderDesignPhotos>();
         services.AddScoped<ICustomRequestRepository, CustomRequestRepository>();
         services.AddScoped<IDesignReviewRepository, DesignReviewRepository>();
         services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, OrdersAccountErasure>();

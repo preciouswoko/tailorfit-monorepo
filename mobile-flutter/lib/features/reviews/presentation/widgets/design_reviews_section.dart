@@ -7,6 +7,7 @@ import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../domain/entities/review_entities.dart';
 import '../state/review_providers.dart';
+import '../../../../shared/widgets/photo_lightbox.dart';
 
 /// Displays verified customer reviews on a Design Details screen, including star
 /// ratings, garment condition badges, comments, and zoomable delivered-item photos.
@@ -110,11 +111,11 @@ class _ReviewCard extends StatelessWidget {
       };
 
   void _openPhotoZoom(BuildContext context, List<String> urls, int initial) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => _ReviewPhotoLightbox(urls: urls, initialIndex: initial),
-      ),
+    PhotoLightbox.open(
+      context,
+      title: 'Customer photo',
+      urls: urls,
+      initialIndex: initial,
     );
   }
 
@@ -216,56 +217,6 @@ class _ReviewCard extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReviewPhotoLightbox extends StatefulWidget {
-  final List<String> urls;
-  final int initialIndex;
-
-  const _ReviewPhotoLightbox({
-    required this.urls,
-    required this.initialIndex,
-  });
-
-  @override
-  State<_ReviewPhotoLightbox> createState() => _ReviewPhotoLightboxState();
-}
-
-class _ReviewPhotoLightboxState extends State<_ReviewPhotoLightbox> {
-  late final PageController _pages =
-      PageController(initialPage: widget.initialIndex);
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.ink,
-      appBar: AppBar(
-        backgroundColor: AppColors.ink,
-        foregroundColor: AppColors.ivory,
-        title: const Text('Customer photo'),
-      ),
-      body: PageView.builder(
-        controller: _pages,
-        itemCount: widget.urls.length,
-        itemBuilder: (_, index) => InteractiveViewer(
-          minScale: 1.0,
-          maxScale: 4.0,
-          child: Center(
-            child: LazyNetworkImage(
-              url: widget.urls[index],
-              fit: BoxFit.contain,
-            ),
-          ),
         ),
       ),
     );

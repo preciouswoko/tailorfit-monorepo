@@ -8,6 +8,8 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../domain/entities/tailor_studio_entities.dart';
 import '../state/tailor_studio_providers.dart';
+import '../../../../shared/widgets/phone_number_field.dart';
+import '../../../../core/utils/validators.dart';
 
 class TailorProfileFormPage extends ConsumerStatefulWidget {
   final TailorProfile? existingProfile;
@@ -40,6 +42,7 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
   late final TextEditingController _websiteCtrl;
 
   TailorProfile? _loadedProfile;
+  CountryDialOption _businessPhoneCountry = kCountryDialOptions.first;
   late PriceBand _priceBand;
   bool _saving = false;
   bool _locating = false;
@@ -81,7 +84,9 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
     _latCtrl.text = p != null ? p.latitude.toString() : '';
     _lngCtrl.text = p != null ? p.longitude.toString() : '';
     _leadTimeCtrl.text = p != null ? p.leadTimeDays.toString() : '7';
-    _businessPhoneCtrl.text = p?.businessPhone ?? '';
+    final phone = splitPhoneNumber(p?.businessPhone);
+    _businessPhoneCountry = phone.country;
+    _businessPhoneCtrl.text = phone.local;
     _priceBand = p?.priceBand ?? PriceBand.standard;
     _instagramCtrl.text = p?.socialHandles.instagram ?? '';
     _tikTokCtrl.text = p?.socialHandles.tikTok ?? '';
@@ -164,7 +169,12 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
         x: _optText(_xCtrl),
         website: _optText(_websiteCtrl),
       ),
-      businessPhone: _optText(_businessPhoneCtrl),
+      businessPhone: _optText(_businessPhoneCtrl) == null
+          ? null
+          : Validators.combineCountryAndPhone(
+              _businessPhoneCountry.dialCode,
+              _businessPhoneCtrl.text,
+            ),
     );
   }
 
@@ -371,27 +381,16 @@ class _TailorProfileFormPageState extends ConsumerState<TailorProfileFormPage> {
                   },
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                PhoneNumberField(
                   key: const Key('profile_business_phone_field'),
                   controller: _businessPhoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: 'Shop phone (optional)',
-                    hintText: '+234 801 234 5678',
-                    helperText:
-                        'Riders call this number when they collect or drop off. Without it they get your account phone.',
-                    helperMaxLines: 2,
-                    errorText: _fieldErrors['businessPhone'],
-                  ),
-                  validator: (v) {
-                    final text = (v ?? '').trim();
-                    if (text.isEmpty) return null;
-                    final digits = text.replaceAll(RegExp(r'[\s\-.()]'), '');
-                    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(digits)) {
-                      return 'Use the international format with your country code, like +2348012345678.';
-                    }
-                    return null;
-                  },
+                  selectedCountry: _businessPhoneCountry,
+                  onCountryChanged: (c) =>
+                      setState(() => _businessPhoneCountry = c),
+                  label: 'Shop phone (optional)',
+                  helperText:
+                      'Riders call this number when they collect or drop off. Without it they get your account phone.',
+                  errorText: _fieldErrors['businessPhone'],
                 ),
                 const SizedBox(height: 20),
                 Text(

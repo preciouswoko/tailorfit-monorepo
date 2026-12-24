@@ -12,6 +12,11 @@ public interface IDesignCatalogue
     /// </summary>
     Task<IReadOnlyList<DesignCard>> ListCardsAsync(IReadOnlyCollection<string> designIds, CancellationToken ct = default);
 
+    /// <summary>
+    /// Private storage keys of the design's photos, cover first, whatever its status. Empty when there is no such design.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListPhotoKeysAsync(string designId, CancellationToken ct = default);
+
     /// <summary>Counts a completed order towards best sellers.</summary>
     Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default);
 
@@ -20,6 +25,15 @@ public interface IDesignCatalogue
 
     /// <summary>Replaces the design's rating aggregate from all currently published reviews.</summary>
     Task SetRatingAggregateAsync(string designId, int ratingCount, int ratingTotal, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Implemented by modules that keep showing a design photo after the tailor takes it off the design (orders show what
+/// the customer picked). The stored file is kept while any of them needs it.
+/// </summary>
+public interface IDesignPhotoUse
+{
+    Task<bool> IsInUseAsync(string designId, string objectKey, CancellationToken ct = default);
 }
 
 /// <summary>Design suggestions for design ideas (T38): only orderable designs of verified tailors who are not blacklisted.</summary>

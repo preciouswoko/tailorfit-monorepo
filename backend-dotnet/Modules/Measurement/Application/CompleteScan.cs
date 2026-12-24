@@ -139,7 +139,7 @@ public sealed class CompleteScan(
                 var name = string.IsNullOrWhiteSpace(scan.TargetName)
                     ? MeasurementSet.DefaultNameFor(rel)
                     : scan.TargetName.Trim();
-                var created = MeasurementSet.Create(scan.UserId, name, entry, now, rel);
+                var created = MeasurementSet.Create(scan.UserId, name, entry, now, rel, scan.TargetGender);
                 sets.Add(created);
                 return created.Id;
             }

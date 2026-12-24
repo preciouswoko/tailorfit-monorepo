@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/config/app_config.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/checkout/data/datasources/checkout_remote_datasource.dart';
@@ -25,6 +26,7 @@ class _FakeMeasurementRepo implements MeasurementRepository {
         MeasurementSetSummary(
           setId: 'SET-1',
           name: 'My measurements',
+          gender: Gender.female,
           updatedAtUtc: DateTime.utc(2026, 12, 10),
           versionCount: 1,
           current: MeasurementVersion(

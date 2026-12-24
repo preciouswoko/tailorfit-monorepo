@@ -12,6 +12,7 @@ import '../../data/repositories/measurement_scan_history_repository.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../../domain/repositories/measurement_repository.dart';
 import '../../domain/services/scan_photo_capture_service.dart';
+import '../../../../shared/entities/gender.dart';
 
 final _measurementRepoImplProvider = Provider<MeasurementRepositoryImpl>((ref) {
   final dio = ref.watch(apiClientProvider);
@@ -114,6 +115,7 @@ class QuickScanState {
   final String? targetSetId;
   final String? targetName;
   final MeasurementRelationship? targetRelationship;
+  final Gender? targetGender;
   final bool hasFrontPhoto;
   final bool hasSidePhoto;
   final Uint8List? frontPreviewBytes;
@@ -131,6 +133,7 @@ class QuickScanState {
     this.targetSetId,
     this.targetName,
     this.targetRelationship,
+    this.targetGender,
     this.hasFrontPhoto = false,
     this.hasSidePhoto = false,
     this.frontPreviewBytes,
@@ -161,6 +164,8 @@ class QuickScanState {
     bool clearTargetName = false,
     MeasurementRelationship? targetRelationship,
     bool clearTargetRelationship = false,
+    Gender? targetGender,
+    bool clearTargetGender = false,
     bool? hasFrontPhoto,
     bool? hasSidePhoto,
     Uint8List? frontPreviewBytes,
@@ -185,6 +190,8 @@ class QuickScanState {
       targetRelationship: clearTargetRelationship
           ? null
           : (targetRelationship ?? this.targetRelationship),
+      targetGender:
+          clearTargetGender ? null : (targetGender ?? this.targetGender),
       hasFrontPhoto: hasFrontPhoto ?? this.hasFrontPhoto,
       hasSidePhoto: hasSidePhoto ?? this.hasSidePhoto,
       frontPreviewBytes: clearFrontPreview
@@ -301,6 +308,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
     String? setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   }) {
     final trimmedId = setId?.trim();
     final trimmedName = name?.trim();
@@ -311,6 +319,8 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       clearTargetName: trimmedName == null || trimmedName.isEmpty,
       targetRelationship: relationship,
       clearTargetRelationship: relationship == null,
+      targetGender: gender,
+      clearTargetGender: gender == null,
       clearError: true,
     );
   }
@@ -385,6 +395,15 @@ class QuickScanController extends StateNotifier<QuickScanState> {
       );
       return;
     }
+    final isNewProfile = state.targetRelationship != null;
+    if (isNewProfile && state.targetGender == null) {
+      state = state.copyWith(
+        error: const ValidationFailure(
+          'Choose male or female for the new profile.',
+        ),
+      );
+      return;
+    }
     if (front == null || side == null) {
       state = state.copyWith(
         error: const ValidationFailure(
@@ -409,6 +428,7 @@ class QuickScanController extends StateNotifier<QuickScanState> {
         targetSetId: state.targetSetId,
         targetName: state.targetName,
         targetRelationship: state.targetRelationship,
+        targetGender: state.targetGender,
       );
       if (!mounted || _cancelled) return;
 

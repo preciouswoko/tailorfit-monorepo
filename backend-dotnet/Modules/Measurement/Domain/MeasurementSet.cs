@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Application;
+
 namespace TailorFit.Modules.Measurement.Domain;
 
 /// <summary>Who a measurement profile belongs to, so a customer can order for themselves or family from any tailor.</summary>
@@ -29,6 +31,9 @@ public sealed class MeasurementSet
     public string OwnerUserId { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
     public MeasurementRelationship Relationship { get; private set; } = MeasurementRelationship.Self;
+
+    /// <summary>Null for profiles saved before gender was asked for, until the customer adds it.</summary>
+    public Gender? Gender { get; private set; }
     public int CurrentVersionNumber { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -54,7 +59,8 @@ public sealed class MeasurementSet
         string name,
         MeasurementEntry first,
         DateTimeOffset now,
-        MeasurementRelationship relationship = MeasurementRelationship.Self)
+        MeasurementRelationship relationship = MeasurementRelationship.Self,
+        Gender? gender = null)
     {
         if (!IsValidName(name)) throw new ArgumentException("Invalid set name.", nameof(name));
 
@@ -63,14 +69,15 @@ public sealed class MeasurementSet
             OwnerUserId = ownerUserId,
             Name = name.Trim(),
             Relationship = relationship,
+            Gender = gender,
             CreatedAtUtc = now
         };
         set.AddVersion(first, now);
         return set;
     }
 
-    /// <summary>Updates the profile's display name and/or relationship without touching version history or last-measured time.</summary>
-    public void UpdateProfile(string? name, MeasurementRelationship? relationship)
+    /// <summary>Updates the profile's display name, relationship and/or gender without touching version history or last-measured time.</summary>
+    public void UpdateProfile(string? name, MeasurementRelationship? relationship, Gender? gender = null)
     {
         if (name is not null)
         {
@@ -79,6 +86,8 @@ public sealed class MeasurementSet
         }
         if (relationship is { } rel)
             Relationship = rel;
+        if (gender is not null)
+            Gender = gender;
     }
 
     /// <summary>Adds the next version and makes it current. Earlier versions never change.</summary>

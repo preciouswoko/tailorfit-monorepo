@@ -1,3 +1,4 @@
+import '../../../../core/utils/validators.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../entities/checkout_entities.dart';
@@ -53,8 +54,8 @@ abstract final class PlaceOrderRequestBuilder {
       return 'Enter a 2-letter country code for $label (e.g. NG).';
     }
     final phone = address.phoneNumber.trim();
-    if (phone.isEmpty || !phone.startsWith('+') || phone.length < 8) {
-      return 'Enter an international phone number for $label (e.g. +234...).';
+    if (Validators.optionalPhone(phone) != null || phone.isEmpty) {
+      return 'Enter a valid phone number for $label, for example 0803 123 4567.';
     }
     if (phone.length > maxPhoneLength) {
       return '$label phone number is too long.';

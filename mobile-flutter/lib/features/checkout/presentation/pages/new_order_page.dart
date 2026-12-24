@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../shared/entities/gender.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/gender_selector.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
@@ -138,6 +140,7 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
             _MeasurementsSection(
               state: state,
               onSelectVersion: controller.selectMeasurementVersion,
+              onSetGender: controller.setMeasurementGender,
               onRetry: controller.loadMeasurementSets,
               onEnterManually: () => _openMeasurementFlow(
                 '/customer/measure/manual',
@@ -283,6 +286,7 @@ class _DesignSummaryHeader extends StatelessWidget {
 class _MeasurementsSection extends StatelessWidget {
   final CheckoutState state;
   final ValueChanged<String> onSelectVersion;
+  final Future<void> Function(String setId, Gender gender) onSetGender;
   final VoidCallback onRetry;
   final VoidCallback onEnterManually;
   final VoidCallback onQuickScan;
@@ -290,6 +294,7 @@ class _MeasurementsSection extends StatelessWidget {
   const _MeasurementsSection({
     required this.state,
     required this.onSelectVersion,
+    required this.onSetGender,
     required this.onRetry,
     required this.onEnterManually,
     required this.onQuickScan,
@@ -346,12 +351,21 @@ class _MeasurementsSection extends StatelessWidget {
               for (final set in state.measurementSets) ...[
                 _MeasurementSetCard(
                   set: set,
+                  gender: set.genderOr(state.accountGender),
                   selected: state.selectedMeasurementVersionId ==
                       set.current.versionId,
                   onTap: () => onSelectVersion(set.current.versionId),
                 ),
                 const SizedBox(height: 8),
               ],
+              if (state.selectedSetWithoutGender case final set?)
+                MissingGenderPrompt(
+                  key: Key('missing_gender_${set.setId}'),
+                  profileName: set.name,
+                  isSelf:
+                      set.relationship == MeasurementRelationship.self,
+                  onSave: (gender) => onSetGender(set.setId, gender),
+                ),
             ],
             const SizedBox(height: 12),
             Row(
@@ -384,11 +398,13 @@ class _MeasurementsSection extends StatelessWidget {
 
 class _MeasurementSetCard extends StatelessWidget {
   final MeasurementSetSummary set;
+  final Gender? gender;
   final bool selected;
   final VoidCallback onTap;
 
   const _MeasurementSetCard({
     required this.set,
+    required this.gender,
     required this.selected,
     required this.onTap,
   });
@@ -453,7 +469,10 @@ class _MeasurementSetCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          set.relationship.label,
+                          [
+                            set.relationship.label,
+                            if (gender != null) gender!.label,
+                          ].join(' · '),
                           style: AppTextStyles.label(
                             fontSize: 11,
                             color: AppColors.oxblood,

@@ -4,7 +4,7 @@ namespace TailorFit.Modules.Identity.Contracts;
 public sealed record UserRoleCounts(int Customer, int Tailor, int Rider, int Admin);
 
 /// <summary>Who a user is, for modules that show or check user details.</summary>
-public sealed record UserContact(string UserId, string Email, string FullName, string Role, string? PhoneNumber);
+public sealed record UserContact(string UserId, string Email, string FullName, string Role, string? PhoneNumber, string? Gender = null);
 
 /// <summary>Public read access to user contact details for other modules.</summary>
 public interface IUserDirectory

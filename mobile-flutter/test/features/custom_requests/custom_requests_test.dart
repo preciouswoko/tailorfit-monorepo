@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
@@ -281,6 +282,7 @@ class _FakeMeasurementRepository implements MeasurementRepository {
         MeasurementSetSummary(
           setId: 'SET-1',
           name: 'Everyday Fit',
+          gender: Gender.female,
           current: MeasurementVersion(
             versionId: 'VER-1',
             setId: 'SET-1',

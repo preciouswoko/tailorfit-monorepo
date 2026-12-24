@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
@@ -40,6 +41,7 @@ class _FakeMeasurementRepo implements MeasurementRepository {
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) =>
@@ -50,6 +52,7 @@ class _FakeMeasurementRepo implements MeasurementRepository {
     required String setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   }) =>
       throw UnimplementedError();
 
@@ -109,6 +112,7 @@ class _FakeScanRepo implements ScanRepository {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) =>
       throw UnimplementedError();
 

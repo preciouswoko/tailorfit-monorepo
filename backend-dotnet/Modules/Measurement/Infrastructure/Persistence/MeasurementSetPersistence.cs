@@ -16,6 +16,7 @@ internal sealed class MeasurementSetConfiguration : IEntityTypeConfiguration<Mea
         builder.HasIndex(s => s.OwnerUserId);
         builder.Property(s => s.Name).HasMaxLength(MeasurementSet.MaxNameLength);
         builder.Property(s => s.Relationship).HasConversion<string>().HasMaxLength(16).HasDefaultValue(MeasurementRelationship.Self);
+        builder.Property(s => s.Gender).HasConversion<string>().HasMaxLength(16);
 
         // Adding a version bumps CurrentVersionNumber; with the unique (set, number) index, two racing edits can't both win.
         builder.Property<uint>("Version").IsRowVersion();

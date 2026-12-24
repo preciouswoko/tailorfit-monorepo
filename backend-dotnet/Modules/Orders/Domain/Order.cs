@@ -103,6 +103,12 @@ public sealed class Order
     /// <summary>The design the customer chose from their fabric photo (T38), when the order started from one.</summary>
     public DesignSpec? DesignSpec { get; private set; }
 
+    /// <summary>
+    /// Private storage keys of the catalogue design's photos when the order was placed, cover first, so the tailor sees
+    /// what the customer picked even if the design changes later. Empty for custom requests, which keep their own photos.
+    /// </summary>
+    public string[] DesignPhotoObjectKeys { get; private set; } = [];
+
     /// <summary>Fit or style notes from the customer, for the tailor.</summary>
     public string? Notes { get; private set; }
 
@@ -158,6 +164,7 @@ public sealed class Order
             MeasurementVersionId = placement.MeasurementVersionId,
             Notes = string.IsNullOrWhiteSpace(placement.Notes) ? null : placement.Notes.Trim(),
             DesignSpec = placement.DesignSpec,
+            DesignPhotoObjectKeys = placement.DesignPhotoObjectKeys?.ToArray() ?? [],
             // Copies: the same address object can't be stored twice (an owned value belongs to one place).
             DeliveryAddress = placement.DeliveryAddress with { },
             MaterialPickupAddress = placement.MaterialPickupAddress is null ? null : placement.MaterialPickupAddress with { },

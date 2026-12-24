@@ -8,6 +8,7 @@ import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_datasource.dart';
+import '../../../../shared/entities/gender.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDatasource _remote;
@@ -73,6 +74,7 @@ class AuthRepositoryImpl implements AuthRepository {
     required UserRole role,
     required List<TermsReference> acceptedTerms,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     final session = await _remote.register(
       email: email,
@@ -81,6 +83,7 @@ class AuthRepositoryImpl implements AuthRepository {
       role: role,
       acceptedTerms: acceptedTerms,
       phoneNumber: phoneNumber,
+      gender: gender,
     );
     await _persistSession(session);
     return session;
