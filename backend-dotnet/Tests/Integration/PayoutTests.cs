@@ -115,7 +115,8 @@ public class PayoutTests(TailorFitApiFactory api)
     [Fact]
     public async Task Riders_are_paid_per_finished_trip_and_the_unused_extras_buffer_goes_back_to_the_customer()
     {
-        var place = (Lat: -40 + Random.Shared.Next(1, 400) * 0.1, Lng: -60 + Random.Shared.Next(1, 400) * 0.1);
+        // Away from the places TailorMatchingTests uses: it counts every tailor near them.
+        var place = (Lat: 30 + Random.Shared.Next(1, 400) * 0.1, Lng: 60 + Random.Shared.Next(1, 400) * 0.1);
         var (fabricRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat, place.Lng);
         var (tailor, design) = await PublishedDesignAsync(api, Price, place.Lat + 0.03, place.Lng + 0.03);
         var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.031, place.Lng + 0.03);
