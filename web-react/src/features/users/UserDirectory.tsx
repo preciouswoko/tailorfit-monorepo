@@ -75,11 +75,13 @@ function UserAvatar({
   email: string;
   size?: number;
 }) {
-  if (photoUrl) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (photoUrl && photoUrl !== failedUrl) {
     return (
       <img
         src={photoUrl}
         alt={name}
+        onError={() => setFailedUrl(photoUrl)}
         style={{
           width: size,
           height: size,

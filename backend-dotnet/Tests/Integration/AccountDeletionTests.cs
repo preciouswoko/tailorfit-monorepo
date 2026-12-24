@@ -270,6 +270,38 @@ public class AccountDeletionTests(TailorFitApiFactory api)
         Assert.All(keys, key => Assert.Contains(key, api.Storage.DeletedKeys));
     }
 
+    [Fact]
+    public async Task An_account_stays_due_until_its_profile_photo_is_really_deleted()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var upload = await customer.Http.PostAsJsonAsync("/api/users/me/photo", new ProfilePhotoUploadRequest("image/jpeg"));
+        var photo = (await upload.Content.ReadFromJsonAsync<ProfilePhotoUploadResponse>())!;
+        api.Storage.CompleteUpload(photo.UploadUrl);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsJsonAsync(Path, Confirmed)).StatusCode);
+
+        api.Storage.FailDeletesUnder = $"profiles/{customer.UserId}/";
+        try
+        {
+            await SweepAsync(DateTimeOffset.UtcNow + PastCoolingOff);
+        }
+        finally
+        {
+            api.Storage.FailDeletesUnder = null;
+        }
+        await using (var during = api.Services.CreateAsyncScope())
+        {
+            var waiting = await Db(during).Set<User>().AsNoTracking().SingleAsync(u => u.Id == customer.UserId);
+            Assert.False(waiting.IsDeleted);
+            Assert.Equal(photo.ObjectKey, waiting.ProfilePhotoObjectKey);
+        }
+
+        await SweepAsync(DateTimeOffset.UtcNow + PastCoolingOff);
+        await using var scope = api.Services.CreateAsyncScope();
+        var user = await Db(scope).Set<User>().AsNoTracking().SingleAsync(u => u.Id == customer.UserId);
+        Assert.True(user.IsDeleted);
+        Assert.Contains(photo.ObjectKey, api.Storage.DeletedKeys);
+    }
+
     private async Task<AccountDeletionStatusResponse> StatusAsync(TestUserClient user) =>
         (await user.Http.GetFromJsonAsync<AccountDeletionStatusResponse>(Path))!;
 

@@ -18,9 +18,10 @@ public record ReviewPhotoResponse(
     string? Url,
     DateTimeOffset UploadedAtUtc);
 
+/// <summary><paramref name="OrderId"/> is set only when the customer reads their own review.</summary>
 public record DesignReviewResponse(
     string ReviewId,
-    string OrderId,
+    string? OrderId,
     string? DesignId,
     string TailorId,
     string CustomerName,

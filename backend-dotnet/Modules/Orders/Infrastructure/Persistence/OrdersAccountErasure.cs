@@ -2,16 +2,19 @@ using Microsoft.EntityFrameworkCore;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Identity.Contracts;
+using TailorFit.Modules.Orders.Application;
 using TailorFit.Modules.Orders.Domain;
+using TailorFit.Modules.Tailors.Contracts;
 
 namespace TailorFit.Modules.Orders.Infrastructure.Persistence;
 
 /// <summary>
 /// Account deletion (T41b). An order still in progress, as customer or tailor, blocks deletion. Orders are transaction
 /// records and stay, but a customer's street addresses, phone numbers, pins and notes go; their custom requests are
-/// closed and lose the description and photos.
+/// closed and lose the description and photos. Their reviews go too, and those designs' ratings are worked out again.
 /// </summary>
-internal sealed class OrdersAccountErasure(TailorFitDbContext db, IObjectStorage storage) : IAccountErasure
+internal sealed class OrdersAccountErasure(
+    TailorFitDbContext db, IObjectStorage storage, IDesignReviewRepository reviews, IDesignCatalogue catalogue) : IAccountErasure
 {
     public async Task<IReadOnlyList<AccountDeletionBlocker>> BlockersAsync(string userId, string role, CancellationToken ct = default)
     {
@@ -51,7 +54,16 @@ internal sealed class OrdersAccountErasure(TailorFitDbContext db, IObjectStorage
         if (allPhotoKeys.Count > 0 && storage.IsConfigured)
             await storage.DeleteObjectsAsync(allPhotoKeys, ct);
 
+        // One transaction: once the reviews are gone, a retry could no longer tell which ratings to work out again.
+        var ratedDesignIds = userReviews.Select(r => r.DesignId).OfType<string>().Distinct().ToList();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
+        foreach (var designId in ratedDesignIds)
+        {
+            var (count, totalStars) = await reviews.GetPublishedAggregateForDesignAsync(designId, ct);
+            await catalogue.SetRatingAggregateAsync(designId, count, totalStars, ct);
+        }
+        await transaction.CommitAsync(ct);
     }
 
     public Task PurgeRetainedAsync(string userId, string role, DateTimeOffset now, CancellationToken ct = default) => Task.CompletedTask;

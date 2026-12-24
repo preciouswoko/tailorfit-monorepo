@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Npgsql;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Application;
@@ -25,6 +26,9 @@ internal sealed class DesignReviewConfiguration : IEntityTypeConfiguration<Desig
             .HasForeignKey(p => p.ReviewId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(r => r.Photos).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Every change touches UpdatedAtUtc, so this also serialises the photo limit.
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }
 
@@ -125,5 +129,18 @@ internal sealed class DesignReviewRepository(TailorFitDbContext db) : IDesignRev
 
     public void Remove(DesignReview review) => Reviews.Remove(review);
 
-    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+    public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 }

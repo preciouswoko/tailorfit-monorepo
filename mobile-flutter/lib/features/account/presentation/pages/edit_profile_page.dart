@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/security/biometric_login_store.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
@@ -10,8 +11,10 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../auth/domain/entities/user_role.dart';
 import '../../domain/entities/user_profile.dart';
 import '../state/account_provider.dart';
+import '../widgets/profile_avatar.dart';
 
 /// Shared Account & Profile editor for Customer, Tailor, and Rider accounts:
 /// - Upload or remove profile picture
@@ -96,6 +99,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
       );
     } on AppFailure catch (failure) {
       if (!mounted) return;
+      // Starting an upload replaces the old picture, so show what is left.
+      ref.invalidate(myUserProfileProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(failure.message)),
       );
@@ -218,15 +223,26 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   Future<void> _changePassword() async {
     if (!(_passwordFormKey.currentState?.validate() ?? false)) return;
     setState(() => _changingPassword = true);
+    final savedSignIns = ref.read(biometricLoginStoreProvider);
+    final profile = ref.read(myUserProfileProvider).valueOrNull;
+    final newPassword = _newPasswordCtrl.text;
     try {
       await ref.read(accountRepositoryProvider).changePassword(
             currentPassword: _currentPasswordCtrl.text,
-            newPassword: _newPasswordCtrl.text,
+            newPassword: newPassword,
           );
+      if (profile != null) {
+        await savedSignIns.replacePassword(
+          role: UserRole.fromClaim(profile.role),
+          email: profile.email,
+          phoneNumber: profile.phoneNumber,
+          newPassword: newPassword,
+        );
+      }
+      if (!mounted) return;
       _currentPasswordCtrl.clear();
       _newPasswordCtrl.clear();
       _confirmPasswordCtrl.clear();
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -277,10 +293,11 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                             : () => _showPhotoSourceSheet(hasPhoto),
                         child: Stack(
                           children: [
-                            _ProfileAvatarCircle(
+                            ProfileAvatar(
                               photoUrl: profile.profilePhotoUrl,
-                              name: profile.fullName,
-                              email: profile.email,
+                              label: profile.fullName.trim().isNotEmpty
+                                  ? profile.fullName
+                                  : profile.email,
                               radius: 46,
                             ),
                             Positioned(
@@ -493,55 +510,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileAvatarCircle extends StatelessWidget {
-  final String? photoUrl;
-  final String name;
-  final String email;
-  final double radius;
-
-  const _ProfileAvatarCircle({
-    required this.photoUrl,
-    required this.name,
-    required this.email,
-    required this.radius,
-  });
-
-  String _initials() {
-    final source = name.trim().isNotEmpty ? name.trim() : email.trim();
-    final parts = source.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    }
-    if (parts.isNotEmpty && parts[0].length >= 2) {
-      return parts[0].substring(0, 2).toUpperCase();
-    }
-    return parts.isNotEmpty ? parts[0][0].toUpperCase() : 'TF';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final url = photoUrl?.trim();
-    if (url != null && url.isNotEmpty) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundColor: AppColors.champagne,
-        backgroundImage: NetworkImage(url),
-      );
-    }
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.oxblood,
-      child: Text(
-        _initials(),
-        style: AppTextStyles.heading(
-          fontSize: radius * 0.62,
-          color: AppColors.champagne,
         ),
       ),
     );

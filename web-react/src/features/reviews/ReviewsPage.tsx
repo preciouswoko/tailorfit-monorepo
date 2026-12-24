@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExportButtons } from '../../components/ExportButtons';
 import { RingTLoader } from '../../components/RingTLoader';
@@ -10,6 +10,7 @@ import {
   type PagedResponse,
 } from '../../shared/api/client';
 import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
+import { useDebouncedValue } from '../payouts/shared';
 
 const STATUSES = ['All', 'Published', 'Hidden'];
 const CONDITIONS = ['All', 'Excellent', 'Good', 'Fair', 'Poor'];
@@ -56,6 +57,7 @@ export function ReviewsPage() {
   const [condition, setCondition] = useState('All');
   const [maxRating, setMaxRating] = useState<string>('');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search.trim());
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PagedResponse<AdminReview> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +67,10 @@ export function ReviewsPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const requestSeqRef = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -73,21 +78,20 @@ export function ReviewsPage() {
         status,
         condition,
         maxRating: maxRating ? Number(maxRating) : undefined,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         page,
         pageSize: PAGE_SIZE,
       });
+      // A slower answer to an earlier search must not replace this one.
+      if (seq !== requestSeqRef.current) return;
       setResult(data);
-      if (selected) {
-        const refreshed = data.items.find((r) => r.reviewId === selected.reviewId) ?? null;
-        setSelected(refreshed);
-      }
+      setSelected((current) => data.items.find((r) => r.reviewId === current?.reviewId) ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load reviews.');
+      if (seq === requestSeqRef.current) setError(err instanceof Error ? err.message : 'Could not load reviews.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
-  }, [status, condition, maxRating, search, page, selected?.reviewId]);
+  }, [status, condition, maxRating, debouncedSearch, page]);
 
   useEffect(() => {
     void load();
@@ -149,12 +153,12 @@ export function ReviewsPage() {
           status,
           condition,
           maxRating: maxRating ? Number(maxRating) : undefined,
-          search: search.trim() || undefined,
+          search: debouncedSearch || undefined,
           page: p,
           pageSize: ps,
         })
       ),
-    [status, condition, maxRating, search]
+    [status, condition, maxRating, debouncedSearch]
   );
 
   return (

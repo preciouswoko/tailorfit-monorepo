@@ -190,7 +190,8 @@ public class AdminStaffAndAccountTests
         Assert.Contains(logs.Entries, e => e.FieldName == ProfileChangeLog.FieldNames.PhoneNumber && e.OldValue == "+2348011112222" && e.NewValue == "+2348099990000");
 
         // Upload profile photo -> count = 2, pre-signed URL issued, photo change logged.
-        var upload = new RequestProfilePhotoUpload(users, new NeverBlacklisted(), storage, logs, clock);
+        var upload = new RequestProfilePhotoUpload(
+            users, new NeverBlacklisted(), storage, logs, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<RequestProfilePhotoUpload>.Instance);
         var uploaded = await upload.HandleAsync(customer.Id, new ProfilePhotoUploadRequest("image/jpeg"));
         Assert.True(uploaded.IsSuccess);
         Assert.StartsWith($"profiles/{customer.Id}/", uploaded.Value!.ObjectKey);

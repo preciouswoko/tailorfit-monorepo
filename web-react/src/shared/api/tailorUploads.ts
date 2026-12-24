@@ -5,6 +5,9 @@ export interface PhotoUploadSlot {
   uploadUrl: string;
 }
 
+/** The same limit as the mobile app. */
+export const DESIGN_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+
 export interface VideoUploadSlot {
   objectKey: string;
   uploadUrl: string;

@@ -72,7 +72,8 @@ public sealed class DesignMapper(IObjectStorage storage)
         l.Photos.Count > 0 ? Link(l.Photos[0].ObjectKey) : null,
         l.Design.CompletedOrders, l.Design.AverageRating, l.Design.RatingCount, l.Design.HasVideo);
 
-    public DesignDetail ToDetail(DesignListing l)
+    /// <param name="videoReady">False when the video's upload never finished, so customers aren't offered a dead link.</param>
+    public DesignDetail ToDetail(DesignListing l, bool videoReady)
     {
         var s = ToSummary(l);
         return new DesignDetail(
@@ -80,7 +81,7 @@ public sealed class DesignMapper(IObjectStorage storage)
             s.PriceMinor, s.Currency, s.TurnaroundDays, s.IsAvailable, s.CoverPhotoUrl, s.CompletedOrders,
             s.AverageRating, s.RatingCount, l.Design.Description,
             l.Photos.Select(p => new DesignPhotoResponse(p.Id, Link(p.ObjectKey))).ToList(),
-            l.Design.HasVideo ? Link(l.Design.VideoObjectKey!) : null);
+            videoReady && l.Design.HasVideo ? Link(l.Design.VideoObjectKey!) : null);
     }
 
     private string? Link(string objectKey) => storage.IsConfigured ? storage.CreatePresignedGetUrl(objectKey, PhotoLinkMinutes) : null;
@@ -356,12 +357,27 @@ public sealed class ListTailorDesigns(ITailorProfileRepository profiles, IDesign
     }
 }
 
-public sealed class GetDesign(IDesignRepository designs, DesignMapper mapper)
+public sealed class GetDesign(IDesignRepository designs, DesignMapper mapper, IObjectStorage storage, ILogger<GetDesign> logger)
 {
     public async Task<Result<DesignDetail>> HandleAsync(string designId, CancellationToken ct = default)
     {
         var listing = await designs.FindPublicAsync(designId, ct);
-        return listing is null ? Error.NotFound() : mapper.ToDetail(listing);
+        return listing is null ? Error.NotFound() : mapper.ToDetail(listing, await IsVideoReadyAsync(listing.Design, ct));
+    }
+
+    private async Task<bool> IsVideoReadyAsync(Design design, CancellationToken ct)
+    {
+        if (!design.HasVideo || !storage.IsConfigured) return false;
+        try
+        {
+            return await storage.ExistsAsync(design.VideoObjectKey!, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Customers can still order while storage is down; the design just shows without its video.
+            logger.LogWarning(ex, "Couldn't check the video of design {DesignId}.", design.Id);
+            return false;
+        }
     }
 }
 

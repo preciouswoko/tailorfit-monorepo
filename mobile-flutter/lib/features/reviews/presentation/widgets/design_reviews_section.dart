@@ -222,7 +222,7 @@ class _ReviewCard extends StatelessWidget {
   }
 }
 
-class _ReviewPhotoLightbox extends StatelessWidget {
+class _ReviewPhotoLightbox extends StatefulWidget {
   final List<String> urls;
   final int initialIndex;
 
@@ -230,6 +230,20 @@ class _ReviewPhotoLightbox extends StatelessWidget {
     required this.urls,
     required this.initialIndex,
   });
+
+  @override
+  State<_ReviewPhotoLightbox> createState() => _ReviewPhotoLightboxState();
+}
+
+class _ReviewPhotoLightboxState extends State<_ReviewPhotoLightbox> {
+  late final PageController _pages =
+      PageController(initialPage: widget.initialIndex);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -241,14 +255,14 @@ class _ReviewPhotoLightbox extends StatelessWidget {
         title: const Text('Customer photo'),
       ),
       body: PageView.builder(
-        controller: PageController(initialPage: initialIndex),
-        itemCount: urls.length,
+        controller: _pages,
+        itemCount: widget.urls.length,
         itemBuilder: (_, index) => InteractiveViewer(
           minScale: 1.0,
           maxScale: 4.0,
           child: Center(
             child: LazyNetworkImage(
-              url: urls[index],
+              url: widget.urls[index],
               fit: BoxFit.contain,
             ),
           ),

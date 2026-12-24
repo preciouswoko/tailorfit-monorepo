@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.43.0
+  version: 1.44.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1269,7 +1269,103 @@ components:
           properties:
             description: { type: string, nullable: true }
             photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
-            videoUrl: { type: string, format: uri, nullable: true, description: Optional pre-signed GET URL for the design showcase video (60 minutes) }
+            videoUrl: { type: string, format: uri, nullable: true, description: 'Pre-signed GET URL for the design showcase video (60 minutes). Null when there is none or its upload never finished.' }
+    ReviewCondition:
+      type: string
+      enum: [Excellent, Good, Fair, Poor]
+    ReviewStatus:
+      type: string
+      description: Hidden reviews are not shown to customers and don't count towards the rating.
+      enum: [Published, Hidden]
+    ReviewPhoto:
+      type: object
+      required: [photoId, uploadedAtUtc]
+      properties:
+        photoId: { type: string }
+        url: { type: string, format: uri, nullable: true, description: Pre-signed GET URL (60 minutes) }
+        uploadedAtUtc: { type: string, format: date-time }
+    SaveReviewRequest:
+      type: object
+      required: [rating, condition]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        condition: { $ref: '#/components/schemas/ReviewCondition' }
+        comment: { type: string, maxLength: 1500, nullable: true }
+    ReviewPhotoUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    ReviewPhotoUploadResponse:
+      type: object
+      required: [photoId, objectKey, uploadUrl, expiresInSeconds]
+      properties:
+        photoId: { type: string }
+        objectKey: { type: string }
+        uploadUrl: { type: string, format: uri }
+        expiresInSeconds: { type: integer }
+    DesignReview:
+      type: object
+      required: [reviewId, tailorId, customerName, rating, condition, status, photos, createdAtUtc, updatedAtUtc]
+      properties:
+        reviewId: { type: string }
+        orderId: { type: string, nullable: true, description: Only set when the customer reads their own review }
+        designId: { type: string, nullable: true }
+        tailorId: { type: string }
+        customerName: { type: string, description: First name and the initial of the last name }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        condition: { $ref: '#/components/schemas/ReviewCondition' }
+        comment: { type: string, nullable: true }
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+        photos: { type: array, items: { $ref: '#/components/schemas/ReviewPhoto' } }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    DesignReviewPage:
+      type: object
+      required: [reviewCount, items, page, pageSize, total]
+      properties:
+        averageRating: { type: number, nullable: true }
+        reviewCount: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/DesignReview' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    ModerateReviewRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+        moderationNote: { type: string, maxLength: 500, nullable: true }
+    AdminReview:
+      type: object
+      required: [reviewId, orderId, orderTitle, tailorId, customerUserId, customerName, rating, condition, status, photos, createdAtUtc, updatedAtUtc]
+      properties:
+        reviewId: { type: string }
+        orderId: { type: string }
+        orderTitle: { type: string }
+        designId: { type: string, nullable: true }
+        tailorId: { type: string }
+        customerUserId: { type: string }
+        customerName: { type: string }
+        customerEmail: { type: string, format: email, nullable: true }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        condition: { $ref: '#/components/schemas/ReviewCondition' }
+        comment: { type: string, nullable: true }
+        status: { $ref: '#/components/schemas/ReviewStatus' }
+        adminModerationNote: { type: string, nullable: true }
+        moderatedByUserId: { type: string, nullable: true }
+        moderatedAtUtc: { type: string, format: date-time, nullable: true }
+        photos: { type: array, items: { $ref: '#/components/schemas/ReviewPhoto' } }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+    AdminReviewPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminReview' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
     OrderStatus:
       type: string
       description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework. T29: a customer may send a Delivered order to Rework (a fit remake) at most twice, each within 3 days of delivery; with rider delivery a Return trip takes the garment back and its drop-off moves Rework to Sewing (System). A garment the customer couldn''t take goes from OutForDelivery back to ReadyForPickup (System). After 3 missed fabric pickups, System cancels from MaterialPickup. Once an order is late (OrderExceptions.lateSinceUtc), the customer may cancel it while it is being made, with a full refund. A lost or damaged item claim moves the order to Disputed (System).'
@@ -1820,7 +1916,6 @@ components:
         publishedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
-        videoUrl: { type: string, format: uri, nullable: true, description: Optional pre-signed GET URL for the design showcase video (60 minutes) }
         designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38), seen by the customer and matched tailors' }
     CustomRequestPage:
       type: object
@@ -3649,7 +3744,11 @@ paths:
         - { name: page, in: query, schema: { type: integer } }
         - { name: pageSize, in: query, schema: { type: integer } }
       responses:
-        '200': { description: Paginated published reviews and average rating }
+        '200':
+          description: Published reviews, newest first, and the average rating
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignReviewPage' }
         '401': { description: Missing or invalid bearer token }
   /api/orders/{orderId}/review:
     get:
@@ -3658,28 +3757,58 @@ paths:
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: Customer's review }
+        '200':
+          description: The caller's review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignReview' }
         '401': { description: Missing or invalid bearer token }
-        '403': { description: Caller is not the customer on this order }
-        '404': { description: No review submitted yet }
+        '403': { description: Customer role required }
+        '404': { description: 'Not one of the caller''s orders, or it has no review yet' }
     put:
       summary: Create or update the customer's verified review (rating 1-5, garment condition, comment)
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveReviewRequest' }
       responses:
-        '200': { description: Saved review }
+        '200':
+          description: Saved review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignReview' }
         '400': { description: Invalid rating, condition, or comment }
-        '409': { description: Order is not Delivered or Completed yet }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: Not one of the caller's orders }
+        '409': { description: 'The order is not Delivered or Completed yet, or another request changed the review first' }
   /api/orders/{orderId}/review/photos:
     post:
       summary: Request a pre-signed R2 upload URL for a photo of the received garment (max 4 per review)
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewPhotoUploadRequest' }
       responses:
-        '201': { description: Pre-signed upload URL ready }
-        '409': { description: Maximum 4 photos reached }
+        '201':
+          description: Upload the photo to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPhotoUploadResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'Not one of the caller''s orders, or it has no review yet' }
+        '409': { description: 'The review already has 4 photos, or another request changed it first' }
+        '503': { description: Photo storage is not configured }
   /api/orders/{orderId}/review/photos/{photoId}:
     delete:
       summary: Delete a photo from the customer's review
@@ -3689,20 +3818,53 @@ paths:
         - { name: photoId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Photo removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: 'Not one of the caller''s orders, or no such photo on its review' }
+        '409': { description: Another request changed the review first }
   /api/admin/reviews:
     get:
       summary: Admin moderation list of customer reviews with filters and photos
       security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [All, Published, Hidden] } }
+        - { name: condition, in: query, schema: { type: string, enum: [All, Excellent, Good, Fair, Poor] } }
+        - { name: maxRating, in: query, schema: { type: integer }, description: Only reviews with this many stars or fewer }
+        - { name: designId, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string }, description: "Order id or title, comment, or the customer's name, email or phone" }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: pageSize, in: query, schema: { type: integer } }
       responses:
-        '200': { description: Paginated admin reviews }
+        '200':
+          description: Reviews, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminReviewPage' }
+        '400': { description: Unknown status or condition }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin with the support permission required }
   /api/admin/reviews/{reviewId}/moderate:
     post:
       summary: Admin hides or publishes a customer review and recalculates the design rating average
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: reviewId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModerateReviewRequest' }
       responses:
-        '200': { description: Moderated review }
+        '200':
+          description: Moderated review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminReview' }
+        '400': { description: Unknown status or the note is too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin with the support permission required }
+        '404': { description: Unknown review }
+        '409': { description: Another request changed the review first }
   /api/admin/reviews/{reviewId}:
     delete:
       summary: Admin permanently deletes a customer review and its photos
@@ -3711,6 +3873,10 @@ paths:
         - { name: reviewId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Review deleted }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin with the support permission required }
+        '404': { description: Unknown review }
+        '409': { description: Another request changed the review first }
   /api/users/me:
     get:
       summary: Read the signed-in user's profile and consents

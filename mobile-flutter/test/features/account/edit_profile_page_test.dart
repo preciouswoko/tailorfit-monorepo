@@ -1,13 +1,20 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/core/constants/api_paths.dart';
+import 'package:tailorfit_mobile/core/errors/app_failure.dart';
+import 'package:tailorfit_mobile/core/security/biometric_login_store.dart';
+import 'package:tailorfit_mobile/core/storage/token_storage.dart';
 import 'package:tailorfit_mobile/features/account/data/account_repository.dart';
 import 'package:tailorfit_mobile/features/account/domain/entities/user_profile.dart';
 import 'package:tailorfit_mobile/features/account/presentation/pages/edit_profile_page.dart';
 import 'package:tailorfit_mobile/features/account/presentation/state/account_provider.dart';
+import 'package:tailorfit_mobile/features/account/presentation/widgets/profile_avatar.dart';
+import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 
 class _FakeAccountRepository implements AccountRepository {
   UserProfile profile;
@@ -70,6 +77,28 @@ class _FakeAccountRepository implements AccountRepository {
   }
 }
 
+class _UnusedTokenStorage implements TokenStorage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeBiometricStore implements BiometricLoginStore {
+  SavedBiometricCredential? saved;
+
+  _FakeBiometricStore(this.saved);
+
+  @override
+  Future<SavedBiometricCredential?> readForRole(UserRole role) async =>
+      saved?.role == role ? saved : null;
+
+  @override
+  Future<void> save(SavedBiometricCredential credential) async =>
+      saved = credential;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -90,9 +119,18 @@ void main() {
       ),
     );
 
+    final savedSignIn = _FakeBiometricStore(
+      const SavedBiometricCredential(
+        identifier: '08012345678',
+        password: 'OldPass123!',
+        role: UserRole.customer,
+      ),
+    );
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          biometricLoginStoreProvider.overrideWithValue(savedSignIn),
           accountRepositoryProvider.overrideWithValue(repo),
           profilePhotoPickerProvider.overrideWithValue(
             (_) async => (
@@ -151,5 +189,92 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.passwordChangeCalls, 1);
+    // Fingerprint sign-in keeps working with the new password.
+    expect(savedSignIn.saved?.password, 'NewPass123!');
+  });
+
+  test("A password change leaves another person's saved sign-in alone",
+      () async {
+    final store = _FakeBiometricStore(
+      const SavedBiometricCredential(
+        identifier: 'bola@tailorfit.test',
+        password: 'BolaPass1!',
+        role: UserRole.customer,
+      ),
+    );
+
+    await store.replacePassword(
+      role: UserRole.customer,
+      email: 'ada@tailorfit.test',
+      phoneNumber: '+2348012345678',
+      newPassword: 'NewPass123!',
+    );
+
+    expect(store.saved?.password, 'BolaPass1!');
+  });
+
+  testWidgets('ProfileAvatar shows initials when the photo cannot be loaded',
+      (tester) async {
+    // Every network image fails in widget tests.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ProfileAvatar(
+          photoUrl: 'https://r2.example/profiles/missing.jpg',
+          label: 'Ada Okafor',
+          radius: 30,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AO'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('A photo that never arrives is taken off the account again', () async {
+    final apiCalls = <String>[];
+    final api = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            apiCalls.add('${options.method} ${options.path}');
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: <String, dynamic>{'uploadUrl': 'https://r2.example/put'},
+              ),
+            );
+          },
+        ),
+      );
+    final upload = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException.connectionError(
+              requestOptions: options,
+              reason: 'offline',
+            ),
+          ),
+        ),
+      );
+    final repo = AccountRepositoryImpl(
+      api,
+      tokenStorage: _UnusedTokenStorage(),
+      uploadDio: upload,
+    );
+
+    await expectLater(
+      repo.uploadProfilePhoto(
+        bytes: Uint8List.fromList([1]),
+        contentType: 'image/jpeg',
+      ),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(apiCalls, [
+      'POST ${ApiPaths.userMePhoto}',
+      'DELETE ${ApiPaths.userMePhoto}',
+    ]);
   });
 }
