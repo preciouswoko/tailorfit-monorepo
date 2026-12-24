@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/api_paths.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/notification_sound_service.dart';
 import '../../../../core/services/realtime_notification_service.dart';
 import '../../../auth/domain/entities/auth_session.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
@@ -79,6 +80,7 @@ class NotificationsRealtimeBinder with WidgetsBindingObserver {
                 _ref.read(tokenRefresherProvider).getFreshAccessToken(),
             onNotification: (_) {
               // Never log or surface the payload here: notification bodies are private.
+              unawaited(_ref.read(notificationSoundServiceProvider).play());
               unawaited(
                 _ref
                     .read(notificationsControllerProvider.notifier)

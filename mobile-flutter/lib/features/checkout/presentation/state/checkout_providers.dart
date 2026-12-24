@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../shared/entities/gender.dart';
+import '../../../account/domain/entities/user_profile.dart';
+import '../../../account/presentation/state/account_provider.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../cart/presentation/state/cart_providers.dart';
 import '../../../customer_orders/presentation/state/customer_orders_list_provider.dart';
@@ -58,6 +61,9 @@ class CheckoutState {
   final Object? setsError;
   final String? selectedMeasurementVersionId;
 
+  /// Used for the customer's own profile when it has no gender itself.
+  final Gender? accountGender;
+
   final FreeTripsBalance? freeTrips;
   final List<AvailableRider> availableRiders;
   final bool isLoadingRiders;
@@ -99,6 +105,7 @@ class CheckoutState {
     this.isLoadingSets = true,
     this.setsError,
     this.selectedMeasurementVersionId,
+    this.accountGender,
     this.freeTrips,
     this.availableRiders = const [],
     this.isLoadingRiders = false,
@@ -121,6 +128,19 @@ class CheckoutState {
     this.placedOrder,
   });
 
+  MeasurementSetSummary? get selectedMeasurementSet {
+    for (final set in measurementSets) {
+      if (set.current.versionId == selectedMeasurementVersionId) return set;
+    }
+    return null;
+  }
+
+  /// The chosen profile, when nobody has said if it is male or female.
+  MeasurementSetSummary? get selectedSetWithoutGender {
+    final set = selectedMeasurementSet;
+    return set == null || set.genderOr(accountGender) != null ? null : set;
+  }
+
   bool get isDelivery => deliveryMethod == DeliveryMethod.delivery;
 
   bool get isQuotePricingUnavailable =>
@@ -138,6 +158,7 @@ class CheckoutState {
     bool clearSetsError = false,
     String? selectedMeasurementVersionId,
     bool clearSelectedMeasurement = false,
+    Gender? accountGender,
     FreeTripsBalance? freeTrips,
     List<AvailableRider>? availableRiders,
     bool? isLoadingRiders,
@@ -179,6 +200,7 @@ class CheckoutState {
       selectedMeasurementVersionId: clearSelectedMeasurement
           ? null
           : (selectedMeasurementVersionId ?? this.selectedMeasurementVersionId),
+      accountGender: accountGender ?? this.accountGender,
       freeTrips: freeTrips ?? this.freeTrips,
       availableRiders: availableRiders ?? this.availableRiders,
       isLoadingRiders: isLoadingRiders ?? this.isLoadingRiders,
@@ -261,6 +283,8 @@ class CheckoutController extends StateNotifier<CheckoutState> {
   final Duration _quoteDebounce;
   final String _defaultCountryCode;
   final void Function()? _onOrderPlaced;
+  final Future<UserProfile> Function()? _loadAccount;
+  final void Function()? _onMeasurementsChanged;
 
   Timer? _quoteDebounceTimer;
   Timer? _ridersDebounceTimer;
@@ -277,12 +301,16 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     required Duration quoteDebounce,
     required String defaultCountryCode,
     void Function()? onOrderPlaced,
+    Future<UserProfile> Function()? loadAccount,
+    void Function()? onMeasurementsChanged,
   })  : _checkoutRepository = checkoutRepository,
         _measurementRepository = measurementRepository,
         _addressesStore = addressesStore,
         _quoteDebounce = quoteDebounce,
         _defaultCountryCode = defaultCountryCode,
         _onOrderPlaced = onOrderPlaced,
+        _loadAccount = loadAccount,
+        _onMeasurementsChanged = onMeasurementsChanged,
         super(
           CheckoutState(
             designId: args.designId,
@@ -315,6 +343,47 @@ class CheckoutController extends StateNotifier<CheckoutState> {
       _loadFreeTrips(),
       _loadSavedAddresses(),
     ]);
+    await _loadAccountDetails();
+  }
+
+  /// Fills in the account's phone number where no phone was used before, and
+  /// its gender for the customer's own measurements.
+  Future<void> _loadAccountDetails() async {
+    final loadAccount = _loadAccount;
+    if (loadAccount == null) return;
+    try {
+      final account = await loadAccount();
+      if (!mounted) return;
+      final phone = account.phoneNumber?.trim() ?? '';
+      OrderAddress withPhone(OrderAddress address) =>
+          address.phoneNumber.trim().isEmpty
+              ? address.copyWith(phoneNumber: phone)
+              : address;
+      state = state.copyWith(accountGender: account.gender);
+      if (phone.isEmpty) return;
+      state = state.copyWith(
+        deliveryAddress: withPhone(state.deliveryAddress),
+        materialPickupAddress: withPhone(state.materialPickupAddress),
+        addressPrefillVersion: state.addressPrefillVersion + 1,
+      );
+      _scheduleQuote();
+    } catch (_) {
+      // Non-blocking: the customer can type the number and choose the gender.
+    }
+  }
+
+  /// Saves the gender of a profile made before the app asked for it.
+  Future<void> setMeasurementGender(String setId, Gender gender) async {
+    await _measurementRepository.updateSet(setId: setId, gender: gender);
+    _onMeasurementsChanged?.call();
+    if (!mounted) return;
+    state = state.copyWith(
+      measurementSets: [
+        for (final set in state.measurementSets)
+          set.setId == setId ? set.withGender(gender) : set,
+      ],
+      clearPlaceOrderError: true,
+    );
   }
 
   Future<void> loadMeasurementSets({
@@ -690,6 +759,16 @@ class CheckoutController extends StateNotifier<CheckoutState> {
   Future<CustomerOrderDetail?> placeOrder() async {
     if (state.isPlacingOrder) return null;
 
+    final missingGender = state.selectedSetWithoutGender;
+    if (missingGender != null) {
+      state = state.copyWith(
+        placeOrderError: ValidationFailure(
+          'Choose male or female for "${missingGender.name}" in step 1.',
+        ),
+      );
+      return null;
+    }
+
     PlaceOrderRequest request;
     try {
       request = PlaceOrderRequestBuilder.buildPlaceOrderRequest(
@@ -766,6 +845,8 @@ final checkoutControllerProvider = StateNotifierProvider.autoDispose
       addressesStore: ref.watch(lastAddressesStoreProvider),
       quoteDebounce: ref.watch(quoteDebounceDurationProvider),
       defaultCountryCode: ref.watch(defaultCountryCodeProvider),
+      loadAccount: () => ref.read(myUserProfileProvider.future),
+      onMeasurementsChanged: () => ref.invalidate(measurementSetsProvider),
       onOrderPlaced: () {
         final designId = args.designId;
         if (designId != null) unawaited(cart.remove(designId));

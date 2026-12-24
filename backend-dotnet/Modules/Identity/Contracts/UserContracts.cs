@@ -14,14 +14,16 @@ public record UserProfileResponse(
     bool MustChangePassword = false,
     string? ProfilePhotoUrl = null,
     int ProfileUpdateCount = 0,
-    DateTimeOffset? LastProfileUpdatedAtUtc = null);
+    DateTimeOffset? LastProfileUpdatedAtUtc = null,
+    string? Gender = null);
 
 /// <summary>Fields left null are unchanged. Send an empty string to clear optional fields.</summary>
 public record UpdateProfileRequest(
     string? FullName,
     string? PhoneNumber,
     string? JobTitle = null,
-    string? Department = null);
+    string? Department = null,
+    string? Gender = null);
 
 public record ProfilePhotoUploadRequest(string ContentType);
 

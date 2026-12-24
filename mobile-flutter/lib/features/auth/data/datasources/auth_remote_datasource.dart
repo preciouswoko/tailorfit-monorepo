@@ -6,6 +6,7 @@ import '../../../legal/domain/entities/legal_document.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/user_role.dart';
 import '../models/auth_models.dart';
+import '../../../../shared/entities/gender.dart';
 
 class AuthRemoteDatasource {
   final Dio _dio;
@@ -19,6 +20,7 @@ class AuthRemoteDatasource {
     required UserRole role,
     required List<TermsReference> acceptedTerms,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -29,6 +31,7 @@ class AuthRemoteDatasource {
         'acceptedTerms': acceptedTerms.map((t) => t.toJson()).toList(),
         if (phoneNumber != null && phoneNumber.trim().isNotEmpty)
           'phoneNumber': Validators.normalizePhone(phoneNumber),
+        if (gender != null) 'gender': gender.apiValue,
       };
       final response = await _dio.post<Map<String, dynamic>>(
         ApiPaths.authRegister,

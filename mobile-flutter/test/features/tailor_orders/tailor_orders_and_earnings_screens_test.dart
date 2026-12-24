@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
+import 'package:tailorfit_mobile/shared/widgets/photo_lightbox.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/core/services/realtime_notification_service.dart';
 import 'package:tailorfit_mobile/features/earnings/domain/entities/earnings_entities.dart';
@@ -231,6 +233,8 @@ OrderDetail _makeDetail({
   DeliveryMethod deliveryMethod = DeliveryMethod.delivery,
   String? notes = 'Make the collar crisp',
   bool isEstimate = true,
+  Gender? gender,
+  List<String> designPhotoUrls = const [],
   List<OrderStatus> nextActions = const [
     OrderStatus.accepted,
     OrderStatus.cancelled,
@@ -251,11 +255,13 @@ OrderDetail _makeDetail({
     measurements: OrderMeasurements(
       versionId: 'v-2',
       setId: 's-1',
+      gender: gender,
       number: 2,
       isEstimate: isEstimate,
       values: const MeasurementValues(chestCm: 100.0, waistCm: 82.0),
       notes: 'Relaxed sleeve fit',
     ),
+    designPhotoUrls: designPhotoUrls,
     nextActions: nextActions,
     events: [
       OrderEvent(
@@ -349,6 +355,72 @@ void main() {
 
     expect(find.text('Bespoke Kaftan'), findsOneWidget);
     expect(find.text('New Senator Set'), findsNothing);
+  });
+
+  testWidgets(
+      'Order detail shows the design photos the customer picked and the gender',
+      (tester) async {
+    Future<void> pump(OrderDetail detail) async {
+      final realtime = RealtimeNotificationService();
+      addTearDown(realtime.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            tailorOrdersRepositoryProvider.overrideWithValue(
+              _FakeTailorOrdersRepository(
+                detail: detail,
+                timeline: _makeTimeline(),
+              ),
+            ),
+            realtimeNotificationServiceProvider.overrideWithValue(realtime),
+            tailorStudioRepositoryProvider.overrideWithValue(_StubStudioRepo()),
+            tailorProfileProvider.overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(
+            home: TailorOrderDetailPage(orderId: 'ord-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pump(
+      _makeDetail(
+        gender: Gender.female,
+        designPhotoUrls: const [
+          'https://photos.test/cover.jpg',
+          'https://photos.test/back.jpg',
+        ],
+      ),
+    );
+    expect(find.text('What the customer picked'), findsOneWidget);
+    final second = find.byKey(const Key('order_design_photo_1'));
+    await tester.scrollUntilVisible(
+      second,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(second);
+    await tester.pumpAndSettle();
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoLightbox), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Gender: Female'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await pump(_makeDetail());
+    expect(find.byKey(const Key('order_design_photos_card')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Gender: not given yet'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
   });
 
   testWidgets(

@@ -34,7 +34,8 @@ public sealed class ListUsers(IUserRepository users, IObjectStorage? storage = n
                 u.CreatedAtUtc,
                 ProfileMapper.PhotoUrl(u.ProfilePhotoObjectKey, storage),
                 u.ProfileUpdateCount,
-                u.LastProfileUpdatedAtUtc)).ToList(),
+                u.LastProfileUpdatedAtUtc,
+                u.Gender?.ToString())).ToList(),
             page.Page, page.PageSize, total);
     }
 }
@@ -70,6 +71,7 @@ public sealed class GetAdminUser(
             user.ProfileUpdateCount,
             user.LastProfileUpdatedAtUtc,
             changes.Select(c => new AdminProfileChangeResponse(
-                c.Id, c.FieldName, c.OldValue, c.NewValue, c.ChangedByUserId, c.ChangedAtUtc)).ToList());
+                c.Id, c.FieldName, c.OldValue, c.NewValue, c.ChangedByUserId, c.ChangedAtUtc)).ToList(),
+            user.Gender?.ToString());
     }
 }

@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Measurement.Domain;
 
@@ -47,7 +48,8 @@ internal static class MeasurementMapper
             .ToList());
 
     public static MeasurementSetSummary ToSummary(this MeasurementSet s) =>
-        new(s.Id, s.Name, s.Current.ToResponse(s.Relationship), s.Versions.Count, s.UpdatedAtUtc, s.Relationship.ToString());
+        new(s.Id, s.Name, s.Current.ToResponse(s.Relationship), s.Versions.Count, s.UpdatedAtUtc, s.Relationship.ToString(),
+            s.Gender?.ToString());
 
     public static MeasurementSetResponse ToResponse(this MeasurementSet s) => new(
         s.Id,
@@ -59,7 +61,8 @@ internal static class MeasurementMapper
             .ToList(),
         s.CreatedAtUtc,
         s.UpdatedAtUtc,
-        s.Relationship.ToString());
+        s.Relationship.ToString(),
+        s.Gender?.ToString());
 
     /// <summary>Parses an optional relationship string (null/blank -> null). Returns false when invalid.</summary>
     public static bool TryParseRelationship(string? raw, out MeasurementRelationship? parsed)
@@ -100,6 +103,7 @@ public sealed class CreateMeasurementSet(IMeasurementSetRepository sets, TimePro
         if (!MeasurementMapper.TryParseRelationship(request.Relationship, out var parsedRelationship))
             return Error.Validation($"relationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
         var relationship = parsedRelationship ?? MeasurementRelationship.Self;
+        if (!Genders.TryParse(request.Gender, out var gender)) return Error.Validation(Genders.InvalidMessage);
 
         var name = string.IsNullOrWhiteSpace(request.Name) ? MeasurementSet.DefaultNameFor(relationship) : request.Name.Trim();
         if (!MeasurementSet.IsValidName(name)) return Error.Validation($"name is at most {MeasurementSet.MaxNameLength} characters.");
@@ -112,7 +116,7 @@ public sealed class CreateMeasurementSet(IMeasurementSetRepository sets, TimePro
 
         var set = MeasurementSet.Create(
             userId, name, new MeasurementEntry(MeasurementSource.Manual, values.Value!, request.Notes, userId),
-            clock.GetUtcNow(), relationship);
+            clock.GetUtcNow(), relationship, gender);
         sets.Add(set);
         if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
         return set.ToResponse();
@@ -124,8 +128,8 @@ public sealed class UpdateMeasurementSet(IMeasurementSetRepository sets)
     public async Task<Result<MeasurementSetResponse>> HandleAsync(
         string userId, string setId, UpdateMeasurementSetRequest request, CancellationToken ct = default)
     {
-        if (request.Name is null && request.Relationship is null)
-            return Error.Validation("Provide name or relationship to update.");
+        if (request.Name is null && request.Relationship is null && request.Gender is null)
+            return Error.Validation("Provide name, relationship or gender to update.");
         if (request.Name is not null && !MeasurementSet.IsValidName(request.Name))
             return Error.Validation($"name must be 1 to {MeasurementSet.MaxNameLength} characters.");
         if (request.Relationship is not null && string.IsNullOrWhiteSpace(request.Relationship))
@@ -133,10 +137,13 @@ public sealed class UpdateMeasurementSet(IMeasurementSetRepository sets)
         if (!MeasurementMapper.TryParseRelationship(request.Relationship, out var relationship))
             return Error.Validation($"relationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
 
+        if (!Genders.TryParse(request.Gender, out var gender) || (request.Gender is not null && gender is null))
+            return Error.Validation(Genders.InvalidMessage);
+
         var set = await sets.FindOwnedAsync(setId, userId, ct);
         if (set is null) return Error.NotFound();
 
-        set.UpdateProfile(request.Name, relationship);
+        set.UpdateProfile(request.Name, relationship, gender);
         if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
         return set.ToResponse();
     }
@@ -179,7 +186,7 @@ public sealed class GetMyMeasurementVersion(IMeasurementSetRepository sets)
 }
 
 /// <summary>Implements <see cref="IMeasurementSets"/> for the orders module; see its remarks on who checks access.</summary>
-public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, TimeProvider clock) : IMeasurementSets
+public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, IUserDirectory users, TimeProvider clock) : IMeasurementSets
 {
     public async Task<MeasurementVersionResponse?> FindOwnedVersionAsync(string ownerUserId, string versionId, CancellationToken ct = default) =>
         await sets.FindOwnerOfVersionAsync(versionId, ct) == ownerUserId
@@ -197,7 +204,12 @@ public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, Tim
     public async Task<MeasurementSetMeta?> FindSetMetaAsync(string setId, CancellationToken ct = default)
     {
         var set = await sets.FindAsync(setId, ct);
-        return set is null ? null : new MeasurementSetMeta(set.Id, set.Name, set.Relationship.ToString());
+        if (set is null) return null;
+
+        var gender = set.Gender?.ToString();
+        if (gender is null && set.Relationship == MeasurementRelationship.Self)
+            gender = (await users.GetContactAsync(set.OwnerUserId, ct))?.Gender;
+        return new MeasurementSetMeta(set.Id, set.Name, set.Relationship.ToString(), gender);
     }
 
     public async Task<Result<MeasurementVersionResponse>> RecordTailorVersionAsync(

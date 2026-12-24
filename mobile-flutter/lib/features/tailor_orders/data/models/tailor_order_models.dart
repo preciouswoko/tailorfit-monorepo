@@ -2,6 +2,7 @@ import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../measure/data/models/measurement_models.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../domain/entities/tailor_order_entities.dart';
+import '../../../../shared/entities/gender.dart';
 
 abstract final class TailorOrderModels {
   static DateTime _parseDate(Object? raw) {
@@ -184,6 +185,7 @@ abstract final class TailorOrderModels {
       setName: raw['setName']?.toString(),
       relationship:
           MeasurementRelationship.tryFromApi(raw['relationship']?.toString()),
+      gender: Gender.tryFromApi(raw['gender']),
       number: _toInt(raw['number'], fallback: 1),
       isEstimate: raw['isEstimate'] == true,
       values: MeasurementModels.parseMeasurementValues(valuesJson),
@@ -216,6 +218,10 @@ abstract final class TailorOrderModels {
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
       exceptions: parseOrderExceptions(json['exceptions']),
+      designPhotoUrls: (json['designPhotoUrls'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .where((url) => url.isNotEmpty)
+          .toList(),
       tailorVoucher: rawVoucher is Map
           ? OrderTailorVoucher(
               code: (rawVoucher['code'] ?? '').toString(),

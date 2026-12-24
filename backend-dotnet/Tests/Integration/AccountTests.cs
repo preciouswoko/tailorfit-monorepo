@@ -60,6 +60,33 @@ public partial class AccountTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Gender_is_set_at_sign_up_and_changed_on_the_profile()
+    {
+        var email = NewEmail();
+        var terms = await api.TermsForAsync("Customer");
+        var http = api.CreateAnonymousClient();
+        var invalid = await http.PostAsJsonAsync(
+            "/api/auth/register", new RegisterRequest(email, Password, "Ada Obi", "Customer", null, terms, "Woman"));
+        var registered = await http.PostAsJsonAsync(
+            "/api/auth/register", new RegisterRequest(email, Password, "Ada Obi", "Customer", null, terms, "Female"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var session = (await registered.Content.ReadFromJsonAsync<AuthResponse>())!;
+        http.DefaultRequestHeaders.Authorization = new("Bearer", session.Token);
+
+        Assert.Equal("Female", (await http.GetFromJsonAsync<UserProfileResponse>("/api/users/me"))!.Gender);
+
+        var changed = await http.PatchAsJsonAsync("/api/users/me", new UpdateProfileRequest(null, null, Gender: "Male"));
+        Assert.Equal("Male", (await changed.Content.ReadFromJsonAsync<UserProfileResponse>())!.Gender);
+        var refused = await http.PatchAsJsonAsync("/api/users/me", new UpdateProfileRequest(null, null, Gender: "Woman"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        var detail = await admin.Http.GetFromJsonAsync<AdminUserDetail>($"/api/admin/users/{session.UserId}");
+        Assert.Equal("Male", detail!.Gender);
+        Assert.Contains(detail.ProfileChanges!, c => c is { FieldName: "Gender", OldValue: "Female", NewValue: "Male" });
+    }
+
+    [Fact]
     public async Task Access_tokens_are_short_lived_and_refresh_rotates_the_refresh_token()
     {
         var session = await RegisterAsync(NewEmail());

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/browse/domain/repositories/catalogue_repository.dart';
@@ -204,6 +205,7 @@ class _FakeScanRepo implements ScanRepository {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) async {
     if (createScanError != null) throw createScanError!;
     return const CreateScanUploadUrls(

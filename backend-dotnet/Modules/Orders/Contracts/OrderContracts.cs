@@ -113,6 +113,7 @@ public record OrderMeasurementsResponse(
     string? Notes,
     string? SetName = null,
     string? Relationship = null,
+    string? Gender = null,
     IReadOnlyList<UnusualMeasurementResponse>? Unusual = null);
 
 public record OrderSummaryResponse(
@@ -155,7 +156,11 @@ public record OrderDeliveryTripResponse(
 public record OrderDeliveryResponse(
     string Method, bool Express, IReadOnlyList<OrderDeliveryTripResponse> Trips, long TotalMinor, long ExtrasBufferMinor, string? ExtrasPolicy);
 
-/// <summary>The timeline plus what the caller's role may see: tailors get measurements, riders get addresses.</summary>
+/// <summary>
+/// The timeline plus what the caller's role may see: tailors get measurements, riders get addresses.
+/// <paramref name="DesignPhotoUrls"/> are short-lived links to the photos of what the customer picked, cover first: the
+/// catalogue design's photos when they ordered, or their own custom request photos. Riders get none.
+/// </summary>
 public record OrderDetailResponse(
     string OrderId,
     string Title,
@@ -181,7 +186,8 @@ public record OrderDetailResponse(
     string? CustomQuoteId = null,
     string? PreferredRiderId = null,
     DesignSpecResponse? DesignSpec = null,
-    OrderTailorVoucherResponse? TailorVoucher = null);
+    OrderTailorVoucherResponse? TailorVoucher = null,
+    IReadOnlyList<string>? DesignPhotoUrls = null);
 
 /// <summary>
 /// Shown to the tailor when the customer used one of the tailor's own codes: the discount comes out of their share.

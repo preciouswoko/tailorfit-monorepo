@@ -17,6 +17,7 @@ internal sealed class ScanJobConfiguration : IEntityTypeConfiguration<ScanJob>
         builder.Property(s => s.TargetSetId).HasMaxLength(16);
         builder.Property(s => s.TargetName).HasMaxLength(MeasurementSet.MaxNameLength);
         builder.Property(s => s.TargetRelationship).HasConversion<string>().HasMaxLength(16);
+        builder.Property(s => s.TargetGender).HasConversion<string>().HasMaxLength(16);
         builder.Property(s => s.RecordedSetId).HasMaxLength(16);
         builder.Property(s => s.ComparedScanId).HasMaxLength(16);
         builder.Property(s => s.RetakeReasons).HasMaxLength(1000);

@@ -29,6 +29,8 @@ public sealed class RegisterUser(
         if (role is null)
             return Error.Validation("Role must be Customer, Tailor, or Rider.");
 
+        if (!Genders.TryParse(request.Gender, out var gender)) return Error.Validation(Genders.InvalidMessage);
+
         var required = await legalDocuments.ForRoleAsync(role, ct);
         var (accepted, termsError) = TermsMatching.Match(required, request.AcceptedTerms);
         if (termsError is not null) return Error.Validation(termsError);
@@ -49,7 +51,7 @@ public sealed class RegisterUser(
         if (await users.EmailExistsAsync(email, ct))
             return Error.Conflict("An account with that email already exists.");
 
-        var user = User.Create(email, request.FullName!, role, phone);
+        var user = User.Create(email, request.FullName!, role, phone, gender);
         user.SetPasswordHash(hasher.Hash(user, request.Password!));
 
         // Saved together with the user, so no account ever exists without its acceptances.

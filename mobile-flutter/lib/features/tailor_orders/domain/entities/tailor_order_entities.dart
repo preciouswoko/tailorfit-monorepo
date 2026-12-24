@@ -1,5 +1,6 @@
 import '../../../design_ideas/domain/entities/design_idea_entities.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
+import '../../../../shared/entities/gender.dart';
 
 /// Order list group filter matching `OrderGroup` in `contracts/openapi.yaml`.
 enum OrderGroup {
@@ -257,6 +258,7 @@ class OrderMeasurements {
   final String setId;
   final String? setName;
   final MeasurementRelationship? relationship;
+  final Gender? gender;
   final int number;
   final bool isEstimate;
   final MeasurementValues values;
@@ -270,6 +272,7 @@ class OrderMeasurements {
     required this.setId,
     this.setName,
     this.relationship,
+    this.gender,
     required this.number,
     required this.isEstimate,
     required this.values,
@@ -528,6 +531,9 @@ class OrderDetail {
   final List<OrderEvent> events;
   final OrderExceptions? exceptions;
 
+  /// Photos of what the customer picked, cover first.
+  final List<String> designPhotoUrls;
+
   /// Set only when the customer used this tailor's own code.
   final OrderTailorVoucher? tailorVoucher;
 
@@ -550,6 +556,7 @@ class OrderDetail {
     required this.nextActions,
     required this.events,
     this.exceptions,
+    this.designPhotoUrls = const [],
     this.tailorVoucher,
   });
 
@@ -573,6 +580,7 @@ class OrderDetail {
       nextActions: timeline.nextActions,
       events: timeline.events,
       exceptions: timeline.exceptions ?? exceptions,
+      designPhotoUrls: designPhotoUrls,
       tailorVoucher: tailorVoucher,
     );
   }

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/features/account/presentation/state/account_provider.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/config/app_config.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/checkout/domain/entities/checkout_entities.dart';
@@ -31,6 +33,7 @@ class _RecordingMeasurementRepo implements MeasurementRepository {
   List<MeasurementSetSummary> sets;
   String? lastCreatedName;
   MeasurementRelationship? lastCreatedRelationship;
+  Gender? lastCreatedGender;
 
   _RecordingMeasurementRepo({this.sets = const []});
 
@@ -41,11 +44,13 @@ class _RecordingMeasurementRepo implements MeasurementRepository {
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) async {
     lastCreatedName = name;
     lastCreatedRelationship = relationship;
+    lastCreatedGender = gender;
     final now = DateTime.utc(2026, 12, 13);
     final v = MeasurementVersion(
       versionId: 'VER-NEW',
@@ -93,6 +98,7 @@ class _RecordingScanRepo implements ScanRepository {
   String? lastTargetSetId;
   String? lastTargetName;
   MeasurementRelationship? lastTargetRelationship;
+  Gender? lastTargetGender;
 
   @override
   Future<bool> hasCurrentBodyScanConsent() async => true;
@@ -107,11 +113,13 @@ class _RecordingScanRepo implements ScanRepository {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) async {
     lastHeightCm = heightCm;
     lastTargetSetId = targetSetId;
     lastTargetName = targetName;
     lastTargetRelationship = targetRelationship;
+    lastTargetGender = targetGender;
     return const CreateScanUploadUrls(
       scanId: 'SCN-FAM-1',
       frontUploadUrl: 'https://r2.test/front',
@@ -346,6 +354,7 @@ void main() {
                   'setId': 'SET-1',
                   'name': 'Ada',
                   'relationship': 'Spouse',
+                  'gender': 'Female',
                   'current': {
                     'versionId': 'VER-1',
                     'setId': 'SET-1',
@@ -369,10 +378,13 @@ void main() {
       final created = await repo.createSet(
         name: 'Ada',
         relationship: MeasurementRelationship.spouse,
+        gender: Gender.female,
         values: const MeasurementValues(chestCm: 92),
       );
       expect(created.relationship, MeasurementRelationship.spouse);
       expect(captured[0].data['relationship'], 'Spouse');
+      expect(captured[0].data['gender'], 'Female');
+      expect(created.gender, Gender.female);
 
       await repo.updateSet(
         setId: 'SET-1',
@@ -386,10 +398,12 @@ void main() {
         heightCm: 85,
         targetName: 'Tobi',
         targetRelationship: MeasurementRelationship.child,
+        targetGender: Gender.male,
       );
       expect(captured[2].data['heightCm'], 85);
       expect(captured[2].data['targetName'], 'Tobi');
       expect(captured[2].data['targetRelationship'], 'Child');
+      expect(captured[2].data['targetGender'], 'Male');
     });
   });
 
@@ -402,6 +416,7 @@ void main() {
         ProviderScope(
           overrides: [
             measurementRepositoryProvider.overrideWithValue(repo),
+            accountGenderProvider.overrideWithValue(null),
           ],
           child: MaterialApp(
             theme: AppTheme.light,
@@ -440,6 +455,31 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
+      // A spouse can be either, so the app asks instead of guessing.
+      expect(repo.lastCreatedName, isNull);
+      final female = find.byKey(const Key('gender_Female'));
+      await tester.scrollUntilVisible(
+        female,
+        -350,
+        scrollable: manualScroll,
+      );
+      expect(
+        find.text(
+          'Choose male or female so your tailor knows who the clothes are for.',
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(female);
+      await tester.pumpAndSettle();
+      await tester.tap(female);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(saveBtn, 350, scrollable: manualScroll);
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(repo.lastCreatedGender, Gender.female);
       expect(repo.lastCreatedName, 'Ada');
       expect(repo.lastCreatedRelationship, MeasurementRelationship.spouse);
     });
@@ -458,6 +498,7 @@ void main() {
                 .overrideWithValue(_FakeCaptureService()),
             premiumRepositoryProvider.overrideWithValue(_StubPremiumRepo()),
             scanPollIntervalProvider.overrideWithValue(Duration.zero),
+            accountGenderProvider.overrideWithValue(null),
           ],
           child: MaterialApp(
             theme: AppTheme.light,
@@ -518,7 +559,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
+      expect(scanRepo.lastHeightCm, isNull);
+      expect(
+        find.text('Choose male or female for the new profile.'),
+        findsOneWidget,
+      );
 
+      final male = find.byKey(const Key('scan_new_gender_Male'));
+      await tester.ensureVisible(male);
+      await tester.pumpAndSettle();
+      await tester.tap(male);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(submitBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(scanRepo.lastTargetGender, Gender.male);
       expect(scanRepo.lastHeightCm, 85);
       expect(scanRepo.lastTargetName, 'Tobi');
       expect(scanRepo.lastTargetRelationship, MeasurementRelationship.child);
@@ -537,6 +594,7 @@ void main() {
             setId: 'SET-SELF',
             name: 'My measurements',
             relationship: MeasurementRelationship.self,
+            gender: Gender.female,
             versionCount: 1,
             updatedAtUtc: now.subtract(const Duration(days: 10)),
             current: MeasurementVersion(
@@ -553,6 +611,7 @@ void main() {
             setId: 'SET-SPOUSE',
             name: 'Ada',
             relationship: MeasurementRelationship.spouse,
+            gender: Gender.female,
             versionCount: 1,
             updatedAtUtc: now.subtract(const Duration(days: 20)),
             current: MeasurementVersion(
@@ -569,6 +628,7 @@ void main() {
             setId: 'SET-CHILD',
             name: 'Tobi',
             relationship: MeasurementRelationship.child,
+            gender: Gender.female,
             versionCount: 1,
             updatedAtUtc: now.subtract(const Duration(days: 120)),
             current: MeasurementVersion(
@@ -623,8 +683,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('1. Who is this order for?'), findsOneWidget);
-      expect(find.text('Spouse'), findsOneWidget);
-      expect(find.text('Child'), findsOneWidget);
+      expect(find.text('Spouse · Female'), findsOneWidget);
+      expect(find.text('Child · Female'), findsOneWidget);
       expect(
         find.byKey(const Key('measurement_overdue_hint_SET-CHILD')),
         findsOneWidget,

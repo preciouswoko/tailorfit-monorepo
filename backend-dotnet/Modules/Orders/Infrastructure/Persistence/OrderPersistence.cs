@@ -6,8 +6,16 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Application;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Orders.Domain;
+using TailorFit.Modules.Tailors.Contracts;
 
 namespace TailorFit.Modules.Orders.Infrastructure.Persistence;
+
+/// <summary>Keeps a design photo's file while any order still shows it.</summary>
+internal sealed class OrderDesignPhotoUse(TailorFitDbContext db) : IDesignPhotoUse
+{
+    public Task<bool> IsInUseAsync(string designId, string objectKey, CancellationToken ct = default) =>
+        db.Set<Order>().AnyAsync(o => o.DesignId == designId && o.DesignPhotoObjectKeys.Contains(objectKey), ct);
+}
 
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {

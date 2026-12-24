@@ -5,7 +5,8 @@ public record CreateScanRequest(
     double? WeightKg,
     string? TargetSetId = null,
     string? TargetName = null,
-    string? TargetRelationship = null);
+    string? TargetRelationship = null,
+    string? TargetGender = null);
 public record CreateScanResponse(string ScanId, string FrontUploadUrl, string SideUploadUrl, string Status);
 public record ScanDispatchedResponse(string ScanId, string Status);
 public record ScanCompletedResponse(string ScanId, string Status, bool IsEstimate);

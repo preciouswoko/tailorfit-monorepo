@@ -1,4 +1,5 @@
 import '../../domain/entities/measurement_entities.dart';
+import '../../../../shared/entities/gender.dart';
 
 abstract final class MeasurementModels {
   static double? _toDouble(Object? raw) {
@@ -101,6 +102,7 @@ abstract final class MeasurementModels {
       name: (json['name'] ?? 'My measurements').toString(),
       relationship:
           MeasurementRelationship.fromApi(json['relationship']?.toString()),
+      gender: Gender.tryFromApi(json['gender']),
       current: parseVersion(currentJson),
       versionCount: (json['versionCount'] as num?)?.toInt() ?? 1,
       updatedAtUtc: _parseDate(json['updatedAtUtc']),
@@ -119,6 +121,7 @@ abstract final class MeasurementModels {
       name: (json['name'] ?? 'My measurements').toString(),
       relationship:
           MeasurementRelationship.fromApi(json['relationship']?.toString()),
+      gender: Gender.tryFromApi(json['gender']),
       current: parseVersion(currentJson),
       versions: rawVersions
           .whereType<Map<String, dynamic>>()

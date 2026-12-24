@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/validators.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/phone_number_field.dart';
 import '../../domain/entities/checkout_entities.dart';
 import '../../domain/services/place_order_request_builder.dart';
 import 'map_pin_view.dart';
@@ -39,6 +41,7 @@ class _AddressFormSectionState extends State<AddressFormSection> {
   late final TextEditingController _postalController;
   late final TextEditingController _phoneController;
   late final TextEditingController _directionsController;
+  late CountryDialOption _phoneCountry;
 
   @override
   void initState() {
@@ -51,7 +54,9 @@ class _AddressFormSectionState extends State<AddressFormSection> {
         TextEditingController(text: widget.address.countryCode);
     _postalController =
         TextEditingController(text: widget.address.postalCode ?? '');
-    _phoneController = TextEditingController(text: widget.address.phoneNumber);
+    final phone = splitPhoneNumber(widget.address.phoneNumber);
+    _phoneCountry = phone.country;
+    _phoneController = TextEditingController(text: phone.local);
     _directionsController =
         TextEditingController(text: widget.address.directions ?? '');
   }
@@ -65,7 +70,9 @@ class _AddressFormSectionState extends State<AddressFormSection> {
       _regionController.text = widget.address.region ?? '';
       _countryController.text = widget.address.countryCode;
       _postalController.text = widget.address.postalCode ?? '';
-      _phoneController.text = widget.address.phoneNumber;
+      final phone = splitPhoneNumber(widget.address.phoneNumber);
+      _phoneCountry = phone.country;
+      _phoneController.text = phone.local;
       _directionsController.text = widget.address.directions ?? '';
     }
   }
@@ -92,7 +99,10 @@ class _AddressFormSectionState extends State<AddressFormSection> {
         countryCode: _countryController.text.toUpperCase(),
         postalCode: _postalController.text,
         clearPostalCode: _postalController.text.trim().isEmpty,
-        phoneNumber: _phoneController.text,
+        phoneNumber: Validators.combineCountryAndPhone(
+          _phoneCountry.dialCode,
+          _phoneController.text,
+        ),
         directions: _directionsController.text,
         clearDirections: _directionsController.text.trim().isEmpty,
         latitude: updateCoords ? lat : widget.address.latitude,
@@ -193,17 +203,18 @@ class _AddressFormSectionState extends State<AddressFormSection> {
           ],
         ),
         const SizedBox(height: 10),
-        TextFormField(
+        PhoneNumberField(
           key: Key('${p}_phone_field'),
           controller: _phoneController,
-          keyboardType: TextInputType.phone,
-          maxLength: PlaceOrderRequestBuilder.maxPhoneLength,
-          decoration: const InputDecoration(
-            labelText: 'Phone number',
-            hintText: '+2348012345678',
-            counterText: '',
-          ),
-          onChanged: (_) => _emit(),
+          selectedCountry: _phoneCountry,
+          onCountryChanged: (country) {
+            setState(() => _phoneCountry = country);
+            _emit();
+          },
+          label: 'Phone number',
+          requiredField: true,
+          autovalidateMode: AutovalidateMode.onUnfocus,
+          onChanged: _emit,
         ),
         const SizedBox(height: 10),
         TextFormField(

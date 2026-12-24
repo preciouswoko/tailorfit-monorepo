@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/auth_session.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
 import 'package:tailorfit_mobile/features/auth/domain/repositories/auth_repository.dart';
@@ -61,6 +62,8 @@ class _FakeAuthRepository implements AuthRepository {
     return _fakeSession(loginRole);
   }
 
+  Gender? lastRegisteredGender;
+
   @override
   Future<AuthSession> register({
     required String email,
@@ -69,8 +72,10 @@ class _FakeAuthRepository implements AuthRepository {
     required UserRole role,
     required List<TermsReference> acceptedTerms,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     lastRegisteredTerms = acceptedTerms;
+    lastRegisteredGender = gender;
     return _fakeSession(role);
   }
 
@@ -316,6 +321,14 @@ void main() {
     await tester.ensureVisible(find.text('Create Account'));
     await tester.tap(find.text('Create Account'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose male or female.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('gender_Female')));
+    await tester.tap(find.byKey(const Key('gender_Female')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.tap(find.text('Create Account'));
+    await tester.pumpAndSettle();
     expect(
       find.text('Please accept the current legal documents to continue.'),
       findsOneWidget,
@@ -331,6 +344,7 @@ void main() {
 
     expect(authRepo.lastRegisteredTerms, hasLength(2));
     expect(authRepo.lastRegisteredTerms!.first.kind, 'TermsOfService');
+    expect(authRepo.lastRegisteredGender, Gender.female);
   });
 
   testWidgets('TermsReacceptPage loads pending docs and posts acceptance',

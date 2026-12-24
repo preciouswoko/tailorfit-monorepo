@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/browse/domain/entities/catalogue_entities.dart';
 import 'package:tailorfit_mobile/features/browse/presentation/pages/product_detail_page.dart';
@@ -31,6 +32,7 @@ class _Measurements implements MeasurementRepository {
         MeasurementSetSummary(
           setId: 'set-1',
           name: 'Me',
+          gender: Gender.female,
           versionCount: 1,
           updatedAtUtc: DateTime.utc(2026, 12, 10),
           current: MeasurementVersion(

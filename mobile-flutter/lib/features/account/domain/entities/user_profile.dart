@@ -1,9 +1,12 @@
+import '../../../../shared/entities/gender.dart';
+
 class UserProfile {
   final String userId;
   final String email;
   final String fullName;
   final String role;
   final String? phoneNumber;
+  final Gender? gender;
   final String? profilePhotoUrl;
   final int profileUpdateCount;
   final DateTime? lastProfileUpdatedAtUtc;
@@ -15,6 +18,7 @@ class UserProfile {
     required this.fullName,
     required this.role,
     this.phoneNumber,
+    this.gender,
     this.profilePhotoUrl,
     this.profileUpdateCount = 0,
     this.lastProfileUpdatedAtUtc,
@@ -29,6 +33,7 @@ class UserProfile {
       fullName: (json['fullName'] as String?) ?? '',
       role: (json['role'] as String?) ?? 'Customer',
       phoneNumber: json['phoneNumber'] as String?,
+      gender: Gender.tryFromApi(json['gender']),
       profilePhotoUrl: json['profilePhotoUrl'] as String?,
       profileUpdateCount: (json['profileUpdateCount'] as num?)?.toInt() ?? 0,
       lastProfileUpdatedAtUtc: lastUpdatedRaw != null && lastUpdatedRaw.isNotEmpty

@@ -26,6 +26,7 @@ const USER_COLUMNS: CsvColumn<AdminUserSummary>[] = [
   { header: 'Email', value: (u) => u.email },
   { header: 'Role', value: (u) => u.role },
   { header: 'Phone Number', value: (u) => u.phoneNumber ?? '' },
+  { header: 'Gender', value: (u) => u.gender ?? '' },
   { header: 'Profile Updates', value: (u) => u.profileUpdateCount ?? 0 },
   { header: 'Last Profile Update (UTC)', value: (u) => u.lastProfileUpdatedAtUtc ?? '' },
   { header: 'Joined (UTC)', value: (u) => u.createdAtUtc },
@@ -47,6 +48,8 @@ function formatFieldLabel(fieldName: string): string {
       return 'Full name';
     case 'PhoneNumber':
       return 'Phone number';
+    case 'Gender':
+      return 'Gender';
     case 'ProfilePhoto':
       return 'Profile photo';
     case 'JobTitle':
@@ -268,6 +271,7 @@ export function UserDirectory() {
                     <th>Email</th>
                     <th>Role</th>
                     <th>Phone</th>
+                    <th>Gender</th>
                     <th>Updates</th>
                     <th>Joined</th>
                   </tr>
@@ -297,6 +301,7 @@ export function UserDirectory() {
                         <span className="tf-chip">{user.role}</span>
                       </td>
                       <td>{user.phoneNumber ?? '—'}</td>
+                      <td>{user.gender ?? '—'}</td>
                       <td>
                         <span className="tf-chip">{user.profileUpdateCount ?? 0}</span>
                       </td>
@@ -401,6 +406,8 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             </dd>
             <dt>Phone</dt>
             <dd>{detail.phoneNumber ?? '—'}</dd>
+            <dt>Gender</dt>
+            <dd>{detail.gender ?? '—'}</dd>
             <dt>Profile updates</dt>
             <dd>
               <strong>{detail.profileUpdateCount ?? 0}</strong>

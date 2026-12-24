@@ -11,6 +11,7 @@ import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../../../shared/entities/gender.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepositoryImpl(
@@ -170,6 +171,7 @@ class AuthController extends Notifier<AuthState> {
     required UserRole role,
     required List<TermsReference> acceptedTerms,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     state = state.copyWith(isBusy: true, clearError: true);
     try {
@@ -180,6 +182,7 @@ class AuthController extends Notifier<AuthState> {
             role: role,
             acceptedTerms: acceptedTerms,
             phoneNumber: phoneNumber,
+            gender: gender,
           );
       return await _activateSession(session);
     } on AppFailure catch (f) {

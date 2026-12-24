@@ -34,6 +34,7 @@ import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_o
 import 'package:tailorfit_mobile/features/tailor_orders/domain/repositories/tailor_orders_repository.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/presentation/pages/tailor_order_detail_page.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/presentation/state/tailor_orders_providers.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/shared/themes/app_theme.dart';
 
 class _NoRealtime extends RealtimeNotificationService {
@@ -230,6 +231,7 @@ class _MeasureRepo extends Fake implements MeasurementRepository {
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) async {
@@ -238,6 +240,7 @@ class _MeasureRepo extends Fake implements MeasurementRepository {
       setId: 'set-1',
       name: name ?? 'Mine',
       relationship: relationship,
+      gender: gender,
       current: _version(values, 1),
       versions: const [],
       createdAtUtc: DateTime.utc(2026, 12, 24),
@@ -620,6 +623,9 @@ void main() {
       role: UserRole.customer,
       overrides: [measurementRepositoryProvider.overrideWithValue(repo)],
     );
+
+    await tester.tap(find.text('Female'));
+    await tester.pumpAndSettle();
 
     final wrist = find.byKey(const Key('measure_field_wristCm'));
     await tester.enterText(wrist, '60');

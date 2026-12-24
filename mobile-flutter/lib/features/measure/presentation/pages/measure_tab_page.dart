@@ -16,6 +16,8 @@ import '../widgets/estimate_badge.dart';
 import '../widgets/measurement_reminder_card.dart';
 import '../widgets/scan_privacy_controls_card.dart';
 import '../widgets/unit_toggle.dart';
+import '../../../../shared/widgets/gender_selector.dart';
+import '../../../account/presentation/state/account_provider.dart';
 
 /// The Measure tab on its own screen, opened by tapping a retake reminder.
 class MeasurePage extends StatelessWidget {
@@ -312,6 +314,7 @@ class _CurrentMeasurementsSection extends ConsumerWidget {
     final populated = MeasurementFieldSpec.all
         .where((spec) => current.values.valueFor(spec.key) != null)
         .toList();
+    final gender = selectedSet.genderOr(ref.watch(accountGenderProvider));
     final selectedOverdue =
         selectedSet.isOverdue(globalIntervalDays: reminderIntervalDays);
 
@@ -414,7 +417,10 @@ class _CurrentMeasurementsSection extends ConsumerWidget {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  selectedSet.relationship.label,
+                                  [
+                                    selectedSet.relationship.label,
+                                    if (gender != null) gender.label,
+                                  ].join(' · '),
                                   style: AppTextStyles.label(
                                     fontSize: 11,
                                     color: AppColors.oxblood,
@@ -437,6 +443,25 @@ class _CurrentMeasurementsSection extends ConsumerWidget {
                     if (current.isEstimate) const EstimateBadge(),
                   ],
                 ),
+                if (gender == null) ...[
+                  const SizedBox(height: 10),
+                  MissingGenderPrompt(
+                    key: Key('missing_gender_${selectedSet.setId}'),
+                    profileName: selectedSet.name,
+                    isSelf:
+                        selectedSet.relationship == MeasurementRelationship.self,
+                    onSave: (chosen) async {
+                      await ref.read(measurementRepositoryProvider).updateSet(
+                            setId: selectedSet.setId,
+                            gender: chosen,
+                          );
+                      ref.invalidate(measurementSetsProvider);
+                      ref.invalidate(
+                        measurementSetDetailProvider(selectedSet.setId),
+                      );
+                    },
+                  ),
+                ],
                 if (selectedOverdue) ...[
                   const SizedBox(height: 10),
                   Container(

@@ -26,6 +26,28 @@ class _StubComplianceRepository implements ComplianceRepository {
 }
 
 void main() {
+  test('splitPhoneNumber keeps the country apart from what people type', () {
+    final nigerian = splitPhoneNumber('+2348031234567');
+    expect(nigerian.country.isoCode, 'NG');
+    expect(nigerian.local, '8031234567');
+    expect(splitPhoneNumber('+447700900077').country.isoCode, 'GB');
+
+    // Typed the local way before the app had a country picker.
+    expect(splitPhoneNumber('08031234567').country.isoCode, 'NG');
+    expect(splitPhoneNumber('08031234567').local, '08031234567');
+
+    // A country that isn't in the list keeps its whole number.
+    final portuguese = splitPhoneNumber('+351912345678');
+    expect(
+      Validators.combineCountryAndPhone(
+        portuguese.country.dialCode,
+        portuguese.local,
+      ),
+      '+351912345678',
+    );
+    expect(splitPhoneNumber(null).local, isEmpty);
+  });
+
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });

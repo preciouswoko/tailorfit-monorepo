@@ -7,6 +7,7 @@ import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
+import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../../shared/widgets/tailorfit_text_field.dart';
 import '../../domain/entities/due_diligence.dart';
@@ -27,6 +28,7 @@ class _NextOfKinPageState extends ConsumerState<NextOfKinPage> {
   final _addressController = TextEditingController();
 
   bool _hydrated = false;
+  CountryDialOption _phoneCountry = kCountryDialOptions.first;
   bool _saving = false;
   Map<String, String> _fieldErrors = {};
   String? _formError;
@@ -47,7 +49,9 @@ class _NextOfKinPageState extends ConsumerState<NextOfKinPage> {
     if (kin != null) {
       _nameController.text = kin.fullName;
       _relationshipController.text = kin.relationship;
-      _phoneController.text = kin.phoneNumber;
+      final phone = splitPhoneNumber(kin.phoneNumber);
+      _phoneCountry = phone.country;
+      _phoneController.text = phone.local;
       _addressController.text = kin.address;
     }
   }
@@ -73,7 +77,10 @@ class _NextOfKinPageState extends ConsumerState<NextOfKinPage> {
             NextOfKin(
               fullName: _nameController.text,
               relationship: _relationshipController.text,
-              phoneNumber: _phoneController.text,
+              phoneNumber: Validators.combineCountryAndPhone(
+                _phoneCountry.dialCode,
+                _phoneController.text,
+              ),
               address: _addressController.text,
             ),
           );
@@ -154,19 +161,14 @@ class _NextOfKinPageState extends ConsumerState<NextOfKinPage> {
                           : null,
                     ),
                     const SizedBox(height: 14),
-                    TailorFitTextField(
+                    PhoneNumberField(
                       controller: _phoneController,
+                      selectedCountry: _phoneCountry,
+                      onCountryChanged: (c) => setState(() => _phoneCountry = c),
                       label: 'Phone number',
-                      hint: '+2348012345678',
-                      keyboardType: TextInputType.phone,
+                      requiredField: true,
                       errorText: _fieldErrors['phoneNumber'],
-                      onChanged: (_) => _clearFieldError('phoneNumber'),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) {
-                          return 'Phone number is required.';
-                        }
-                        return Validators.optionalPhone(v);
-                      },
+                      onChanged: () => _clearFieldError('phoneNumber'),
                     ),
                     const SizedBox(height: 14),
                     TailorFitTextField(

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/token_storage.dart';
+import '../../../../shared/entities/gender.dart';
 import '../../data/account_repository.dart';
 import '../../domain/entities/user_profile.dart';
 
@@ -17,6 +18,11 @@ final accountRepositoryProvider = Provider<AccountRepository>((ref) {
 
 final myUserProfileProvider = FutureProvider<UserProfile>((ref) async {
   return ref.watch(accountRepositoryProvider).getMyProfile();
+});
+
+/// The gender on the signed-in account, or null when unknown or not loaded.
+final accountGenderProvider = Provider<Gender?>((ref) {
+  return ref.watch(myUserProfileProvider).valueOrNull?.gender;
 });
 
 typedef PickedProfilePhoto = ({Uint8List bytes, String contentType});

@@ -57,6 +57,7 @@ These rules follow responsibility, so the person at fault bears the cost.
   - Either way, the next trip of that kind is planned `AwaitingCustomer` and isn't searched until the customer picks a time with `POST /api/orders/{id}/trips/reschedule`.
   - After 3 missed fabric pickups the order is cancelled (System). The customer is refunded less the riders' trips.
   - After 3 missed deliveries, admins are told. A finished garment is never cancelled.
+- **Design photos on an order.** Placing an order copies the design's photo keys to `Order.DesignPhotoObjectKeys`, so the tailor keeps seeing what the customer picked. Removing a design photo deletes its file only when no order uses it (`IDesignPhotoUse`). Orders from a custom request show the request's own photos.
 - **Lost or damaged items.** `POST /api/orders/{id}/claims` (customer, tailor, or a rider on the order) opens a support ticket through `ISupportDesk` and moves the order to Disputed (System).
 
 Paged lists take `page` and `pageSize` through `PageRequest` (size 1 to 50) and return `PagedResponse<T>` (BuildingBlocks/Application/Paging.cs).

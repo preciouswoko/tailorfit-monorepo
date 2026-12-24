@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Application;
+
 namespace TailorFit.Modules.Identity.Domain;
 
 public sealed class User
@@ -24,6 +26,9 @@ public sealed class User
 
     /// <summary>E.164 format (for example +2348012345678), or null when the user has not added one.</summary>
     public string? PhoneNumber { get; private set; }
+
+    /// <summary>Null for accounts created before gender was asked for, until the user adds it.</summary>
+    public Gender? Gender { get; private set; }
 
     /// <summary>Optional role/title (used primarily for admin staff accounts).</summary>
     public string? JobTitle { get; private set; }
@@ -109,6 +114,7 @@ public sealed class User
         Email = DeletedEmailFor(Id);
         FullName = DeletedName;
         PhoneNumber = null;
+        Gender = null;
         JobTitle = null;
         Department = null;
         ProfilePhotoObjectKey = null;
@@ -133,12 +139,13 @@ public sealed class User
 
     public void MarkDormant(DateTimeOffset now) => DormantAlertedAtUtc ??= now;
 
-    public static User Create(string email, string fullName, string role, string? phoneNumber = null) => new()
+    public static User Create(string email, string fullName, string role, string? phoneNumber = null, Gender? gender = null) => new()
     {
         Email = NormalizeEmail(email),
         FullName = fullName.Trim(),
         Role = role,
-        PhoneNumber = phoneNumber
+        PhoneNumber = phoneNumber,
+        Gender = gender
     };
 
     public void SetPasswordHash(string passwordHash) => PasswordHash = passwordHash;
@@ -147,6 +154,8 @@ public sealed class User
 
     /// <summary>Sets an already-normalized E.164 number (see <see cref="Domain.PhoneNumber"/>), or clears it with null.</summary>
     public void ChangePhoneNumber(string? e164) => PhoneNumber = e164;
+
+    public void ChangeGender(Gender? gender) => Gender = gender;
 
     public void ChangeJobTitle(string? jobTitle) =>
         JobTitle = string.IsNullOrWhiteSpace(jobTitle) ? null : jobTitle.Trim();

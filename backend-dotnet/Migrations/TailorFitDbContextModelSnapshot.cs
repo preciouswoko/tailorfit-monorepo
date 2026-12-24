@@ -1427,6 +1427,10 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Gender")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("JobTitle")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -1554,6 +1558,10 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<int>("CurrentVersionNumber")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Gender")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1746,6 +1754,10 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("TargetGender")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("TargetName")
                         .HasMaxLength(60)
@@ -2516,6 +2528,10 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("DesignId")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string[]>("DesignPhotoObjectKeys")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("DesignSpec")
                         .HasColumnType("jsonb");

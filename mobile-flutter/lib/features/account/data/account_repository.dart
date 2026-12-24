@@ -6,6 +6,7 @@ import '../../../core/constants/api_paths.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/network/dio_error_mapper.dart';
 import '../../../core/storage/token_storage.dart';
+import '../../../shared/entities/gender.dart';
 import '../domain/entities/user_profile.dart';
 
 abstract interface class AccountRepository {
@@ -14,6 +15,7 @@ abstract interface class AccountRepository {
   Future<UserProfile> updateMyProfile({
     String? fullName,
     String? phoneNumber,
+    Gender? gender,
   });
 
   Future<UserProfile> uploadProfilePhoto({
@@ -69,6 +71,7 @@ class AccountRepositoryImpl implements AccountRepository {
   Future<UserProfile> updateMyProfile({
     String? fullName,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     try {
       final response = await _dio.patch<Map<String, dynamic>>(
@@ -76,6 +79,7 @@ class AccountRepositoryImpl implements AccountRepository {
         data: <String, dynamic>{
           if (fullName != null) 'fullName': fullName.trim(),
           if (phoneNumber != null) 'phoneNumber': phoneNumber.trim(),
+          if (gender != null) 'gender': gender.apiValue,
         },
       );
       return UserProfile.fromJson(response.data ?? const {});

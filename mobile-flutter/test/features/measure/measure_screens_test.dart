@@ -4,6 +4,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tailorfit_mobile/features/account/presentation/state/account_provider.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
@@ -42,15 +44,19 @@ class _FakeMeasurementRepo implements MeasurementRepository {
     return detailSet!;
   }
 
+  Gender? lastCreatedGender;
+
   @override
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) async {
     if (error != null) throw error!;
     lastCreatedValues = values;
+    lastCreatedGender = gender;
     final now = DateTime.utc(2026, 12, 7);
     final v = MeasurementVersion(
       versionId: 'v-1',
@@ -86,6 +92,7 @@ class _FakeMeasurementRepo implements MeasurementRepository {
     required String setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   }) async {
     if (error != null) throw error!;
     return detailSet!;
@@ -193,6 +200,7 @@ class _FakeScanRepo implements ScanRepository {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) async {
     return const CreateScanUploadUrls(
       scanId: 'scan-99',
@@ -352,6 +360,8 @@ void main() {
       ProviderScope(
         overrides: [
           measurementRepositoryProvider.overrideWithValue(measureRepo),
+          // The customer's own profile starts with their account's gender.
+          accountGenderProvider.overrideWithValue(Gender.male),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -383,6 +393,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(measureRepo.lastCreatedValues?.chestCm, 101.6);
+    expect(measureRepo.lastCreatedGender, Gender.male);
   });
 
   testWidgets(
