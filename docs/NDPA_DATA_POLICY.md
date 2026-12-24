@@ -63,6 +63,7 @@ A customer can turn on a link that lets anyone see their wishlist and pay for an
 | Data | Where | Kept for | How it is deleted |
 |---|---|---|---|
 | Raw body-scan photos | R2 `uploads/` | Until the scan finishes (minutes) | `ScanPhotoRetentionSweep` every 5 minutes; R2 lifecycle rule (24 h) as backstop |
+| Gender on accounts and measurement profiles (Male or Female, to cut clothes; the tailor on an order sees the profile's) | `Users`, `MeasurementSets` | While the account is open | The user can change it; erased with the account |
 | Scan records and numeric measurements | `ScanJobs`, `MeasurementSets` | While the account is open | `DELETE /api/scans/me` erases scans; everything is erased with the account |
 | Fabric photos and AI concepts of unused design ideas | R2 `design-ideas/`, `DesignIdeas` | 30 days | `DesignIdeaRetentionSweep` hourly |
 | Fabric photos and concepts on orders and custom requests | R2 `design-ideas/` | Until the account is deleted | Erased with the account |

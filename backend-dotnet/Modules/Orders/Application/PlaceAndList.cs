@@ -71,8 +71,27 @@ public static class OrderGroups
     }
 }
 
+/// <summary>Short-lived links to the photos of what the customer picked, cover first.</summary>
+public sealed class OrderDesignPhotos(ICustomRequestRepository customRequests, IObjectStorage storage)
+{
+    private const int LinkMinutes = 60;
+
+    public async Task<IReadOnlyList<string>> LinksAsync(Order order, CancellationToken ct = default)
+    {
+        if (!storage.IsConfigured) return [];
+
+        IEnumerable<string> keys = order.DesignPhotoObjectKeys;
+        if (order.CustomRequestId is not null)
+        {
+            var request = await customRequests.FindAsync(order.CustomRequestId, ct);
+            keys = request?.Photos.OrderBy(p => p.CreatedAtUtc).Select(p => p.ObjectKey) ?? [];
+        }
+        return keys.Select(key => storage.CreatePresignedGetUrl(key, LinkMinutes)).ToList();
+    }
+}
+
 /// <summary>Builds what each role may see of an order (data minimisation, NDPA).</summary>
-public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSpecs designSpecs)
+public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSpecs designSpecs, OrderDesignPhotos designPhotos)
 {
     public async Task<OrderDetailResponse> ToDetailAsync(Order order, OrderActor viewer, CancellationToken ct = default)
     {
@@ -89,7 +108,7 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
                 var meta = await measurementSets.FindSetMetaAsync(version.SetId, ct);
                 measurements = new(
                     version.VersionId, version.SetId, version.Number, version.IsEstimate,
-                    version.Values, version.Notes, meta?.Name, meta?.Relationship);
+                    version.Values, version.Notes, meta?.Name, meta?.Relationship, meta?.Gender);
             }
         }
 
@@ -110,7 +129,8 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
             seesWork ? designSpecs.ToResponse(order.DesignSpec) : null,
             viewer is OrderActor.Tailor && order.Charges is { DiscountPaidByTailor: true, VoucherCode: { } code } charges
                 ? new OrderTailorVoucherResponse(code, charges.DiscountMinor)
-                : null);
+                : null,
+            seesWork ? await designPhotos.LinksAsync(order, ct) : null);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -220,7 +240,8 @@ public sealed class PlaceOrder(
             source.CustomRequest?.Id,
             source.CustomQuote?.Id,
             preferredRiderId,
-            spec.Value),
+            spec.Value,
+            source.DesignId is null ? null : await catalogue.ListPhotoKeysAsync(source.DesignId, ct)),
             now);
 
         if (source.CustomRequest is not null && source.CustomQuote is not null)

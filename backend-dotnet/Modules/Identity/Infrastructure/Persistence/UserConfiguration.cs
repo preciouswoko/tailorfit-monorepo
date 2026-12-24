@@ -12,6 +12,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasKey(u => u.Id);
         builder.HasIndex(u => u.Email).IsUnique();
         builder.Property(u => u.PhoneNumber).HasMaxLength(16);
+        builder.Property(u => u.Gender).HasConversion<string>().HasMaxLength(16);
         builder.Property(u => u.JobTitle).HasMaxLength(User.MaxJobTitleLength);
         builder.Property(u => u.Department).HasMaxLength(User.MaxDepartmentLength);
         builder.Property(u => u.ProfilePhotoObjectKey).HasMaxLength(User.MaxProfilePhotoKeyLength);

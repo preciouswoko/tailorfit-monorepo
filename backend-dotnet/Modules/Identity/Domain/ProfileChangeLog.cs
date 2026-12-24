@@ -1,7 +1,7 @@
 namespace TailorFit.Modules.Identity.Domain;
 
 /// <summary>
-/// Append-only record of one field change on a user's profile (name, phone, title, department, or profile photo).
+/// Append-only record of one field change on a user's profile (name, phone, gender, title, department, or profile photo).
 /// Erased when the account is deleted (NDPA).
 /// </summary>
 public sealed class ProfileChangeLog
@@ -13,6 +13,7 @@ public sealed class ProfileChangeLog
     {
         public const string FullName = "FullName";
         public const string PhoneNumber = "PhoneNumber";
+        public const string Gender = "Gender";
         public const string JobTitle = "JobTitle";
         public const string Department = "Department";
         public const string ProfilePhoto = "ProfilePhoto";

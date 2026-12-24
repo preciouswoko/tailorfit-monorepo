@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../shared/entities/gender.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/gender_selector.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../account/presentation/state/account_provider.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/unit_toggle.dart';
@@ -37,6 +40,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
 
   late MeasurementUnit _unit;
   late MeasurementRelationship _relationship;
+  Gender? _gender;
   bool _saving = false;
   String? _formError;
 
@@ -46,6 +50,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     _unit = ref.read(measurementUnitProvider);
     final existing = widget.existingSet;
     _relationship = existing?.relationship ?? MeasurementRelationship.self;
+    _gender = existing?.gender;
     _nameController.text = existing?.name ?? _relationship.defaultName;
     _notesController.text = existing?.current.notes ?? '';
 
@@ -69,6 +74,12 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     super.dispose();
   }
 
+  /// What was chosen here, or for the customer's own profile what their account
+  /// says.
+  Gender? _effectiveGender(Gender? accountGender) =>
+      _gender ??
+      (_relationship == MeasurementRelationship.self ? accountGender : null);
+
   void _selectRelationship(MeasurementRelationship next) {
     if (_relationship == next) return;
     final currentName = _nameController.text.trim();
@@ -77,6 +88,8 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
             .any((r) => r.defaultName.toLowerCase() == currentName.toLowerCase());
     setState(() {
       _relationship = next;
+      // A new profile is now for somebody else, so ask again.
+      if (widget.existingSet == null) _gender = null;
       if (widget.existingSet == null && isDefaultName) {
         _nameController.text = next.defaultName;
       }
@@ -211,6 +224,16 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
       return;
     }
 
+    final gender = _effectiveGender(ref.read(accountGenderProvider));
+    if (gender == null) {
+      setState(() {
+        _fieldErrors.clear();
+        _formError =
+            'Choose male or female so your tailor knows who the clothes are for.';
+      });
+      return;
+    }
+
     final name = _nameController.text.trim();
     if (name.length > 60) {
       setState(() {
@@ -239,6 +262,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
         await repo.createSet(
           name: name.isEmpty ? null : name,
           relationship: _relationship,
+          gender: gender,
           values: values,
           notes: notes.isEmpty ? null : notes,
         );
@@ -246,11 +270,13 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
         final existing = widget.existingSet!;
         final nameChanged = name.isNotEmpty && name != existing.name;
         final relationshipChanged = _relationship != existing.relationship;
-        if (nameChanged || relationshipChanged) {
+        final genderChanged = gender != existing.gender;
+        if (nameChanged || relationshipChanged || genderChanged) {
           await repo.updateSet(
             setId: existing.setId,
             name: nameChanged ? name : null,
             relationship: relationshipChanged ? _relationship : null,
+            gender: genderChanged ? gender : null,
           );
         }
         await repo.addVersion(
@@ -365,7 +391,15 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                GenderSelector(
+                  label: _relationship == MeasurementRelationship.self
+                      ? 'Are you male or female?'
+                      : 'Are they male or female?',
+                  value: _effectiveGender(ref.watch(accountGenderProvider)),
+                  onChanged: (g) => setState(() => _gender = g),
+                ),
+                const SizedBox(height: 14),
                 TextField(
                   key: const Key('measurement_profile_name_field'),
                   controller: _nameController,

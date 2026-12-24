@@ -72,7 +72,7 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
 
     public Task<UserContact?> GetContactAsync(string userId, CancellationToken ct = default) =>
         Users.AsNoTracking().Where(u => u.Id == userId)
-            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber))
+            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber, u.Gender == null ? null : u.Gender.ToString()))
             .FirstOrDefaultAsync(ct);
 
     public Task<string?> GetRoleAsync(string userId, CancellationToken ct = default) =>
@@ -82,7 +82,7 @@ internal sealed class UserRepository(TailorFitDbContext db) : IUserRepository, I
     {
         if (userIds.Count == 0) return [];
         return await Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
-            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber))
+            .Select(u => new UserContact(u.Id, u.Email, u.FullName, u.Role, u.PhoneNumber, u.Gender == null ? null : u.Gender.ToString()))
             .ToListAsync(ct);
     }
 

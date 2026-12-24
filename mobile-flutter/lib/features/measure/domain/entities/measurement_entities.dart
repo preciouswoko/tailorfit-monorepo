@@ -1,3 +1,5 @@
+import '../../../../shared/entities/gender.dart';
+
 /// Display unit for customer measurements. The API always stores and expects centimetres.
 enum MeasurementUnit {
   cm('cm'),
@@ -404,6 +406,7 @@ class MeasurementSetSummary {
   final String setId;
   final String name;
   final MeasurementRelationship relationship;
+  final Gender? gender;
   final MeasurementVersion current;
   final int versionCount;
   final DateTime updatedAtUtc;
@@ -412,10 +415,29 @@ class MeasurementSetSummary {
     required this.setId,
     required this.name,
     this.relationship = MeasurementRelationship.self,
+    this.gender,
     required this.current,
     required this.versionCount,
     required this.updatedAtUtc,
   });
+
+  MeasurementSetSummary withGender(Gender gender) {
+    return MeasurementSetSummary(
+      setId: setId,
+      name: name,
+      relationship: relationship,
+      gender: gender,
+      current: current,
+      versionCount: versionCount,
+      updatedAtUtc: updatedAtUtc,
+    );
+  }
+
+  /// The profile's gender. The customer's own profile falls back to the gender
+  /// on their account, as the API does for the tailor.
+  Gender? genderOr(Gender? accountGender) =>
+      gender ??
+      (relationship == MeasurementRelationship.self ? accountGender : null);
 
   bool isOverdue({int globalIntervalDays = 180, DateTime? now}) {
     final reference = (now ?? DateTime.now()).toUtc();
@@ -428,6 +450,7 @@ class MeasurementSet {
   final String setId;
   final String name;
   final MeasurementRelationship relationship;
+  final Gender? gender;
   final MeasurementVersion current;
   final List<MeasurementVersionSummary> versions;
   final DateTime createdAtUtc;
@@ -437,6 +460,7 @@ class MeasurementSet {
     required this.setId,
     required this.name,
     this.relationship = MeasurementRelationship.self,
+    this.gender,
     required this.current,
     required this.versions,
     required this.createdAtUtc,

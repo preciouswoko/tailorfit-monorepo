@@ -1,6 +1,7 @@
 import '../../../legal/domain/entities/legal_document.dart';
 import '../entities/auth_session.dart';
 import '../entities/user_role.dart';
+import '../../../../shared/entities/gender.dart';
 
 abstract interface class AuthRepository {
   Future<AuthSession?> restoreSession();
@@ -12,6 +13,7 @@ abstract interface class AuthRepository {
     required UserRole role,
     required List<TermsReference> acceptedTerms,
     String? phoneNumber,
+    Gender? gender,
   });
 
   Future<LoginOutcome> login({

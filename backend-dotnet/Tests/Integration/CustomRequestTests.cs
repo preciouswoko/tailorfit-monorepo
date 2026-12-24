@@ -151,6 +151,8 @@ public class CustomRequestTests(TailorFitApiFactory api)
         Assert.Equal(95_000_00, order.PriceMinor);
         Assert.Equal(draft.RequestId, order.CustomRequestId);
         Assert.Equal(q1.QuoteId, order.CustomQuoteId);
+        // The tailor sews from the customer's own photos.
+        Assert.NotNull(Assert.Single(order.DesignPhotoUrls!));
 
         // Request is now Awarded and competing quote is Declined.
         var afterAward = await customer.Http.GetFromJsonAsync<CustomRequestDetailResponse>($"/api/custom-requests/{draft.RequestId}");

@@ -62,6 +62,7 @@ class MeasurementHistoryPage extends ConsumerWidget {
             setId: set.setId,
             name: set.name,
             relationship: set.relationship,
+            gender: set.gender,
             current: set.current,
             versionCount: set.versions.length,
             updatedAtUtc: set.updatedAtUtc,

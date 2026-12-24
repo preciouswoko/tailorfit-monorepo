@@ -19,7 +19,8 @@ public sealed record AdminUserSummary(
     DateTimeOffset CreatedAtUtc,
     string? ProfilePhotoUrl = null,
     int ProfileUpdateCount = 0,
-    DateTimeOffset? LastProfileUpdatedAtUtc = null);
+    DateTimeOffset? LastProfileUpdatedAtUtc = null,
+    string? Gender = null);
 
 /// <summary>The directory row plus legal acceptances and profile update history, newest first.</summary>
 public sealed record AdminUserDetail(
@@ -33,4 +34,5 @@ public sealed record AdminUserDetail(
     string? ProfilePhotoUrl = null,
     int ProfileUpdateCount = 0,
     DateTimeOffset? LastProfileUpdatedAtUtc = null,
-    IReadOnlyList<AdminProfileChangeResponse>? ProfileChanges = null);
+    IReadOnlyList<AdminProfileChangeResponse>? ProfileChanges = null,
+    string? Gender = null);

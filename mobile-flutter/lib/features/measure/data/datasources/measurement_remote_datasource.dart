@@ -5,6 +5,7 @@ import '../../../../core/constants/api_paths.dart';
 import '../../../../core/network/dio_error_mapper.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../models/measurement_models.dart';
+import '../../../../shared/entities/gender.dart';
 
 class MeasurementRemoteDatasource {
   final Dio _apiDio;
@@ -49,6 +50,7 @@ class MeasurementRemoteDatasource {
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) async {
@@ -56,6 +58,7 @@ class MeasurementRemoteDatasource {
       final body = <String, dynamic>{
         'values': values.toJson(),
         'relationship': relationship.apiValue,
+        if (gender != null) 'gender': gender.apiValue,
       };
       if (name != null && name.trim().isNotEmpty) {
         body['name'] = name.trim();
@@ -78,11 +81,13 @@ class MeasurementRemoteDatasource {
     required String setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   }) async {
     try {
       final body = <String, dynamic>{
         if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
         if (relationship != null) 'relationship': relationship.apiValue,
+        if (gender != null) 'gender': gender.apiValue,
       };
       final response = await _apiDio.patch<Map<String, dynamic>>(
         ApiPaths.measurementSet(setId),
@@ -173,6 +178,7 @@ class MeasurementRemoteDatasource {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -191,6 +197,9 @@ class MeasurementRemoteDatasource {
       }
       if (targetRelationship != null) {
         body['targetRelationship'] = targetRelationship.apiValue;
+      }
+      if (targetGender != null) {
+        body['targetGender'] = targetGender.apiValue;
       }
 
       final response = await _apiDio.post<Map<String, dynamic>>(

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/features/account/presentation/state/account_provider.dart';
+import 'package:tailorfit_mobile/features/account/domain/entities/user_profile.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/config/app_config.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/auth_session.dart';
@@ -32,6 +35,28 @@ class _FakeMeasurementRepository implements MeasurementRepository {
   List<MeasurementSetSummary> sets;
 
   _FakeMeasurementRepository(this.sets);
+
+  Gender? lastSavedGender;
+
+  @override
+  Future<MeasurementSet> updateSet({
+    required String setId,
+    String? name,
+    MeasurementRelationship? relationship,
+    Gender? gender,
+  }) async {
+    lastSavedGender = gender;
+    final set = sets.singleWhere((s) => s.setId == setId);
+    return MeasurementSet(
+      setId: setId,
+      name: set.name,
+      gender: gender,
+      current: set.current,
+      versions: const [],
+      createdAtUtc: set.updatedAtUtc,
+      updatedAtUtc: set.updatedAtUtc,
+    );
+  }
 
   @override
   Future<List<MeasurementSetSummary>> getSets() async => sets;
@@ -257,10 +282,14 @@ DesignDetail _sampleDesign() => const DesignDetail(
       photos: [],
     );
 
-MeasurementSetSummary _sampleMeasurementSet({bool isEstimate = true}) =>
+MeasurementSetSummary _sampleMeasurementSet({
+  bool isEstimate = true,
+  Gender? gender = Gender.male,
+}) =>
     MeasurementSetSummary(
       setId: 'set-1',
       name: 'My Scan Fit',
+      gender: gender,
       versionCount: 1,
       updatedAtUtc: DateTime.utc(2026, 12, 10),
       current: MeasurementVersion(
@@ -394,6 +423,7 @@ Widget _buildCheckoutHarness({
   required _FakeCheckoutRepository checkoutRepo,
   _FakeMeasurementRepository? measurementRepo,
   _MemoryAddressesStore? store,
+  UserProfile? account,
 }) {
   return ProviderScope(
     overrides: [
@@ -415,6 +445,9 @@ Widget _buildCheckoutHarness({
               ),
             ),
       ),
+      myUserProfileProvider.overrideWith(
+        (ref) async => account ?? (throw const UnknownFailure()),
+      ),
       quoteDebounceDurationProvider.overrideWithValue(Duration.zero),
       defaultCountryCodeProvider.overrideWithValue('NG'),
     ],
@@ -425,6 +458,160 @@ Widget _buildCheckoutHarness({
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  Future<void> acceptTermsAndPlace(WidgetTester tester) async {
+    final terms = find.byKey(const Key('cancellation-terms-accept'));
+    await tester.scrollUntilVisible(
+      terms,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(terms);
+    await tester.pumpAndSettle();
+    if (!tester.widget<CheckboxListTile>(terms).value!) {
+      await tester.tap(terms);
+      await tester.pumpAndSettle();
+    }
+    final place = find.byKey(const Key('place_order_button'));
+    await tester.scrollUntilVisible(
+      place,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(place);
+    await tester.pumpAndSettle();
+    await tester.tap(place);
+    await tester.pumpAndSettle();
+  }
+
+  group('Phone number and gender at checkout', () {
+    testWidgets('A number typed the local way is sent with the country code',
+        (tester) async {
+      final repo = _FakeCheckoutRepository();
+      await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
+      await tester.pumpAndSettle();
+
+      final phone = find.byKey(const Key('delivery_address_phone_field'));
+      await tester.scrollUntilVisible(
+        phone,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.descendant(of: phone, matching: find.text('8012345678')),
+        findsOneWidget,
+      );
+      await tester.enterText(phone, '0803 123 4567');
+      await tester.pumpAndSettle();
+
+      await acceptTermsAndPlace(tester);
+      expect(
+        repo.lastPlaceRequest!.deliveryAddress.phoneNumber,
+        '+2348031234567',
+      );
+    });
+
+    testWidgets('A number that is too short is refused with an example',
+        (tester) async {
+      final repo = _FakeCheckoutRepository();
+      await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
+      await tester.pumpAndSettle();
+
+      final phone = find.byKey(const Key('delivery_address_phone_field'));
+      await tester.scrollUntilVisible(
+        phone,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(phone, '08');
+      await acceptTermsAndPlace(tester);
+
+      expect(repo.lastPlaceRequest, isNull);
+      expect(
+        find.text(
+          'Enter a valid phone number for delivery address, for example 0803 123 4567.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('An empty phone is filled in from the account', (tester) async {
+      final repo = _FakeCheckoutRepository();
+      final address = _prefilledAddress().copyWith(phoneNumber: '');
+      await tester.pumpWidget(
+        _buildCheckoutHarness(
+          checkoutRepo: repo,
+          measurementRepo:
+              _FakeMeasurementRepository([_sampleMeasurementSet(gender: null)]),
+          store: _MemoryAddressesStore(
+            SavedCheckoutAddresses(
+              deliveryAddress: address,
+              materialPickupAddress: address,
+              sameAsDelivery: true,
+            ),
+          ),
+          account: UserProfile(
+            userId: 'USR-1',
+            email: 'ada@tailorfit.test',
+            fullName: 'Ada',
+            role: 'Customer',
+            phoneNumber: '+2348099999999',
+            gender: Gender.female,
+            createdAtUtc: DateTime.utc(2026, 12, 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The customer's own profile uses the account's gender: nothing to ask.
+      expect(find.text('Me · Female'), findsOneWidget);
+      expect(find.byKey(const Key('missing_gender_set-1')), findsNothing);
+
+      await acceptTermsAndPlace(tester);
+      expect(
+        repo.lastPlaceRequest!.deliveryAddress.phoneNumber,
+        '+2348099999999',
+      );
+    });
+
+    testWidgets('An older profile must get a gender before the order is placed',
+        (tester) async {
+      final repo = _FakeCheckoutRepository();
+      final measurements =
+          _FakeMeasurementRepository([_sampleMeasurementSet(gender: null)]);
+      await tester.pumpWidget(
+        _buildCheckoutHarness(
+          checkoutRepo: repo,
+          measurementRepo: measurements,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await acceptTermsAndPlace(tester);
+      expect(repo.lastPlaceRequest, isNull);
+      expect(
+        find.text('Choose male or female for "My Scan Fit" in step 1.'),
+        findsOneWidget,
+      );
+
+      final male = find.byKey(const Key('missing_gender_Male'));
+      await tester.scrollUntilVisible(
+        male,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(male);
+      await tester.pumpAndSettle();
+      await tester.tap(male);
+      await tester.pumpAndSettle();
+      expect(measurements.lastSavedGender, Gender.male);
+      expect(find.text('Me · Male'), findsOneWidget);
+      expect(find.byKey(const Key('missing_gender_set-1')), findsNothing);
+
+      await acceptTermsAndPlace(tester);
+      expect(repo.lastPlaceRequest, isNotNull);
+    });
   });
 
   group('NewOrderPage widget tests', () {

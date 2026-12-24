@@ -33,6 +33,7 @@ public sealed class CreateScan(
             return Error.Validation($"targetName is at most {MeasurementSet.MaxNameLength} characters.");
         if (!MeasurementMapper.TryParseRelationship(request.TargetRelationship, out var targetRelationship))
             return Error.Validation($"targetRelationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
+        if (!Genders.TryParse(request.TargetGender, out var targetGender)) return Error.Validation($"targetG{Genders.InvalidMessage[1..]}");
         if (targetSetId is not null)
         {
             var owned = await sets.FindOwnedAsync(targetSetId, userId, ct);
@@ -59,7 +60,7 @@ public sealed class CreateScan(
                 if (slot is null) return Error.PaymentRequired(QuotaUsedMessage);
             }
 
-            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg, targetSetId, targetName, targetRelationship);
+            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg, targetSetId, targetName, targetRelationship, targetGender);
             scans.Add(started);
             quota.Add(ScanQuotaUse.Take(userId, started.Id, slot, now));
             if (await quota.TrySaveChangesAsync(ct)) scan = started;

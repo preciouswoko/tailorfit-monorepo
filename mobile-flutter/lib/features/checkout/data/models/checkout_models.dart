@@ -4,6 +4,7 @@ import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../tailor_orders/data/models/tailor_order_models.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/checkout_entities.dart';
+import '../../../../shared/entities/gender.dart';
 
 abstract final class CheckoutModels {
   static OrderCharges parseOrderCharges(Map<String, dynamic> json) {
@@ -126,6 +127,7 @@ abstract final class CheckoutModels {
         setName: m['setName']?.toString(),
         relationship:
             MeasurementRelationship.tryFromApi(m['relationship']?.toString()),
+        gender: Gender.tryFromApi(m['gender']),
         number: (m['number'] as num?)?.toInt() ?? 1,
         isEstimate: m['isEstimate'] as bool? ?? false,
         values: MeasurementModels.parseMeasurementValues(rawValues),

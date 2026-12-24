@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Application;
+
 namespace TailorFit.Modules.Measurement.Domain;
 
 /// <summary>
@@ -21,6 +23,8 @@ public sealed class ScanJob
     public string? TargetName { get; private set; }
     /// <summary>Optional relationship for a new family measurement profile when <see cref="TargetSetId"/> is null.</summary>
     public MeasurementRelationship? TargetRelationship { get; private set; }
+    /// <summary>Optional gender for a new family measurement profile when <see cref="TargetSetId"/> is null.</summary>
+    public Gender? TargetGender { get; private set; }
     public string FrontObjectKey { get; private set; } = string.Empty;
     public string SideObjectKey { get; private set; } = string.Empty;
     public string Status { get; private set; } = ScanStatus.AwaitingUpload;
@@ -64,7 +68,8 @@ public sealed class ScanJob
         double? weightKg,
         string? targetSetId = null,
         string? targetName = null,
-        MeasurementRelationship? targetRelationship = null)
+        MeasurementRelationship? targetRelationship = null,
+        Gender? targetGender = null)
     {
         var scan = new ScanJob
         {
@@ -73,7 +78,8 @@ public sealed class ScanJob
             WeightKg = weightKg,
             TargetSetId = string.IsNullOrWhiteSpace(targetSetId) ? null : targetSetId.Trim(),
             TargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName.Trim(),
-            TargetRelationship = targetRelationship
+            TargetRelationship = targetRelationship,
+            TargetGender = targetGender
         };
         scan.FrontObjectKey = $"uploads/{scan.Id}/front.jpg";
         scan.SideObjectKey = $"uploads/{scan.Id}/side.jpg";
