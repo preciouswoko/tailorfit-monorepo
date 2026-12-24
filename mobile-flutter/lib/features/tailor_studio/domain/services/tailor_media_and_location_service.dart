@@ -52,6 +52,10 @@ abstract interface class StudioFilePickerService {
     bool allowWebp = true,
   });
 
+  Future<PickedUploadFile?> pickVideo({
+    required bool fromCamera,
+  });
+
   Future<PickedUploadFile?> pickKycPdf();
 }
 
@@ -85,6 +89,60 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
       bytes: bytes,
       contentType: contentType,
       fileName: picked.name,
+    );
+  }
+
+  static const int maxVideoBytes = 50 * 1024 * 1024; // 50 MB
+
+  @override
+  Future<PickedUploadFile?> pickVideo({
+    required bool fromCamera,
+  }) async {
+    final picked = await _imagePicker.pickVideo(
+      source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+      maxDuration: const Duration(minutes: 2),
+    );
+    if (picked == null) return null;
+
+    final bytes = await picked.readAsBytes();
+    if (bytes.isEmpty) {
+      throw const ValidationFailure('Could not read the selected video file.');
+    }
+    if (bytes.length > maxVideoBytes) {
+      throw const ValidationFailure(
+        'Video is too large. Please keep showcase videos under 50 MB.',
+      );
+    }
+
+    final contentType = detectVideoContentType(
+      fileName: picked.name,
+      mimeType: picked.mimeType,
+    );
+    return PickedUploadFile(
+      bytes: bytes,
+      contentType: contentType,
+      fileName: picked.name,
+    );
+  }
+
+  static String detectVideoContentType({
+    required String fileName,
+    String? mimeType,
+  }) {
+    final normalizedMime = mimeType?.trim().toLowerCase();
+    if (normalizedMime == 'video/mp4' ||
+        normalizedMime == 'video/quicktime' ||
+        normalizedMime == 'video/webm') {
+      return normalizedMime!;
+    }
+    final lowerName = fileName.toLowerCase();
+    if (lowerName.endsWith('.mp4') || lowerName.endsWith('.m4v')) {
+      return 'video/mp4';
+    }
+    if (lowerName.endsWith('.mov')) return 'video/quicktime';
+    if (lowerName.endsWith('.webm')) return 'video/webm';
+    throw const ValidationFailure(
+      'Unsupported video format. Please select an MP4, MOV, or WebM video.',
     );
   }
 

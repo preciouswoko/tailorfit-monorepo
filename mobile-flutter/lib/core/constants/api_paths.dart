@@ -70,6 +70,8 @@ abstract final class ApiPaths {
       '/api/tailors/me/designs/$designId/photos';
   static String tailorMeDesignPhoto(String designId, String photoId) =>
       '/api/tailors/me/designs/$designId/photos/$photoId';
+  static String tailorMeDesignVideo(String designId) =>
+      '/api/tailors/me/designs/$designId/video';
 
   static const String userMe = '/api/users/me';
   static const String userMePhoto = '/api/users/me/photo';

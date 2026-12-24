@@ -55,6 +55,40 @@ class DesignCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (design.hasVideo)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.ink.withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 12,
+                              color: AppColors.champagne,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Video',
+                              style: AppTextStyles.label(
+                                fontSize: 10,
+                                color: AppColors.ivory,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (!design.isAvailable)
                     Positioned(
                       bottom: 8,

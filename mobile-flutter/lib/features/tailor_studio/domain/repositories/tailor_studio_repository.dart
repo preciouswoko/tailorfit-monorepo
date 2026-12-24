@@ -43,6 +43,13 @@ abstract interface class TailorStudioRepository {
     required String photoId,
   });
 
+  Future<void> uploadDesignVideo({
+    required String designId,
+    required PickedUploadFile file,
+  });
+
+  Future<void> deleteDesignVideo(String designId);
+
   Future<TailorDesign> publishDesign(String designId);
 
   Future<TailorDesign> unpublishDesign(String designId);

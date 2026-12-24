@@ -41,8 +41,16 @@ public sealed class Design
     public const long MinPriceMinor = 100_00;
     public const long MaxPriceMinor = 100_000_000_00;
     public const int MaxTurnaroundDays = 120;
-    public const int MaxPhotos = 6;
+    public const int MaxPhotos = 4;
     public const int MaxPerTailor = 200;
+
+    public static readonly IReadOnlyDictionary<string, string> AllowedVideoContentTypes =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["video/mp4"] = "mp4",
+            ["video/quicktime"] = "mov",
+            ["video/webm"] = "webm"
+        };
 
     private readonly List<DesignPhoto> _photos = [];
 
@@ -68,10 +76,13 @@ public sealed class Design
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public DateTimeOffset? PublishedAtUtc { get; private set; }
+    public string? VideoObjectKey { get; private set; }
+    public string? VideoContentType { get; private set; }
 
     public IReadOnlyList<DesignPhoto> Photos => _photos;
 
     public bool CanAddPhoto => _photos.Count < MaxPhotos;
+    public bool HasVideo => !string.IsNullOrWhiteSpace(VideoObjectKey);
 
     public static (DesignDetails? Details, string? Error) Validate(
         string? title, string? description, string? category, long? priceMinor, int? turnaroundDays, bool? isAvailable)
@@ -137,6 +148,28 @@ public sealed class Design
         if (_photos.Count == 0 && Status == DesignStatus.Published) Status = DesignStatus.Draft;
         UpdatedAtUtc = now;
         return photo;
+    }
+
+    /// <summary>Sets or replaces the single optional showcase video. Returns the previous object key if replaced.</summary>
+    public string? SetVideo(string contentType, DateTimeOffset now)
+    {
+        var previous = VideoObjectKey;
+        VideoObjectKey = $"designs/{Id}/video-{Guid.NewGuid():N}.{AllowedVideoContentTypes[contentType]}";
+        VideoContentType = contentType;
+        UpdatedAtUtc = now;
+        return previous;
+    }
+
+    /// <summary>Removes the optional showcase video without changing publish status. Returns the removed object key.</summary>
+    public string? RemoveVideo(DateTimeOffset now)
+    {
+        var previous = VideoObjectKey;
+        if (previous is null) return null;
+
+        VideoObjectKey = null;
+        VideoContentType = null;
+        UpdatedAtUtc = now;
+        return previous;
     }
 
     /// <summary>Only with at least one finished photo (the caller checks storage).</summary>

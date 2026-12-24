@@ -478,4 +478,80 @@ void main() {
       throwsA(isA<ValidationFailure>()),
     );
   });
+
+  test(
+      'uploadDesignVideo sends exact Content-Type on unauthenticated presigned PUT',
+      () async {
+    RequestOptions? apiReq;
+    RequestOptions? uploadReq;
+
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: 'https://api.example',
+        headers: {'Authorization': 'Bearer secret-token'},
+      ),
+    );
+    dio.httpClientAdapter = _StubAdapter((options) async {
+      apiReq = options;
+      return _jsonResponse(
+        {
+          'objectKey': 'designs/d-1/video-1.mp4',
+          'uploadUrl': 'https://r2.example/designs/d-1/video-1.mp4',
+        },
+        statusCode: 201,
+      );
+    });
+
+    final uploadDio = Dio();
+    uploadDio.httpClientAdapter = _StubAdapter((options) async {
+      uploadReq = options;
+      return ResponseBody.fromString('', 200);
+    });
+
+    final repo = TailorStudioRepositoryImpl(
+      TailorStudioRemoteDatasource(dio, uploadDio: uploadDio),
+    );
+    await repo.uploadDesignVideo(
+      designId: 'd-1',
+      file: PickedUploadFile(
+        bytes: Uint8List.fromList([0, 0, 0, 24]),
+        contentType: 'video/mp4',
+        fileName: 'showcase.mp4',
+      ),
+    );
+
+    expect(apiReq?.path, '/api/tailors/me/designs/d-1/video');
+    expect(apiReq?.data, {'contentType': 'video/mp4'});
+    expect(uploadReq?.uri.toString(),
+        'https://r2.example/designs/d-1/video-1.mp4');
+    expect(uploadReq?.contentType, 'video/mp4');
+    expect(uploadReq?.headers.containsKey('Authorization'), isFalse);
+  });
+
+  test('detectVideoContentType accepts MP4/MOV/WebM and refuses AVI', () {
+    expect(
+      DeviceStudioFilePickerService.detectVideoContentType(
+        fileName: 'clip.mp4',
+      ),
+      'video/mp4',
+    );
+    expect(
+      DeviceStudioFilePickerService.detectVideoContentType(
+        fileName: 'clip.MOV',
+      ),
+      'video/quicktime',
+    );
+    expect(
+      DeviceStudioFilePickerService.detectVideoContentType(
+        fileName: 'clip.webm',
+      ),
+      'video/webm',
+    );
+    expect(
+      () => DeviceStudioFilePickerService.detectVideoContentType(
+        fileName: 'clip.avi',
+      ),
+      throwsA(isA<ValidationFailure>()),
+    );
+  });
 }

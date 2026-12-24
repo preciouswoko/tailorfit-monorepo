@@ -130,6 +130,15 @@ abstract final class TailorStudioModels {
     );
   }
 
+  static VideoUploadTicket videoUploadTicketFromJson(
+    Map<String, dynamic> json,
+  ) {
+    return VideoUploadTicket(
+      objectKey: json['objectKey']?.toString() ?? '',
+      uploadUrl: json['uploadUrl']?.toString() ?? '',
+    );
+  }
+
   static KycUploadTicket kycUploadTicketFromJson(Map<String, dynamic> json) {
     return KycUploadTicket(
       documentId: json['documentId']?.toString() ?? '',
@@ -156,6 +165,7 @@ abstract final class TailorStudioModels {
       isAvailable: json['isAvailable'] != false,
       status: DesignStatus.fromApi(json['status']?.toString() ?? 'Draft'),
       photos: photos,
+      videoUrl: _optString(json['videoUrl']),
       completedOrders: (json['completedOrders'] as num?)?.toInt() ?? 0,
       averageRating: (json['averageRating'] as num?)?.toDouble(),
       ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,

@@ -49,6 +49,7 @@ DesignSummary _sampleDesign({
 class _FakeCatalogueRepository implements CatalogueRepository {
   bool failOffline = false;
   bool designAvailable = true;
+  String? designVideoUrl;
   final List<DesignSearchFilter> capturedFilters = [];
   final List<int> capturedPages = [];
 
@@ -128,6 +129,7 @@ class _FakeCatalogueRepository implements CatalogueRepository {
       ratingCount: 8,
       description: 'Hand-embroidered ceremonial Agbada crafted in Lagos.',
       photos: const [MediaPhoto(photoId: 'p-1', url: null)],
+      videoUrl: designVideoUrl,
     );
   }
 
@@ -330,12 +332,37 @@ void main() {
     expect(find.text('₦45,000'), findsOneWidget);
     expect(find.text('Aso Oke Atelier'), findsOneWidget);
     expect(find.text('Order now'), findsOneWidget);
+    expect(find.byKey(const Key('design_watch_video_pill')), findsNothing);
 
     await tester.tap(find.text('Order now'));
     await tester.pumpAndSettle();
 
     expect(find.byType(NewOrderPage), findsOneWidget);
     expect(find.text('1. Who is this order for?'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ProductDetailPage shows Watch video CTA when design has a videoUrl',
+      (tester) async {
+    final repo = _FakeCatalogueRepository()
+      ..designVideoUrl = 'https://r2.example/designs/des-1/video.mp4';
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogueRepositoryProvider.overrideWithValue(repo),
+          wishlistRepositoryProvider
+              .overrideWithValue(FakeWishlistRepository()),
+        ],
+        child: const MaterialApp(home: ProductDetailPage(designId: 'des-1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('design_watch_video_pill')), findsOneWidget);
+    expect(find.text('Watch video'), findsOneWidget);
+    expect(find.byKey(const Key('design_watch_video_card')), findsOneWidget);
+    expect(find.text('Watch showcase video'), findsOneWidget);
   });
 
   testWidgets('TailorProfilePage renders profile info and designs list',

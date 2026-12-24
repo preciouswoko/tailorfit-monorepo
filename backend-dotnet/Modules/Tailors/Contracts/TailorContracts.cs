@@ -51,6 +51,8 @@ public record KycDocumentResponse(string DocumentId, string Type, string Content
 
 public record PhotoUploadRequest(string ContentType);
 public record PhotoUploadResponse(string PhotoId, string UploadUrl);
+public record VideoUploadRequest(string ContentType);
+public record VideoUploadResponse(string ObjectKey, string UploadUrl);
 
 /// <summary><see cref="Type"/> is GovernmentId, BusinessRegistration or Portfolio.</summary>
 public record KycUploadRequest(string Type, string ContentType);
@@ -114,7 +116,8 @@ public record DesignResponse(
     int RatingCount,
     DateTimeOffset? PublishedAtUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string? VideoUrl = null);
 
 public record DesignSummary(
     string DesignId,
@@ -131,7 +134,8 @@ public record DesignSummary(
     string? CoverPhotoUrl,
     int CompletedOrders,
     double? AverageRating,
-    int RatingCount);
+    int RatingCount,
+    bool HasVideo = false);
 
 public record DesignDetail(
     string DesignId,
@@ -150,4 +154,5 @@ public record DesignDetail(
     double? AverageRating,
     int RatingCount,
     string? Description,
-    IReadOnlyList<DesignPhotoResponse> Photos);
+    IReadOnlyList<DesignPhotoResponse> Photos,
+    string? VideoUrl = null);

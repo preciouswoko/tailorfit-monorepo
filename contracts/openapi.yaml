@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.42.0
+  version: 1.43.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1223,6 +1223,7 @@ components:
         publishedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
+        videoUrl: { type: string, format: uri, nullable: true, description: Optional pre-signed GET URL for the design showcase video (60 minutes) }
     DesignPage:
       type: object
       required: [items, page, pageSize, total]
@@ -1251,6 +1252,7 @@ components:
         completedOrders: { type: integer }
         averageRating: { type: number, nullable: true }
         ratingCount: { type: integer }
+        hasVideo: { type: boolean, description: True when the tailor uploaded an optional showcase video for this design }
     DesignSummaryPage:
       type: object
       required: [items, page, pageSize, total]
@@ -1267,6 +1269,7 @@ components:
           properties:
             description: { type: string, nullable: true }
             photos: { type: array, items: { $ref: '#/components/schemas/DesignPhoto' } }
+            videoUrl: { type: string, format: uri, nullable: true, description: Optional pre-signed GET URL for the design showcase video (60 minutes) }
     OrderStatus:
       type: string
       description: 'Happy path: Placed, Accepted, Paid, MaterialPickup (only when the customer''s fabric is collected), MaterialReceived, TimelineIssued, Cutting, Sewing, FittingQC, ReadyForPickup, OutForDelivery, Delivered, Completed. Exceptions: Cancelled, Disputed, Rework. T29: a customer may send a Delivered order to Rework (a fit remake) at most twice, each within 3 days of delivery; with rider delivery a Return trip takes the garment back and its drop-off moves Rework to Sewing (System). A garment the customer couldn''t take goes from OutForDelivery back to ReadyForPickup (System). After 3 missed fabric pickups, System cancels from MaterialPickup. Once an order is late (OrderExceptions.lateSinceUtc), the customer may cancel it while it is being made, with a full refund. A lost or damaged item claim moves the order to Disputed (System).'
@@ -1817,6 +1820,7 @@ components:
         publishedAtUtc: { type: string, format: date-time, nullable: true }
         createdAtUtc: { type: string, format: date-time }
         updatedAtUtc: { type: string, format: date-time }
+        videoUrl: { type: string, format: uri, nullable: true, description: Optional pre-signed GET URL for the design showcase video (60 minutes) }
         designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38), seen by the customer and matched tailors' }
     CustomRequestPage:
       type: object
@@ -2568,6 +2572,17 @@ components:
       required: [photoId, uploadUrl]
       properties:
         photoId: { type: string }
+        uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
+    VideoUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [video/mp4, video/quicktime, video/webm] }
+    VideoUploadResponse:
+      type: object
+      required: [objectKey, uploadUrl]
+      properties:
+        objectKey: { type: string }
         uploadUrl: { type: string, format: uri, description: Pre-signed PUT valid for 15 minutes; send the same Content-Type }
     KycUploadRequest:
       type: object
@@ -5054,7 +5069,7 @@ paths:
         '404': { description: 'Not one of the caller''s designs, or Archived' }
   /api/tailors/me/designs/{designId}/photos:
     post:
-      summary: Add a photo to a design and get a pre-signed upload URL (Tailor only, at most 6 per design)
+      summary: Add a photo to a design and get a pre-signed upload URL (Tailor only, at most 4 per design)
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: designId, in: path, required: true, schema: { type: string } }
@@ -5088,6 +5103,39 @@ paths:
         '403': { description: Tailor role required }
         '404': { description: No such photo on the caller's design }
         '503': { description: Photo storage is not configured }
+  /api/tailors/me/designs/{designId}/video:
+    post:
+      summary: Set or replace the single optional showcase video on a design (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VideoUploadRequest' }
+      responses:
+        '201':
+          description: Upload the video to uploadUrl
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoUploadResponse' }
+        '400': { description: Unsupported content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'Not one of the caller''s designs, or Archived' }
+        '503': { description: Storage is not configured }
+    delete:
+      summary: Remove the optional showcase video from a design (Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: Design or video not found }
+        '503': { description: Storage is not configured }
   /api/tailors/{tailorId}/designs:
     get:
       summary: A verified tailor's published designs, newest first, including unavailable ones
@@ -6435,6 +6483,39 @@ paths:
         '403': { description: Admin role required }
         '404': { description: Tailor or design not found }
         '409': { description: Maximum design photos reached }
+  /api/admin/tailors/{tailorId}/designs/{designId}/video:
+    post:
+      summary: Issue a pre-signed upload URL for the optional showcase video on a tailor's design (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VideoUploadRequest' }
+      responses:
+        '201':
+          description: Upload URL issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoUploadResponse' }
+        '400': { description: Unsupported contentType }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor or design not found }
+    delete:
+      summary: Remove the optional showcase video from a tailor's design (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorId, in: path, required: true, schema: { type: string } }
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: Tailor, design, or video not found }
   /api/admin/tailors/{tailorId}/designs/{designId}/publish:
     post:
       summary: Publish a tailor's design on their behalf (Admin only, audit-logged)

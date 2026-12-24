@@ -13,6 +13,7 @@ import {
 import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import {
   createAdminTailorDesign,
+  deleteAdminDesignVideo,
   deleteAdminTailorKyc,
   deleteAdminTailorPhoto,
   DESIGN_CATEGORIES,
@@ -20,6 +21,7 @@ import {
   KYC_DOCUMENT_TYPES,
   publishAdminTailorDesign,
   requestAdminDesignPhotoUpload,
+  requestAdminDesignVideoUpload,
   requestAdminTailorKycUpload,
   requestAdminTailorPhotoUpload,
   uploadFileToPresignedUrl,
@@ -733,6 +735,50 @@ function AdminTailorUploadSection({
     }
   };
 
+  const resolveVideoContentType = (file: File): string => {
+    const raw = (file.type || '').trim().toLowerCase();
+    if (raw === 'video/mp4' || raw === 'video/quicktime' || raw === 'video/webm') {
+      return raw;
+    }
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.mov')) return 'video/quicktime';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    return 'video/mp4';
+  };
+
+  const handleDesignVideo = async (designId: string, file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const contentType = resolveVideoContentType(file);
+      const slot = await requestAdminDesignVideoUpload(tailorId, designId, contentType);
+      await uploadFileToPresignedUrl(slot.uploadUrl, file, contentType);
+      setNotice('Design showcase video uploaded.');
+      await loadDesigns();
+    } catch (err) {
+      setError(errorText(err, 'Could not upload design video. Use MP4, MOV, or WebM.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveDesignVideo = async (designId: string) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteAdminDesignVideo(tailorId, designId);
+      setNotice('Design video removed.');
+      await loadDesigns();
+    } catch (err) {
+      setError(errorText(err, 'Could not remove design video.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePublishDesign = async (designId: string) => {
     setBusy(true);
     setError(null);
@@ -954,11 +1000,11 @@ function AdminTailorUploadSection({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <label style={{ fontSize: 12 }}>
-                        <span>Add photo ({design.photos.length}/6): </span>
+                        <span>Add photo ({design.photos.length}/4): </span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
-                          disabled={busy}
+                          disabled={busy || design.photos.length >= 4}
                           onChange={(event) => {
                             void handleDesignPhoto(design.designId, event.target.files?.[0]);
                             event.target.value = '';
@@ -974,6 +1020,40 @@ function AdminTailorUploadSection({
                         >
                           Publish
                         </button>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <label style={{ fontSize: 12 }}>
+                          <span>{design.videoUrl ? 'Replace video (1/1): ' : 'Optional video (0/1, MP4/MOV/WebM): '}</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                            disabled={busy}
+                            onChange={(event) => {
+                              void handleDesignVideo(design.designId, event.target.files?.[0]);
+                              event.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {design.videoUrl && (
+                          <button
+                            type="button"
+                            className="tf-button tf-button-inline tf-button-ghost"
+                            disabled={busy}
+                            onClick={() => void handleRemoveDesignVideo(design.designId)}
+                          >
+                            Remove video
+                          </button>
+                        )}
+                      </div>
+                      {design.videoUrl && (
+                        <video
+                          src={design.videoUrl}
+                          controls
+                          preload="metadata"
+                          style={{ width: '100%', maxHeight: 180, borderRadius: 8, background: 'var(--tf-ink)' }}
+                        />
                       )}
                     </div>
                   </li>

@@ -22,8 +22,8 @@ class TailorStudioRemoteDatasource {
             Dio(
               BaseOptions(
                 connectTimeout: const Duration(seconds: 20),
-                sendTimeout: const Duration(seconds: 45),
-                receiveTimeout: const Duration(seconds: 20),
+                sendTimeout: const Duration(minutes: 3),
+                receiveTimeout: const Duration(seconds: 30),
               ),
             );
 
@@ -201,6 +201,31 @@ class TailorStudioRemoteDatasource {
   }) async {
     try {
       await _dio.delete<void>(ApiPaths.tailorMeDesignPhoto(designId, photoId));
+    } on DioException catch (e) {
+      throw _mapStorageError(e);
+    }
+  }
+
+  Future<VideoUploadTicket> requestDesignVideoUpload({
+    required String designId,
+    required String contentType,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.tailorMeDesignVideo(designId),
+        data: {'contentType': contentType},
+      );
+      return TailorStudioModels.videoUploadTicketFromJson(
+        response.data ?? const {},
+      );
+    } on DioException catch (e) {
+      throw _mapStorageError(e);
+    }
+  }
+
+  Future<void> deleteDesignVideo(String designId) async {
+    try {
+      await _dio.delete<void>(ApiPaths.tailorMeDesignVideo(designId));
     } on DioException catch (e) {
       throw _mapStorageError(e);
     }

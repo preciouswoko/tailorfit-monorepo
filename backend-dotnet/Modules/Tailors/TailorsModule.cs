@@ -51,6 +51,8 @@ public static class TailorsModule
         services.AddScoped<UnpublishDesign>();
         services.AddScoped<RequestDesignPhotoUpload>();
         services.AddScoped<RemoveDesignPhoto>();
+        services.AddScoped<RequestDesignVideoUpload>();
+        services.AddScoped<RemoveDesignVideo>();
         services.AddScoped<BrowseDesigns>();
         services.AddScoped<ListBestSellers>();
         services.AddScoped<ListTailorDesigns>();

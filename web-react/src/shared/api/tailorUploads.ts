@@ -5,6 +5,11 @@ export interface PhotoUploadSlot {
   uploadUrl: string;
 }
 
+export interface VideoUploadSlot {
+  objectKey: string;
+  uploadUrl: string;
+}
+
 export interface KycUploadSlot {
   documentId: string;
   type: string;
@@ -34,6 +39,7 @@ export interface TailorDesignItem {
   publishedAtUtc: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  videoUrl?: string | null;
 }
 
 export interface SaveTailorDesignRequest {
@@ -132,6 +138,24 @@ export function requestAdminDesignPhotoUpload(
   );
 }
 
+export function requestAdminDesignVideoUpload(
+  tailorId: string,
+  designId: string,
+  contentType: string,
+): Promise<VideoUploadSlot> {
+  return apiRequest<VideoUploadSlot>(
+    `/api/admin/tailors/${encodeURIComponent(tailorId)}/designs/${encodeURIComponent(designId)}/video`,
+    { method: 'POST', body: JSON.stringify({ contentType }) },
+  );
+}
+
+export function deleteAdminDesignVideo(tailorId: string, designId: string): Promise<void> {
+  return apiRequest<void>(
+    `/api/admin/tailors/${encodeURIComponent(tailorId)}/designs/${encodeURIComponent(designId)}/video`,
+    { method: 'DELETE' },
+  );
+}
+
 export function publishAdminTailorDesign(
   tailorId: string,
   designId: string,
@@ -143,10 +167,14 @@ export function publishAdminTailorDesign(
 }
 
 /** Direct PUT of file bytes to a pre-signed R2 URL without sending any auth header. */
-export async function uploadFileToPresignedUrl(uploadUrl: string, file: File): Promise<void> {
+export async function uploadFileToPresignedUrl(
+  uploadUrl: string,
+  file: File,
+  contentTypeOverride?: string,
+): Promise<void> {
   const response = await fetch(uploadUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': contentTypeOverride || file.type },
     body: file,
   });
   if (!response.ok) {

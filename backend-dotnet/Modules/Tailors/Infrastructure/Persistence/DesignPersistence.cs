@@ -21,7 +21,10 @@ internal sealed class DesignConfiguration : IEntityTypeConfiguration<Design>
         builder.Property(d => d.Description).HasMaxLength(Design.MaxDescriptionLength);
         builder.Property(d => d.Category).HasConversion<string>().HasMaxLength(24);
         builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(d => d.VideoObjectKey).HasMaxLength(200);
+        builder.Property(d => d.VideoContentType).HasMaxLength(32);
         builder.Ignore(d => d.CanAddPhoto);
+        builder.Ignore(d => d.HasVideo);
 
         builder.HasIndex(d => new { d.TailorProfileId, d.Status });
         builder.HasIndex(d => new { d.Status, d.Category, d.PublishedAtUtc });

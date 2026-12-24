@@ -268,6 +268,17 @@ class _EmptyTailorStudioRepository implements TailorStudioRepository {
       throw UnimplementedError();
 
   @override
+  Future<void> uploadDesignVideo({
+    required String designId,
+    required PickedUploadFile file,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteDesignVideo(String designId) =>
+      throw UnimplementedError();
+
+  @override
   Future<TailorDesign> updateDesign(String designId, SaveDesignInput input) =>
       throw UnimplementedError();
 

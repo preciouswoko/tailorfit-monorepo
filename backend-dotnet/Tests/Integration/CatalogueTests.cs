@@ -142,17 +142,49 @@ public class CatalogueTests(TailorFitApiFactory api)
     }
 
     [Fact]
-    public async Task A_design_holds_at_most_six_photos()
+    public async Task A_design_holds_at_most_four_photos()
     {
         var tailor = await ProfileOnlyTailorAsync(NewCity());
         var design = await CreateAsync(tailor, Agbada());
-        for (var i = 0; i < 6; i++) await AddPhotoAsync(tailor, design.DesignId);
+        for (var i = 0; i < 4; i++) await AddPhotoAsync(tailor, design.DesignId);
 
-        var seventh = await tailor.Http.PostAsJsonAsync($"/api/tailors/me/designs/{design.DesignId}/photos", new PhotoUploadRequest("image/png"));
+        var fifth = await tailor.Http.PostAsJsonAsync($"/api/tailors/me/designs/{design.DesignId}/photos", new PhotoUploadRequest("image/png"));
         var badType = await tailor.Http.PostAsJsonAsync($"/api/tailors/me/designs/{design.DesignId}/photos", new PhotoUploadRequest("image/gif"));
 
-        Assert.Equal(HttpStatusCode.Conflict, seventh.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, fifth.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, badType.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_design_can_optionally_have_one_video_that_customers_can_watch()
+    {
+        var city = NewCity();
+        var (tailor, _) = await VerifiedTailorAsync(city);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var design = await PublishedAsync(tailor, Agbada());
+
+        var before = await customer.Http.GetFromJsonAsync<DesignDetail>($"/api/designs/{design.DesignId}");
+        Assert.Null(before!.VideoUrl);
+
+        var badVideo = await tailor.Http.PostAsJsonAsync(
+            $"/api/tailors/me/designs/{design.DesignId}/video", new VideoUploadRequest("video/avi"));
+        Assert.Equal(HttpStatusCode.BadRequest, badVideo.StatusCode);
+
+        var upload = await tailor.Http.PostAsJsonAsync(
+            $"/api/tailors/me/designs/{design.DesignId}/video", new VideoUploadRequest("video/mp4"));
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        var ticket = (await upload.Content.ReadFromJsonAsync<VideoUploadResponse>())!;
+        api.Storage.CompleteUpload(ticket.UploadUrl);
+
+        var detail = await customer.Http.GetFromJsonAsync<DesignDetail>($"/api/designs/{design.DesignId}");
+        Assert.NotNull(detail!.VideoUrl);
+
+        var browse = await BrowseAsync(customer, $"city={city}");
+        Assert.True(Assert.Single(browse.Items).HasVideo);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await tailor.Http.DeleteAsync($"/api/tailors/me/designs/{design.DesignId}/video")).StatusCode);
+        var afterDelete = await customer.Http.GetFromJsonAsync<DesignDetail>($"/api/designs/{design.DesignId}");
+        Assert.Null(afterDelete!.VideoUrl);
     }
 
     [Fact]

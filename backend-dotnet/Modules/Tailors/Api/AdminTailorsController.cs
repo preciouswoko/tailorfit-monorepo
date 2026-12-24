@@ -97,6 +97,21 @@ public sealed class AdminTailorsController(
         return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
     }
 
+    [HttpPost("{tailorId}/designs/{designId}/video")]
+    public async Task<IActionResult> SetDesignVideo(
+        string tailorId, string designId, [FromBody] VideoUploadRequest request, CancellationToken ct)
+    {
+        var result = await adminUploads.RequestDesignVideoUploadAsync(User.UserId()!, tailorId, designId, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpDelete("{tailorId}/designs/{designId}/video")]
+    public async Task<IActionResult> DeleteDesignVideo(string tailorId, string designId, CancellationToken ct)
+    {
+        var result = await adminUploads.RemoveDesignVideoAsync(User.UserId()!, tailorId, designId, ct);
+        return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
+    }
+
     [HttpPost("{tailorId}/designs/{designId}/publish")]
     public async Task<IActionResult> PublishDesign(string tailorId, string designId, CancellationToken ct)
     {

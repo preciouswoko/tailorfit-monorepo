@@ -201,6 +201,62 @@ public sealed class AdminTailorUploads(
         return new PhotoUploadResponse(photo.Id, storage.CreatePresignedPutUrl(photo.ObjectKey, contentType));
     }
 
+    public async Task<Result<VideoUploadResponse>> RequestDesignVideoUploadAsync(
+        string adminUserId, string tailorId, string designId, VideoUploadRequest request, CancellationToken ct = default)
+    {
+        var contentType = request.ContentType?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!Design.AllowedVideoContentTypes.ContainsKey(contentType))
+            return Error.Validation($"contentType must be one of {string.Join(", ", Design.AllowedVideoContentTypes.Keys)}.");
+
+        var profile = await profiles.FindAsync(tailorId, ct);
+        if (profile is null) return Error.NotFound();
+
+        var design = await designs.FindOwnAsync(profile.Id, designId, ct);
+        if (design is null) return Error.NotFound();
+        if (!storage.IsConfigured) return Error.Unavailable(Messages.StorageUnavailable);
+
+        var previousKey = design.SetVideo(contentType, clock.GetUtcNow());
+        if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        if (previousKey is not null) await storage.DeleteObjectsAsync([previousKey], ct);
+
+        await audit.RecordAsync(
+            adminUserId,
+            AuditActions.TailorAdminUpload,
+            AuditSubjectTypes.Tailor,
+            profile.Id,
+            $"Uploaded showcase video ({contentType}) for design {design.Id} on behalf of tailor",
+            ct);
+
+        return new VideoUploadResponse(design.VideoObjectKey!, storage.CreatePresignedPutUrl(design.VideoObjectKey!, contentType));
+    }
+
+    public async Task<Result<bool>> RemoveDesignVideoAsync(
+        string adminUserId, string tailorId, string designId, CancellationToken ct = default)
+    {
+        var profile = await profiles.FindAsync(tailorId, ct);
+        if (profile is null) return Error.NotFound();
+
+        var design = await designs.FindOwnAsync(profile.Id, designId, ct);
+        if (design is null) return Error.NotFound();
+        if (!storage.IsConfigured) return Error.Unavailable(Messages.StorageUnavailable);
+
+        var previousKey = design.RemoveVideo(clock.GetUtcNow());
+        if (previousKey is null) return Error.NotFound();
+
+        if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        await storage.DeleteObjectsAsync([previousKey], ct);
+
+        await audit.RecordAsync(
+            adminUserId,
+            AuditActions.TailorAdminUpload,
+            AuditSubjectTypes.Tailor,
+            profile.Id,
+            $"Deleted showcase video for design {design.Id} on behalf of tailor",
+            ct);
+
+        return true;
+    }
+
     public async Task<Result<DesignResponse>> PublishDesignAsync(
         string adminUserId, string tailorId, string designId, CancellationToken ct = default)
     {

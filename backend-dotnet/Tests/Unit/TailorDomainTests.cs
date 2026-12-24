@@ -140,4 +140,42 @@ public class TailorDomainTests
         Assert.Equal($"tailors/{profile.Id}/photos/{photo.Id}.webp", photo.ObjectKey);
         Assert.Equal($"kyc/{profile.Id}/{document.Id}.pdf", document.ObjectKey);
     }
+
+    [Fact]
+    public void Designs_allow_at_most_four_photos_and_one_optional_video()
+    {
+        var (details, error) = Design.Validate("Royal Agbada", "Hand embroidered", "Agbada", 85_000_00, 10, true);
+        Assert.Null(error);
+        var design = Design.Create("TLR-1", details!, Now);
+
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(design.CanAddPhoto);
+            design.AddPhoto("image/jpeg", Now.AddMinutes(i));
+        }
+
+        Assert.Equal(4, Design.MaxPhotos);
+        Assert.False(design.CanAddPhoto);
+        Assert.False(design.HasVideo);
+
+        design.Publish(Now.AddMinutes(5));
+        var replaced1 = design.SetVideo("video/mp4", Now.AddMinutes(6));
+        Assert.Null(replaced1);
+        Assert.True(design.HasVideo);
+        Assert.EndsWith(".mp4", design.VideoObjectKey);
+        var firstKey = design.VideoObjectKey;
+
+        var replaced2 = design.SetVideo("video/quicktime", Now.AddMinutes(7));
+        Assert.Equal(firstKey, replaced2);
+        Assert.EndsWith(".mov", design.VideoObjectKey);
+        var secondKey = design.VideoObjectKey;
+
+        var removed = design.RemoveVideo(Now.AddMinutes(8));
+        Assert.Equal(secondKey, removed);
+        Assert.False(design.HasVideo);
+        Assert.Null(design.VideoObjectKey);
+        Assert.Null(design.VideoContentType);
+        // Video is optional; removing it does not unpublish the design.
+        Assert.Equal(DesignStatus.Published, design.Status);
+    }
 }

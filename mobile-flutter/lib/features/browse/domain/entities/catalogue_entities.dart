@@ -85,6 +85,7 @@ class DesignSummary {
   final int completedOrders;
   final double? averageRating;
   final int ratingCount;
+  final bool hasVideo;
 
   const DesignSummary({
     required this.designId,
@@ -102,12 +103,14 @@ class DesignSummary {
     required this.completedOrders,
     this.averageRating,
     required this.ratingCount,
+    this.hasVideo = false,
   });
 }
 
 class DesignDetail extends DesignSummary {
   final String? description;
   final List<MediaPhoto> photos;
+  final String? videoUrl;
 
   const DesignDetail({
     required super.designId,
@@ -125,9 +128,14 @@ class DesignDetail extends DesignSummary {
     required super.completedOrders,
     super.averageRating,
     required super.ratingCount,
+    super.hasVideo = false,
     this.description,
     required this.photos,
+    this.videoUrl,
   });
+
+  bool get hasPlayableVideo =>
+      videoUrl != null && videoUrl!.trim().isNotEmpty;
 
   List<String?> get galleryUrls {
     final urls = photos

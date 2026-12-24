@@ -262,6 +262,16 @@ class PhotoUploadTicket {
   });
 }
 
+class VideoUploadTicket {
+  final String objectKey;
+  final String uploadUrl;
+
+  const VideoUploadTicket({
+    required this.objectKey,
+    required this.uploadUrl,
+  });
+}
+
 class KycUploadTicket {
   final String documentId;
   final KycDocumentType type;
@@ -276,7 +286,7 @@ class KycUploadTicket {
 
 class TailorDesign {
   static const int maxActiveDesigns = 200;
-  static const int maxPhotosPerDesign = 6;
+  static const int maxPhotosPerDesign = 4;
   static const int minPriceNaira = 100;
   static const int maxPriceNaira = 100000000;
   static const int minTurnaroundDays = 1;
@@ -293,6 +303,7 @@ class TailorDesign {
   final bool isAvailable;
   final DesignStatus status;
   final List<MediaPhoto> photos;
+  final String? videoUrl;
   final int completedOrders;
   final double? averageRating;
   final int ratingCount;
@@ -312,6 +323,7 @@ class TailorDesign {
     required this.isAvailable,
     required this.status,
     required this.photos,
+    this.videoUrl,
     required this.completedOrders,
     this.averageRating,
     required this.ratingCount,
@@ -323,6 +335,7 @@ class TailorDesign {
   bool get isPublished => status == DesignStatus.published;
   bool get isDraft => status == DesignStatus.draft;
   bool get hasReachedPhotoLimit => photos.length >= maxPhotosPerDesign;
+  bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
   String? get coverPhotoUrl => photos.isNotEmpty ? photos.first.url : null;
 }
 

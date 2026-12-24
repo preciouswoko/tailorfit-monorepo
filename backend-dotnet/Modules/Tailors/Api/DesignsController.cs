@@ -63,7 +63,9 @@ public sealed class MyDesignsController(
     PublishDesign publish,
     UnpublishDesign unpublish,
     RequestDesignPhotoUpload addPhoto,
-    RemoveDesignPhoto removePhoto) : ControllerBase
+    RemoveDesignPhoto removePhoto,
+    RequestDesignVideoUpload setVideo,
+    RemoveDesignVideo removeVideo) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
@@ -127,6 +129,20 @@ public sealed class MyDesignsController(
     public async Task<IActionResult> RemovePhoto(string designId, string photoId, CancellationToken ct)
     {
         var result = await removePhoto.HandleAsync(User.UserId()!, designId, photoId, ct);
+        return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("{designId}/video")]
+    public async Task<IActionResult> SetVideo(string designId, [FromBody] VideoUploadRequest request, CancellationToken ct)
+    {
+        var result = await setVideo.HandleAsync(User.UserId()!, designId, request, ct);
+        return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpDelete("{designId}/video")]
+    public async Task<IActionResult> RemoveVideo(string designId, CancellationToken ct)
+    {
+        var result = await removeVideo.HandleAsync(User.UserId()!, designId, ct);
         return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
     }
 }

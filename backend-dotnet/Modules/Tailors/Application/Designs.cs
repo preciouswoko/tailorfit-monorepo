@@ -63,13 +63,14 @@ public sealed class DesignMapper(IObjectStorage storage)
         d.Id, d.TailorProfileId, d.Title, d.Description, d.Category.ToString(), d.PriceMinor, Design.Currency,
         d.TurnaroundDays, d.IsAvailable, d.Status.ToString(),
         d.Photos.OrderBy(p => p.CreatedAtUtc).Select(p => new DesignPhotoResponse(p.Id, Link(p.ObjectKey))).ToList(),
-        d.CompletedOrders, d.AverageRating, d.RatingCount, d.PublishedAtUtc, d.CreatedAtUtc, d.UpdatedAtUtc);
+        d.CompletedOrders, d.AverageRating, d.RatingCount, d.PublishedAtUtc, d.CreatedAtUtc, d.UpdatedAtUtc,
+        d.HasVideo ? Link(d.VideoObjectKey!) : null);
 
     public DesignSummary ToSummary(DesignListing l) => new(
         l.Design.Id, l.Design.TailorProfileId, l.TailorBusinessName, l.TailorCity, l.TailorCountryCode, l.Design.Title,
         l.Design.Category.ToString(), l.Design.PriceMinor, Design.Currency, l.Design.TurnaroundDays, l.Design.IsAvailable,
         l.Photos.Count > 0 ? Link(l.Photos[0].ObjectKey) : null,
-        l.Design.CompletedOrders, l.Design.AverageRating, l.Design.RatingCount);
+        l.Design.CompletedOrders, l.Design.AverageRating, l.Design.RatingCount, l.Design.HasVideo);
 
     public DesignDetail ToDetail(DesignListing l)
     {
@@ -78,7 +79,8 @@ public sealed class DesignMapper(IObjectStorage storage)
             s.DesignId, s.TailorId, s.TailorBusinessName, s.TailorCity, s.TailorCountryCode, s.Title, s.Category,
             s.PriceMinor, s.Currency, s.TurnaroundDays, s.IsAvailable, s.CoverPhotoUrl, s.CompletedOrders,
             s.AverageRating, s.RatingCount, l.Design.Description,
-            l.Photos.Select(p => new DesignPhotoResponse(p.Id, Link(p.ObjectKey))).ToList());
+            l.Photos.Select(p => new DesignPhotoResponse(p.Id, Link(p.ObjectKey))).ToList(),
+            l.Design.HasVideo ? Link(l.Design.VideoObjectKey!) : null);
     }
 
     private string? Link(string objectKey) => storage.IsConfigured ? storage.CreatePresignedGetUrl(objectKey, PhotoLinkMinutes) : null;
@@ -242,6 +244,46 @@ public sealed class RemoveDesignPhoto(MyDesigns mine, IDesignRepository designs,
 
         if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
         await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
+        return true;
+    }
+}
+
+/// <summary>Creates a pre-signed PUT URL for the design's single optional showcase video, replacing any prior video.</summary>
+public sealed class RequestDesignVideoUpload(MyDesigns mine, IDesignRepository designs, IObjectStorage storage, TimeProvider clock)
+{
+    public async Task<Result<VideoUploadResponse>> HandleAsync(
+        string userId, string designId, VideoUploadRequest request, CancellationToken ct = default)
+    {
+        var contentType = request.ContentType?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!Design.AllowedVideoContentTypes.ContainsKey(contentType))
+            return Error.Validation($"contentType must be one of {string.Join(", ", Design.AllowedVideoContentTypes.Keys)}.");
+
+        var (design, error) = await mine.FindAsync(userId, designId, ct);
+        if (design is null) return error!;
+        if (!storage.IsConfigured) return Error.Unavailable(Messages.StorageUnavailable);
+
+        var previousKey = design.SetVideo(contentType, clock.GetUtcNow());
+        if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        if (previousKey is not null) await storage.DeleteObjectsAsync([previousKey], ct);
+
+        return new VideoUploadResponse(design.VideoObjectKey!, storage.CreatePresignedPutUrl(design.VideoObjectKey!, contentType));
+    }
+}
+
+/// <summary>Removes the optional showcase video from the design and deletes the file from storage.</summary>
+public sealed class RemoveDesignVideo(MyDesigns mine, IDesignRepository designs, IObjectStorage storage, TimeProvider clock)
+{
+    public async Task<Result<bool>> HandleAsync(string userId, string designId, CancellationToken ct = default)
+    {
+        var (design, error) = await mine.FindAsync(userId, designId, ct);
+        if (design is null) return error!;
+        if (!storage.IsConfigured) return Error.Unavailable(Messages.StorageUnavailable);
+
+        var previousKey = design.RemoveVideo(clock.GetUtcNow());
+        if (previousKey is null) return Error.NotFound();
+
+        if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        await storage.DeleteObjectsAsync([previousKey], ct);
         return true;
     }
 }

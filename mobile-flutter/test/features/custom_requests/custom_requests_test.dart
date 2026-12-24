@@ -213,6 +213,9 @@ class _FakeFilePicker implements StudioFilePickerService {
   }
 
   @override
+  Future<PickedUploadFile?> pickVideo({required bool fromCamera}) async => null;
+
+  @override
   Future<PickedUploadFile?> pickKycPdf() async => null;
 }
 

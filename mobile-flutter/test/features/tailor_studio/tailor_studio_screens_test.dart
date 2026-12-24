@@ -23,6 +23,8 @@ class _FakeTailorStudioRepository implements TailorStudioRepository {
   TailorDesign? design;
   int publishCalls = 0;
   int deleteDesignPhotoCalls = 0;
+  int uploadDesignVideoCalls = 0;
+  int deleteDesignVideoCalls = 0;
 
   _FakeTailorStudioRepository({this.profile});
 
@@ -176,6 +178,60 @@ class _FakeTailorStudioRepository implements TailorStudioRepository {
       ratingCount: current.ratingCount,
       createdAtUtc: current.createdAtUtc,
       updatedAtUtc: current.updatedAtUtc,
+      videoUrl: current.videoUrl,
+    );
+  }
+
+  @override
+  Future<void> uploadDesignVideo({
+    required String designId,
+    required PickedUploadFile file,
+  }) async {
+    uploadDesignVideoCalls++;
+    final current = design!;
+    design = TailorDesign(
+      designId: current.designId,
+      tailorId: current.tailorId,
+      title: current.title,
+      description: current.description,
+      category: current.category,
+      priceMinor: current.priceMinor,
+      currency: current.currency,
+      turnaroundDays: current.turnaroundDays,
+      isAvailable: current.isAvailable,
+      status: current.status,
+      photos: current.photos,
+      videoUrl: 'https://r2.example/designs/$designId/video.mp4',
+      completedOrders: current.completedOrders,
+      averageRating: current.averageRating,
+      ratingCount: current.ratingCount,
+      createdAtUtc: current.createdAtUtc,
+      updatedAtUtc: current.updatedAtUtc,
+    );
+  }
+
+  @override
+  Future<void> deleteDesignVideo(String designId) async {
+    deleteDesignVideoCalls++;
+    final current = design!;
+    design = TailorDesign(
+      designId: current.designId,
+      tailorId: current.tailorId,
+      title: current.title,
+      description: current.description,
+      category: current.category,
+      priceMinor: current.priceMinor,
+      currency: current.currency,
+      turnaroundDays: current.turnaroundDays,
+      isAvailable: current.isAvailable,
+      status: current.status,
+      photos: current.photos,
+      videoUrl: null,
+      completedOrders: current.completedOrders,
+      averageRating: current.averageRating,
+      ratingCount: current.ratingCount,
+      createdAtUtc: current.createdAtUtc,
+      updatedAtUtc: current.updatedAtUtc,
     );
   }
 
@@ -224,6 +280,16 @@ class _FakePickerService implements StudioFilePickerService {
         bytes: Uint8List.fromList([1, 2, 3]),
         contentType: 'image/jpeg',
         fileName: 'sample.jpg',
+      );
+
+  @override
+  Future<PickedUploadFile?> pickVideo({
+    required bool fromCamera,
+  }) async =>
+      PickedUploadFile(
+        bytes: Uint8List.fromList([0, 0, 0, 24]),
+        contentType: 'video/mp4',
+        fileName: 'showcase.mp4',
       );
 
   @override
@@ -488,5 +554,28 @@ void main() {
 
     expect(repo.deleteDesignPhotoCalls, 1);
     expect(find.text('Publish Design'), findsOneWidget);
+    expect(find.text('Photos (0/4)'), findsOneWidget);
+
+    // Optional showcase video upload & remove
+    await scrollToAndTap(
+      tester,
+      find.byKey(const Key('upload_design_video_button')),
+    );
+    await tester.tap(find.text('Choose video from gallery'));
+    await tester.pumpAndSettle();
+
+    expect(repo.uploadDesignVideoCalls, 1);
+    expect(find.text('Showcase Video (1/1)'), findsOneWidget);
+    expect(find.byKey(const Key('design_video_attached_card')), findsOneWidget);
+
+    await scrollToAndTap(
+      tester,
+      find.byKey(const Key('delete_design_video_btn')),
+    );
+    await tester.tap(find.text('Remove Video'));
+    await tester.pumpAndSettle();
+
+    expect(repo.deleteDesignVideoCalls, 1);
+    expect(find.text('Showcase Video (0/1)'), findsOneWidget);
   });
 }

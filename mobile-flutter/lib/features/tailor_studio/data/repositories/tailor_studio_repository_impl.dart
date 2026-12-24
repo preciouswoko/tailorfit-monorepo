@@ -123,6 +123,33 @@ class TailorStudioRepositoryImpl implements TailorStudioRepository {
       _remote.deleteDesignPhoto(designId: designId, photoId: photoId);
 
   @override
+  Future<void> uploadDesignVideo({
+    required String designId,
+    required PickedUploadFile file,
+  }) async {
+    final ticket = await _remote.requestDesignVideoUpload(
+      designId: designId,
+      contentType: file.contentType,
+    );
+    try {
+      await _remote.uploadPresignedBytes(
+        uploadUrl: ticket.uploadUrl,
+        bytes: file.bytes,
+        contentType: file.contentType,
+      );
+    } catch (_) {
+      try {
+        await _remote.deleteDesignVideo(designId);
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteDesignVideo(String designId) =>
+      _remote.deleteDesignVideo(designId);
+
+  @override
   Future<TailorDesign> publishDesign(String designId) =>
       _remote.publishDesign(designId);
 

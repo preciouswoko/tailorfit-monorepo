@@ -25,6 +25,7 @@ abstract final class CatalogueModels {
       completedOrders: (json['completedOrders'] as num?)?.toInt() ?? 0,
       averageRating: (json['averageRating'] as num?)?.toDouble(),
       ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      hasVideo: json['hasVideo'] == true,
     );
   }
 
@@ -62,8 +63,11 @@ abstract final class CatalogueModels {
       completedOrders: (json['completedOrders'] as num?)?.toInt() ?? 0,
       averageRating: (json['averageRating'] as num?)?.toDouble(),
       ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      hasVideo: json['hasVideo'] == true ||
+          ((json['videoUrl'] as String?)?.trim().isNotEmpty ?? false),
       description: json['description'] as String?,
       photos: photos,
+      videoUrl: json['videoUrl'] as String?,
     );
   }
 

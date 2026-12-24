@@ -14,6 +14,7 @@ import '../../../reviews/presentation/widgets/design_reviews_section.dart';
 import '../../../wishlist/presentation/widgets/wishlist_heart_button.dart';
 import '../state/catalogue_providers.dart';
 import '../../domain/entities/catalogue_entities.dart';
+import 'design_video_player_page.dart';
 
 class ProductDetailPage extends ConsumerStatefulWidget {
   final String designId;
@@ -55,6 +56,32 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
           design: design,
           designIdeaId: widget.designIdeaId,
           initialIndex: initialIndex,
+          onWatchVideo: design.hasPlayableVideo
+              ? () {
+                  Navigator.of(context).pop();
+                  _openDesignVideo(design);
+                }
+              : null,
+          onOrderNow: () {
+            Navigator.of(context).pop();
+            _openOrderCheckout(design);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openDesignVideo(DesignDetail design) {
+    final url = design.videoUrl;
+    if (url == null || url.trim().isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => DesignVideoPlayerPage(
+          title: design.title,
+          videoUrl: url,
+          design: design,
+          designIdeaId: widget.designIdeaId,
           onOrderNow: () {
             Navigator.of(context).pop();
             _openOrderCheckout(design);
@@ -110,6 +137,44 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                               ),
                             ),
                           ),
+                          if (design.hasPlayableVideo)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: GestureDetector(
+                                key: const Key('design_watch_video_pill'),
+                                onTap: () => _openDesignVideo(design),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.oxblood,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.play_circle_fill_rounded,
+                                        size: 18,
+                                        color: AppColors.champagne,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Watch video',
+                                        style: AppTextStyles.label(
+                                          fontSize: 12,
+                                          color: AppColors.ivory,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           Positioned(
                             bottom: 12,
                             right: 12,
@@ -259,6 +324,39 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                                 ),
                             ],
                           ),
+                          if (design.hasPlayableVideo) ...[
+                            const SizedBox(height: 16),
+                            Card(
+                              key: const Key('design_watch_video_card'),
+                              child: ListTile(
+                                leading: const CircleAvatar(
+                                  backgroundColor: AppColors.oxblood,
+                                  child: Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: AppColors.champagne,
+                                  ),
+                                ),
+                                title: Text(
+                                  'Watch showcase video',
+                                  style: AppTextStyles.body(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'See this design in motion to help you decide.',
+                                  style: AppTextStyles.body(
+                                    fontSize: 12,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.play_circle_outline_rounded,
+                                  color: AppColors.oxblood,
+                                ),
+                                onTap: () => _openDesignVideo(design),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 20),
                           Card(
                             child: ListTile(
@@ -368,12 +466,14 @@ class _FullScreenDesignPhotoViewer extends StatefulWidget {
   final DesignDetail design;
   final String? designIdeaId;
   final int initialIndex;
+  final VoidCallback? onWatchVideo;
   final VoidCallback onOrderNow;
 
   const _FullScreenDesignPhotoViewer({
     required this.design,
     this.designIdeaId,
     required this.initialIndex,
+    this.onWatchVideo,
     required this.onOrderNow,
   });
 
@@ -416,6 +516,15 @@ class _FullScreenDesignPhotoViewerState
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (widget.onWatchVideo != null)
+            IconButton(
+              tooltip: 'Watch video',
+              icon: const Icon(
+                Icons.play_circle_fill_rounded,
+                color: AppColors.champagne,
+              ),
+              onPressed: widget.onWatchVideo,
+            ),
           WishlistHeartButton(designId: widget.design.designId),
         ],
       ),

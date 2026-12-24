@@ -7,6 +7,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../browse/presentation/pages/design_video_player_page.dart';
 import '../../domain/entities/tailor_studio_entities.dart';
 import '../state/tailor_studio_providers.dart';
 
@@ -351,6 +352,133 @@ class _TailorDesignFormPageState extends ConsumerState<TailorDesignFormPage> {
     }
   }
 
+  Future<void> _uploadVideo() async {
+    final design = _design;
+    if (design == null) return;
+
+    final fromCamera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('Record a short video'),
+              onTap: () => Navigator.of(ctx).pop(true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('Choose video from gallery'),
+              onTap: () => Navigator.of(ctx).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (fromCamera == null || !mounted) return;
+
+    try {
+      final picked = await ref
+          .read(studioFilePickerServiceProvider)
+          .pickVideo(fromCamera: fromCamera);
+      if (picked == null || !mounted) return;
+
+      setState(() {
+        _busy = true;
+        _busyMessage = 'Uploading showcase video…';
+        _bannerError = null;
+      });
+      final repo = ref.read(tailorStudioRepositoryProvider);
+      await repo.uploadDesignVideo(designId: design.designId, file: picked);
+      final updated = await repo.getMyDesign(design.designId);
+      if (!mounted) return;
+      setState(() {
+        _design = updated;
+        _mutated = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Showcase video uploaded.')),
+      );
+    } on AppFailure catch (e) {
+      if (!mounted) return;
+      setState(() => _bannerError = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deleteVideo() async {
+    final design = _design;
+    if (design == null || !design.hasVideo) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Remove showcase video?',
+          style: AppTextStyles.heading(fontSize: 20),
+        ),
+        content: const Text(
+          'Your photos and publish status will stay unchanged.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove Video'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _busyMessage = 'Removing video…';
+      _bannerError = null;
+    });
+    try {
+      final repo = ref.read(tailorStudioRepositoryProvider);
+      await repo.deleteDesignVideo(design.designId);
+      final updated = await repo.getMyDesign(design.designId);
+      if (!mounted) return;
+      setState(() {
+        _design = updated;
+        _mutated = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Showcase video removed.')),
+      );
+    } on AppFailure catch (e) {
+      if (!mounted) return;
+      setState(() => _bannerError = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _previewVideo() {
+    final design = _design;
+    if (design == null || !design.hasVideo) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => DesignVideoPlayerPage(
+          title: design.title,
+          videoUrl: design.videoUrl!,
+        ),
+      ),
+    );
+  }
+
   Future<void> _publishOrUnpublish() async {
     final design = _design;
     if (design == null) return;
@@ -691,6 +819,94 @@ class _TailorDesignFormPageState extends ConsumerState<TailorDesignFormPage> {
                               );
                             },
                           ),
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Showcase Video (${design.hasVideo ? '1' : '0'}/1)',
+                                style: AppTextStyles.heading(fontSize: 18),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              key: const Key('upload_design_video_button'),
+                              onPressed: _busy ? null : _uploadVideo,
+                              icon: const Icon(
+                                Icons.videocam_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                design.hasVideo
+                                    ? 'Replace Video'
+                                    : 'Add Video',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Optional short video (MP4, MOV, or WebM, max 50 MB) so customers can see the garment in motion.',
+                          style: AppTextStyles.body(
+                            color: AppColors.muted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        if (design.hasVideo) ...[
+                          const SizedBox(height: 10),
+                          Card(
+                            key: const Key('design_video_attached_card'),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  const CircleAvatar(
+                                    backgroundColor: AppColors.oxblood,
+                                    child: Icon(
+                                      Icons.play_arrow_rounded,
+                                      color: AppColors.champagne,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Showcase video ready',
+                                          style: AppTextStyles.body(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Customers can watch this on the design page.',
+                                          style: AppTextStyles.body(
+                                            fontSize: 12,
+                                            color: AppColors.muted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton(
+                                    key: const Key('preview_design_video_btn'),
+                                    onPressed: _previewVideo,
+                                    child: const Text('Watch'),
+                                  ),
+                                  IconButton(
+                                    key: const Key('delete_design_video_btn'),
+                                    tooltip: 'Remove video',
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: AppColors.error,
+                                    ),
+                                    onPressed: _busy ? null : _deleteVideo,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         Row(
                           children: [
