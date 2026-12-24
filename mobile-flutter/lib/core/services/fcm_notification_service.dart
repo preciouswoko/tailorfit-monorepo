@@ -19,12 +19,13 @@ class FcmNotificationService {
   Future<String?> initForRole({
     required String role,
     required String platform,
+    bool soundEnabled = true,
   }) async {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
-    await _messaging.setForegroundNotificationPresentationOptions(
+    await setForegroundPresentation(
       alert: true,
       badge: true,
-      sound: true,
+      sound: soundEnabled,
     );
     await _messaging.subscribeToTopic('tailorfit_all');
     await _messaging.subscribeToTopic('tailorfit_${role.toLowerCase()}');
@@ -34,6 +35,18 @@ class FcmNotificationService {
       await registerToken(token: token, platform: platform);
     }
     return token;
+  }
+
+  Future<void> setForegroundPresentation({
+    required bool alert,
+    required bool badge,
+    required bool sound,
+  }) async {
+    await _messaging.setForegroundNotificationPresentationOptions(
+      alert: alert,
+      badge: badge,
+      sound: sound,
+    );
   }
 
   Future<void> registerToken({

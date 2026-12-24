@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/security/app_lock_controller.dart';
+import '../../core/services/notification_preferences_provider.dart';
 import '../../features/account/presentation/state/account_provider.dart';
 import '../../features/account/presentation/widgets/profile_avatar.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
@@ -30,6 +31,7 @@ class ProfileSecuritySection extends ConsumerWidget {
     final lockState = ref.watch(appLockControllerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDarkMode = themeMode == ThemeMode.dark;
+    final notifPrefs = ref.watch(notificationPreferencesProvider);
 
     return statusAsync.when(
       loading: () => const RingTLoadingView(message: 'Loading profile...'),
@@ -237,6 +239,63 @@ class ProfileSecuritySection extends ConsumerWidget {
                       subtitle: Text(lockState.profileSubtitle),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => AppLockSettingsSheet.show(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Notifications',
+                style: AppTextStyles.heading(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      key: const Key('profile_notifications_switch'),
+                      value: notifPrefs.notificationsEnabled,
+                      secondary: Icon(
+                        notifPrefs.notificationsEnabled
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        color: AppColors.oxblood,
+                      ),
+                      title: const Text('Push Notifications'),
+                      subtitle: Text(
+                        notifPrefs.notificationsEnabled
+                            ? 'Receive order, ride, and account alerts'
+                            : 'Paused — alerts still stay in your bell inbox',
+                      ),
+                      onChanged: (enabled) => ref
+                          .read(notificationPreferencesProvider.notifier)
+                          .setNotificationsEnabled(enabled),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      key: const Key('profile_notification_sound_switch'),
+                      value: notifPrefs.shouldPlaySound,
+                      secondary: Icon(
+                        notifPrefs.shouldPlaySound
+                            ? Icons.volume_up_outlined
+                            : Icons.volume_off_outlined,
+                        color: notifPrefs.notificationsEnabled
+                            ? AppColors.oxblood
+                            : AppColors.muted,
+                      ),
+                      title: const Text('Notification Sound'),
+                      subtitle: Text(
+                        !notifPrefs.notificationsEnabled
+                            ? 'Turn on notifications above to enable sound'
+                            : notifPrefs.soundEnabled
+                                ? 'Play a chime when new notifications arrive'
+                                : 'Silent — notifications arrive without sound',
+                      ),
+                      onChanged: notifPrefs.notificationsEnabled
+                          ? (enabled) => ref
+                              .read(notificationPreferencesProvider.notifier)
+                              .setSoundEnabled(enabled)
+                          : null,
                     ),
                   ],
                 ),

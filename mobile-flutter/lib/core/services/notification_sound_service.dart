@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'notification_preferences_provider.dart';
+
 /// Plays the device's default notification chime for foreground/in-app alerts
 /// (SignalR live notifications and foreground FCM messages). Background/locked
 /// push sounds are handled directly by the OS via the `tailorfit_alerts`
@@ -16,17 +18,22 @@ class NativeNotificationSoundService implements NotificationSoundService {
   static const Duration defaultDebounce = Duration(seconds: 2);
 
   final Future<void> Function() _invokePlay;
+  final bool Function() _isAllowed;
   final DateTime Function() _nowUtc;
   final Duration _debounce;
   DateTime? _lastPlayedAtUtc;
 
   NativeNotificationSoundService({
     Future<void> Function()? invokePlay,
+    bool Function()? isAllowed,
     DateTime Function()? nowUtc,
     Duration debounce = defaultDebounce,
   })  : _invokePlay = invokePlay ?? _defaultInvokePlay,
+        _isAllowed = isAllowed ?? _alwaysAllowed,
         _nowUtc = nowUtc ?? (() => DateTime.now().toUtc()),
         _debounce = debounce;
+
+  static bool _alwaysAllowed() => true;
 
   static Future<void> _defaultInvokePlay() async {
     if (kIsWeb) return;
@@ -40,6 +47,7 @@ class NativeNotificationSoundService implements NotificationSoundService {
 
   @override
   Future<void> play() async {
+    if (!_isAllowed()) return;
     final now = _nowUtc();
     final last = _lastPlayedAtUtc;
     if (last != null && now.difference(last) < _debounce) {
@@ -55,5 +63,7 @@ class NativeNotificationSoundService implements NotificationSoundService {
 }
 
 final notificationSoundServiceProvider = Provider<NotificationSoundService>(
-  (ref) => NativeNotificationSoundService(),
+  (ref) => NativeNotificationSoundService(
+    isAllowed: () => ref.read(notificationPreferencesProvider).shouldPlaySound,
+  ),
 );

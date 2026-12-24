@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/api_client.dart';
 import '../core/services/fcm_notification_service.dart';
+import '../core/services/notification_preferences_provider.dart';
 import '../core/services/notification_sound_service.dart';
 import '../features/account/presentation/state/account_provider.dart';
 import '../features/auth/domain/entities/user_role.dart';
@@ -71,8 +72,18 @@ final authSessionCleanupBinderProvider = Provider<void>((ref) {
 final fcmNotificationBinderProvider = Provider<FcmNotificationBinder>((ref) {
   final binder = FcmNotificationBinder(ref);
   ref.onDispose(binder.dispose);
-  ref.listen<AuthState>(authControllerProvider, (_, next) => binder.sync(next));
-  binder.sync(ref.read(authControllerProvider));
+  ref.listen<AuthState>(
+    authControllerProvider,
+    (_, next) => binder.sync(next, ref.read(notificationPreferencesProvider)),
+  );
+  ref.listen<NotificationPreferences>(
+    notificationPreferencesProvider,
+    (_, prefs) => binder.sync(ref.read(authControllerProvider), prefs),
+  );
+  binder.sync(
+    ref.read(authControllerProvider),
+    ref.read(notificationPreferencesProvider),
+  );
   return binder;
 });
 
@@ -80,20 +91,33 @@ class FcmNotificationBinder {
   final Ref _ref;
   String? _registeredUserId;
   UserRole? _registeredRole;
+  bool? _registeredSoundEnabled;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<Object?>? _foregroundMessageSub;
 
   FcmNotificationBinder(this._ref);
 
-  void sync(AuthState auth) {
+  void sync(AuthState auth, NotificationPreferences prefs) {
     final session = auth.session;
-    if (auth.status == AuthStatus.authenticated && session != null) {
+    if (auth.status == AuthStatus.authenticated &&
+        session != null &&
+        prefs.notificationsEnabled) {
       if (_registeredUserId != session.userId ||
           _registeredRole != session.role) {
         final previousRole = _registeredRole;
         _registeredUserId = session.userId;
         _registeredRole = session.role;
-        unawaited(_registerForSession(session.role, previousRole));
+        _registeredSoundEnabled = prefs.soundEnabled;
+        unawaited(
+          _registerForSession(
+            session.role,
+            previousRole,
+            soundEnabled: prefs.soundEnabled,
+          ),
+        );
+      } else if (_registeredSoundEnabled != prefs.soundEnabled) {
+        _registeredSoundEnabled = prefs.soundEnabled;
+        unawaited(_updateForegroundSound(prefs.soundEnabled));
       }
       return;
     }
@@ -102,21 +126,27 @@ class FcmNotificationBinder {
       final previousRole = _registeredRole;
       _registeredUserId = null;
       _registeredRole = null;
+      _registeredSoundEnabled = null;
       unawaited(_cleanup(previousRole));
     }
   }
 
   Future<void> _registerForSession(
     UserRole role,
-    UserRole? previousRole,
-  ) async {
+    UserRole? previousRole, {
+    required bool soundEnabled,
+  }) async {
     try {
       final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
       if (previousRole != null && previousRole != role) {
         await service.unsubscribeRole(role: previousRole.apiValue);
       }
       final platform = _currentPlatform();
-      await service.initForRole(role: role.apiValue, platform: platform);
+      await service.initForRole(
+        role: role.apiValue,
+        platform: platform,
+        soundEnabled: soundEnabled,
+      );
       await _tokenRefreshSub?.cancel();
       _tokenRefreshSub = service.onTokenRefresh.listen((token) {
         final current = _ref.read(authControllerProvider);
@@ -143,6 +173,17 @@ class FcmNotificationBinder {
     }
   }
 
+  Future<void> _updateForegroundSound(bool soundEnabled) async {
+    try {
+      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
+      await service.setForegroundPresentation(
+        alert: true,
+        badge: true,
+        sound: soundEnabled,
+      );
+    } catch (_) {}
+  }
+
   Future<void> _cleanup(UserRole? previousRole) async {
     await _tokenRefreshSub?.cancel();
     _tokenRefreshSub = null;
@@ -151,6 +192,11 @@ class FcmNotificationBinder {
     if (previousRole == null) return;
     try {
       final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
+      await service.setForegroundPresentation(
+        alert: false,
+        badge: false,
+        sound: false,
+      );
       await service.unsubscribeRole(role: previousRole.apiValue);
     } catch (_) {
       // Firebase is optional in local/widget-test environments.
