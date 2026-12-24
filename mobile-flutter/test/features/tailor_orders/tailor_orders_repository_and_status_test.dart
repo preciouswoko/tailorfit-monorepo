@@ -994,6 +994,22 @@ class _PagedOrdersRepo implements TailorOrdersRepository {
   _PagedOrdersRepo(this._onList);
 
   @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) =>
+      throw UnimplementedError();
+
+  @override
   Future<OrderPage> listMyOrders({
     OrderGroup? group,
     int page = 1,
@@ -1046,6 +1062,22 @@ class _TrackingTestRepo implements TailorOrdersRepository {
     required this.timeline,
     required this.onGetTracking,
   });
+
+  @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) =>
+      throw UnimplementedError();
 
   @override
   Future<OrderDetail> getOrderDetail(String orderId) async => detail;

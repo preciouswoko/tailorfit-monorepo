@@ -32,7 +32,9 @@ List<RiderTripStep> buildRiderTripSteps(RiderTrip trip) {
   }
 
   final int currentIndex;
-  if (trip.pickedUpAtUtc != null ||
+  if (trip.nextHandover == HandoverStage.transfer) {
+    currentIndex = 1; // Collecting the goods from the rider who has them
+  } else if (trip.pickedUpAtUtc != null ||
       trip.nextHandover == HandoverStage.dropoff) {
     currentIndex = 2; // In transit (heading to drop-off)
   } else if (trip.nextHandover == HandoverStage.pickup) {
@@ -59,6 +61,9 @@ List<String> handoverChecklistItems({
   required TripKind kind,
   required HandoverStage stage,
 }) {
+  if (stage == HandoverStage.transfer) {
+    return const ['You have everything the other rider had', 'No visible damage'];
+  }
   if (stage == HandoverStage.dropoff) {
     return const ['Handed to the right person'];
   }
@@ -82,10 +87,11 @@ String handoverPartyRoleName({
   required HandoverStage stage,
   HandoverParty? stopParty,
 }) {
-  if (stopParty != null) {
-    return stopParty == HandoverParty.customer ? 'customer' : 'tailor';
+  if (stopParty != null && stopParty != HandoverParty.rider) {
+    return stopParty.label.toLowerCase();
   }
   return switch ((kind, stage)) {
+    (_, HandoverStage.transfer) => 'other rider',
     (TripKind.materialPickup, HandoverStage.pickup) => 'customer',
     (TripKind.materialPickup, HandoverStage.dropoff) => 'tailor',
     (TripKind.returnTrip, HandoverStage.pickup) => 'customer',
@@ -104,6 +110,9 @@ String? handoverStageExplanation({
   required HandoverStage stage,
   bool returningToTailor = false,
 }) {
+  if (stage == HandoverStage.transfer) {
+    return 'Once you confirm, you are responsible for the goods, not the other rider.';
+  }
   if (stage != HandoverStage.dropoff) return null;
   if (returningToTailor) {
     return 'This confirms the item is back safely at the tailor workshop.';

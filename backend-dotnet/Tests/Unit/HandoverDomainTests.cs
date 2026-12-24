@@ -1,3 +1,4 @@
+using TailorFit.BuildingBlocks.Domain;
 using TailorFit.Modules.Dispatch.Domain;
 using Xunit;
 
@@ -178,5 +179,77 @@ public class HandoverDomainTests
         // The tailor can immediately confirm the return drop-off with the fresh code without waiting out the customer lockout.
         Assert.Equal(HandoverResult.Verified,
             leg.RecordHandover(HandoverStage.Dropoff, "USR-1", leg.DropoffCode, dropoffPhoto, null, null, Now).Result);
+    }
+
+    private static DeliveryLeg CollectedLeg()
+    {
+        var leg = AssignedLeg();
+        Assert.Equal(HandoverResult.Verified, leg.RecordHandover(HandoverStage.Pickup, "USR-1", leg.PickupCode, null, null, null, Now).Result);
+        return leg;
+    }
+
+    [Fact]
+    public void Goods_stay_with_the_first_rider_until_the_next_one_enters_their_code()
+    {
+        var leg = CollectedLeg();
+        Assert.Equal("USR-1", leg.Reassign("RDR-2", "USR-2", Now));
+
+        Assert.Equal(("USR-1", (HandoverStage?)HandoverStage.Transfer), (leg.GoodsWithRiderUserId, leg.NextHandover));
+        Assert.Equal(HandoverResult.OutOfOrder, leg.RecordHandover(HandoverStage.Dropoff, "USR-2", leg.DropoffCode, null, null, null, Now).Result);
+        Assert.Equal(HandoverResult.WrongCode,
+            leg.RecordHandover(HandoverStage.Transfer, "USR-2", Other(leg.TransferCode!), null, null, null, Now).Result);
+        Assert.Equal(HandoverResult.Verified, leg.RecordHandover(HandoverStage.Transfer, "USR-2", leg.TransferCode, null, null, null, Now).Result);
+
+        var passed = leg.Handovers.Single(h => h.Stage == HandoverStage.Transfer);
+        Assert.Equal(("USR-1", "USR-2"), (passed.FromRiderUserId, passed.RiderUserId));
+        Assert.Null(leg.GoodsWithRiderUserId);
+        Assert.Null(leg.TransferCode);
+        Assert.Equal((HandoverStage?)HandoverStage.Dropoff, leg.NextHandover);
+    }
+
+    [Fact]
+    public void A_second_change_of_rider_still_takes_the_goods_from_whoever_has_them()
+    {
+        var leg = CollectedLeg();
+        leg.Reassign("RDR-2", "USR-2", Now);
+        leg.Reassign("RDR-3", "USR-3", Now);
+        Assert.Equal("USR-1", leg.GoodsWithRiderUserId);
+
+        // Giving the trip back to the rider who has the goods needs no code.
+        leg.Reassign("RDR-1", "USR-1", Now);
+        Assert.Null(leg.GoodsWithRiderUserId);
+        Assert.Equal((HandoverStage?)HandoverStage.Dropoff, leg.NextHandover);
+    }
+
+    [Fact]
+    public void An_admin_can_say_the_goods_were_already_passed_and_it_is_still_recorded()
+    {
+        var leg = CollectedLeg();
+        Assert.Throws<ArgumentException>(() => leg.Reassign(null, null, Now, goodsAlreadyPassed: true));
+        leg.Reassign("RDR-2", "USR-2", Now, goodsAlreadyPassed: true);
+        Assert.Equal((HandoverStage?)HandoverStage.Dropoff, leg.NextHandover);
+        Assert.Equal("USR-1", leg.Handovers.Single(h => h.Stage == HandoverStage.Transfer).FromRiderUserId);
+    }
+
+    [Fact]
+    public void A_change_of_rider_before_the_pickup_needs_no_transfer()
+    {
+        var leg = AssignedLeg();
+        leg.Reassign("RDR-2", "USR-2", Now);
+        Assert.Equal((HandoverStage?)HandoverStage.Pickup, leg.NextHandover);
+        Assert.Null(leg.TransferCode);
+    }
+
+    [Fact]
+    public void A_rider_who_takes_too_long_is_reported_once()
+    {
+        var leg = AssignedLeg();
+        Assert.False(leg.RaiseStalled(Now + DeliveryLeg.CollectWithin - TimeSpan.FromMinutes(1)));
+        Assert.True(leg.RaiseStalled(Now + DeliveryLeg.CollectWithin));
+        Assert.False(leg.RaiseStalled(Now + DeliveryLeg.CollectWithin));
+
+        var carrying = CollectedLeg();
+        Assert.False(carrying.RaiseStalled(Now + DeliveryLeg.CollectWithin));
+        Assert.True(carrying.RaiseStalled(Now + DeliveryLeg.DeliverWithin));
     }
 }

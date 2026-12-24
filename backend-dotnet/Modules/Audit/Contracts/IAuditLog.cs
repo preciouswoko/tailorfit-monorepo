@@ -81,6 +81,8 @@ public static class AuditActions
     public const string FabricInvoicePaymentRecorded = "fabric_invoice.payment_recorded";
     public const string FabricInvoiceWaived = "fabric_invoice.waived";
     public const string OrderMovedByAdmin = "order.moved_by_admin";
+    public const string FabricReturnPayoutsPaused = "order.fabric_return_payouts_paused";
+    public const string FabricReturnClosed = "order.fabric_return_closed";
     public const string SupportTicketResolved = "support.ticket_resolved";
     public const string SupportTicketReopened = "support.ticket_reopened";
     public const string MeasurementReminderSettingsChanged = "measurement.reminder_settings_changed";
@@ -88,6 +90,7 @@ public static class AuditActions
     public const string PremiumSubscriptionSynced = "premium.subscription_synced";
     public const string ScanQuotaGranted = "scans.quota_granted";
     public const string TailorDebtWaived = "payments.tailor_debt_waived";
+    public const string TailorDebtPaymentRecorded = "payments.tailor_debt_payment_recorded";
     public const string OnboardingSlideSaved = "content.onboarding_saved";
     public const string OnboardingSlideDeleted = "content.onboarding_deleted";
     public const string PopupCampaignSaved = "content.popup_saved";
@@ -141,12 +144,15 @@ public static class AuditActions
         FabricInvoicePaymentRecorded,
         FabricInvoiceWaived,
         OrderMovedByAdmin,
+        FabricReturnPayoutsPaused,
+        FabricReturnClosed,
         SupportTicketResolved,
         SupportTicketReopened,
         PremiumSettingsChanged,
         PremiumSubscriptionSynced,
         ScanQuotaGranted,
         TailorDebtWaived,
+        TailorDebtPaymentRecorded,
         OnboardingSlideSaved,
         OnboardingSlideDeleted,
         PopupCampaignSaved,

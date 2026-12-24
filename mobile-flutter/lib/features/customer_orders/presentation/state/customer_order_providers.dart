@@ -179,7 +179,9 @@ class CustomerOrderDetailController
     final status = state.detail?.status;
     if (status == OrderStatus.completed) return true;
     if (status == OrderStatus.cancelled) {
-      return state.detail?.exceptions?.cancelledForLateTailor != true;
+      final exceptions = state.detail?.exceptions;
+      return exceptions?.cancelledForLateTailor != true &&
+          exceptions?.fabricReturn == null;
     }
     return false;
   }

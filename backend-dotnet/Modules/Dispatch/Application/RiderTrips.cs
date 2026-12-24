@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Domain;
+using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Riders.Contracts;
@@ -109,6 +110,28 @@ public sealed class DeclineTripOffer(IDeliveryLegRepository legs, LegDispatcher 
 
         await dispatcher.TryOfferAsync(leg, now, ct: ct);
         return new TripOfferAnswerResponse(offerId, "Declined", null);
+    }
+}
+
+/// <summary>
+/// Goods the signed-in rider still has after their trip was given to another rider, with the code they read out when they
+/// pass them on and who to meet.
+/// </summary>
+public sealed class ListGoodsToPassOn(IDeliveryLegRepository legs, IUserDirectory users)
+{
+    public async Task<IReadOnlyList<GoodsToPassOnResponse>> HandleAsync(string riderUserId, CancellationToken ct = default)
+    {
+        var held = await legs.ListGoodsHeldByAsync(riderUserId, ct);
+        var next = held.Select(l => l.RiderUserId).OfType<string>().Distinct().ToList();
+        var contacts = next.Count == 0
+            ? new Dictionary<string, UserContact>()
+            : (await users.GetContactsAsync(next, ct)).ToDictionary(c => c.UserId, StringComparer.Ordinal);
+        return held.Select(l =>
+        {
+            var rider = l.RiderUserId is { } id ? contacts.GetValueOrDefault(id) : null;
+            return new GoodsToPassOnResponse(l.Id, l.OrderId, l.Kind.ToString(), l.TransferCode ?? string.Empty,
+                rider?.FullName.Trim().Split(' ')[0], rider?.PhoneNumber);
+        }).ToList();
     }
 }
 

@@ -62,7 +62,7 @@ public sealed class GetFabricCustody(IOrderWorkflow orders, IFabricCustody custo
         var issued = await invoices.ListForOrderAsync(orderId, ct);
         return new FabricCustodyResponse(
             order.OrderId, order.Status, order.TailorUserId,
-            trips.Select(t => new FabricCustodyTripResponse(t.TripId, t.Kind, t.Status, t.RiderUserId, t.PickedUpAtUtc, t.DroppedOffAtUtc)).ToList(),
+            trips.Select(t => new FabricCustodyTripResponse(t.TripId, t.Kind, t.Status, t.RiderUserId, t.PickedUpAtUtc, t.DroppedOffAtUtc, t.HolderUserIds)).ToList(),
             issued.Select(FabricInvoiceMapper.ToResponse).ToList());
     }
 }
@@ -101,7 +101,7 @@ public sealed class IssueFabricInvoice(
             return Error.Conflict($"Raise a dispute on the order first; it is {order.Status}.");
 
         var trips = await custody.ListForOrderAsync(orderId, ct);
-        var (userId, tripId, refusal) = role == PayeeRole.Tailor ? Tailor(order, trips, request.TripId) : Rider(trips, request.TripId);
+        var (userId, tripId, refusal) = role == PayeeRole.Tailor ? Tailor(order, trips, request.TripId) : Rider(trips, request.TripId, request.RiderUserId);
         if (refusal is not null) return refusal;
 
         var accepted = await agreements.LatestAcceptanceAsync(userId!, ct);
@@ -141,14 +141,23 @@ public sealed class IssueFabricInvoice(
         return (order.TailorUserId, null, null);
     }
 
-    private static (string? UserId, string? TripId, Error? Refusal) Rider(IReadOnlyList<TripCustody> trips, string? tripId)
+    private static (string? UserId, string? TripId, Error? Refusal) Rider(
+        IReadOnlyList<TripCustody> trips, string? tripId, string? riderUserId)
     {
         if (string.IsNullOrWhiteSpace(tripId)) return (null, null, Error.Validation("tripId is required when invoicing a rider."));
         var trip = trips.FirstOrDefault(t => t.TripId == tripId.Trim());
         if (trip is null) return (null, null, Error.Conflict("That trip isn't on this order."));
         if (trip is not { RiderUserId: { } rider, PickedUpAtUtc: not null })
             return (null, null, Error.Conflict("No rider confirmed collecting the goods on that trip."));
-        return (rider, trip.TripId, null);
+
+        // Goods that changed riders on the way: the admin says which of them is at fault.
+        var holders = trip.HolderUserIds is { Count: > 0 } all ? all : [rider];
+        var atFault = string.IsNullOrWhiteSpace(riderUserId) ? null : riderUserId.Trim();
+        if (atFault is null && holders.Count > 1)
+            return (null, null, Error.Validation("Two or more riders held the goods on that trip. Say which one is at fault (riderUserId)."));
+        if (atFault is not null && !holders.Contains(atFault))
+            return (null, null, Error.Conflict("That rider never held the goods on that trip."));
+        return (atFault ?? holders[0], trip.TripId, null);
     }
 }
 

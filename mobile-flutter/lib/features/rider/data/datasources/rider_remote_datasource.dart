@@ -175,6 +175,19 @@ class RiderRemoteDatasource {
     }
   }
 
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() async {
+    try {
+      final response =
+          await _dio.get<List<dynamic>>(ApiPaths.riderMeGoodsToPassOn);
+      return (response.data ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(RiderModels.goodsToPassOnFromJson)
+          .toList();
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
   Future<TripOfferAnswer> acceptOffer(String offerId) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(

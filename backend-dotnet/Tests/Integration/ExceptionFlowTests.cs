@@ -27,7 +27,7 @@ namespace TailorFit.Api.Tests.Integration;
 /// test works on its own patch of the map.
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class ExceptionFlowTests(TailorFitApiFactory api)
+public partial class ExceptionFlowTests(TailorFitApiFactory api)
 {
     private const long Price = 50_000_00;
     private static readonly long GarmentTax = CheckoutCalculator.IncludedTax(Price, Unit.OrderTransitionTests.VatBps);
@@ -106,7 +106,8 @@ public class ExceptionFlowTests(TailorFitApiFactory api)
         await HandOverAsync(api, rider, customer, orderId, "pickup");
         await HandOverAsync(api, rider, tailor, orderId, "dropoff");
         await MoveAsync(tailor, orderId, "TimelineIssued", Today.AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
 
         // First delivery: nobody home, so the garment goes back to the tailor, who reads out the drop-off code.
         await AcceptAsync(rider);
@@ -138,7 +139,7 @@ public class ExceptionFlowTests(TailorFitApiFactory api)
         await HandOverAsync(api, rider, customer, orderId, "pickup");
         await HandOverAsync(api, rider, tailor, orderId, "dropoff");
         var back = await TimelineAsync(customer, orderId);
-        Assert.Equal(("Sewing", "System", 1), (back.Status, back.Events[^1].Actor, back.Exceptions!.RemakesUsed));
+        Assert.Equal(("Sewing", "Rider", 1), (back.Status, back.Events[^1].Actor, back.Exceptions!.RemakesUsed));
 
         // The return trip is the tailor's cost: TailorFit pays the rider, and the tailor owes it.
         var returnTripId = LastTripId(await TrackingAsync(customer, orderId), "Return");
@@ -146,7 +147,8 @@ public class ExceptionFlowTests(TailorFitApiFactory api)
         Assert.Equal(returnPay.AmountMinor, (await OwedAsync(tailor)).OwedMinor);
         Assert.Contains(await InboxAsync(tailor), n => n.Title == "Rider trip charged to you");
 
-        foreach (var step in new[] { "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        await MoveAsync(tailor, orderId, "FittingQC");
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
         await DeliverWithRiderAsync(rider, customer, tailor, orderId);
         Assert.Equal(2 * returnPay.AmountMinor, (await OwedAsync(tailor)).OwedMinor);
 
@@ -216,6 +218,7 @@ public class ExceptionFlowTests(TailorFitApiFactory api)
         // A rider brings the fabric home, at the tailor's cost.
         await AcceptAsync(rider);
         Assert.Equal("FabricReturn", (await ActiveTripAsync(rider, orderId)).Kind);
+        await TestOrders.AddFabricPhotoAsync(api, tailor, orderId);
         await HandOverAsync(api, rider, tailor, orderId, "pickup");
         var home = await HandOverAsync(api, rider, customer, orderId, "dropoff");
         Assert.Equal("Completed", home.Status);

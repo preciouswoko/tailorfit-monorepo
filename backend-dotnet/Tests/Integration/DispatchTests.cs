@@ -133,7 +133,8 @@ public class DispatchTests(TailorFitApiFactory api)
 
         var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.031, place.Lng + 0.03);
         await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
 
         var offer = Assert.Single(await OffersAsync(garmentRider));
         Assert.Equal(("Delivery", RiderPay), (offer.Kind, offer.RiderPayMinor));
@@ -201,7 +202,8 @@ public class DispatchTests(TailorFitApiFactory api)
         // The garment run is the other way round: the tailor, then the customer's delivery address.
         var (garmentRider, _) = await TestRiders.OnlineAtAsync(api, tailorAt.Lat + 0.001, tailorAt.Lng);
         await MoveAsync(tailor, orderId, "TimelineIssued", completionDate: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
         var garment = (await AnswerAsync(garmentRider, Assert.Single(await OffersAsync(garmentRider)).OfferId, "accept")).Trip!;
         Assert.Equal(["Pickup:Tailor:Checkout Atelier", "Dropoff:Customer:Home"],
             garment.Stops!.Select(s => $"{s.Stage}:{s.Party}:{(s.Party == "Tailor" ? s.Name : s.AddressLine)}"));

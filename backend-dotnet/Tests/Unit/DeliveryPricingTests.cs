@@ -99,6 +99,27 @@ public class DeliveryPricingTests
     }
 
     [Fact]
+    public void A_collection_code_exists_only_while_ready_and_five_misses_replace_it_and_pause_collection()
+    {
+        var order = SelfPickupOrderAt(OrderStatus.FittingQC);
+        Assert.Null(order.CollectionCode);
+        Assert.Null(order.Apply(OrderStatus.ReadyForPickup, OrderActor.Tailor, "tlr", null, Now));
+        var first = order.CollectionCode!;
+        var wrong = first == "1234" ? "4321" : "1234";
+
+        for (var i = 1; i < Order.MaxCollectionAttempts; i++)
+            Assert.Equal(CollectionCodeResult.WrongCode, order.CheckCollectionCode(wrong, Now));
+        Assert.Equal(CollectionCodeResult.CodeReplaced, order.CheckCollectionCode(wrong, Now));
+        var second = order.CollectionCode!;
+        Assert.NotEqual(first, second);
+        Assert.Equal(CollectionCodeResult.Locked, order.CheckCollectionCode(second, Now));
+        Assert.Equal(CollectionCodeResult.Verified, order.CheckCollectionCode(second, Now + Order.CollectionLockout));
+
+        Assert.Null(order.Apply(OrderStatus.Delivered, OrderActor.Tailor, "tlr", null, Now));
+        Assert.Null(order.CollectionCode);
+    }
+
+    [Fact]
     public void A_delivery_snapshot_must_add_up_to_the_delivery_charge()
     {
         var address = new OrderAddress("1 Allen Avenue", "Ikeja", "Lagos", "NG", null, "+2348012345678", null, 6.6, 3.35);

@@ -13,8 +13,8 @@ using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 namespace TailorFit.Api.Migrations
 {
     [DbContext(typeof(TailorFitDbContext))]
-    [Migration("20261224223841_AddOrderHems")]
-    partial class AddOrderHems
+    [Migration("20261224213515_AddCollectionCode")]
+    partial class AddCollectionCode
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1403,10 +1403,6 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Gender")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
                     b.Property<string>("JobTitle")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -1534,10 +1530,6 @@ namespace TailorFit.Api.Migrations
 
                     b.Property<int>("CurrentVersionNumber")
                         .HasColumnType("integer");
-
-                    b.Property<string>("Gender")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1730,10 +1722,6 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<string>("TargetGender")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("TargetName")
                         .HasMaxLength(60)
@@ -2466,6 +2454,17 @@ namespace TailorFit.Api.Migrations
                     b.Property<bool>("CancelledForLateTailor")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CollectionCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("CollectionCodeFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CollectionLockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");
 
@@ -2493,10 +2492,6 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("DesignId")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
-
-                    b.Property<string[]>("DesignPhotoObjectKeys")
-                        .IsRequired()
-                        .HasColumnType("text[]");
 
                     b.Property<string>("DesignSpec")
                         .HasColumnType("jsonb");
@@ -2561,14 +2556,6 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
-
-                    b.Property<string>("TopHem")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("TrouserHem")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");

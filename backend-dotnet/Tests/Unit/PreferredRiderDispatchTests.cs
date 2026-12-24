@@ -262,6 +262,9 @@ public class PreferredRiderDispatchTests
         public Task<IReadOnlyList<DeliveryLeg>> ListActiveForRiderAsync(string riderUserId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DeliveryLeg>>([]);
         public Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DeliveryLeg>>([]);
         public Task<IReadOnlyList<string>> ListOpenOrderIdsAsync(int limit, int skip = 0, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyList<DeliveryLeg>> ListGoodsHeldByAsync(string riderUserId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DeliveryLeg>>([]);
+        public Task<IReadOnlyList<string>> ListStalledAsync(DateTimeOffset assignedBefore, DateTimeOffset collectedBefore, int limit, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
         public void Add(DeliveryLeg leg) { }
         public Task<bool> TrySaveChangesAsync(CancellationToken ct = default) => Task.FromResult(true);
     }
@@ -287,6 +290,8 @@ public class PreferredRiderDispatchTests
     private sealed class StubOrderWorkflow(IReadOnlyDictionary<string, int> completedCounts) : IOrderWorkflow
     {
         public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+        public Task<Result<OrderTimelineResponse>> ApplyRiderHandoverAsync(string orderId, string toStatus, string riderUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<OrderPaymentInfo?> FindForPaymentAsync(string orderId, CancellationToken ct = default) => Task.FromResult<OrderPaymentInfo?>(null);
         public Task<IReadOnlyList<OrderPaymentInfo>> FindManyForPaymentAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>

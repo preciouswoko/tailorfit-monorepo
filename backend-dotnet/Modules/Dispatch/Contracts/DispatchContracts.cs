@@ -19,8 +19,9 @@ public record RiderTripOfferResponse(
 
 /// <summary>
 /// A trip the rider took. <paramref name="RiderPayMinor"/> was fixed when they accepted. <paramref name="NextHandover"/>
-/// is Pickup or Dropoff while the trip is active (null otherwise); each handover needs the other person's 4-digit code,
-/// unless it is the customer's and they turned their PIN off. A photo of the goods is optional. <paramref name="NextHandoverNeedsPin"/>
+/// is Pickup or Dropoff while the trip is active (null otherwise), or Transfer when another rider still has the goods and
+/// must pass them on first; each handover needs the other person's 4-digit code, unless it is the customer's and they
+/// turned their PIN off. A photo of the goods is optional. <paramref name="NextHandoverNeedsPin"/>
 /// says which (given by the single-trip and handover endpoints). <paramref name="HandoverLockedUntilUtc"/> is set after
 /// too many wrong codes. <paramref name="Stops"/> are the pickup and drop-off, in that order, given only while the trip
 /// is active (Assigned) and only by the single-trip, accept and handover endpoints; null otherwise.
@@ -47,7 +48,7 @@ public record RiderTripResponse(
 
 /// <summary>
 /// One stop on an active trip, for the rider to find and call the person there. <paramref name="Stage"/> is Pickup or
-/// Dropoff; <paramref name="Party"/> is Customer or Tailor. A customer stop is the address the customer gave for this
+/// Dropoff, or Transfer for meeting the rider who still has the goods; <paramref name="Party"/> is Customer, Tailor or Rider. A customer stop is the address the customer gave for this
 /// order (with its phone number and directions), named after the customer; a tailor stop is their workshop, under their
 /// business name, with the tailor's account phone number (null when they gave none). Latitude and longitude are the
 /// trip's own pin for the stop, the same point the distance and arrival times use.
@@ -86,8 +87,17 @@ public record HandoverPhotoUploadResponse(string PhotoKey, string UploadUrl);
 /// </summary>
 public record ConfirmHandoverRequest(string? Code, string? PhotoKey, double? Latitude = null, double? Longitude = null);
 
-/// <summary>A recorded handover. PhotoUrl is a short-lived link, given only to people allowed to see that photo.</summary>
-public record HandoverResponse(string Stage, DateTimeOffset RecordedAtUtc, string? PhotoUrl);
+/// <summary>A recorded handover. PhotoUrl is a short-lived link, given only to people allowed to see that photo.
+/// Stage is Pickup, Dropoff or Transfer (one rider passed the goods to another). The rider ids are given to admins only.</summary>
+public record HandoverResponse(
+    string Stage, DateTimeOffset RecordedAtUtc, string? PhotoUrl, string? RiderUserId = null, string? FromRiderUserId = null);
+
+/// <summary>
+/// Goods the signed-in rider still has after our team gave the trip to someone else. They read <paramref name="Code"/> out
+/// when they pass the goods on. The other rider's first name and phone are null until one has taken the trip.
+/// </summary>
+public record GoodsToPassOnResponse(
+    string TripId, string OrderId, string Kind, string Code, string? NextRiderName, string? NextRiderPhone);
 
 /// <summary>Where the rider was at their last ping. IsStale is true when that is more than 20 seconds old.</summary>
 public record RiderLocationResponse(double Latitude, double Longitude, DateTimeOffset RecordedAtUtc, int AgeSeconds, bool IsStale);
@@ -170,13 +180,18 @@ public record AdminTripResponse(
     IReadOnlyList<TripOfferSummary> Offers,
     DateTimeOffset? PickedUpAtUtc = null,
     DateTimeOffset? HandoverLockedUntilUtc = null,
-    IReadOnlyList<HandoverResponse>? Handovers = null);
+    IReadOnlyList<HandoverResponse>? Handovers = null,
+    string? GoodsWithRiderUserId = null);
 
 public record TripOfferSummary(
     string OfferId, string RiderId, string Status, DateTimeOffset OfferedAtUtc, DateTimeOffset ExpiresAtUtc, DateTimeOffset? RespondedAtUtc);
 
-/// <summary>Move a trip to a named rider, or leave <paramref name="RiderId"/> empty to let dispatch find the next one.</summary>
-public record ReassignTripRequest(string? RiderId, string? Reason);
+/// <summary>
+/// Move a trip to a named rider, or leave <paramref name="RiderId"/> empty to let dispatch find the next one. Once the goods
+/// were collected, the new rider takes them with the first rider's code. <paramref name="GoodsAlreadyPassed"/> skips
+/// that when the named rider is known to have them already, for example because the first rider's phone broke.
+/// </summary>
+public record ReassignTripRequest(string? RiderId, string? Reason, bool GoodsAlreadyPassed = false);
 
 /// <summary>
 /// A trip a rider finished: the fabric reached the tailor or the garment reached the customer. RiderPayMinor is what
@@ -207,10 +222,12 @@ public interface ITripCompletedHandler
 /// <summary>
 /// Who held an order's fabric on one trip, from the verified handovers: the rider who confirmed the pickup (with the
 /// PIN) held it until the drop-off was confirmed. <paramref name="RiderUserId"/> is the pickup rider, or the assigned
-/// rider when nobody has collected yet.
+/// rider when nobody has collected yet. <paramref name="HolderUserIds"/> lists every rider who held the goods, in order,
+/// when they passed from one rider to another on the way.
 /// </summary>
 public record TripCustody(
-    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc);
+    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc,
+    IReadOnlyList<string>? HolderUserIds = null);
 
 /// <summary>An order's trips as custody records, for admins deciding who was at fault for damaged fabric.</summary>
 public interface IFabricCustody

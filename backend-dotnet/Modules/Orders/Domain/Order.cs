@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Domain;
+
 namespace TailorFit.Modules.Orders.Domain;
 
 /// <summary>
@@ -24,12 +26,34 @@ public sealed class Order
     /// </summary>
     public static readonly TimeSpan LateGrace = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// How long the tailor may take to set a completion date once the work can start. After that the customer may cancel
+    /// with a full refund, exactly as for a missed date.
+    /// </summary>
+    public static readonly TimeSpan TimelineGrace = TimeSpan.FromDays(3);
+
+    /// <summary>Days the tailor has for a remake, counted from the day the garment is back with them.</summary>
+    public const int RemakeDays = 7;
+
+    /// <summary>How long the tailor has to hand back the customer's fabric after a cancellation.</summary>
+    public static readonly TimeSpan FabricReturnTime = TimeSpan.FromHours(48);
+
+    /// <summary>Photos kept per order; more than any real order needs, so uploads can't pile up.</summary>
+    public const int MaxPhotos = 20;
+
+    /// <summary>Wrong collection codes allowed before the code is replaced and collection pauses.</summary>
+    public const int MaxCollectionAttempts = 5;
+
+    /// <summary>How long collection pauses after <see cref="MaxCollectionAttempts"/> wrong codes.</summary>
+    public static readonly TimeSpan CollectionLockout = TimeSpan.FromMinutes(15);
+
     /// <summary>States in which the tailor is making the garment and owes it by <see cref="CompletionDate"/>.</summary>
     public static bool IsBeingMade(OrderStatus status) =>
         status is OrderStatus.TimelineIssued or OrderStatus.Cutting or OrderStatus.Sewing or OrderStatus.FittingQC;
 
     private readonly List<OrderEvent> _events = [];
     private readonly List<OrderRider> _riders = [];
+    private readonly List<OrderPhoto> _photos = [];
 
     private Order() { }
 
@@ -71,6 +95,34 @@ public sealed class Order
     /// <summary>Remakes asked for so far (T29); at most <see cref="MaxRemakes"/>.</summary>
     public int RemakeCount { get; private set; }
 
+    /// <summary>When the current remake must be ready; null until the garment is back with the tailor.</summary>
+    public DateOnly? RemakeDueDate { get; private set; }
+
+    /// <summary>The date the tailor must meet now: the promised date, or the current remake's.</summary>
+    public DateOnly? DueDate => RemakeCount == 0 ? CompletionDate : RemakeDueDate;
+
+    /// <summary>
+    /// The tailor marked the garment ready only after the order was late. If the photo shows it isn't really finished, the
+    /// customer can put the order on hold and an admin can still cancel it with a full refund.
+    /// </summary>
+    public bool FinishedLate { get; private set; }
+
+    /// <summary>
+    /// The tailor is late now, or said the garment was ready only after being late and that is what is disputed. Then the
+    /// order can be cancelled at the tailor's cost even though they have the fabric.
+    /// </summary>
+    public bool TailorAtFault => LateSinceUtc is not null
+        || (FinishedLate && Status == OrderStatus.Disputed && StatusBeforeDispute == OrderStatus.ReadyForPickup);
+
+    /// <summary>The customer's fabric going home after a cancellation; null when there is none to return.</summary>
+    public FabricReturn? FabricReturn { get; private set; }
+
+    /// <summary>
+    /// How many reminders have gone out since the order last moved (<see cref="StalledOrders"/>). Moving the order starts
+    /// again from zero.
+    /// </summary>
+    public int RemindersSent { get; private set; }
+
     /// <summary>When the garment last reached the customer; a remake can be asked for within <see cref="RemakeWindow"/>.</summary>
     public DateTimeOffset? DeliveredAtUtc { get; private set; }
 
@@ -79,6 +131,17 @@ public sealed class Order
     /// were already paid from this order is charged to the tailor.
     /// </summary>
     public bool CancelledForLateTailor { get; private set; }
+
+    /// <summary>
+    /// The code the customer reads out to the tailor when collecting in person. Set only while a self-pickup order is
+    /// ready to collect, new each time it becomes ready, and never shown to the tailor or admins.
+    /// </summary>
+    public string? CollectionCode { get; private set; }
+
+    public int CollectionCodeFailures { get; private set; }
+
+    /// <summary>Set after too many wrong codes; no collection code is accepted until then.</summary>
+    public DateTimeOffset? CollectionLockedUntilUtc { get; private set; }
 
     public DateTimeOffset PlacedAtUtc { get; private set; }
 
@@ -94,6 +157,7 @@ public sealed class Order
 
     public IReadOnlyList<OrderEvent> Events => _events;
     public IReadOnlyList<OrderRider> Riders => _riders;
+    public IReadOnlyList<OrderPhoto> Photos => _photos;
 
     public string? MeasurementSetId { get; private set; }
 
@@ -214,10 +278,12 @@ public sealed class Order
 
     /// <summary>
     /// Moves the order if the table allows it, records the event and returns null; otherwise returns why not and
-    /// changes nothing. <paramref name="actorUserId"/> is null for System.
+    /// changes nothing. <paramref name="actorUserId"/> is null for System. <paramref name="riderUserId"/> names the rider
+    /// whose verified handover moved the order, so the timeline can say who it was.
     /// </summary>
     public OrderRefusal? Apply(
-        OrderStatus to, OrderActor actor, string? actorUserId, string? reason, DateTimeOffset now, DateOnly? completionDate = null)
+        OrderStatus to, OrderActor actor, string? actorUserId, string? reason, DateTimeOffset now, DateOnly? completionDate = null,
+        string? riderUserId = null)
     {
         if (actorUserId is not null && !IsParticipant(actorUserId, actor))
             return new OrderRefusal(OrderRefusalKind.NotParticipant, "You are not part of this order.");
@@ -244,13 +310,13 @@ public sealed class Order
             return new OrderRefusal(OrderRefusalKind.NotAllowed,
                 $"A remake must be asked for within {RemakeWindow.TotalDays:0} days of delivery. Contact support if something is wrong.");
 
-        if (to == OrderStatus.Rework) RemakeCount++;
-        if (to == OrderStatus.Delivered) DeliveredAtUtc = now;
-        if (to is OrderStatus.ReadyForPickup or OrderStatus.Delivered or OrderStatus.Rework) LateSinceUtc = null;
-        if (to == OrderStatus.Cancelled && actor == OrderActor.Customer && IsBeingMade(Status)) CancelledForLateTailor = true;
+        TrackDeadlines(to, now);
         // A request nobody answered lapses once the tailor has finished: the date no longer matters.
         if (Extension is { Status: ExtensionStatus.Pending } && !IsBeingMade(to) && to != OrderStatus.Disputed)
             Extension = Extension with { Status = ExtensionStatus.Lapsed, AnsweredAtUtc = now };
+
+        if (to == OrderStatus.ReadyForPickup && IsSelfPickup) IssueCollectionCode();
+        else ClearCollectionCode();
 
         var from = Status;
         if (to == OrderStatus.Disputed) StatusBeforeDispute = from;
@@ -258,8 +324,137 @@ public sealed class Order
 
         Status = to;
         UpdatedAtUtc = now;
-        Append(from, to, actor, actorUserId, trimmed, now);
+        RemindersSent = 0;
+        Append(from, to, actor, actorUserId, trimmed, now, riderUserId);
         return null;
+    }
+
+    /// <summary>What moving to <paramref name="to"/> means for the dates the tailor must meet and for whose fault a cancellation is.</summary>
+    private void TrackDeadlines(OrderStatus to, DateTimeOffset now)
+    {
+        switch (to)
+        {
+            case OrderStatus.TimelineIssued:
+                LateSinceUtc = null;
+                break;
+            case OrderStatus.ReadyForPickup:
+                // A garment coming back from a missed delivery keeps what was known about it.
+                if (LateSinceUtc is not null) FinishedLate = true;
+                LateSinceUtc = null;
+                break;
+            case OrderStatus.Delivered:
+                DeliveredAtUtc = now;
+                LateSinceUtc = null;
+                break;
+            case OrderStatus.Rework:
+                RemakeCount++;
+                RemakeDueDate = null;
+                LateSinceUtc = null;
+                FinishedLate = false;
+                break;
+            case OrderStatus.Sewing when Status == OrderStatus.Rework:
+                RemakeDueDate = DateOnly.FromDateTime(now.UtcDateTime).AddDays(RemakeDays);
+                break;
+            case OrderStatus.Sewing when Status == OrderStatus.Disputed:
+                FinishedLate = false;
+                break;
+            case OrderStatus.Cancelled:
+                CancelledForLateTailor = TailorAtFault;
+                var stage = Status == OrderStatus.Disputed ? StatusBeforeDispute ?? Status : Status;
+                if (RequiresMaterialPickup && HasRiderTrips && OrderStatuses.TailorHasFabric(stage))
+                    FabricReturn = new FabricReturn(now + FabricReturnTime);
+                break;
+        }
+    }
+
+    /// <summary>Keeps a photo the tailor uploaded as proof. False when the order already holds <see cref="MaxPhotos"/>.</summary>
+    public bool AddPhoto(OrderPhotoKind kind, string objectKey, DateTimeOffset now)
+    {
+        if (!objectKey.StartsWith(PhotoFolder(kind), StringComparison.Ordinal))
+            throw new ArgumentException("The photo doesn't belong to this order.", nameof(objectKey));
+        if (_photos.Count >= MaxPhotos) return false;
+        _photos.Add(OrderPhoto.Create(Id, kind, objectKey, now));
+        return true;
+    }
+
+    /// <summary>The storage folder a photo must be uploaded under, so one can't be borrowed from another order.</summary>
+    public string PhotoFolder(OrderPhotoKind kind) => $"orders/{Id}/{kind.ToString().ToLowerInvariant()}/";
+
+    /// <summary>True when the tailor has photographed the fabric they are giving back.</summary>
+    public bool HasFabricReturnPhoto => _photos.Any(p => p.Kind == OrderPhotoKind.FabricReturn);
+
+    /// <summary>A rider collected the fabric from the tailor, which also ends any pause on the tailor's payouts.</summary>
+    public void RecordFabricCollected(DateTimeOffset now)
+    {
+        if (FabricReturn is { CollectedAtUtc: null } waiting) FabricReturn = waiting with { CollectedAtUtc = now };
+    }
+
+    /// <summary>Pauses the tailor's payouts until the fabric is collected; false when there is nothing to wait for.</summary>
+    public bool HoldFabricReturn(DateTimeOffset now)
+    {
+        if (FabricReturn is not { IsWaiting: true, HeldBackAtUtc: null } waiting) return false;
+        FabricReturn = waiting with { HeldBackAtUtc = now };
+        return true;
+    }
+
+    /// <summary>An admin settled the fabric another way (lost, or returned by hand); false when nothing was waiting.</summary>
+    public bool CloseFabricReturn(DateTimeOffset now)
+    {
+        if (FabricReturn is not { IsWaiting: true } waiting) return false;
+        FabricReturn = waiting with { ClosedAtUtc = now };
+        return true;
+    }
+
+    /// <summary>Records that reminder number <paramref name="level"/> went out; false when it already had.</summary>
+    public bool Remind(int level)
+    {
+        if (RemindersSent >= level) return false;
+        RemindersSent = level;
+        return true;
+    }
+
+    /// <summary>
+    /// The tailor could have set a completion date for <see cref="TimelineGrace"/> and hasn't: from now the customer may
+    /// cancel with a full refund. True only the first time.
+    /// </summary>
+    public bool MarkTimelineOverdue(DateTimeOffset now)
+    {
+        if (LateSinceUtc is not null || !IsWaitingForTimeline || now < UpdatedAtUtc + TimelineGrace) return false;
+        LateSinceUtc = now;
+        return true;
+    }
+
+    /// <summary>The tailor has everything they need and only has to set the completion date.</summary>
+    public bool IsWaitingForTimeline =>
+        Status == OrderStatus.MaterialReceived || (Status == OrderStatus.Paid && !RequiresMaterialPickup);
+
+    /// <summary>
+    /// Checks the code the customer read out to the tailor. A wrong code counts against it; the last allowed miss
+    /// replaces the code and pauses collection for <see cref="CollectionLockout"/>, so 4 digits can't be guessed.
+    /// </summary>
+    public CollectionCodeResult CheckCollectionCode(string? code, DateTimeOffset now)
+    {
+        if (CollectionLockedUntilUtc > now) return CollectionCodeResult.Locked;
+        if (CollectionCode is not null && HandoverCode.Matches(CollectionCode, code)) return CollectionCodeResult.Verified;
+
+        if (++CollectionCodeFailures < MaxCollectionAttempts) return CollectionCodeResult.WrongCode;
+        IssueCollectionCode();
+        CollectionLockedUntilUtc = now + CollectionLockout;
+        return CollectionCodeResult.CodeReplaced;
+    }
+
+    private void IssueCollectionCode()
+    {
+        CollectionCode = HandoverCode.NewUnlike(CollectionCode);
+        CollectionCodeFailures = 0;
+        CollectionLockedUntilUtc = null;
+    }
+
+    private void ClearCollectionCode()
+    {
+        CollectionCode = null;
+        CollectionCodeFailures = 0;
+        CollectionLockedUntilUtc = null;
     }
 
     /// <summary>
@@ -268,7 +463,7 @@ public sealed class Order
     public OrderRefusal? RequestExtension(string tailorUserId, DateOnly? newDate, string? reason, DateTimeOffset now)
     {
         if (TailorUserId != tailorUserId) return new(OrderRefusalKind.NotParticipant, "You are not part of this order.");
-        if (!IsBeingMade(Status) || CompletionDate is not { } current)
+        if (RemakeCount > 0 || !IsBeingMade(Status) || CompletionDate is not { } current)
             return new(OrderRefusalKind.NotAllowed, "You can ask for more time only while you are making the garment.");
         if (Extension is not null)
             return new(OrderRefusalKind.NotAllowed, "You have already asked for more time on this order. Only one extension is allowed.");
@@ -303,11 +498,10 @@ public sealed class Order
 
     /// <summary>
     /// True once the final agreed date and <see cref="LateGrace"/> have passed while the original garment is still
-    /// being made and no extension request is waiting for the customer. Remakes are excluded because
-    /// <see cref="CompletionDate"/> records the initial delivery deadline.
+    /// being made and no extension request is waiting for the customer. A remake counts from <see cref="RemakeDueDate"/>.
     /// </summary>
     public bool IsOverdue(DateTimeOffset now) =>
-        RemakeCount == 0 && IsBeingMade(Status) && CompletionDate is { } date && Extension?.Status != ExtensionStatus.Pending
+        IsBeingMade(Status) && DueDate is { } date && Extension?.Status != ExtensionStatus.Pending
         && now >= new DateTimeOffset(date.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) + LateGrace;
 
     /// <summary>Marks the order late; true only the first time, so everyone is told once.</summary>
@@ -328,10 +522,11 @@ public sealed class Order
     /// <summary>Takes a rider off the order; false when they weren't on it.</summary>
     public bool RemoveRider(string riderUserId) => _riders.RemoveAll(r => r.RiderUserId == riderUserId) > 0;
 
-    private void Append(OrderStatus? from, OrderStatus to, OrderActor actor, string? actorUserId, string? reason, DateTimeOffset now)
+    private void Append(OrderStatus? from, OrderStatus to, OrderActor actor, string? actorUserId, string? reason, DateTimeOffset now,
+        string? riderUserId = null)
     {
         LastSequence++;
-        _events.Add(OrderEvent.Record(Id, LastSequence, from, to, actor, actorUserId, reason, now));
+        _events.Add(OrderEvent.Record(Id, LastSequence, from, to, actor, actorUserId, reason, now, riderUserId));
     }
 }
 
@@ -362,11 +557,15 @@ public sealed class OrderEvent
     public OrderActor Actor { get; private set; }
     public string? ActorUserId { get; private set; }
     public string? Reason { get; private set; }
+
+    /// <summary>The rider whose verified handover made this move; the move itself is still the platform's (System).</summary>
+    public string? RiderUserId { get; private set; }
+
     public DateTimeOffset OccurredAtUtc { get; private set; }
 
     internal static OrderEvent Record(
         string orderId, int sequence, OrderStatus? from, OrderStatus to, OrderActor actor, string? actorUserId, string? reason,
-        DateTimeOffset now) => new()
+        DateTimeOffset now, string? riderUserId = null) => new()
         {
             OrderId = orderId,
             Sequence = sequence,
@@ -375,6 +574,7 @@ public sealed class OrderEvent
             Actor = actor,
             ActorUserId = actorUserId,
             Reason = reason,
+            RiderUserId = riderUserId,
             OccurredAtUtc = now
         };
 }
@@ -390,6 +590,60 @@ public sealed class OrderRider
 
     internal static OrderRider Create(string orderId, string riderUserId, DateTimeOffset now) =>
         new() { OrderId = orderId, RiderUserId = riderUserId, AddedAtUtc = now };
+}
+
+public enum OrderPhotoKind
+{
+    /// <summary>The finished garment, taken when the tailor marks it ready.</summary>
+    Ready,
+
+    /// <summary>The customer's fabric in the state it goes home in, after a cancellation.</summary>
+    FabricReturn
+}
+
+/// <summary>
+/// A photo the tailor took as proof, in private object storage and shown through short-lived links only. Deleted under
+/// the same schedule as handover photos; the record that it existed stays.
+/// </summary>
+public sealed class OrderPhoto
+{
+    private OrderPhoto() { }
+
+    public string Id { get; private set; } = $"PHO-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
+    public string OrderId { get; private set; } = string.Empty;
+    public OrderPhotoKind Kind { get; private set; }
+    public string? ObjectKey { get; private set; }
+    public DateTimeOffset TakenAtUtc { get; private set; }
+
+    /// <summary>When the photo was deleted under the retention schedule; <see cref="ObjectKey"/> is then null.</summary>
+    public DateTimeOffset? DeletedAtUtc { get; private set; }
+
+    internal static OrderPhoto Create(string orderId, OrderPhotoKind kind, string objectKey, DateTimeOffset now) =>
+        new() { OrderId = orderId, Kind = kind, ObjectKey = objectKey, TakenAtUtc = now };
+}
+
+/// <summary>
+/// The customer's fabric on its way home after a cancellation. <paramref name="HeldBackAtUtc"/> pauses all the tailor's
+/// payouts until a rider collects the fabric or an admin closes the return.
+/// </summary>
+public sealed record FabricReturn(
+    DateTimeOffset DueAtUtc, DateTimeOffset? CollectedAtUtc = null, DateTimeOffset? HeldBackAtUtc = null, DateTimeOffset? ClosedAtUtc = null)
+{
+    public bool IsWaiting => CollectedAtUtc is null && ClosedAtUtc is null;
+    public bool PausesPayouts => HeldBackAtUtc is not null && IsWaiting;
+}
+
+/// <summary>What happened when the tailor entered a collection code.</summary>
+public enum CollectionCodeResult
+{
+    Verified,
+    WrongCode,
+
+    /// <summary>That was the last allowed miss: a new code was issued and collection is paused.</summary>
+    CodeReplaced,
+
+    /// <summary>Collection is still paused from earlier wrong codes; this attempt wasn't checked.</summary>
+    Locked
 }
 
 public enum ExtensionStatus
