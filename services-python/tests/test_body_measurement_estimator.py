@@ -9,11 +9,14 @@ from body_measurement_estimator import (
     BodyLandmarks,
     BodyScanDetectionError,
     MEASUREMENT_FIELDS,
+    METHOD_MEDIAPIPE_SILHOUETTE,
+    METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT,
     Point2D,
     SilhouetteMask,
-    estimate_measurements_from_views,
+    estimate_from_views,
     ramanujan_ellipse_circumference,
 )
+from weight_based_girths import expected_girths_cm
 
 
 def _draw_rect(grid: list[list[bool]], x0: float, x1: float, y0: float, y1: float) -> None:
@@ -161,6 +164,10 @@ def _make_synthetic_person(
     )
 
 
+def _measure(front: AnalyzedView, side: AnalyzedView, height_cm: float) -> dict[str, float]:
+    return estimate_from_views(front, side, height_cm).measurements
+
+
 class TestBodyMeasurementEstimator(unittest.TestCase):
     def test_ramanujan_ellipse_circumference_exact_for_circle_and_ellipse(self):
         # Circle of diameter 20 cm -> circumference = 20 * pi
@@ -190,7 +197,7 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             neck_d_cm=11.5,
             include_detached_arms=True,
         )
-        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+        res = _measure(front, side, height_cm=175.0)
 
         expected_chest = ramanujan_ellipse_circumference(34.0, 24.0)
         expected_waist = ramanujan_ellipse_circumference(28.0, 21.0)
@@ -213,8 +220,8 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         front_a, side_a = _make_synthetic_person(front_px_per_cm=2.0, side_px_per_cm=2.0)
         front_b, side_b = _make_synthetic_person(front_px_per_cm=2.0, side_px_per_cm=1.5)
 
-        res_a = estimate_measurements_from_views(front_a, side_a, height_cm=175.0)
-        res_b = estimate_measurements_from_views(front_b, side_b, height_cm=175.0)
+        res_a = _measure(front_a, side_a, height_cm=175.0)
+        res_b = _measure(front_b, side_b, height_cm=175.0)
 
         self.assertAlmostEqual(res_a["chestCm"], res_b["chestCm"], delta=1.5)
         self.assertAlmostEqual(res_a["waistCm"], res_b["waistCm"], delta=1.5)
@@ -240,8 +247,8 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             hip_d_cm=30.0,
         )
 
-        slender = estimate_measurements_from_views(slender_f, slender_s, height_cm=175.0)
-        broad = estimate_measurements_from_views(broad_f, broad_s, height_cm=175.0)
+        slender = _measure(slender_f, slender_s, height_cm=175.0)
+        broad = _measure(broad_f, broad_s, height_cm=175.0)
 
         self.assertGreater(broad["chestCm"] - slender["chestCm"], 25.0)
         self.assertGreater(broad["waistCm"] - slender["waistCm"], 25.0)
@@ -271,7 +278,7 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             left_foot_index=hidden,
             right_foot_index=hidden,
         )
-        res = estimate_measurements_from_views(
+        res = _measure(
             AnalyzedView(landmarks=seated_lm, mask=front.mask),
             side,
             height_cm=175.0,
@@ -295,12 +302,12 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         front, side = _make_synthetic_person(height_cm=175.0)
         cropped = self._without_feet(front, photo_height=int(front.landmarks.left_knee.y) + 30)
         with self.assertRaises(BodyScanDetectionError) as ctx:
-            estimate_measurements_from_views(cropped, side, height_cm=175.0)
+            _measure(cropped, side, height_cm=175.0)
         self.assertIn("step back", str(ctx.exception).lower())
 
     def test_person_without_lower_legs_who_is_fully_in_the_photo_is_accepted(self):
         front, side = _make_synthetic_person(height_cm=175.0)
-        res = estimate_measurements_from_views(self._without_feet(front), side, height_cm=175.0)
+        res = _measure(self._without_feet(front), side, height_cm=175.0)
         self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
 
     def test_rejects_photo_without_upper_body(self):
@@ -314,7 +321,7 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             }
         )
         with self.assertRaises(BodyScanDetectionError) as ctx:
-            estimate_measurements_from_views(
+            _measure(
                 AnalyzedView(landmarks=missing_upper, mask=front.mask),
                 side,
                 height_cm=175.0,
@@ -324,12 +331,12 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
     def test_rejects_subject_too_small_in_frame(self):
         front, side = _make_synthetic_person(front_px_per_cm=0.35)
         with self.assertRaises(BodyScanDetectionError) as ctx:
-            estimate_measurements_from_views(front, side, height_cm=175.0)
+            _measure(front, side, height_cm=175.0)
         self.assertIn("too small", str(ctx.exception).lower())
 
     def test_returns_all_fifteen_measurements(self):
         front, side = _make_synthetic_person()
-        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+        res = _measure(front, side, height_cm=175.0)
 
         self.assertEqual(len(MEASUREMENT_FIELDS), 15)
         self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
@@ -339,7 +346,7 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
 
     def test_limb_girths_match_ground_truth_on_slanted_arms(self):
         front, side = _make_synthetic_person(bicep_w_cm=10.0, wrist_w_cm=5.5, thigh_w_cm=17.0, knee_w_cm=12.0)
-        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+        res = _measure(front, side, height_cm=175.0)
 
         self.assertAlmostEqual(res["bicepCm"], ramanujan_ellipse_circumference(10.0, 9.5), delta=2.0)
         self.assertAlmostEqual(res["wristCm"], ramanujan_ellipse_circumference(5.5, 5.5 * 0.70), delta=2.0)
@@ -352,8 +359,8 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         slim_f, slim_s = _make_synthetic_person(bicep_w_cm=8.5, thigh_w_cm=15.0, knee_w_cm=11.0)
         full_f, full_s = _make_synthetic_person(bicep_w_cm=12.0, thigh_w_cm=20.0, knee_w_cm=13.5)
 
-        slim = estimate_measurements_from_views(slim_f, slim_s, height_cm=175.0)
-        full = estimate_measurements_from_views(full_f, full_s, height_cm=175.0)
+        slim = _measure(slim_f, slim_s, height_cm=175.0)
+        full = _measure(full_f, full_s, height_cm=175.0)
 
         self.assertGreater(full["bicepCm"] - slim["bicepCm"], 8.0)
         self.assertGreater(full["thighCm"] - slim["thighCm"], 12.0)
@@ -365,13 +372,13 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         front, side = _make_synthetic_person(
             thigh_w_cm=19.0, thigh_centre_cm=9.5, front_px_per_cm=1.0, side_px_per_cm=1.0
         )
-        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+        res = _measure(front, side, height_cm=175.0)
 
         self.assertAlmostEqual(res["thighCm"], ramanujan_ellipse_circumference(19.0, 19.0 * 0.95), delta=2.0)
 
     def test_lengths_are_consistent_with_each_other(self):
         front, side = _make_synthetic_person()
-        res = estimate_measurements_from_views(front, side, height_cm=175.0)
+        res = _measure(front, side, height_cm=175.0)
 
         self.assertGreater(res["outseamCm"], res["inseamCm"])
         self.assertGreater(res["topLengthCm"], res["backLengthCm"])
@@ -393,11 +400,83 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
                 "right_wrist": hidden,
             }
         )
-        res = estimate_measurements_from_views(AnalyzedView(landmarks=no_arms, mask=front.mask), side, height_cm=175.0)
+        res = _measure(AnalyzedView(landmarks=no_arms, mask=front.mask), side, height_cm=175.0)
 
         self.assertAlmostEqual(res["bicepCm"], 175.0 * 0.17, delta=0.1)
         self.assertAlmostEqual(res["wristCm"], 175.0 * 0.095, delta=0.1)
         self.assertAlmostEqual(res["sleeveCm"], 175.0 * 0.345, delta=0.1)
+
+    def test_very_large_waist_is_measured_in_full(self):
+        front, side = _make_synthetic_person(
+            chest_w_cm=44.0, chest_d_cm=34.0, waist_w_cm=54.0, waist_d_cm=43.0, hip_w_cm=54.0, hip_d_cm=41.0
+        )
+        res = _measure(front, side, height_cm=175.0)
+
+        self.assertAlmostEqual(res["waistCm"], ramanujan_ellipse_circumference(54.0, 43.0), delta=2.0)
+        self.assertAlmostEqual(res["hipsCm"], ramanujan_ellipse_circumference(54.0, 41.0), delta=2.0)
+
+    def test_arm_resting_against_the_waist_is_left_out(self):
+        front, side = _make_synthetic_person(waist_w_cm=40.0, waist_d_cm=30.0)
+        cx, px = 150.0, 2.0
+        grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
+        lm = front.landmarks
+        # The left arm hangs 27 cm from the midline and its flesh fills the space up to the waist.
+        arm_x = cx - 27 * px
+        waist_y = lm.left_shoulder.y + (lm.left_hip.y - lm.left_shoulder.y) * 0.7
+        _draw_rect(grid, arm_x - 5 * px, cx, waist_y - 60, waist_y + 60)
+        arm = {
+            "left_shoulder": lm.left_shoulder,
+            "left_elbow": Point2D(arm_x, lm.left_shoulder.y + 60),
+            "left_wrist": Point2D(arm_x, lm.left_hip.y + 20),
+        }
+        touching = AnalyzedView(BodyLandmarks(**{**lm.__dict__, **arm}), SilhouetteMask.from_rows(grid))
+
+        waist = _measure(touching, side, height_cm=175.0)["waistCm"]
+
+        self.assertAlmostEqual(waist, ramanujan_ellipse_circumference(43.0, 30.0), delta=3.0)
+
+    def test_weight_pulls_girths_halfway_and_leaves_lengths_alone(self):
+        front, side = _make_synthetic_person()
+        photo = estimate_from_views(front, side, 175.0)
+        weighed = estimate_from_views(front, side, 175.0, 70.0)
+
+        self.assertEqual(photo.method, METHOD_MEDIAPIPE_SILHOUETTE)
+        self.assertEqual(weighed.method, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
+        expected = expected_girths_cm(175.0, 70.0)
+        self.assertAlmostEqual(
+            weighed.measurements["waistCm"], (photo.measurements["waistCm"] + expected["waistCm"]) / 2, delta=0.1
+        )
+        for length in ("sleeveCm", "inseamCm", "outseamCm", "backLengthCm", "topLengthCm", "shoulderCm"):
+            self.assertEqual(weighed.measurements[length], photo.measurements[length])
+
+    def test_weight_outside_the_studied_range_is_ignored(self):
+        front, side = _make_synthetic_person()
+        # 154 is what someone weighing 70 kg types in pounds.
+        self.assertEqual(estimate_from_views(front, side, 175.0, 154.0), estimate_from_views(front, side, 175.0))
+
+    def test_loose_clothing_is_refused_when_the_weight_is_known(self):
+        cloth = 8.0  # 4 cm of air on each side of the body
+        front, side = _make_synthetic_person(
+            chest_w_cm=34.0 + cloth, chest_d_cm=24.0 + cloth, waist_w_cm=28.0 + cloth, waist_d_cm=21.0 + cloth,
+            hip_w_cm=36.0 + cloth, hip_d_cm=25.0 + cloth,
+        )
+        with self.assertRaisesRegex(BodyScanDetectionError, "clothes look loose"):
+            estimate_from_views(front, side, 175.0, 65.0)
+        self.assertEqual(estimate_from_views(front, side, 175.0).method, METHOD_MEDIAPIPE_SILHOUETTE)
+
+    def test_one_large_girth_is_not_loose_clothing(self):
+        front, side = _make_synthetic_person(waist_w_cm=38.0, waist_d_cm=34.0)
+        self.assertEqual(
+            estimate_from_views(front, side, 175.0, 68.0).method, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT
+        )
+
+    def test_long_garment_hiding_the_legs_is_refused(self):
+        front, side = _make_synthetic_person()
+        grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
+        lm = front.landmarks
+        _draw_rect(grid, lm.left_hip.x - 20, lm.right_hip.x + 20, lm.left_hip.y, lm.left_ankle.y)
+        with self.assertRaisesRegex(BodyScanDetectionError, "hide your legs"):
+            estimate_from_views(AnalyzedView(lm, SilhouetteMask.from_rows(grid)), side, 175.0)
 
 
 if __name__ == "__main__":

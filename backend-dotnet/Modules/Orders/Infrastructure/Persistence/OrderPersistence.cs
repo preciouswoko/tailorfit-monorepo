@@ -49,6 +49,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.MeasurementSetId).HasMaxLength(64);
         builder.Property(o => o.MeasurementVersionId).HasMaxLength(64);
         builder.Property(o => o.Notes).HasMaxLength(Order.MaxNotesLength);
+        builder.Property(o => o.TopHem).HasConversion<string>().HasMaxLength(16);
+        builder.Property(o => o.TrouserHem).HasConversion<string>().HasMaxLength(16);
         builder.Property(o => o.DesignSpec).HasJsonConversion();
         builder.OwnsOne(o => o.DeliveryAddress, a => ConfigureAddress(a, "Delivery"));
         builder.OwnsOne(o => o.MaterialPickupAddress, a => ConfigureAddress(a, "Pickup"));

@@ -419,6 +419,47 @@ class OrderTailorVoucher {
   const OrderTailorVoucher({required this.code, required this.discountMinor});
 }
 
+/// Where on the body a hem ends, picked as a style.
+enum HemLevel {
+  waist('Waist', 'Waist'),
+  hip('Hip', 'Hip'),
+  midThigh('MidThigh', 'Mid-thigh'),
+  knee('Knee', 'Knee'),
+  calf('Calf', 'Calf'),
+  ankle('Ankle', 'Ankle'),
+  floor('Floor', 'Floor');
+
+  static const List<HemLevel> forTrousers = [knee, calf, ankle, floor];
+
+  final String apiValue;
+  final String label;
+
+  const HemLevel(this.apiValue, this.label);
+
+  static HemLevel? tryFromApi(Object? raw) {
+    for (final hem in values) {
+      if (hem.apiValue == raw) return hem;
+    }
+    return null;
+  }
+}
+
+/// The lengths the customer picked. Centimetres are set only when the order's
+/// measurements came from a scan.
+class OrderLengths {
+  final HemLevel? topHem;
+  final double? topLengthCm;
+  final HemLevel? trouserHem;
+  final double? trouserLengthCm;
+
+  const OrderLengths({
+    this.topHem,
+    this.topLengthCm,
+    this.trouserHem,
+    this.trouserLengthCm,
+  });
+}
+
 /// Tailor-visible order detail. Never includes customer addresses or charges.
 class OrderDetail {
   final String orderId;
@@ -445,6 +486,9 @@ class OrderDetail {
   /// Photos of what the customer picked, cover first.
   final List<String> designPhotoUrls;
 
+  /// The garment lengths the customer picked, or null for "as in the design".
+  final OrderLengths? lengths;
+
   /// Set only when the customer used this tailor's own code.
   final OrderTailorVoucher? tailorVoucher;
 
@@ -468,6 +512,7 @@ class OrderDetail {
     required this.events,
     this.exceptions,
     this.designPhotoUrls = const [],
+    this.lengths,
     this.tailorVoucher,
   });
 
@@ -492,6 +537,7 @@ class OrderDetail {
       events: timeline.events,
       exceptions: timeline.exceptions ?? exceptions,
       designPhotoUrls: designPhotoUrls,
+      lengths: lengths,
       tailorVoucher: tailorVoucher,
     );
   }

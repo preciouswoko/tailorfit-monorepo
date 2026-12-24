@@ -18,6 +18,7 @@ import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../reviews/presentation/widgets/order_review_card.dart';
+import '../../../tailor_orders/presentation/widgets/order_lengths_card.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/services/customer_order_stepper.dart';
@@ -560,8 +561,7 @@ class _CustomerOrderDetailPageState
         status == OrderStatus.cutting ||
         status == OrderStatus.sewing ||
         status == OrderStatus.fittingQc;
-    final showLateBanner =
-        exceptions?.lateSinceUtc != null && isMakingStage;
+    final showLateBanner = exceptions?.lateSinceUtc != null && isMakingStage;
     final allowRemake = canRequestRework &&
         (exceptions == null || exceptions.canRequestRemakeAt(_now().toUtc()));
     final canDispute = timeline.nextActions.contains(OrderStatus.disputed);
@@ -611,6 +611,10 @@ class _CustomerOrderDetailPageState
           if (detail.designSpec != null) ...[
             const SizedBox(height: 12),
             DesignSpecCard(spec: detail.designSpec!),
+          ],
+          if (detail.lengths != null) ...[
+            const SizedBox(height: 12),
+            OrderLengthsCard(lengths: detail.lengths!),
           ],
           if (state.paymentPhase == PaymentUiPhase.succeeded &&
               state.paymentMessage != null) ...[
@@ -698,8 +702,7 @@ class _CustomerOrderDetailPageState
               canRequestRework: allowRemake,
               remakesLeft: exceptions?.remakesLeft,
               remakeAllowedUntilUtc: exceptions?.remakeAllowedUntilUtc,
-              isRiderDelivery:
-                  detail.deliveryMethod == DeliveryMethod.delivery,
+              isRiderDelivery: detail.deliveryMethod == DeliveryMethod.delivery,
               isBusy: state.isActionBusy,
               onConfirmReceipt: () => _confirmReceipt(controller),
               onAskForChanges: () => _askForChanges(controller),
@@ -713,8 +716,7 @@ class _CustomerOrderDetailPageState
               detail: detail,
               tracking: state.tracking!,
               isBusy: state.isActionBusy,
-              onRescheduleTrip: (trip) =>
-                  _pickRescheduleTime(controller, trip),
+              onRescheduleTrip: (trip) => _pickRescheduleTime(controller, trip),
             ),
           ],
           const SizedBox(height: 14),
@@ -1354,9 +1356,8 @@ class _RescheduleTripSheetState extends State<_RescheduleTripSheet> {
   @override
   Widget build(BuildContext context) {
     final maxAllowed = widget.now.add(const Duration(days: 14));
-    final clamped = _selectedDateTime.isAfter(maxAllowed)
-        ? maxAllowed
-        : _selectedDateTime;
+    final clamped =
+        _selectedDateTime.isAfter(maxAllowed) ? maxAllowed : _selectedDateTime;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

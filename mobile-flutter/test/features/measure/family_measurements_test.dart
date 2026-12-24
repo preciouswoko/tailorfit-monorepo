@@ -28,6 +28,7 @@ import 'package:tailorfit_mobile/features/premium/domain/repositories/premium_re
 import 'package:tailorfit_mobile/features/premium/presentation/state/premium_providers.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 import 'package:tailorfit_mobile/shared/themes/app_theme.dart';
+import '../../support/scroll_past_map.dart';
 
 class _RecordingMeasurementRepo implements MeasurementRepository {
   List<MeasurementSetSummary> sets;
@@ -694,22 +695,14 @@ void main() {
 
       final verticalScroll = find.byType(Scrollable).first;
       final termsFinder = find.byKey(const Key('cancellation-terms-accept'));
-      await tester.scrollUntilVisible(
-        termsFinder,
-        250,
-        scrollable: verticalScroll,
-      );
+      await scrollPastMapTo(tester, termsFinder, scrollable: verticalScroll);
       await tester.ensureVisible(termsFinder);
       await tester.pumpAndSettle();
       await tester.tap(termsFinder);
       await tester.pumpAndSettle();
 
       final placeBtn = find.byKey(const Key('place_order_button'));
-      await tester.scrollUntilVisible(
-        placeBtn,
-        250,
-        scrollable: verticalScroll,
-      );
+      await scrollPastMapTo(tester, placeBtn, scrollable: verticalScroll);
       await tester.ensureVisible(placeBtn);
       await tester.pumpAndSettle();
       await tester.tap(placeBtn);

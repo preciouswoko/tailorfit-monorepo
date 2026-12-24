@@ -42,6 +42,37 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Lengths_are_picked_as_a_style_and_worked_out_from_a_scan()
+    {
+        var (tailor, design) = await PublishedDesignAsync(40_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var typed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null, TopHem: "knee"));
+        Assert.Equal(new OrderLengthsResponse("Knee", null, null, null), typed.Lengths);
+
+        var scanned = await api.CreateClientAsync(TestRoles.Customer);
+        await scanned.GrantBodyScanConsentAsync();
+        await ScanConsistencyTests.CompletedScanAsync(api, scanned, ScanConsistencyTests.Body);
+        var sets = await scanned.Http.GetFromJsonAsync<List<MeasurementSetSummary>>("/api/measurements/sets");
+        var placed = await PlaceAsync(scanned, new(
+            design.DesignId, sets!.Single().Current.VersionId, Home, Fabric, null, TopHem: "Knee", TrouserHem: "Ankle"));
+
+        var seen = await tailor.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placed.OrderId}");
+        Assert.Equal(new OrderLengthsResponse("Knee", 100, "Ankle", 99.3), seen!.Lengths);   // knee 49.0 cm and ankle 6.7 cm high at 172 cm
+    }
+
+    [Fact]
+    public async Task Lengths_outside_the_choices_are_refused_and_no_choice_means_as_in_the_design()
+    {
+        var (_, design) = await PublishedDesignAsync(40_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var request = new PlaceOrderRequest(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, request with { TopHem = "3" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(customer, request with { TrouserHem = "Waist" })).StatusCode);
+        Assert.Null((await PlaceAsync(customer, request)).Lengths);
+    }
+
+    [Fact]
     public async Task The_customer_must_accept_that_the_order_cant_be_cancelled_once_the_tailor_has_the_fabric()
     {
         var (_, design) = await PublishedDesignAsync(40_000_00);

@@ -25,6 +25,7 @@ import 'package:tailorfit_mobile/features/measure/presentation/state/measure_pro
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 
 import 'cart_test_support.dart';
+import '../../support/scroll_past_map.dart';
 
 class _Measurements implements MeasurementRepository {
   @override
@@ -257,9 +258,17 @@ void main() {
     await pumpApp(tester, FakeCatalogue(designs));
 
     Future<void> placeOrder() async {
-      await tester.tap(find.byKey(const Key('cancellation-terms-accept')));
+      final page = find.descendant(
+        of: find.byType(NewOrderPage),
+        matching: find.byType(Scrollable),
+      );
+      final terms = find.byKey(const Key('cancellation-terms-accept'));
+      await scrollPastMapTo(tester, terms, scrollable: page.first);
+      await tester.tap(terms);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('place_order_button')));
+      final place = find.byKey(const Key('place_order_button'));
+      await scrollPastMapTo(tester, place, scrollable: page.first);
+      await tester.tap(place);
       await tester.pumpAndSettle();
     }
 

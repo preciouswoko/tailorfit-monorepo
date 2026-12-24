@@ -130,7 +130,25 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
             viewer is OrderActor.Tailor && order.Charges is { DiscountPaidByTailor: true, VoucherCode: { } code } charges
                 ? new OrderTailorVoucherResponse(code, charges.DiscountMinor)
                 : null,
-            seesWork ? await designPhotos.LinksAsync(order, ct) : null);
+            seesWork ? await designPhotos.LinksAsync(order, ct) : null,
+            seesWork ? ToLengths(order, measurements) : null);
+    }
+
+    private static OrderLengthsResponse? ToLengths(Order order, OrderMeasurementsResponse? measurements)
+    {
+        if (order.TopHem is null && order.TrouserHem is null) return null;
+        BodyHeights? body = measurements is
+        {
+            IsEstimate: true,
+            Values: { HeightCm: { } height, BackLengthCm: { } back, OutseamCm: { } outseam, InseamCm: { } inseam }
+        }
+            ? new(height, back, outseam, inseam)
+            : null;
+        return new OrderLengthsResponse(
+            order.TopHem?.ToString(),
+            body is not null && order.TopHem is { } top ? GarmentLengths.TopCm(top, body) : null,
+            order.TrouserHem?.ToString(),
+            body is not null && order.TrouserHem is { } trouser ? GarmentLengths.TrouserCm(trouser, body) : null);
     }
 
     public static OrderChargesResponse? ToResponse(OrderCharges? c, string currency, OrderDelivery? delivery)
@@ -207,7 +225,8 @@ public sealed class PlaceOrder(
         CustomRequestQuote? CustomQuote);
 
     private sealed record Prepared(
-        OrderSource Source, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot, string? PreferredRiderId);
+        OrderSource Source, OrderAddress Delivery, OrderAddress? Pickup, CheckoutQuote Quote, OrderDelivery DeliverySnapshot, string? PreferredRiderId,
+        HemLevel? TopHem, HemLevel? TrouserHem);
 
     public async Task<Result<OrderDetailResponse>> HandleAsync(string customerUserId, PlaceOrderRequest request, CancellationToken ct = default)
     {
@@ -215,7 +234,7 @@ public sealed class PlaceOrder(
         if (!request.AcceptCancellationTerms) return Error.Validation(OrderMessages.AcceptCancellationTerms);
         var prepared = await PrepareAsync(customerUserId, request, ct);
         if (!prepared.IsSuccess) return prepared.Error!;
-        var (source, delivery, pickup, quote, deliverySnapshot, preferredRiderId) = prepared.Value!;
+        var (source, delivery, pickup, quote, deliverySnapshot, preferredRiderId, topHem, trouserHem) = prepared.Value!;
 
         var spec = await ResolveDesignSpecAsync(customerUserId, request, source, ct);
         if (!spec.IsSuccess) return spec.Error!;
@@ -241,7 +260,9 @@ public sealed class PlaceOrder(
             source.CustomQuote?.Id,
             preferredRiderId,
             spec.Value,
-            source.DesignId is null ? null : await catalogue.ListPhotoKeysAsync(source.DesignId, ct)),
+            source.DesignId is null ? null : await catalogue.ListPhotoKeysAsync(source.DesignId, ct),
+            topHem,
+            trouserHem),
             now);
 
         if (source.CustomRequest is not null && source.CustomQuote is not null)
@@ -304,6 +325,10 @@ public sealed class PlaceOrder(
         if (request.DeliveryAddress is null) return Error.Validation("deliveryAddress is required.");
         if (request.Notes?.Trim().Length > Order.MaxNotesLength)
             return Error.Validation($"notes is too long (max {Order.MaxNotesLength} characters).");
+        if (!TryParseHem(request.TopHem, out var topHem))
+            return Error.Validation($"topHem must be one of {string.Join(", ", Enum.GetNames<HemLevel>())}.");
+        if (!TryParseHem(request.TrouserHem, out var trouserHem) || trouserHem is { } hem && !GarmentLengths.SuitsTrousers(hem))
+            return Error.Validation($"trouserHem must be one of {string.Join(", ", Enum.GetValues<HemLevel>().Where(GarmentLengths.SuitsTrousers))}.");
         if (!TryParseMethod(request.DeliveryMethod, out var method))
             return Error.Validation("deliveryMethod must be Delivery or SelfPickup.");
         if (method == DeliveryMethod.SelfPickup && request.MaterialPickupAddress is not null)
@@ -370,7 +395,7 @@ public sealed class PlaceOrder(
         var snapshot = quote.Delivery is null
             ? OrderDelivery.SelfPickup(source.TailorLatitude, source.TailorLongitude)
             : ToSnapshot(quote.Delivery, request.Express, tailor, deliveryRoute!, pickupRoute);
-        return new Prepared(source, delivery, pickup, quote, snapshot, preferredRiderId);
+        return new Prepared(source, delivery, pickup, quote, snapshot, preferredRiderId, topHem, trouserHem);
     }
 
     /// <summary>
@@ -457,6 +482,16 @@ public sealed class PlaceOrder(
     }
 
     private static GeoCoordinate Point(OrderAddress address) => new(address.Latitude!.Value, address.Longitude!.Value);
+
+    private static bool TryParseHem(string? value, out HemLevel? hem)
+    {
+        hem = null;
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        var name = Enum.GetNames<HemLevel>().FirstOrDefault(n => string.Equals(n, value.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (name is null) return false;
+        hem = Enum.Parse<HemLevel>(name);
+        return true;
+    }
 
     private static bool TryParseMethod(string? value, out DeliveryMethod method)
     {

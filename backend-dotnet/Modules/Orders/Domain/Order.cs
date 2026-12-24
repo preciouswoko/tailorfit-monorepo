@@ -109,6 +109,12 @@ public sealed class Order
     /// </summary>
     public string[] DesignPhotoObjectKeys { get; private set; } = [];
 
+    /// <summary>Where the customer wants the top to end; null means as in the design.</summary>
+    public HemLevel? TopHem { get; private set; }
+
+    /// <summary>Where the customer wants the trousers to end; null means as in the design.</summary>
+    public HemLevel? TrouserHem { get; private set; }
+
     /// <summary>Fit or style notes from the customer, for the tailor.</summary>
     public string? Notes { get; private set; }
 
@@ -164,6 +170,8 @@ public sealed class Order
             MeasurementVersionId = placement.MeasurementVersionId,
             Notes = string.IsNullOrWhiteSpace(placement.Notes) ? null : placement.Notes.Trim(),
             DesignSpec = placement.DesignSpec,
+            TopHem = placement.TopHem,
+            TrouserHem = placement.TrouserHem,
             DesignPhotoObjectKeys = placement.DesignPhotoObjectKeys?.ToArray() ?? [],
             // Copies: the same address object can't be stored twice (an owned value belongs to one place).
             DeliveryAddress = placement.DeliveryAddress with { },

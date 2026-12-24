@@ -57,10 +57,13 @@ public record OrderAddressDto(
 /// <param name="DeliveryMethod">Delivery (a TailorFit rider, the default) or SelfPickup (the customer collects from the tailor).</param>
 /// <param name="Express">Express delivery, for an extra fee.</param>
 /// <param name="VoucherCode">One voucher to take off the price. A code the customer can't use is refused with the reason.</param>
+/// <param name="TopHem">Where the top should end: Waist, Hip, MidThigh, Knee, Calf, Ankle or Floor. Null: as in the design.</param>
+/// <param name="TrouserHem">Where the trousers should end: Knee, Calf, Ankle or Floor. Null: as in the design.</param>
 public record PlaceOrderRequest(
     string? DesignId, string? MeasurementVersionId, OrderAddressDto? DeliveryAddress, OrderAddressDto? MaterialPickupAddress, string? Notes,
     string? DeliveryMethod = null, bool Express = false, bool AcceptCancellationTerms = false, string? CustomQuoteId = null,
-    string? PreferredRiderId = null, string? DesignIdeaId = null, string? VoucherCode = null);
+    string? PreferredRiderId = null, string? DesignIdeaId = null, string? VoucherCode = null,
+    string? TopHem = null, string? TrouserHem = null);
 
 public record OrderMeasurementsResponse(
     string VersionId,
@@ -72,6 +75,12 @@ public record OrderMeasurementsResponse(
     string? SetName = null,
     string? Relationship = null,
     string? Gender = null);
+
+/// <summary>
+/// The lengths the customer chose as a style. The centimetres are worked out from a scan (top: nape to hem; trousers:
+/// natural waist to hem) and null for typed measurements, whose lengths already end at the hem the customer wants.
+/// </summary>
+public record OrderLengthsResponse(string? TopHem, double? TopLengthCm, string? TrouserHem, double? TrouserLengthCm);
 
 public record OrderSummaryResponse(
     string OrderId,
@@ -144,7 +153,8 @@ public record OrderDetailResponse(
     string? PreferredRiderId = null,
     DesignSpecResponse? DesignSpec = null,
     OrderTailorVoucherResponse? TailorVoucher = null,
-    IReadOnlyList<string>? DesignPhotoUrls = null);
+    IReadOnlyList<string>? DesignPhotoUrls = null,
+    OrderLengthsResponse? Lengths = null);
 
 /// <summary>
 /// Shown to the tailor when the customer used one of the tailor's own codes: the discount comes out of their share.

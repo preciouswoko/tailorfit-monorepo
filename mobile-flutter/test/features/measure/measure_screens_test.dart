@@ -504,6 +504,7 @@ void main() {
 
     // Step 2: Enter height and capture front + side photos.
     await tester.enterText(find.byKey(const Key('scan_height_field')), '175');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const Key('capture_front_photo_button')),
     );
@@ -565,6 +566,7 @@ void main() {
     expect(find.byKey(const Key('self_timer_10s')), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('scan_height_field')), '175');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('self_timer_3s')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('self_timer_3s')));
