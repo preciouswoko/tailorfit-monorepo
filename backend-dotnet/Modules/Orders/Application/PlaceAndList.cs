@@ -141,7 +141,8 @@ public sealed class OrderDetailMapper(
                 ? new OrderTailorVoucherResponse(code, charges.DiscountMinor)
                 : null,
             seesWork ? await designPhotos.LinksAsync(order, ct) : null,
-            seesWork ? ToLengths(order, measurements) : null);
+            seesWork ? ToLengths(order, measurements) : null,
+            seesWork ? order.ScanFaultAtUtc : null);
     }
 
     private static OrderLengthsResponse? ToLengths(Order order, OrderMeasurementsResponse? measurements)

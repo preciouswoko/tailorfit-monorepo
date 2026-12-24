@@ -53,7 +53,8 @@ enum PayoutStatus {
 enum PayoutPurpose {
   tailorAdvance('TailorAdvance', 'Advance when the fabric arrived'),
   tailorBalance('TailorBalance', 'Balance on completion'),
-  tripPay('TripPay', 'Trip pay');
+  tripPay('TripPay', 'Trip pay'),
+  tripChargeReturn('TripChargeReturn', 'Remake trip given back');
 
   final String apiValue;
   final String plainLabel;
@@ -199,6 +200,7 @@ class FabricInvoicePage {
 /// Kind of entry in a tailor's debt ledger (`TailorDebt` in `contracts/openapi.yaml`).
 enum TailorDebtKind {
   tailorCharged('TailorCharged', 'Charged'),
+  tripChargeReturned('TripChargeReturned', 'Remake trip given back'),
   debtRecovered('DebtRecovered', 'Recovered from payout'),
   debtPaid('DebtPaid', 'Paid by bank transfer'),
   debtWaived('DebtWaived', 'Waived'),

@@ -83,6 +83,9 @@ public enum LedgerTransactionKind
     /// </summary>
     TailorCharged,
 
+    /// <summary>A remake trip given back to the tailor because a wrong body scan caused the remake. TailorFit bears it.</summary>
+    TripChargeReturned,
+
     /// <summary>Part of a tailor payout kept back to settle what they owe (T29).</summary>
     DebtRecovered,
 
@@ -279,9 +282,32 @@ public static class LedgerPostings
     {
         if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A charge must be for more than zero.");
         return LedgerTransaction.Post(
-            LedgerTransactionKind.TailorCharged, $"charge:trip:{tripId}", orderId, null, currency,
+            LedgerTransactionKind.TailorCharged, TripChargeKey(tripId), orderId, null, currency,
             $"Trip {tripId} on order {orderId} charged to the tailor",
             [(LedgerAccounts.Receivable(tailorUserId), amountMinor), (LedgerAccounts.PlatformRevenue, -amountMinor)],
+            now);
+    }
+
+    public static string TripChargeKey(string tripId) => $"charge:trip:{tripId}";
+
+    public static string TripChargeReturnKey(string tripId) => $"uncharge:trip:{tripId}";
+
+    /// <summary>
+    /// Gives a charged trip back to the tailor: <paramref name="offDebtMinor"/> comes off what they still owe, and the rest,
+    /// which they had already paid, is owed to them.
+    /// </summary>
+    public static LedgerTransaction TripChargeReturned(
+        string tripId, string orderId, string tailorUserId, long amountMinor, long offDebtMinor, string currency, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A return must be for more than zero.");
+        if (offDebtMinor < 0 || offDebtMinor > amountMinor) throw new ArgumentOutOfRangeException(nameof(offDebtMinor));
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.TripChargeReturned, TripChargeReturnKey(tripId), orderId, null, currency,
+            $"Trip {tripId} on order {orderId} given back: the body scan was wrong",
+            NonZero(
+                (LedgerAccounts.PlatformRevenue, amountMinor),
+                (LedgerAccounts.Receivable(tailorUserId), -offDebtMinor),
+                (LedgerAccounts.Payable(tailorUserId), -(amountMinor - offDebtMinor))),
             now);
     }
 

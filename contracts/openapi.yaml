@@ -1435,6 +1435,22 @@ components:
         collectedAtUtc: { type: string, format: date-time, nullable: true }
         closedAtUtc: { type: string, format: date-time, nullable: true, description: An admin settled it another way }
         payoutsPaused: { type: boolean, nullable: true, description: Tailor and Admin only }
+    ConfirmScanFaultRequest:
+      type: object
+      required: [measurement, actualCm, reason]
+      properties:
+        measurement: { type: string, description: 'One the scan gave: chestCm, waistCm, hipsCm, thighCm, sleeveCm, inseamCm, outseamCm, topLengthCm, shoulderCm, bicepCm, kneeCm, backLengthCm, neckCm, ankleCm or wristCm' }
+        actualCm: { type: number, minimum: 1, maximum: 300, description: The true body measurement }
+        reason: { type: string, maxLength: 300, description: What the admin checked; kept in the audit log }
+    ScanFault:
+      type: object
+      required: [orderId, scannedCm, offByCm, toleranceCm, givenBackMinor]
+      properties:
+        orderId: { type: string }
+        scannedCm: { type: number }
+        offByCm: { type: number }
+        toleranceCm: { type: number, description: 'The scan counts as right up to this far off (the accuracy study''s limits)' }
+        givenBackMinor: { type: integer, format: int64, description: 'Rider trips already charged to the tailor and given back by this call, in kobo' }
     ChangeFabricReturnRequest:
       type: object
       required: [action, reason]
@@ -1548,7 +1564,7 @@ components:
             type: object
             required: [kind, amountMinor, description, atUtc]
             properties:
-              kind: { type: string, enum: [TailorCharged, DebtRecovered, DebtPaid, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtPaid: paid by bank transfer. DebtWaived: written off by an admin.' }
+              kind: { type: string, enum: [TailorCharged, TripChargeReturned, DebtRecovered, DebtPaid, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtPaid: paid by bank transfer. DebtWaived: written off by an admin.' }
               orderId: { type: string, nullable: true }
               amountMinor: { type: integer, format: int64, description: Positive when the debt grew, negative when it shrank }
               description: { type: string }
@@ -1769,6 +1785,7 @@ components:
             designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38). Customer, tailor and Admin only.' }
             designPhotoUrls: { type: array, nullable: true, items: { type: string, format: uri }, description: 'Photos of what the customer picked, cover first, as short-lived links: the catalogue design''s photos when the order was placed, or the customer''s own custom request photos. Customer, tailor and Admin only.' }
             lengths: { allOf: [{ $ref: '#/components/schemas/OrderLengths' }], nullable: true, description: 'Customer, tailor and Admin only; null when the customer left both as in the design' }
+            scanFaultAtUtc: { type: string, format: date-time, nullable: true, description: 'When an admin confirmed that a wrong body scan caused a remake: TailorFit then pays the remake trips. Customer, tailor and Admin only.' }
             tailorVoucher:
               type: object
               nullable: true
@@ -2542,13 +2559,14 @@ components:
       description: >-
         Money owed to a tailor (kind Tailor: their share of an order, in two parts) or a rider (kind Rider: their pay
         for one trip). Purpose TailorAdvance is the tailor's part payment once the fabric is with them (70% of their
-        share by default, set by admins), TailorBalance the rest when the order completes, TripPay a rider's trip pay.
+        share by default, set by admins), TailorBalance the rest when the order completes, TripPay a rider's trip pay,
+        TripChargeReturn remake trips given back to the tailor because the body scan was wrong.
       required: [payoutId, userId, kind, purpose, orderId, amountMinor, currency, status, attempts, createdAtUtc]
       properties:
         payoutId: { type: string }
         userId: { type: string }
         kind: { type: string, enum: [Tailor, Rider] }
-        purpose: { type: string, enum: [TailorAdvance, TailorBalance, TripPay] }
+        purpose: { type: string, enum: [TailorAdvance, TailorBalance, TripPay, TripChargeReturn] }
         orderId: { type: string }
         tripId: { type: string, nullable: true }
         amountMinor: { type: integer, format: int64 }
@@ -6322,6 +6340,29 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such order }
         '409': { description: No fabric is waiting to go back, or payouts are already paused for it }
+  /api/admin/orders/{orderId}/scan-fault:
+    post:
+      summary: Record that a wrong body scan caused a remake, so TailorFit pays its rider trips (Admin only)
+      description: >-
+        Accepted only when the order's measurements came from a scan, a remake was asked for, and the true measurement
+        differs from the scan by more than its tolerance. Remake trips already charged to the tailor are given back, first
+        off what they owe and then as a payout; later ones on this order aren't charged. Fabric returns stay the tailor's
+        cost. Safe to repeat. The tailor is told; audit-logged.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmScanFaultRequest' }
+      responses:
+        '200': { description: The scan was at fault, content: { application/json: { schema: { $ref: '#/components/schemas/ScanFault' } } } }
+        '400': { description: 'Unknown measurement, size out of range, or reason missing or too long' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+        '409': { description: 'No remake, no scan behind the order, or the scan was within its tolerance' }
   /api/admin/orders/{orderId}/fabric-custody:
     get:
       summary: Who held an order's fabric, from the handover records, and its fabric invoices (Admin only)

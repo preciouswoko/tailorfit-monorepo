@@ -187,7 +187,7 @@ export interface OrderDetail {
   completionDate: string | null;
   nextActions: OrderStatus[];
   events: OrderEvent[];
-  measurements?: { unusual?: UnusualMeasurement[] | null } | null;
+  measurements?: { isEstimate?: boolean; unusual?: UnusualMeasurement[] | null } | null;
   designId: string | null;
   tailorId: string;
   placedAtUtc: string;
@@ -197,6 +197,8 @@ export interface OrderDetail {
   charges: OrderCharges | null;
   deliveryMethod: 'Delivery' | 'SelfPickup';
   cancellationTermsAcceptedAtUtc: string | null;
+  /** When an admin confirmed that a wrong body scan caused a remake. */
+  scanFaultAtUtc?: string | null;
 }
 
 /** What the timeline endpoint adds to the order. */
@@ -296,6 +298,21 @@ export function fetchOrderTimeline(orderId: string): Promise<OrderTimeline> {
 /** Pauses the tailor's payouts until the fabric is collected, or closes a return that was settled another way. */
 export function changeFabricReturn(orderId: string, action: 'PausePayouts' | 'Close', reason: string): Promise<OrderTimeline> {
   return apiRequest<OrderTimeline>(`/api/admin/orders/${encodeURIComponent(orderId)}/fabric-return`, post({ action, reason }));
+}
+
+export const SCAN_FAULT_REASON_MAX = 300;
+
+export interface ScanFault {
+  orderId: string;
+  scannedCm: number;
+  offByCm: number;
+  toleranceCm: number;
+  givenBackMinor: number;
+}
+
+/** Records that a wrong body scan caused a remake. The API refuses it when the scan was close enough. */
+export function confirmScanFault(orderId: string, measurement: string, actualCm: number, reason: string): Promise<ScanFault> {
+  return apiRequest<ScanFault>(`/api/admin/orders/${encodeURIComponent(orderId)}/scan-fault`, post({ measurement, actualCm, reason }));
 }
 
 /** An admin moves the order. The API audit-logs every admin move with its reason. */

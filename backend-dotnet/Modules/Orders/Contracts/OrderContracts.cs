@@ -197,7 +197,8 @@ public record OrderDetailResponse(
     DesignSpecResponse? DesignSpec = null,
     OrderTailorVoucherResponse? TailorVoucher = null,
     IReadOnlyList<string>? DesignPhotoUrls = null,
-    OrderLengthsResponse? Lengths = null);
+    OrderLengthsResponse? Lengths = null,
+    DateTimeOffset? ScanFaultAtUtc = null);
 
 /// <summary>
 /// Shown to the tailor when the customer used one of the tailor's own codes: the discount comes out of their share.
@@ -352,6 +353,16 @@ public interface IOrderStatusChangedHandler
     Task HandleAsync(OrderStatusChanged change, CancellationToken ct = default);
 }
 
+/// <summary>What the check of a scanned order found: how far one scanned measurement was from the true one.</summary>
+public record ScanFaultFinding(string TailorUserId, string Title, double ScannedCm, double OffByCm, double ToleranceCm);
+
+/// <summary>For payments: decides and records that a wrong body scan caused an order's remake.</summary>
+public interface IScanFaults
+{
+    /// <summary>Fails unless the true measurement shows the scan was off by more than its tolerance. Safe to repeat.</summary>
+    Task<Result<ScanFaultFinding>> ConfirmAsync(string orderId, string? measurement, double? actualCm, CancellationToken ct = default);
+}
+
 /// <summary>An order as payments see it. <see cref="IsFunded"/> is true from Paid until completion or cancellation.</summary>
 /// <param name="TotalMinor">What the customer pays (tax-inclusive); 0 when the order has no checkout snapshot.</param>
 /// <param name="TaxMinor">The tax inside <paramref name="TotalMinor"/>, recorded separately in the ledger.</param>
@@ -360,7 +371,7 @@ public interface IOrderStatusChangedHandler
 public record OrderPaymentInfo(
     string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
     long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null, bool CancelledForLateTailor = false,
-    DateTimeOffset? LastChangedAtUtc = null);
+    DateTimeOffset? LastChangedAtUtc = null, bool ScanAtFault = false);
 
 /// <summary>
 /// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every
