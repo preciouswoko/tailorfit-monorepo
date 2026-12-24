@@ -220,7 +220,7 @@ public sealed class OrderEscrow(
         if (charged > 0)
         {
             await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Order cancelled: you owe TailorFit",
-                $"\"{order.Title}\" was cancelled because it wasn't ready by the agreed date, so the customer was refunded in full. " +
+                $"\"{order.Title}\" was cancelled because it was late, so the customer was refunded in full. " +
                 $"The {Naira.Format(charged)} already paid out for it will be taken from your next payouts. Contact support if the delay wasn't your fault.",
                 ct: ct);
             await notifications.NotifyRoleAsync("Admin", "Late tailor charged",

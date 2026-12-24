@@ -41,6 +41,9 @@ public static class LedgerAccounts
     /// <summary>TailorFit Premium charges (T25). Credit-normal; no order or escrow is involved.</summary>
     public const string SubscriptionRevenue = "revenue:subscriptions";
 
+    /// <summary>Money paid straight into TailorFit's own bank account, outside any provider (asset).</summary>
+    public const string CompanyBank = "bank:company";
+
     public static string? OrderIdOfEscrow(string account) =>
         account.StartsWith(EscrowPrefix, StringComparison.Ordinal) ? account[EscrowPrefix.Length..] : null;
 }
@@ -84,7 +87,10 @@ public enum LedgerTransactionKind
     DebtRecovered,
 
     /// <summary>An admin wrote off what a tailor owes, with a reason (T29). TailorFit bears it.</summary>
-    DebtWaived
+    DebtWaived,
+
+    /// <summary>The tailor paid what they owe by bank transfer, as an admin confirmed with its reference.</summary>
+    DebtPaid
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -299,6 +305,17 @@ public static class LedgerPostings
             LedgerTransactionKind.DebtWaived, $"waive:{waiverId}", null, null, currency,
             $"Written off for tailor {tailorUserId}: {(reason.Length > 200 ? reason[..200] : reason)}",
             [(LedgerAccounts.PlatformRevenue, amountMinor), (LedgerAccounts.Receivable(tailorUserId), -amountMinor)],
+            now);
+    }
+
+    /// <summary>A tailor's bank transfer towards what they owe; one per transfer reference.</summary>
+    public static LedgerTransaction DebtPaid(string tailorUserId, long amountMinor, string currency, string reference, DateTimeOffset now)
+    {
+        if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A payment must be for more than zero.");
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.DebtPaid, $"debtpaid:{reference.ToLowerInvariant()}", null, null, currency,
+            $"Paid by tailor {tailorUserId} by bank transfer, reference {reference}",
+            [(LedgerAccounts.CompanyBank, amountMinor), (LedgerAccounts.Receivable(tailorUserId), -amountMinor)],
             now);
     }
 

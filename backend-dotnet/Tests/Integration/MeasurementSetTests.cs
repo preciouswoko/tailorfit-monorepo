@@ -19,6 +19,22 @@ public class MeasurementSetTests(TailorFitApiFactory api)
     private static readonly MeasurementValuesDto Values = new(ChestCm: 96.5, WaistCm: 82, HipsCm: 98, HeightCm: 178);
 
     [Fact]
+    public async Task Unlikely_values_are_saved_but_pointed_out_with_a_childs_range_for_a_child()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        async Task<MeasurementVersionResponse> SaveAsync(string? relationship)
+        {
+            var response = await customer.Http.PostAsJsonAsync("/api/measurements/sets",
+                new CreateMeasurementSetRequest($"Set {relationship}", new MeasurementValuesDto(ChestCm: 44, WaistCm: 43), Relationship: relationship));
+            Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<MeasurementSetResponse>())!.Current;
+        }
+
+        Assert.Equal(["chestCm", "waistCm"], (await SaveAsync("Self")).Unusual!.Select(u => u.Field));
+        Assert.Empty((await SaveAsync("Child")).Unusual!);
+    }
+
+    [Fact]
     public async Task Edits_create_new_versions_and_old_versions_never_change()
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);

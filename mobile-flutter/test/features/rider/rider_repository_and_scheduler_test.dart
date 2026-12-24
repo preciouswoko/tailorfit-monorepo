@@ -811,6 +811,9 @@ class _BinderTestRiderRepo implements RiderRepository {
   });
 
   @override
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() async => const [];
+
+  @override
   Future<RiderProfile?> getMyProfile() => onGetProfile();
 
   @override

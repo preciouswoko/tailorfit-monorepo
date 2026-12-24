@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/services/camera_photo_picker.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/realtime_notification_service.dart';
@@ -508,7 +509,9 @@ class TailorOrderDetailController
     final status = state.detail?.status;
     if (status == OrderStatus.completed) return true;
     if (status == OrderStatus.cancelled) {
-      return state.detail?.exceptions?.cancelledForLateTailor != true;
+      final exceptions = state.detail?.exceptions;
+      return exceptions?.cancelledForLateTailor != true &&
+          exceptions?.fabricReturn == null;
     }
     return false;
   }
@@ -633,6 +636,49 @@ class TailorOrderDetailController
       }
       rethrow;
     }
+  }
+
+  /// Marks the garment ready with the tailor's photo of it. Where photo storage
+  /// isn't set up the server asks for none, so the order can still move.
+  Future<OrderTimeline> markReady(PickedPhoto photo) async {
+    String? photoKey;
+    try {
+      photoKey = await _repository.uploadPhoto(
+        orderId: orderId,
+        kind: OrderPhotoKind.ready,
+        bytes: photo.bytes,
+        contentType: photo.contentType,
+      );
+    } on ServerFailure catch (failure) {
+      if (failure.statusCode != 503) rethrow;
+    }
+    return applyTransition(
+      OrderTransitionRequest(
+        to: OrderStatus.readyForPickup,
+        photoKey: photoKey,
+      ),
+    );
+  }
+
+  /// Shows the state of the customer's fabric before a rider takes it home.
+  Future<OrderTimeline> addFabricReturnPhoto(PickedPhoto photo) async {
+    final photoKey = await _repository.uploadPhoto(
+      orderId: orderId,
+      kind: OrderPhotoKind.fabricReturn,
+      bytes: photo.bytes,
+      contentType: photo.contentType,
+    );
+    final updated = await _repository.addFabricReturnPhoto(
+      orderId: orderId,
+      photoKey: photoKey,
+    );
+    if (mounted) {
+      state = state.copyWith(
+        detail: state.detail?.withTimeline(updated),
+        timeline: updated,
+      );
+    }
+    return updated;
   }
 
   Future<OrderTimeline> requestExtension({

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../domain/entities/tailor_order_entities.dart';
 import '../../domain/repositories/tailor_orders_repository.dart';
 import '../datasources/tailor_orders_remote_datasource.dart';
@@ -29,6 +31,27 @@ class TailorOrdersRepositoryImpl implements TailorOrdersRepository {
     required OrderTransitionRequest request,
   }) =>
       _remote.transitionOrder(orderId: orderId, request: request);
+
+  @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      _remote.uploadPhoto(
+        orderId: orderId,
+        kind: kind,
+        bytes: bytes,
+        contentType: contentType,
+      );
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) =>
+      _remote.addFabricReturnPhoto(orderId: orderId, photoKey: photoKey);
 
   @override
   Future<OrderTracking> getOrderTracking(String orderId) =>

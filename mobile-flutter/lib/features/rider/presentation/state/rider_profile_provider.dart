@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/errors/app_failure.dart';
@@ -31,31 +30,6 @@ final riderExternalLauncherProvider = Provider<RiderExternalLauncher>((ref) {
   return UrlLauncherRiderExternalLauncher(
     (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
   );
-});
-
-typedef RiderPickedPhoto = ({Uint8List bytes, String contentType});
-typedef RiderCameraPhotoPicker = Future<RiderPickedPhoto?> Function();
-
-final riderCameraPhotoPickerProvider = Provider<RiderCameraPhotoPicker>((ref) {
-  final picker = ImagePicker();
-  return () async {
-    final file = await picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 85,
-      maxWidth: 1800,
-    );
-    if (file == null) return null;
-    final bytes = await file.readAsBytes();
-    final lower = file.name.toLowerCase();
-    final contentType = lower.endsWith('.png')
-        ? 'image/png'
-        : lower.endsWith('.webp')
-            ? 'image/webp'
-            : lower.endsWith('.heic')
-                ? 'image/heic'
-                : 'image/jpeg';
-    return (bytes: bytes, contentType: contentType);
-  };
 });
 
 final riderDefaultCountryCodeProvider = Provider<String>((ref) {

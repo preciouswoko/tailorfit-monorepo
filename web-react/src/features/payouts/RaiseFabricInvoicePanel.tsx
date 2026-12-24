@@ -167,6 +167,7 @@ function IssueForm({
         amountMinor,
         reason: reason.trim(),
         dueInDays,
+        ...(selected.party === 'Rider' && selected.userId ? { riderUserId: selected.userId } : {}),
       });
       onSaved(
         invoice,

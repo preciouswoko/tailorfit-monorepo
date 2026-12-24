@@ -65,13 +65,27 @@ public sealed class PayoutsController(
 [Route("api/admin")]
 public sealed class AdminPayoutsController(
     ListPayouts list, ChangePayoutHold hold, GetPayoutFreeze getFreeze, SetPayoutFreeze setFreeze, GetTailorAdvance getAdvance,
-    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund, GetTailorDebt getDebt, WaiveTailorDebt waiveDebt)
+    SetTailorAdvance setAdvance, RequestRefund refund, RetryRefund retryRefund, GetTailorDebt getDebt, WaiveTailorDebt waiveDebt,
+    ListTailorDebtors listDebtors, RecordTailorDebtPayment recordDebtPayment)
     : ControllerBase
 {
     /// <summary>What a tailor owes TailorFit (T29), by their user id.</summary>
     [HttpGet("tailor-debts/{tailorUserId}")]
     public async Task<IActionResult> TailorDebt(string tailorUserId, CancellationToken ct) =>
         Ok(await getDebt.HandleAsync(tailorUserId, ct));
+
+    /// <summary>Every tailor who owes TailorFit money, largest debt first.</summary>
+    [HttpGet("tailor-debts")]
+    public async Task<IActionResult> TailorDebtors(CancellationToken ct) => Ok(await listDebtors.HandleAsync(ct));
+
+    /// <summary>Records a bank transfer the tailor made towards what they owe. Audit-logged.</summary>
+    [HttpPost("tailor-debts/{tailorUserId}/payments")]
+    public async Task<IActionResult> RecordTailorDebtPayment(
+        string tailorUserId, [FromBody] RecordTailorDebtPaymentRequest request, CancellationToken ct)
+    {
+        var result = await recordDebtPayment.HandleAsync(User.UserId()!, tailorUserId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
 
     /// <summary>Writes off part or all of what a tailor owes, with a reason (T29). Audit-logged.</summary>
     [HttpPost("tailor-debts/{tailorUserId}/waive")]

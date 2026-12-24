@@ -137,6 +137,9 @@ abstract final class ApiPaths {
       '/api/orders/$orderId/timeline';
   static String orderTransitions(String orderId) =>
       '/api/orders/$orderId/transitions';
+  static String orderPhotos(String orderId) => '/api/orders/$orderId/photos';
+  static String orderFabricReturnPhoto(String orderId) =>
+      '/api/orders/$orderId/fabric-return/photo';
   static String orderTracking(String orderId) =>
       '/api/orders/$orderId/tracking';
   static String orderConfirmReceipt(String orderId) =>
@@ -180,6 +183,7 @@ abstract final class ApiPaths {
   static String riderMeOfferDecline(String offerId) =>
       '/api/riders/me/offers/$offerId/decline';
   static const String riderMeTrips = '/api/riders/me/trips';
+  static const String riderMeGoodsToPassOn = '/api/riders/me/goods-to-pass-on';
   static String riderMeTrip(String tripId) => '/api/riders/me/trips/$tripId';
   static String riderMeTripHandoverPhoto(String tripId, String stage) =>
       '/api/riders/me/trips/$tripId/handovers/$stage/photo';

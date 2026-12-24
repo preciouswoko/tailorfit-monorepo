@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.46.0
+  version: 1.45.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1394,6 +1394,54 @@ components:
         actor: { $ref: '#/components/schemas/OrderActor' }
         reason: { type: string, nullable: true }
         occurredAtUtc: { type: string, format: date-time }
+        actorName: { type: string, nullable: true, description: 'The rider''s first name when a rider''s verified handover moved the order (actor is then Rider); null for everyone else' }
+    OrderPhoto:
+      type: object
+      description: A photo the tailor took as proof. Deleted 90 days after the order ended, unless a dispute, claim or invoice still needs it.
+      required: [kind, takenAtUtc]
+      properties:
+        kind: { $ref: '#/components/schemas/OrderPhotoKind' }
+        takenAtUtc: { type: string, format: date-time }
+        url: { type: string, nullable: true, description: Short-lived link; null once the photo was deleted }
+    OrderPhotoKind:
+      type: string
+      enum: [Ready, FabricReturn]
+      description: 'Ready: the finished garment, needed to mark the order ReadyForPickup. FabricReturn: the customer''s fabric before a rider takes it home after a cancellation.'
+    OrderPhotoUploadRequest:
+      type: object
+      required: [kind, contentType]
+      properties:
+        kind: { $ref: '#/components/schemas/OrderPhotoKind' }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, image/heic] }
+    OrderPhotoUploadResponse:
+      type: object
+      required: [photoKey, uploadUrl]
+      properties:
+        photoKey: { type: string, description: Send this once the upload has finished }
+        uploadUrl: { type: string, description: Pre-signed PUT URL, valid 15 minutes }
+    FabricReturnPhotoRequest:
+      type: object
+      required: [photoKey]
+      properties:
+        photoKey: { type: string }
+    FabricReturn:
+      type: object
+      description: >-
+        The customer's fabric going home after a cancellation. The tailor has 48 hours to photograph it and hand it to the
+        rider. If they never photographed it by dueAtUtc their payouts pause until a rider collects it.
+      required: [dueAtUtc, photoNeeded]
+      properties:
+        dueAtUtc: { type: string, format: date-time }
+        photoNeeded: { type: boolean, description: True until the tailor photographs the fabric }
+        collectedAtUtc: { type: string, format: date-time, nullable: true }
+        closedAtUtc: { type: string, format: date-time, nullable: true, description: An admin settled it another way }
+        payoutsPaused: { type: boolean, nullable: true, description: Tailor and Admin only }
+    ChangeFabricReturnRequest:
+      type: object
+      required: [action, reason]
+      properties:
+        action: { type: string, enum: [PausePayouts, Close] }
+        reason: { type: string, maxLength: 500 }
     OrderTimeline:
       type: object
       required: [orderId, title, status, priceMinor, currency, requiresMaterialPickup, nextActions, events]
@@ -1408,13 +1456,24 @@ components:
         nextActions: { type: array, items: { $ref: '#/components/schemas/OrderStatus' }, description: 'States the caller may move the order to now' }
         events: { type: array, items: { $ref: '#/components/schemas/OrderEvent' }, description: Oldest first }
         exceptions: { allOf: [{ $ref: '#/components/schemas/OrderExceptions' }], description: 'T29: deadlines, the extension request, lateness and remakes' }
+        collection: { allOf: [{ $ref: '#/components/schemas/OrderCollection' }], nullable: true, description: 'Set only while a SelfPickup order is ReadyForPickup. Sent by the timeline and transitions endpoints, not by the order detail.' }
+        photos: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderPhoto' }, description: 'The tailor''s proof photos, oldest first; null for riders' }
+    OrderCollection:
+      type: object
+      description: 'Collecting a garment in person. The tailor sends the code the customer reads out as collectionCode when moving the order to Delivered.'
+      required: [codeRequired]
+      properties:
+        codeRequired: { type: boolean, description: 'The customer''s own setting (PUT /api/customers/me/handover-pin); false means the tailor needs no code' }
+        code: { type: string, nullable: true, pattern: '^[0-9]{4}$', description: 'Customer only, and only when codeRequired. A new code is made each time the order becomes ready' }
     OrderExceptions:
       type: object
       description: >-
         T29. completionDate (on the timeline) is the final agreed date; originalCompletionDate is the first one promised.
-        lateSinceUtc is set once the final date plus a 24-hour grace passed while the garment was still being made: from
+        lateSinceUtc is set once the final date plus a 24-hour grace passed while the garment was still being made, or once the
+        tailor had 3 days to set a completion date and didn't: from
         then the customer may cancel (Cancelled appears in their nextActions) and is refunded in full, and the tailor owes
-        back what the order paid out. A customer may ask for at most 2 remakes, each within 3 days of delivery.
+        back what the order paid out. A customer may ask for at most 2 remakes, each within 3 days of delivery;
+        a remake must be ready by remakeDueDate and is late after it like any order.
       required: [canRequestExtension, remakesUsed, remakesLeft, cancelledForLateTailor]
       properties:
         originalCompletionDate: { type: string, format: date, nullable: true }
@@ -1425,6 +1484,9 @@ components:
         remakesLeft: { type: integer }
         remakeAllowedUntilUtc: { type: string, format: date-time, nullable: true, description: 'While Delivered: the last moment the customer may ask for a remake' }
         cancelledForLateTailor: { type: boolean }
+        remakeDueDate: { type: string, format: date, nullable: true, description: 7 days after the garment got back to the tailor for the current remake }
+        finishedLate: { type: boolean, description: 'The garment was marked ready only after the order was late. If the customer disputes it as unfinished, an admin can still cancel with a full refund' }
+        fabricReturn: { allOf: [{ $ref: '#/components/schemas/FabricReturn' }], nullable: true, description: Null for riders and when there is no fabric to give back }
     CompletionExtension:
       type: object
       description: 'The tailor''s one request to move the completion date. Lapsed: the garment was finished before the customer answered.'
@@ -1487,11 +1549,26 @@ components:
             type: object
             required: [kind, amountMinor, description, atUtc]
             properties:
-              kind: { type: string, enum: [TailorCharged, DebtRecovered, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtWaived: written off by an admin.' }
+              kind: { type: string, enum: [TailorCharged, DebtRecovered, DebtPaid, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtPaid: paid by bank transfer. DebtWaived: written off by an admin.' }
               orderId: { type: string, nullable: true }
               amountMinor: { type: integer, format: int64, description: Positive when the debt grew, negative when it shrank }
               description: { type: string }
               atUtc: { type: string, format: date-time }
+    TailorDebtor:
+      type: object
+      required: [tailorUserId, owedMinor, lastMovementAtUtc]
+      properties:
+        tailorUserId: { type: string }
+        fullName: { type: string, nullable: true }
+        owedMinor: { type: integer, format: int64, description: Kobo }
+        lastMovementAtUtc: { type: string, format: date-time, description: When the debt last grew or shrank }
+        lastRemindedAtUtc: { type: string, format: date-time, nullable: true, description: 'When they were last asked to pay by transfer (every 14 days while no payout covers the debt)' }
+    RecordTailorDebtPaymentRequest:
+      type: object
+      required: [amountMinor, reference]
+      properties:
+        amountMinor: { type: integer, format: int64, minimum: 1, description: At most what is still owed }
+        reference: { type: string, maxLength: 80, description: The bank transfer reference; each can be recorded once }
     WaiveTailorDebtRequest:
       type: object
       required: [reason]
@@ -1505,6 +1582,8 @@ components:
         to: { $ref: '#/components/schemas/OrderStatus' }
         reason: { type: string, maxLength: 500, nullable: true, description: 'Required to cancel, dispute, send to rework, send back to sewing from fitting, and for every admin dispute resolution' }
         completionDate: { type: string, format: date, nullable: true, description: 'Required for TimelineIssued: after today, within 365 days' }
+        collectionCode: { type: string, nullable: true, description: 'Required when a tailor moves a SelfPickup order to Delivered, unless the customer turned codes off: the 4 digits the customer reads out' }
+        photoKey: { type: string, nullable: true, description: 'Required when the tailor moves FittingQC to ReadyForPickup: the uploaded photo of the finished garment (POST /api/orders/{orderId}/photos)' }
     OrderAddress:
       type: object
       required: [line, city, countryCode, phoneNumber]
@@ -1556,6 +1635,7 @@ components:
         isEstimate: { type: boolean }
         values: { $ref: '#/components/schemas/MeasurementValues' }
         notes: { type: string, nullable: true }
+        unusual: { type: array, items: { $ref: '#/components/schemas/UnusualMeasurement' }, description: 'Values outside what people usually measure, to check. A warning only: they are saved. Children''s ranges apply to Child and Other profiles' }
     OrderGroup:
       type: string
       description: 'InProgress is every state except Completed and Cancelled (Disputed and Rework included)'
@@ -2544,6 +2624,7 @@ components:
         amountMinor: { type: integer, format: int64, minimum: 1, maximum: 1000000000, description: What they owe, in kobo }
         reason: { type: string, maxLength: 1000, description: What happened and why they are at fault; sent to them }
         dueInDays: { type: integer, minimum: 1, maximum: 90, default: 14, nullable: true }
+        riderUserId: { type: string, nullable: true, description: Needed only when the goods passed between riders on that trip, to say which of them is at fault }
     RecordFabricInvoicePaymentRequest:
       type: object
       required: [amountMinor, reference]
@@ -2599,6 +2680,7 @@ components:
               riderUserId: { type: string, nullable: true, description: The rider who confirmed collecting with the PIN (or the assigned rider before collection) }
               pickedUpAtUtc: { type: string, format: date-time, nullable: true }
               droppedOffAtUtc: { type: string, format: date-time, nullable: true }
+              holderUserIds: { type: array, nullable: true, items: { type: string }, description: 'Every rider who held the goods, in order, when they passed from one to another' }
         invoices: { type: array, items: { $ref: '#/components/schemas/FabricInvoice' } }
     PayoutActionRequest:
       type: object
@@ -2862,7 +2944,7 @@ components:
       description: One stop on the rider's active trip. Never carries measurements, notes or prices.
       properties:
         stage: { $ref: '#/components/schemas/HandoverStage' }
-        party: { type: string, enum: [Customer, Tailor], description: Who the rider meets there }
+        party: { type: string, enum: [Customer, Tailor, Rider], description: 'Who the rider meets there. Rider: the rider who still has the goods; the address is only their last known area' }
         name: { type: string, description: 'The customer''s full name, or the tailor''s business name' }
         addressLine: { type: string }
         city: { type: string }
@@ -2886,8 +2968,8 @@ components:
         requirePin: { type: boolean }
     HandoverStage:
       type: string
-      enum: [Pickup, Dropoff]
-      description: 'Pickup: the rider collects (fabric from the customer, garment from the tailor). Dropoff: the rider hands over (fabric to the tailor, garment to the customer).'
+      enum: [Pickup, Dropoff, Transfer]
+      description: 'Transfer: after an admin gave a trip to another rider with the goods already collected, the new rider takes them with the first rider''s code (GET /api/riders/me/goods-to-pass-on). Pickup: the rider collects (fabric from the customer, garment from the tailor). Dropoff: the rider hands over (fabric to the tailor, garment to the customer).'
     HandoverPhotoUploadRequest:
       type: object
       required: [contentType]
@@ -2913,6 +2995,19 @@ components:
         stage: { $ref: '#/components/schemas/HandoverStage' }
         recordedAtUtc: { type: string, format: date-time }
         photoUrl: { type: string, nullable: true, description: 'Short-lived link; given to admins and the customer, and to the tailor for handovers they took part in' }
+        riderUserId: { type: string, nullable: true, description: Admin only }
+        fromRiderUserId: { type: string, nullable: true, description: 'Admin only: on a Transfer, the rider who gave the goods' }
+    GoodsToPassOn:
+      type: object
+      description: Goods this rider still has after the trip was given to someone else. They read the code out only when handing over.
+      required: [tripId, orderId, kind, code]
+      properties:
+        tripId: { type: string }
+        orderId: { type: string }
+        kind: { $ref: '#/components/schemas/TripKind' }
+        code: { type: string, pattern: '^[0-9]{4}$' }
+        nextRiderName: { type: string, nullable: true, description: First name; null until a rider has taken the trip }
+        nextRiderPhone: { type: string, nullable: true }
     RiderLocation:
       type: object
       required: [latitude, longitude, recordedAtUtc, ageSeconds, isStale]
@@ -3022,6 +3117,7 @@ components:
         pickedUpAtUtc: { type: string, format: date-time, nullable: true }
         handoverLockedUntilUtc: { type: string, format: date-time, nullable: true }
         handovers: { type: array, items: { $ref: '#/components/schemas/Handover' }, description: With photo links on the single-trip endpoint }
+        goodsWithRiderUserId: { type: string, nullable: true, description: 'The rider who still has the goods although the trip is someone else''s now' }
     AdminTripPage:
       type: object
       required: [items, page, pageSize, total]
@@ -3036,6 +3132,7 @@ components:
       properties:
         riderId: { type: string, nullable: true, description: 'The rider to give the trip to; they must be verified, online, cleared by due diligence and not blacklisted. Leave empty to let dispatch find the next nearest rider.' }
         reason: { type: string, maxLength: 500 }
+        goodsAlreadyPassed: { type: boolean, default: false, description: 'The named rider already has the goods, so no code is needed (for example the first rider''s phone broke). Needs riderId, after the pickup. Audit-logged' }
     RiderLocationPingResponse:
       type: object
       required: [riderId, acceptedAtUtc, nextPingAfterUtc]
@@ -3094,6 +3191,14 @@ components:
       properties:
         values: { $ref: '#/components/schemas/MeasurementValues' }
         notes: { type: string, maxLength: 1000, nullable: true }
+    UnusualMeasurement:
+      type: object
+      required: [field, valueCm, usualMinCm, usualMaxCm]
+      properties:
+        field: { type: string, description: The value's name in MeasurementValues, for example wristCm }
+        valueCm: { type: number }
+        usualMinCm: { type: number }
+        usualMaxCm: { type: number }
     MeasurementVersion:
       type: object
       description: One immutable version. Orders point at a versionId so the tailor always sees the exact numbers ordered with.
@@ -3108,6 +3213,7 @@ components:
         notes: { type: string, nullable: true }
         scanId: { type: string, nullable: true }
         createdAtUtc: { type: string, format: date-time }
+        unusual: { type: array, items: { $ref: '#/components/schemas/UnusualMeasurement' }, description: 'Values outside what people usually measure, to check. A warning only: they are saved. Children''s ranges apply to Child and Other profiles' }
     MeasurementVersionSummary:
       type: object
       required: [versionId, number, source, isEstimate, createdAtUtc]
@@ -5973,6 +6079,32 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TailorDebt' } } } }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Tailor or Rider role required }
+  /api/admin/tailor-debts:
+    get:
+      summary: Every tailor who owes TailorFit money, largest first (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: At most 200, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TailorDebtor' } } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+  /api/admin/tailor-debts/{tailorUserId}/payments:
+    post:
+      summary: Record a bank transfer a tailor made towards what they owe (Admin only)
+      description: For tailors with no more payouts to take it from. The tailor is told; audit-logged.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tailorUserId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordTailorDebtPaymentRequest' }
+      responses:
+        '200': { description: Recorded; what is still owed, content: { application/json: { schema: { $ref: '#/components/schemas/TailorDebt' } } } }
+        '400': { description: 'Missing reference or amount, or more than is owed' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '409': { description: The tailor owes nothing, or that reference is already recorded }
   /api/admin/tailor-debts/{tailorUserId}:
     get:
       summary: What a tailor owes TailorFit (Admin only, T29)
@@ -6156,6 +6288,25 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such order }
+  /api/admin/orders/{orderId}/fabric-return:
+    post:
+      summary: Pause the tailor's payouts until the customer's fabric is collected, or close the return (Admin only)
+      description: 'Close when it was settled another way (lost, or given back by hand); any pause ends. The tailor is told; audit-logged.'
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeFabricReturnRequest' }
+      responses:
+        '200': { description: The updated timeline, content: { application/json: { schema: { $ref: '#/components/schemas/OrderTimeline' } } } }
+        '400': { description: Unknown action, or reason missing or too long }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+        '409': { description: No fabric is waiting to go back, or payouts are already paused for it }
   /api/admin/orders/{orderId}/fabric-custody:
     get:
       summary: Who held an order's fabric, from the handover records, and its fabric invoices (Admin only)
@@ -6389,17 +6540,59 @@ paths:
               schema: { $ref: '#/components/schemas/OrderTimeline' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: 'No such order, or the caller is not part of it' }
+  /api/orders/{orderId}/photos:
+    post:
+      summary: A pre-signed URL for the tailor's proof photo (the order's Tailor only)
+      description: 'Ready only while FittingQC; FabricReturn only while the fabric waits to go back.'
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderPhotoUploadRequest' }
+      responses:
+        '200': { description: Upload URL and photo key, content: { application/json: { schema: { $ref: '#/components/schemas/OrderPhotoUploadResponse' } } } }
+        '400': { description: Unknown kind or content type }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: The order isn't waiting for that photo }
+        '503': { description: Photo storage is not configured }
+  /api/orders/{orderId}/fabric-return/photo:
+    post:
+      summary: Show the state of the customer's fabric before a rider takes it home (the order's Tailor only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FabricReturnPhotoRequest' }
+      responses:
+        '200': { description: The updated timeline, content: { application/json: { schema: { $ref: '#/components/schemas/OrderTimeline' } } } }
+        '400': { description: The photo is missing or was not uploaded }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Tailor role required }
+        '404': { description: 'No such order, or it isn''t the caller''s' }
+        '409': { description: No fabric is waiting to go back }
   /api/orders/{orderId}/transitions:
     post:
       summary: Move an order to another state. Only moves in the transition table, by the caller's role, are allowed.
       description: >-
         Paid comes only from a verified payment and is never accepted here. Once the tailor has the fabric
         (MaterialReceived and every later state, or a dispute raised from one) nobody can move the order to Cancelled
-        (409); admins settle such disputes with a refund, rework or completion. Each change is recorded as an event and
+        (409) unless the tailor is late (OrderExceptions.lateSinceUtc, or finishedLate on a dispute); admins settle such disputes with a refund, rework or completion. Each change is recorded as an event and
         notifies the other people on the order in the app and by push. Admins are told about disputes.
         On orders carried by TailorFit riders, MaterialReceived, OutForDelivery and Delivered come only from the
         rider's verified handover (4-digit code, see /api/riders/me/trips/{tripId}/handovers/{stage}); the
         tailor and rider can't set them here (409), and an admin can record one with a reason when the app can't.
+        On SelfPickup orders the tailor moves ReadyForPickup to Delivered with the customer's collectionCode (see
+        OrderCollection). 5 wrong codes replace the code, tell the customer and admins, and pause collection for 15
+        minutes. An admin can record the collection with a reason when the code can't be used.
+        The tailor marks a garment ReadyForPickup with a photo of it (photoKey).
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
@@ -6414,10 +6607,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderTimeline' }
-        '400': { description: 'Unknown state, or a required reason or completion date is missing or invalid' }
+        '400': { description: 'Unknown state, or a required reason, completion date or collection code is missing or wrong' }
         '401': { description: Missing or invalid bearer token }
         '404': { description: 'No such order, or the caller is not part of it' }
         '409': { description: 'The move is not allowed from the current state, for the caller''s role, or the order changed meanwhile' }
+        '429': { description: 'Too many wrong collection codes; collection is paused for up to 15 minutes' }
   /api/tailors/me/kyc-documents:
     post:
       summary: Add a KYC document and get a pre-signed upload URL (Tailor only, while Draft or Rejected)
@@ -6937,6 +7131,14 @@ paths:
         '400': { description: Unknown group }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Rider role required }
+  /api/riders/me/goods-to-pass-on:
+    get:
+      summary: Goods this rider must hand to the rider who has the trip now, with the code to read out (Rider only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Empty when there are none, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GoodsToPassOn' } } } } }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Rider role required }
   /api/riders/me/trips/{tripId}:
     get:
       summary: One of this rider's trips, with its stops while active and its next handover (Rider only)
@@ -6958,7 +7160,7 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: tripId, in: path, required: true, schema: { type: string } }
-        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff] } }
+        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff, transfer] } }
       requestBody:
         required: true
         content:
@@ -6989,7 +7191,7 @@ paths:
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: tripId, in: path, required: true, schema: { type: string } }
-        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff] } }
+        - { name: stage, in: path, required: true, schema: { type: string, enum: [pickup, dropoff, transfer] } }
       requestBody:
         required: true
         content:
@@ -7045,7 +7247,8 @@ paths:
     put:
       summary: Turn the PIN for the customer's own handovers on or off (Customer only)
       description: >-
-        Applies at once, including to trips under way. Turning it off is confirmed in the app and by email. The
+        Covers rider handovers and collecting a garment from the tailor in person. Applies at once, including to
+        trips under way. Turning it off is confirmed in the app and by email. The
         tailor's handovers always need the tailor's PIN, because the fabric reaching the tailor releases money.
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -7132,7 +7335,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminTrip' }
-        '400': { description: Reason missing or too long }
+        '400': { description: 'Reason missing or too long, or goodsAlreadyPassed without a named rider or before the pickup' }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Admin role required }
         '404': { description: No such trip }

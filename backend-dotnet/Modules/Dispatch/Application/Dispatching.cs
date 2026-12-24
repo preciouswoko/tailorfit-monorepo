@@ -226,6 +226,8 @@ public sealed class OrderDispatchListener(
                 break;
             case "Sewing":
                 await FinishAsync(change.OrderId, LegKind.Return, ct);
+                // Sent back because it wasn't really finished: no rider should come for it yet.
+                await CancelUncollectedDeliveryAsync(change.OrderId, ct);
                 break;
             case "Cancelled":
                 await CancelAllAsync(change.OrderId, ct);
@@ -246,7 +248,9 @@ public sealed class OrderDispatchListener(
         var all = await legs.ListForOrderAsync(orderId, ct);
         var fabricAtTailor = all.Any(l => l.Kind == LegKind.MaterialPickup && l.DroppedOffAtUtc is not null);
         var alreadyHome = all.Any(l => l.Kind == LegKind.FabricReturn && l.Status == LegStatus.Completed && !l.ReturningToTailor);
-        if (fabricAtTailor && !alreadyHome) await planner.EnsureAsync(order, LegKind.FabricReturn, ct);
+        if (order.FabricReturnClosed || alreadyHome) return;
+        // An admin may have recorded the fabric reaching the tailor by hand, so the order is asked too.
+        if (fabricAtTailor || order.FabricToReturn) await planner.EnsureAsync(order, LegKind.FabricReturn, ct);
     }
 
     /// <summary>Reconciles any open legs whose order has moved past the leg's stage or ended.</summary>
@@ -258,6 +262,7 @@ public sealed class OrderDispatchListener(
         {
             case "Cancelled":
                 await CancelAllAsync(orderId, ct);
+                if (order.FabricReturnClosed) await CancelUncollectedAsync(orderId, LegKind.FabricReturn, ct);
                 break;
             case "Completed":
                 await CloseOpenLegsAsync(orderId, ct);
@@ -349,6 +354,18 @@ public sealed class OrderDispatchListener(
         foreach (var leg in finished) await completed.PublishAsync(leg, ct);
     }
 
+    private Task CancelUncollectedDeliveryAsync(string orderId, CancellationToken ct) => CancelUncollectedAsync(orderId, LegKind.Delivery, ct);
+
+    /// <summary>Cancels an open trip of this kind that nobody has collected anything on yet.</summary>
+    private async Task CancelUncollectedAsync(string orderId, LegKind kind, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var waiting = (await legs.ListForOrderAsync(orderId, ct)).Where(l => l.Kind == kind && l.IsOpen && l.PickedUpAtUtc is null).ToList();
+        if (waiting.Count == 0) return;
+        foreach (var leg in waiting) leg.Cancel(now);
+        await legs.TrySaveChangesAsync(ct);
+    }
+
     /// <summary>Cancels every open trip except one bringing the customer's fabric home, which a cancellation starts.</summary>
     private async Task CancelAllAsync(string orderId, CancellationToken ct)
     {
@@ -407,14 +424,15 @@ public sealed class FabricCustody(IDeliveryLegRepository legs) : IFabricCustody
         var dropoff = leg.Handovers.FirstOrDefault(h => h.Stage == HandoverStage.Dropoff);
         return new TripCustody(
             leg.Id, leg.Kind.ToString(), leg.Status.ToString(), pickup?.RiderUserId ?? leg.RiderUserId,
-            pickup?.RecordedAtUtc ?? leg.PickedUpAtUtc, dropoff?.RecordedAtUtc ?? leg.DroppedOffAtUtc);
+            pickup?.RecordedAtUtc ?? leg.PickedUpAtUtc, dropoff?.RecordedAtUtc ?? leg.DroppedOffAtUtc,
+            leg.Handovers.Where(h => h.Stage != HandoverStage.Dropoff).OrderBy(h => h.RecordedAtUtc).Select(h => h.RiderUserId).Distinct().ToList());
     }
 }
 
 /// <summary>
 /// Runs every few seconds: ends offers whose 30 seconds are up and asks the next rider, searches again for trips that
 /// found nobody, plans any trip an order is waiting for but doesn't have (for example after a crash), and moves orders
-/// whose verified handover didn't reach them.
+/// whose verified handover didn't reach them. Tells admins about riders who stopped moving, with or without the goods.
 /// </summary>
 public sealed class DispatchSweep(
     IDeliveryLegRepository legs,
@@ -422,6 +440,7 @@ public sealed class DispatchSweep(
     OrderDispatchListener listener,
     HandoverFollowUp handovers,
     IOrderWorkflow orders,
+    INotificationPublisher notifications,
     ILogger<DispatchSweep> logger,
     TailorFitMetrics? metrics = null)
 {
@@ -493,6 +512,22 @@ public sealed class DispatchSweep(
             if (openOrderIds.Count < BatchSize) break;
         }
 
+        foreach (var legId in await legs.ListStalledAsync(now - DeliveryLeg.CollectWithin, now - DeliveryLeg.DeliverWithin, BatchSize, ct))
+            await AlertStalledAsync(legId, now, ct);
+
         metrics?.SetUnassignedTrips(await legs.CountUnassignedAsync(now, ct));
+    }
+
+    private async Task AlertStalledAsync(string legId, DateTimeOffset now, CancellationToken ct)
+    {
+        var leg = await legs.FindAsync(legId, ct);
+        if (leg is null || !leg.RaiseStalled(now) || !await legs.TrySaveChangesAsync(ct)) return;
+
+        var what = LegDispatcher.Describe(leg.Kind);
+        await notifications.NotifyRoleAsync("Admin", "Rider not moving",
+            leg.PickedUpAtUtc is null
+                ? $"Order {leg.OrderId}: the rider took the {what} more than {DeliveryLeg.CollectWithin.TotalHours:0} hours ago and hasn't collected it. Call them, or give the trip to another rider."
+                : $"Order {leg.OrderId}: the {what} has been on the road for more than {DeliveryLeg.DeliverWithin.TotalHours:0} hours and isn't handed over. Call the rider who has it.",
+            link: new NotificationLink(leg.OrderId, leg.Id), ct: ct);
     }
 }

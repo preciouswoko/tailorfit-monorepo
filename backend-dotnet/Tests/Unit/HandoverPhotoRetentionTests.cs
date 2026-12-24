@@ -27,7 +27,7 @@ public class HandoverPhotoRetentionTests
             Order("ORD-DISPUTED", "Disputed", Now.AddDays(-150)),
             Order("ORD-TICKET", "Completed", Now.AddDays(-150)));
         var storage = new InMemoryObjectStorage();
-        var sweep = new HandoverPhotoRetentionSweep(store, orders, [new FixedHold("ORD-TICKET")], storage);
+        var sweep = new HandoverPhotoRetentionSweep([store], orders, [new FixedHold("ORD-TICKET")], storage);
 
         var deleted = await sweep.RunAsync(Now);
 
@@ -43,7 +43,7 @@ public class HandoverPhotoRetentionTests
         var store = new FakeStore([.. kept, Photo("ZDUE", "ORD-DONE", 500)]);
         var orders = Orders(Order("ORD-RUNNING", "Sewing", LongAgo), Order("ORD-DONE", "Completed", LongAgo));
 
-        var deleted = await new HandoverPhotoRetentionSweep(store, orders, [], new InMemoryObjectStorage()).RunAsync(Now);
+        var deleted = await new HandoverPhotoRetentionSweep([store], orders, [], new InMemoryObjectStorage()).RunAsync(Now);
 
         Assert.Equal(1, deleted);
         Assert.Equal(["ZDUE"], store.Deleted);

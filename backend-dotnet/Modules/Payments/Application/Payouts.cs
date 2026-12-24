@@ -5,6 +5,7 @@ using TailorFit.Modules.Audit.Contracts;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Payments.Contracts;
@@ -165,6 +166,7 @@ public sealed class PayoutSender(
     ITailorDirectory tailors,
     IRiderDirectory riders,
     IBlacklist blacklist,
+    IFabricReturns fabricReturns,
     INotificationPublisher notifications,
     PayoutOptions options,
     TimeProvider clock,
@@ -264,6 +266,8 @@ public sealed class PayoutSender(
             : (await riders.FindByUserAsync(payout.UserId, ct))?.IsVerified ?? false;
         if (!verified) return "your account must be verified before we can pay you.";
         if (await accounts.IsDormantAsync(payout.UserId, ct)) return "sign in to TailorFit to unlock your payouts.";
+        if (payout.PayeeRole == PayeeRole.Tailor && await fabricReturns.FindHeldBackOrderAsync(payout.UserId, ct) is { } heldBack)
+            return $"give the customer's fabric for order {heldBack} to the rider first.";
         if (account is null) return "add your bank account in the app to get paid.";
         if (account.PayableFrom(options.NewAccountHold) > now)
             return $"your new bank account can receive payouts from {account.PayableFrom(options.NewAccountHold):d MMM yyyy HH:mm} UTC.";

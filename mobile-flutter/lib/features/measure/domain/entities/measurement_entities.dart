@@ -360,6 +360,33 @@ enum MeasurementSource {
   }
 }
 
+/// A saved value outside what people usually measure. Only a warning: bodies
+/// and garments differ.
+class UnusualMeasurement {
+  final String field;
+  final double valueCm;
+  final double usualMinCm;
+  final double usualMaxCm;
+
+  const UnusualMeasurement({
+    required this.field,
+    required this.valueCm,
+    required this.usualMinCm,
+    required this.usualMaxCm,
+  });
+
+  String get label {
+    for (final spec in MeasurementFieldSpec.all) {
+      if (spec.key == field) return spec.label;
+    }
+    return field;
+  }
+
+  /// For example "Wrist: 60 cm (usually 10 cm to 35 cm)".
+  String describe(MeasurementUnit unit) =>
+      '$label: ${unit.formatFromCm(valueCm)} (usually ${unit.formatFromCm(usualMinCm)} to ${unit.formatFromCm(usualMaxCm)})';
+}
+
 class MeasurementVersion {
   final String versionId;
   final String setId;
@@ -370,6 +397,7 @@ class MeasurementVersion {
   final String? notes;
   final String? scanId;
   final DateTime createdAtUtc;
+  final List<UnusualMeasurement> unusual;
 
   const MeasurementVersion({
     required this.versionId,
@@ -381,6 +409,7 @@ class MeasurementVersion {
     this.notes,
     this.scanId,
     required this.createdAtUtc,
+    this.unusual = const [],
   });
 }
 

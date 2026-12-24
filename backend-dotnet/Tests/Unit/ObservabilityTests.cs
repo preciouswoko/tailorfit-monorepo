@@ -471,6 +471,8 @@ public class ObservabilityTests
     {
         public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
             Task.FromResult<Result<OrderTimelineResponse>>(Error.NotFound());
+        public Task<Result<OrderTimelineResponse>> ApplyRiderHandoverAsync(string orderId, string toStatus, string riderUserId, CancellationToken ct = default) =>
+            Task.FromResult<Result<OrderTimelineResponse>>(Error.NotFound());
         public Task<OrderPaymentInfo?> FindForPaymentAsync(string orderId, CancellationToken ct = default) =>
             Task.FromResult<OrderPaymentInfo?>(null);
         public Task<IReadOnlyList<OrderPaymentInfo>> FindManyForPaymentAsync(IReadOnlyCollection<string> orderIds, CancellationToken ct = default) =>

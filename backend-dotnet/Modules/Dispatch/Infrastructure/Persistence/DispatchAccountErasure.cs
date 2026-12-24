@@ -16,7 +16,8 @@ internal sealed class DispatchAccountErasure(TailorFitDbContext db, IOrderWorkfl
     public async Task<IReadOnlyList<AccountDeletionBlocker>> BlockersAsync(string userId, string role, CancellationToken ct = default)
     {
         var active = await db.Set<DeliveryLeg>().AsNoTracking()
-            .AnyAsync(l => l.RiderUserId == userId && l.Status == LegStatus.Assigned, ct);
+            .AnyAsync(l => (l.RiderUserId == userId && l.Status == LegStatus.Assigned)
+                || (l.GoodsWithRiderUserId == userId && l.Status != LegStatus.Completed && l.Status != LegStatus.Cancelled), ct);
         return active
             ? [new(AccountDeletionBlockerCodes.ActiveTrips, "You have a trip under way. Finish it first.")]
             : [];

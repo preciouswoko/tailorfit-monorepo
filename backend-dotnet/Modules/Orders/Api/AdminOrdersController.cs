@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using TailorFit.BuildingBlocks.Api;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.Modules.Orders.Application;
+using TailorFit.Modules.Orders.Contracts;
 
 namespace TailorFit.Modules.Orders.Api;
 
@@ -13,7 +14,7 @@ namespace TailorFit.Modules.Orders.Api;
 [ApiController]
 [Authorize(Policy = AdminPolicies.Orders)]
 [Route("api/admin/orders")]
-public sealed class AdminOrdersController(ListAdminOrders list, GetAdminOrder get) : ControllerBase
+public sealed class AdminOrdersController(ListAdminOrders list, GetAdminOrder get, ChangeFabricReturn changeFabricReturn) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(
@@ -28,6 +29,14 @@ public sealed class AdminOrdersController(ListAdminOrders list, GetAdminOrder ge
     public async Task<IActionResult> Get(string orderId, CancellationToken ct)
     {
         var result = await get.HandleAsync(orderId, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>Pauses the tailor's payouts until the customer's fabric is collected, or closes the return. Audit-logged.</summary>
+    [HttpPost("{orderId}/fabric-return")]
+    public async Task<IActionResult> ChangeFabricReturn(string orderId, [FromBody] ChangeFabricReturnRequest request, CancellationToken ct)
+    {
+        var result = await changeFabricReturn.HandleAsync(User.UserId()!, orderId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

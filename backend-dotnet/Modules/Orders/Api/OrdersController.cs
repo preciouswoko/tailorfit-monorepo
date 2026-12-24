@@ -14,7 +14,7 @@ namespace TailorFit.Modules.Orders.Api;
 public sealed class OrdersController(
     PlaceOrder place, ListMyOrders listMine, GetOrder getOrder, GetOrderTimeline timeline, TransitionOrder transition,
     ConfirmReceipt confirmReceipt, RequestCompletionExtension requestExtension, AnswerCompletionExtension answerExtension,
-    FileItemClaim fileClaim) : ControllerBase
+    FileItemClaim fileClaim, OrderPhotoUploads photoUploads, AddFabricReturnPhoto addFabricPhoto) : ControllerBase
 {
     [HttpPost]
     [Authorize(Roles = "Customer")]
@@ -64,6 +64,24 @@ public sealed class OrdersController(
     public async Task<IActionResult> Transition(string orderId, [FromBody] OrderTransitionRequest request, CancellationToken ct)
     {
         var result = await transition.HandleAsync(User.UserId()!, User.RoleOrDefault(), orderId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>A pre-signed URL for the tailor's photo: the finished garment (Ready) or fabric going home (FabricReturn).</summary>
+    [HttpPost("{orderId}/photos")]
+    [Authorize(Roles = "Tailor")]
+    public async Task<IActionResult> RequestPhotoUpload(string orderId, [FromBody] OrderPhotoUploadRequest request, CancellationToken ct)
+    {
+        var result = await photoUploads.RequestAsync(User.UserId()!, orderId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
+    }
+
+    /// <summary>The tailor shows the state of the customer's fabric before a rider takes it home after a cancellation.</summary>
+    [HttpPost("{orderId}/fabric-return/photo")]
+    [Authorize(Roles = "Tailor")]
+    public async Task<IActionResult> AddFabricReturnPhoto(string orderId, [FromBody] FabricReturnPhotoRequest request, CancellationToken ct)
+    {
+        var result = await addFabricPhoto.HandleAsync(User.UserId()!, orderId, request, ct);
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 

@@ -68,6 +68,10 @@ class RiderRepositoryImpl implements RiderRepository {
   Future<List<RiderTripOffer>> listOffers() => _remote.listOffers();
 
   @override
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() =>
+      _remote.listGoodsToPassOn();
+
+  @override
   Future<TripOfferAnswer> acceptOffer(String offerId) =>
       _remote.acceptOffer(offerId);
 

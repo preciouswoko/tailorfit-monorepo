@@ -141,7 +141,8 @@ public class PayoutTests(TailorFitApiFactory api)
         Assert.Contains(await InboxAsync(fabricRider), n => n.Title == "Trip pay earned");
 
         await MoveAsync(tailor, order.OrderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, order.OrderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, order.OrderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, order.OrderId);
         await AcceptOfferAsync(garmentRider);
         await TestHandovers.HandOverAsync(api, garmentRider, tailor, order.OrderId, "pickup");
         await TestHandovers.HandOverAsync(api, garmentRider, customer, order.OrderId, "dropoff");
@@ -563,7 +564,8 @@ public class PayoutTests(TailorFitApiFactory api)
     private async Task DeliverAsync(TestUserClient tailor, string orderId, bool fromTimeline = false)
     {
         if (!fromTimeline) await MoveAsync(tailor, orderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, orderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
         using var scope = api.Services.CreateScope();
         var workflow = scope.ServiceProvider.GetRequiredService<IOrderWorkflow>();
         foreach (var step in new[] { "OutForDelivery", "Delivered" })

@@ -27,6 +27,11 @@ internal sealed class PaymentsAccountErasure(TailorFitDbContext db) : IAccountEr
             blockers.Add(new(AccountDeletionBlockerCodes.UnpaidInvoices,
                 "You have an unpaid fabric damage invoice. Pay it or contact support first."));
 
+        var debtAccount = LedgerAccounts.Receivable(userId);
+        if (await db.Set<LedgerEntry>().AsNoTracking().Where(e => e.Account == debtAccount).SumAsync(e => e.AmountMinor, ct) > 0)
+            blockers.Add(new(AccountDeletionBlockerCodes.UnpaidInvoices,
+                "You owe TailorFit money for a late order or a rider trip. Pay it or contact support first."));
+
         var payoutsMoving = await db.Set<Payout>().AsNoTracking()
             .AnyAsync(p => p.UserId == userId && UnfinishedPayouts.Contains(p.Status), ct);
         var refundsMoving = await (

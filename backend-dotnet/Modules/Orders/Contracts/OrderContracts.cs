@@ -4,8 +4,37 @@ using TailorFit.Modules.Measurement.Contracts;
 
 namespace TailorFit.Modules.Orders.Contracts;
 
+/// <summary>
+/// One step of an order. Actor is Customer, Tailor, Rider, Admin or System; a move made by a rider's verified handover says
+/// Rider, with their first name in <paramref name="ActorName"/> (null for everyone else).
+/// </summary>
 public record OrderEventResponse(
-    int Sequence, string? FromStatus, string ToStatus, string Actor, string? Reason, DateTimeOffset OccurredAtUtc);
+    int Sequence, string? FromStatus, string ToStatus, string Actor, string? Reason, DateTimeOffset OccurredAtUtc, string? ActorName = null);
+
+/// <summary>
+/// A photo the tailor took as proof. Kind is Ready (the finished garment) or FabricReturn (the fabric going home). Url is a
+/// short-lived link, null once the photo was deleted under the retention schedule.
+/// </summary>
+public record OrderPhotoResponse(string Kind, DateTimeOffset TakenAtUtc, string? Url);
+
+/// <summary>The tailor asks for an upload link. Kind is Ready or FabricReturn.</summary>
+public record OrderPhotoUploadRequest(string? Kind, string? ContentType);
+
+/// <summary>PUT the photo to <paramref name="UploadUrl"/> (valid 15 minutes), then send <paramref name="PhotoKey"/>.</summary>
+public record OrderPhotoUploadResponse(string PhotoKey, string UploadUrl);
+
+/// <summary>The tailor's uploaded photo of the fabric they are giving back.</summary>
+public record FabricReturnPhotoRequest(string? PhotoKey);
+
+/// <summary>
+/// The customer's fabric going home after a cancellation. <paramref name="PhotoNeeded"/> until the tailor photographs it.
+/// <paramref name="PayoutsPaused"/> is given to the tailor and admins only.
+/// </summary>
+public record FabricReturnResponse(
+    DateTimeOffset DueAtUtc, bool PhotoNeeded, DateTimeOffset? CollectedAtUtc, DateTimeOffset? ClosedAtUtc, bool? PayoutsPaused);
+
+/// <summary>An admin pauses the tailor's payouts until the fabric is collected, or closes the return. Action: PausePayouts or Close.</summary>
+public record ChangeFabricReturnRequest(string? Action, string? Reason);
 
 public record OrderTimelineResponse(
     string OrderId,
@@ -17,11 +46,21 @@ public record OrderTimelineResponse(
     DateOnly? CompletionDate,
     IReadOnlyList<string> NextActions,
     IReadOnlyList<OrderEventResponse> Events,
-    OrderExceptionsResponse? Exceptions = null);
+    OrderExceptionsResponse? Exceptions = null,
+    CollectionResponse? Collection = null,
+    IReadOnlyList<OrderPhotoResponse>? Photos = null);
+
+/// <summary>
+/// Collecting in person: set only while a self-pickup order is ready to collect. <paramref name="CodeRequired"/> is the
+/// customer's own setting. <paramref name="Code"/> is what the customer reads out to the tailor, shown to the customer only.
+/// </summary>
+public record CollectionResponse(bool CodeRequired, string? Code);
 
 /// <summary>
 /// T29: deadlines, the tailor's one extension request, lateness and remakes, for the apps to show and act on.
-/// <paramref name="LateSinceUtc"/> set means the customer may cancel with a full refund.
+/// <paramref name="LateSinceUtc"/> set means the customer may cancel with a full refund. <paramref name="FinishedLate"/>: the
+/// garment was marked ready only after that, so an order whose photo shows it unfinished can still be cancelled by an admin.
+/// <paramref name="RemakeDueDate"/> is when the current remake must be ready.
 /// </summary>
 public record OrderExceptionsResponse(
     DateOnly? OriginalCompletionDate,
@@ -31,7 +70,10 @@ public record OrderExceptionsResponse(
     int RemakesUsed,
     int RemakesLeft,
     DateTimeOffset? RemakeAllowedUntilUtc,
-    bool CancelledForLateTailor);
+    bool CancelledForLateTailor,
+    DateOnly? RemakeDueDate = null,
+    bool FinishedLate = false,
+    FabricReturnResponse? FabricReturn = null);
 
 /// <summary>Status is Pending, Accepted, Rejected or Lapsed (the garment was finished before the customer answered).</summary>
 public record CompletionExtensionResponse(
@@ -71,7 +113,8 @@ public record OrderMeasurementsResponse(
     string? Notes,
     string? SetName = null,
     string? Relationship = null,
-    string? Gender = null);
+    string? Gender = null,
+    IReadOnlyList<UnusualMeasurementResponse>? Unusual = null);
 
 public record OrderSummaryResponse(
     string OrderId,
@@ -151,7 +194,48 @@ public record OrderDetailResponse(
 /// </summary>
 public record OrderTailorVoucherResponse(string Code, long DiscountMinor);
 
-public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
+/// <param name="CollectionCode">The customer's 4-digit code, when the tailor records that the customer collected the garment.</param>
+/// <param name="PhotoKey">The uploaded photo of the finished garment, when the tailor marks it ready.</param>
+public record OrderTransitionRequest(
+    string? To, string? Reason, DateOnly? CompletionDate, string? CollectionCode = null, string? PhotoKey = null);
+
+/// <summary>The customer's fabric going home after a cancellation, for dispatch (which collects it) and payments (which pauses payouts).</summary>
+public interface IFabricReturns
+{
+    /// <summary>True when the tailor still has to photograph the fabric before a rider takes it.</summary>
+    Task<bool> NeedsPhotoAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>A rider collected the fabric from the tailor. Safe to call again.</summary>
+    Task RecordCollectedAsync(string orderId, CancellationToken ct = default);
+
+    /// <summary>An order whose fabric this tailor held on to for too long, or null. Their payouts wait until it is collected.</summary>
+    Task<string?> FindHeldBackOrderAsync(string tailorUserId, CancellationToken ct = default);
+}
+
+/// <summary>A photo proving who had the goods and in what state, still in storage, with the order it belongs to.</summary>
+public sealed record HandoverPhoto(string HandoverId, string OrderId, string PhotoObjectKey, DateTimeOffset RecordedAtUtc);
+
+/// <summary>Where the retention sweep got to, so photos that must be kept don't block the ones behind them.</summary>
+public sealed record HandoverPhotoCursor(DateTimeOffset RecordedAtUtc, string HandoverId);
+
+/// <summary>
+/// One place such photos are recorded: riders' handovers (dispatch) and the tailor's own photos (orders). They share one
+/// retention schedule, run by dispatch.
+/// </summary>
+public interface IHandoverPhotoStore
+{
+    /// <summary>Untracked, oldest first: photos recorded before <paramref name="recordedBefore"/>, after <paramref name="after"/>.</summary>
+    Task<IReadOnlyList<HandoverPhoto>> ListAsync(DateTimeOffset recordedBefore, HandoverPhotoCursor? after, int limit, CancellationToken ct = default);
+
+    /// <summary>Clears the photo key and records when it was deleted.</summary>
+    Task MarkDeletedAsync(IReadOnlyCollection<string> handoverIds, DateTimeOffset now, CancellationToken ct = default);
+}
+
+/// <summary>Whether a customer wants their code asked for when they collect from the tailor. Dispatch owns the setting.</summary>
+public interface ICollectionCodeSetting
+{
+    Task<bool> CustomerRequiresPinAsync(string customerUserId, CancellationToken ct = default);
+}
 
 /// <summary>
 /// How other modules move orders as the platform: payments mark an order Paid (T16), dispatch adds riders and moves
@@ -161,6 +245,10 @@ public interface IOrderWorkflow
 {
     Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default);
+
+    /// <summary>Moves an order because this rider's handover was verified; the timeline names the rider.</summary>
+    Task<Result<OrderTimelineResponse>> ApplyRiderHandoverAsync(
+        string orderId, string toStatus, string riderUserId, CancellationToken ct = default);
 
     /// <summary>What payments need to know about an order, or null when there is no such order.</summary>
     Task<OrderPaymentInfo?> FindForPaymentAsync(string orderId, CancellationToken ct = default);
@@ -217,13 +305,16 @@ public interface ICustomerDesignOrders
 /// <summary>
 /// An order as dispatch sees it. Trip fees are what the customer pays, frozen at checkout. The rider's pay for each
 /// trip is <paramref name="RiderShareBps"/> of its rider basis (the tariff fee), so a free trip still pays the rider. Coordinates are null when the order has no delivery snapshot (before T20a).
+/// <paramref name="FabricToReturn"/>: cancelled with the customer's fabric still at the tailor. <paramref name="FabricReturnClosed"/>:
+/// an admin settled that another way, so no rider is needed.
 /// </summary>
 public record OrderDispatchInfo(
     string OrderId, string Title, string Status, string CustomerUserId, string TailorUserId, string Currency,
     bool IsRiderDelivery, bool RequiresMaterialPickup, int RiderShareBps,
     DispatchPoint? Tailor, DispatchPoint? Customer, DispatchPoint? FabricPickup,
     long PickupTripMinor, long PickupDistanceMeters, long DeliveryTripMinor, long DeliveryDistanceMeters,
-    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor, int RemakeCount = 0, string? PreferredRiderId = null);
+    long PickupRiderBasisMinor, long DeliveryRiderBasisMinor, int RemakeCount = 0, string? PreferredRiderId = null,
+    bool FabricToReturn = false, bool FabricReturnClosed = false);
 
 /// <summary>A customer's address as the order keeps it. The phone number is the one given for that address.</summary>
 public record OrderStopAddress(

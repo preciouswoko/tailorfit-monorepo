@@ -355,6 +355,22 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
         return entries.Select(e => (transactions[e.TransactionId], e)).ToList();
     }
 
+    public async Task<IReadOnlyList<(string Account, long Balance, DateTimeOffset LastMovementAtUtc)>> PositiveBalancesAsync(
+        string accountPrefix, int limit, CancellationToken ct = default)
+    {
+        var rows = await (
+                from e in db.Set<LedgerEntry>().AsNoTracking()
+                join t in db.Set<LedgerTransaction>().AsNoTracking() on e.TransactionId equals t.Id
+                where e.Account.StartsWith(accountPrefix)
+                group new { e.AmountMinor, t.CreatedAtUtc } by e.Account into g
+                where g.Sum(x => x.AmountMinor) > 0
+                orderby g.Sum(x => x.AmountMinor) descending
+                select new { Account = g.Key, Balance = g.Sum(x => x.AmountMinor), LastMovementAtUtc = g.Max(x => x.CreatedAtUtc) })
+            .Take(limit)
+            .ToListAsync(ct);
+        return rows.Select(r => (r.Account, r.Balance, r.LastMovementAtUtc)).ToList();
+    }
+
     public async Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default)
     {
         var account = LedgerAccounts.Escrow(orderId);
@@ -465,5 +481,32 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
             queued.Select(q => (q.OrderId, q.Escrow)).ToList(),
             payables.Select(p => (p.Account[LedgerAccounts.PayablePrefix.Length..], p.Balance)).ToList(),
             owed.Select(o => (o.UserId, o.Owed)).ToList());
+    }
+}
+
+internal sealed class TailorDebtReminderConfiguration : IEntityTypeConfiguration<TailorDebtReminder>
+{
+    public void Configure(EntityTypeBuilder<TailorDebtReminder> builder)
+    {
+        builder.ToTable("TailorDebtReminders");
+        builder.HasKey(r => r.TailorUserId);
+        builder.Property(r => r.TailorUserId).HasMaxLength(64);
+    }
+}
+
+internal sealed class TailorDebtReminders(TailorFitDbContext db) : ITailorDebtReminders
+{
+    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> LastSentAsync(
+        IReadOnlyCollection<string> tailorUserIds, CancellationToken ct = default) =>
+        await db.Set<TailorDebtReminder>().AsNoTracking()
+            .Where(r => tailorUserIds.Contains(r.TailorUserId))
+            .ToDictionaryAsync(r => r.TailorUserId, r => r.LastSentAtUtc, ct);
+
+    public async Task RecordSentAsync(string tailorUserId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var reminder = await db.Set<TailorDebtReminder>().FirstOrDefaultAsync(r => r.TailorUserId == tailorUserId, ct);
+        if (reminder is null) db.Set<TailorDebtReminder>().Add(TailorDebtReminder.Create(tailorUserId, now));
+        else reminder.SentAgain(now);
+        await db.SaveChangesAsync(ct);
     }
 }

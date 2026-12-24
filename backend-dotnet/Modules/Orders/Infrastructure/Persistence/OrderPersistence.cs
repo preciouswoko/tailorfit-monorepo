@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Npgsql;
+using TailorFit.BuildingBlocks.Domain;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Application;
+using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Orders.Domain;
 using TailorFit.Modules.Tailors.Contracts;
 
@@ -34,6 +36,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(24);
         builder.Property(o => o.StatusBeforeDispute).HasConversion<string>().HasMaxLength(24);
 
+        builder.Property(o => o.CollectionCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
+
         builder.HasIndex(o => new { o.CustomerUserId, o.Status });
         builder.HasIndex(o => new { o.TailorUserId, o.Status });
         builder.HasIndex(o => o.DesignId);
@@ -45,6 +49,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasMany(o => o.Riders).WithOne().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(o => o.Events).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(o => o.Riders).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(o => o.Photos).WithOne().HasForeignKey(p => p.OrderId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(o => o.Photos).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.Property(o => o.MeasurementSetId).HasMaxLength(64);
         builder.Property(o => o.MeasurementVersionId).HasMaxLength(64);
@@ -121,6 +127,21 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             d.Ignore(x => x.Trips);
         });
         builder.Ignore(o => o.IsSelfPickup);
+        builder.Ignore(o => o.DueDate);
+        builder.Ignore(o => o.TailorAtFault);
+        builder.Ignore(o => o.HasFabricReturnPhoto);
+        builder.Ignore(o => o.IsWaitingForTimeline);
+        builder.OwnsOne(o => o.FabricReturn, f =>
+        {
+            f.Property(x => x.DueAtUtc).HasColumnName("FabricReturnDueAtUtc");
+            f.Property(x => x.CollectedAtUtc).HasColumnName("FabricReturnCollectedAtUtc");
+            f.Property(x => x.HeldBackAtUtc).HasColumnName("FabricReturnHeldBackAtUtc");
+            f.Property(x => x.ClosedAtUtc).HasColumnName("FabricReturnClosedAtUtc");
+            f.Ignore(x => x.IsWaiting);
+            f.Ignore(x => x.PausesPayouts);
+            // Few orders ever have one: the hourly sweep and every tailor payout look here.
+            f.HasIndex(x => x.DueAtUtc).HasFilter("\"FabricReturnDueAtUtc\" IS NOT NULL").HasDatabaseName("IX_Orders_FabricReturns");
+        });
         builder.OwnsOne(o => o.Extension, e =>
         {
             e.Property(x => x.PreviousDate).HasColumnName("ExtensionPreviousDate");
@@ -163,8 +184,24 @@ internal sealed class OrderEventConfiguration : IEntityTypeConfiguration<OrderEv
         builder.Property(e => e.ToStatus).HasConversion<string>().HasMaxLength(24);
         builder.Property(e => e.Actor).HasConversion<string>().HasMaxLength(16);
         builder.Property(e => e.ActorUserId).HasMaxLength(64);
+        builder.Property(e => e.RiderUserId).HasMaxLength(64);
         builder.Property(e => e.Reason).HasMaxLength(Order.MaxReasonLength);
         builder.HasIndex(e => new { e.OrderId, e.Sequence }).IsUnique();
+    }
+}
+
+internal sealed class OrderPhotoConfiguration : IEntityTypeConfiguration<OrderPhoto>
+{
+    public void Configure(EntityTypeBuilder<OrderPhoto> builder)
+    {
+        builder.ToTable("OrderPhotos");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasMaxLength(16);
+        builder.Property(p => p.OrderId).HasMaxLength(16);
+        builder.Property(p => p.Kind).HasConversion<string>().HasMaxLength(16);
+        builder.Property(p => p.ObjectKey).HasMaxLength(200);
+        builder.HasIndex(p => p.OrderId);
+        builder.HasIndex(p => p.TakenAtUtc).HasFilter("\"ObjectKey\" IS NOT NULL").HasDatabaseName("IX_OrderPhotos_Stored");
     }
 }
 
@@ -183,7 +220,7 @@ internal sealed class OrderRiderConfiguration : IEntityTypeConfiguration<OrderRi
 internal sealed class OrderRepository(TailorFitDbContext db) : IOrderRepository
 {
     public Task<Order?> FindAsync(string orderId, CancellationToken ct = default) =>
-        db.Set<Order>().Include(o => o.Events).Include(o => o.Riders).AsSplitQuery()
+        db.Set<Order>().Include(o => o.Events).Include(o => o.Riders).Include(o => o.Photos).AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == orderId, ct);
 
     public void Add(Order order) => db.Set<Order>().Add(order);
@@ -258,7 +295,8 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
 
     public async Task<IReadOnlyList<string>> ListPastCompletionDateAsync(DateOnly before, int limit, CancellationToken ct = default) =>
         await db.Set<Order>().AsNoTracking()
-            .Where(o => o.RemakeCount == 0 && MakingStages.Contains(o.Status) && o.CompletionDate < before && o.LateSinceUtc == null)
+            .Where(o => MakingStages.Contains(o.Status) && o.LateSinceUtc == null
+                && (o.RemakeCount == 0 ? o.CompletionDate : o.RemakeDueDate) < before)
             .Where(o => o.Extension == null || o.Extension.Status != ExtensionStatus.Pending)
             .OrderBy(o => o.CompletionDate).ThenBy(o => o.Id)
             .Take(limit)
@@ -273,6 +311,33 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
             .Take(limit)
             .Select(o => o.Id)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListQuietAsync(
+        OrderStatus status, DateTimeOffset before, int level, int limit, CancellationToken ct = default) =>
+        await db.Set<Order>().AsNoTracking()
+            .Where(o => o.Status == status && o.UpdatedAtUtc <= before && o.RemindersSent < level)
+            .OrderBy(o => o.UpdatedAtUtc).ThenBy(o => o.Id)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+    private IQueryable<Order> FabricWaiting => db.Set<Order>().AsNoTracking()
+        .Where(o => o.FabricReturn != null && o.FabricReturn.CollectedAtUtc == null && o.FabricReturn.ClosedAtUtc == null);
+
+    public async Task<IReadOnlyList<string>> ListFabricReturnsDueAsync(
+        DateTimeOffset dueBefore, int level, int limit, CancellationToken ct = default) =>
+        await FabricWaiting
+            .Where(o => o.FabricReturn!.DueAtUtc <= dueBefore && o.RemindersSent < level)
+            .OrderBy(o => o.FabricReturn!.DueAtUtc).ThenBy(o => o.Id)
+            .Take(limit)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+    public Task<string?> FindHeldBackFabricAsync(string tailorUserId, CancellationToken ct = default) =>
+        FabricWaiting.Where(o => o.TailorUserId == tailorUserId && o.FabricReturn!.HeldBackAtUtc != null)
+            .OrderBy(o => o.FabricReturn!.HeldBackAtUtc)
+            .Select(o => o.Id)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default)
     {
@@ -313,4 +378,25 @@ internal sealed class OrderQueries(TailorFitDbContext db) : IOrderQueries
             .ToListAsync(ct);
         return rows.ToDictionary(r => r.RiderUserId, r => r.Count, StringComparer.Ordinal);
     }
+}
+
+/// <summary>The tailors' proof photos, for the shared photo retention sweep.</summary>
+internal sealed class OrderPhotoStore(TailorFitDbContext db) : IHandoverPhotoStore
+{
+    public async Task<IReadOnlyList<HandoverPhoto>> ListAsync(
+        DateTimeOffset recordedBefore, HandoverPhotoCursor? after, int limit, CancellationToken ct = default)
+    {
+        var photos = db.Set<OrderPhoto>().AsNoTracking().Where(p => p.ObjectKey != null && p.TakenAtUtc < recordedBefore);
+        if (after is { } cursor)
+            photos = photos.Where(p => p.TakenAtUtc > cursor.RecordedAtUtc
+                || (p.TakenAtUtc == cursor.RecordedAtUtc && string.Compare(p.Id, cursor.HandoverId) > 0));
+        return await photos.OrderBy(p => p.TakenAtUtc).ThenBy(p => p.Id)
+            .Take(limit)
+            .Select(p => new HandoverPhoto(p.Id, p.OrderId, p.ObjectKey!, p.TakenAtUtc))
+            .ToListAsync(ct);
+    }
+
+    public Task MarkDeletedAsync(IReadOnlyCollection<string> handoverIds, DateTimeOffset now, CancellationToken ct = default) =>
+        db.Set<OrderPhoto>().Where(p => handoverIds.Contains(p.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.ObjectKey, (string?)null).SetProperty(p => p.DeletedAtUtc, now), ct);
 }

@@ -37,6 +37,16 @@ public interface IDeliveryLegRepository
     /// <summary>Trips this rider is carrying now, tracked.</summary>
     Task<IReadOnlyList<DeliveryLeg>> ListActiveForRiderAsync(string riderUserId, CancellationToken ct = default);
 
+    /// <summary>Open trips whose goods this rider still has although the trip was given to someone else, untracked.</summary>
+    Task<IReadOnlyList<DeliveryLeg>> ListGoodsHeldByAsync(string riderUserId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ids of assigned trips no alert went out for, where the goods weren't collected since <paramref name="assignedBefore"/>
+    /// or were collected before <paramref name="collectedBefore"/> and never handed over; oldest first.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListStalledAsync(
+        DateTimeOffset assignedBefore, DateTimeOffset collectedBefore, int limit, CancellationToken ct = default);
+
     /// <summary>Trips whose verified handover hasn't reached the order yet, oldest first, tracked.</summary>
     Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default);
 

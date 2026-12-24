@@ -54,6 +54,11 @@ public static class PaymentsModule
         services.AddScoped<ListMyPayouts>();
         services.AddScoped<GetTailorDebt>();
         services.AddScoped<WaiveTailorDebt>();
+        services.AddScoped<ListTailorDebtors>();
+        services.AddScoped<RecordTailorDebtPayment>();
+        services.AddScoped<ITailorDebtReminders, TailorDebtReminders>();
+        services.AddScoped<TailorDebtReminderSweep>();
+        services.AddHostedService<TailorDebtReminderWorker>();
         services.AddScoped<ListPayouts>();
         services.AddScoped<ListRefunds>();
         services.AddScoped<GetMoneySummary>();

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.BuildingBlocks.Application;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
+using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Payments.Contracts;
 using TailorFit.Modules.Pricing.Contracts;
@@ -92,7 +93,10 @@ public class VoucherTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference))).StatusCode);
 
         await MoveAsync(tailor, placed.OrderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup", "Delivered" }) await MoveAsync(tailor, placed.OrderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, placed.OrderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, placed.OrderId);
+        await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new HandoverPinSettingRequest(false));
+        await MoveAsync(tailor, placed.OrderId, "Delivered");
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{placed.OrderId}/confirm-receipt", null)).StatusCode);
 
         var money = (await admin.Http.GetFromJsonAsync<OrderMoneyResponse>($"/api/admin/payments/orders/{placed.OrderId}"))!;

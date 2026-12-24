@@ -2,6 +2,7 @@ using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Dispatch.Domain;
 using TailorFit.Modules.Identity.Contracts;
 using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 
 namespace TailorFit.Modules.Dispatch.Application;
@@ -14,7 +15,7 @@ namespace TailorFit.Modules.Dispatch.Application;
 /// directions and phone numbers only: never measurements, notes or prices. The tailor's number is their shop phone when
 /// they gave one, otherwise their account phone.
 /// </summary>
-public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, IUserDirectory users)
+public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, IUserDirectory users, IRiderDirectory riders)
 {
     public async Task<RiderTripResponse> AddToAsync(RiderTripResponse trip, DeliveryLeg leg, CancellationToken ct = default)
     {
@@ -37,10 +38,26 @@ public sealed class TripStops(IOrderWorkflow orders, ITailorDirectory tailors, I
             ? customerAddress is null ? null : CustomerStop(stage, customerAddress, customerName, PointFor(leg, stage))
             : tailor is null ? null : TailorStop(stage, tailor, tailorPhone, PointFor(leg, stage));
 
-        var stops = new[] { StopAt(HandoverStage.Pickup), StopAt(HandoverStage.Dropoff) }
+        var meet = leg.GoodsWithRiderUserId is { } holder ? await RiderStopAsync(leg, holder, ct) : null;
+        var stops = new[] { StopAt(HandoverStage.Pickup), meet, StopAt(HandoverStage.Dropoff) }
             .OfType<RiderTripStopResponse>()
             .ToList();
         return trip with { Stops = stops };
+    }
+
+    /// <summary>
+    /// Where to take the goods from the rider who has them: their last position while they share it, otherwise the
+    /// pickup point. They have no fixed address, so the two agree a place by phone.
+    /// </summary>
+    private async Task<RiderTripStopResponse?> RiderStopAsync(DeliveryLeg leg, string holderUserId, CancellationToken ct)
+    {
+        var contact = await users.GetContactAsync(holderUserId, ct);
+        var position = leg.GoodsWithRiderId is { } id ? await riders.FindPositionAsync(id, ct) : null;
+        return new RiderTripStopResponse(
+            nameof(HandoverStage.Transfer), nameof(HandoverParty.Rider),
+            string.IsNullOrWhiteSpace(contact?.FullName) ? "Rider" : contact.FullName.Trim().Split(' ')[0],
+            "Call the rider to agree where to meet", leg.FromArea, null, string.Empty, null, null, contact?.PhoneNumber,
+            position?.Latitude ?? leg.FromLatitude, position?.Longitude ?? leg.FromLongitude);
     }
 
     private static (double Latitude, double Longitude) PointFor(DeliveryLeg leg, HandoverStage stage) =>
