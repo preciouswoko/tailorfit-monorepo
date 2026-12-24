@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/fingerprint_reminder_card.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../popups/presentation/widgets/promo_banner_carousel.dart';
@@ -66,6 +67,9 @@ class TailorStudioHomePage extends ConsumerWidget {
                 onEdit: () => context.push('/tailor/profile', extra: profile),
               ),
               const SizedBox(height: 16),
+              const FingerprintReminderCard(
+                padding: EdgeInsets.only(bottom: 12),
+              ),
               _StudioActionCard(
                 icon: Icons.verified_user_outlined,
                 title: 'KYC & Verification',
