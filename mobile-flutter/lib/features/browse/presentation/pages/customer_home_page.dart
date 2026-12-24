@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/fingerprint_reminder_card.dart';
 import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -67,6 +68,11 @@ class _CustomerHomePageState extends ConsumerState<CustomerHomePage> {
           const SliverToBoxAdapter(
             child: CustomerFeatureIconGrid(
               padding: EdgeInsets.fromLTRB(16, 6, 16, 10),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: FingerprintReminderCard(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
             ),
           ),
           if (premiumSub != null &&

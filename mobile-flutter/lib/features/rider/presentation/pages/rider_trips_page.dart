@@ -6,6 +6,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/fingerprint_reminder_card.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../popups/presentation/widgets/promo_banner_carousel.dart';
@@ -323,6 +324,8 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
               const SizedBox(height: 12),
             ],
           ],
+          // Below the job offers, which riders have seconds to answer.
+          const FingerprintReminderCard(padding: EdgeInsets.only(top: 14)),
           const SizedBox(height: 14),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
