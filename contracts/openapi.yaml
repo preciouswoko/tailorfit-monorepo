@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.45.0
+  version: 1.46.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every

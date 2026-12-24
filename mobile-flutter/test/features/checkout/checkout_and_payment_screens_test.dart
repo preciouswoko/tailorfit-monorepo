@@ -460,6 +460,13 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+  // Tall enough to show the whole page: a scroll that starts on the address map
+  // moves the map instead.
+  void useTallScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(2400, 9000);
+    addTearDown(tester.view.reset);
+  }
+
   Future<void> acceptTermsAndPlace(WidgetTester tester) async {
     final terms = find.byKey(const Key('cancellation-terms-accept'));
     await tester.scrollUntilVisible(
@@ -488,6 +495,7 @@ void main() {
   group('Phone number and gender at checkout', () {
     testWidgets('A number typed the local way is sent with the country code',
         (tester) async {
+      useTallScreen(tester);
       final repo = _FakeCheckoutRepository();
       await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
       await tester.pumpAndSettle();
@@ -514,6 +522,7 @@ void main() {
 
     testWidgets('A number that is too short is refused with an example',
         (tester) async {
+      useTallScreen(tester);
       final repo = _FakeCheckoutRepository();
       await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
       await tester.pumpAndSettle();
@@ -537,6 +546,7 @@ void main() {
     });
 
     testWidgets('An empty phone is filled in from the account', (tester) async {
+      useTallScreen(tester);
       final repo = _FakeCheckoutRepository();
       final address = _prefilledAddress().copyWith(phoneNumber: '');
       await tester.pumpWidget(
@@ -577,6 +587,7 @@ void main() {
 
     testWidgets('An older profile must get a gender before the order is placed',
         (tester) async {
+      useTallScreen(tester);
       final repo = _FakeCheckoutRepository();
       final measurements =
           _FakeMeasurementRepository([_sampleMeasurementSet(gender: null)]);
