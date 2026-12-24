@@ -62,7 +62,7 @@ internal sealed class TailorProfileRepository(TailorFitDbContext db) : ITailorPr
 }
 
 /// <summary>Read-only answers for other modules; never exposes the entity.</summary>
-internal sealed class TailorDirectory(TailorFitDbContext db, TailorBlacklistScreen screen) : ITailorDirectory
+internal sealed class TailorDirectory(TailorFitDbContext db, TailorBlacklistScreen screen, TailorMapper mapper) : ITailorDirectory
 {
     public async Task<bool> IsBlacklistedAsync(string userId, CancellationToken ct = default)
     {
@@ -85,6 +85,22 @@ internal sealed class TailorDirectory(TailorFitDbContext db, TailorBlacklistScre
             .Select(p => new TailorReference(p.Id, p.UserId, p.Status == VerificationStatus.Verified))
             .ToListAsync(ct);
         return list.ToDictionary(r => r.TailorId, StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> GetCoverPhotoUrlsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default)
+    {
+        if (tailorIds.Count == 0) return new Dictionary<string, string>();
+        var covers = await db.Set<TailorProfile>().AsNoTracking()
+            .Where(p => tailorIds.Contains(p.Id))
+            .Select(p => new { p.Id, ObjectKey = p.Photos.OrderBy(x => x.CreatedAtUtc).Select(x => x.ObjectKey).FirstOrDefault() })
+            .ToListAsync(ct);
+
+        var links = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var cover in covers)
+        {
+            if (mapper.PhotoLink(cover.ObjectKey) is { } link) links[cover.Id] = link;
+        }
+        return links;
     }
 
     public Task<TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default) =>

@@ -67,6 +67,7 @@ public static class OrdersModule
         services.AddHostedService<Infrastructure.OrderDeadlineWorker>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseVoucherOnCancel>();
+        services.AddScoped<IOrderStatusChangedHandler, ReopenCustomRequestOnCancel>();
         return services;
     }
 }

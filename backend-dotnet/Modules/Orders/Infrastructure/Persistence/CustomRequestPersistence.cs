@@ -66,7 +66,6 @@ internal sealed class CustomRequestMatchConfiguration : IEntityTypeConfiguration
         builder.Property(m => m.TailorUserId).HasMaxLength(64);
         builder.Property(m => m.BusinessName).HasMaxLength(120);
         builder.Property(m => m.City).HasMaxLength(100);
-        builder.Property(m => m.CoverPhotoUrl).HasMaxLength(2048);
         builder.HasIndex(m => m.TailorId);
     }
 }

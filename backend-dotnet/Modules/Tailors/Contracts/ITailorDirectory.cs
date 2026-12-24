@@ -10,6 +10,11 @@ public interface ITailorDirectory
     Task<IReadOnlyDictionary<string, TailorReference>> FindByIdsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default);
 
     /// <summary>
+    /// A fresh, short-lived link to each tailor's cover photo; tailors without one are left out. Never store these links.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> GetCoverPhotoUrlsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default);
+
+    /// <summary>
     /// The tailor's business name and workshop address, for the rider collecting from or delivering to them, or null
     /// when the user has no tailor profile.
     /// </summary>

@@ -329,6 +329,8 @@ public sealed class CustomerKycAndConfirmationsTests
             Task.FromResult<Modules.Tailors.Contracts.TailorReference?>(null);
         public Task<IReadOnlyDictionary<string, Modules.Tailors.Contracts.TailorReference>> FindByIdsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<string, Modules.Tailors.Contracts.TailorReference>>(new Dictionary<string, Modules.Tailors.Contracts.TailorReference>());
+        public Task<IReadOnlyDictionary<string, string>> GetCoverPhotoUrlsAsync(IReadOnlyCollection<string> tailorIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
         public Task<Modules.Tailors.Contracts.TailorLocation?> FindLocationAsync(string userId, CancellationToken ct = default) =>
             Task.FromResult<Modules.Tailors.Contracts.TailorLocation?>(null);
         public Task<int> CountPendingVerificationAsync(CancellationToken ct = default) => Task.FromResult(0);
