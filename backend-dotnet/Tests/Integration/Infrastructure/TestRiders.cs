@@ -7,12 +7,13 @@ namespace TailorFit.Api.Tests.Integration.Infrastructure;
 /// <summary>Riders ready for work: verified, with a verified guarantor, online and pinged at a place.</summary>
 internal static class TestRiders
 {
-    public static async Task<(TestUserClient Rider, string RiderId)> OnlineAtAsync(TailorFitApiFactory api, double latitude, double longitude)
+    public static async Task<(TestUserClient Rider, string RiderId)> OnlineAtAsync(
+        TailorFitApiFactory api, double latitude, double longitude, string city = "Lagos")
     {
         var rider = await api.CreateClientAsync(TestRoles.Rider);
         var plate = $"T{Random.Shared.Next(100, 999)}-{Random.Shared.Next(100, 999)}-AA";
         (await rider.Http.PutAsJsonAsync("/api/riders/me",
-            new SaveRiderProfileRequest("Motorcycle", plate, "LIC-12345", new DateOnly(2030, 1, 1), "Lagos", "NG"))).EnsureSuccessStatusCode();
+            new SaveRiderProfileRequest("Motorcycle", plate, "LIC-12345", new DateOnly(2030, 1, 1), city, "NG"))).EnsureSuccessStatusCode();
         foreach (var type in new[] { "LicencePhoto", "VehiclePhoto" })
         {
             var response = await rider.Http.PostAsJsonAsync("/api/riders/me/documents", new RiderDocumentUploadRequest(type, "image/jpeg"));

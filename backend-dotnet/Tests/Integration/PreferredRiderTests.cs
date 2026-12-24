@@ -23,11 +23,13 @@ public class PreferredRiderTests(TailorFitApiFactory api)
     [Fact]
     public async Task Available_riders_returns_only_verified_eligible_riders_and_never_exposes_private_fields()
     {
-        var (_, verifiedRiderId) = await TestRiders.OnlineAtAsync(api, 6.45, 3.39);
-        var (blacklisted, blacklistedId) = await TestRiders.OnlineAtAsync(api, 6.46, 3.40);
+        // A city of its own: the list is capped, and other tests leave many riders online in Lagos.
+        const string city = "Epe";
+        var (_, verifiedRiderId) = await TestRiders.OnlineAtAsync(api, 6.45, 3.39, city);
+        var (blacklisted, blacklistedId) = await TestRiders.OnlineAtAsync(api, 6.46, 3.40, city);
         var unverified = await api.CreateClientAsync(TestRoles.Rider);
         (await unverified.Http.PutAsJsonAsync("/api/riders/me",
-            new SaveRiderProfileRequest("Motorcycle", "UNV-111-AA", "LIC-UNV", new DateOnly(2030, 1, 1), "Lagos", "NG"))).EnsureSuccessStatusCode();
+            new SaveRiderProfileRequest("Motorcycle", "UNV-111-AA", "LIC-UNV", new DateOnly(2030, 1, 1), city, "NG"))).EnsureSuccessStatusCode();
         var unverifiedProfile = (await unverified.Http.GetFromJsonAsync<RiderProfileResponse>("/api/riders/me"))!;
 
         var admin = await api.CreateClientAsync(TestRoles.Admin);
@@ -36,7 +38,7 @@ public class PreferredRiderTests(TailorFitApiFactory api)
             new CreateBlacklistEntryRequest("Email", me!.Email, "Fraud", null))).EnsureSuccessStatusCode();
 
         var customer = await api.CreateClientAsync(TestRoles.Customer);
-        var raw = await customer.Http.GetAsync("/api/riders/available?city=Lagos");
+        var raw = await customer.Http.GetAsync($"/api/riders/available?city={city}");
         Assert.Equal(HttpStatusCode.OK, raw.StatusCode);
 
         var body = await raw.Content.ReadAsStringAsync();
