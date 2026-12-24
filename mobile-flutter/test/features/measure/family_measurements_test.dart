@@ -526,6 +526,10 @@ void main() {
 
     testWidgets('NewOrderPage lets customer pick who the order is for and shows overdue child hint',
         (tester) async {
+      // Tall enough to show the whole page: a scroll that starts on the address
+      // map moves the map instead.
+      tester.view.physicalSize = const Size(2400, 9000);
+      addTearDown(tester.view.reset);
       final now = DateTime.now().toUtc();
       final measurementRepo = _RecordingMeasurementRepo(
         sets: [
