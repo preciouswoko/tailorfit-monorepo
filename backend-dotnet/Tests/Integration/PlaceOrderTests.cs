@@ -73,6 +73,30 @@ public class PlaceOrderTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task The_tailor_keeps_seeing_the_photos_the_customer_picked()
+    {
+        var (tailor, design) = await PublishedDesignAsync(50_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var picked = Assert.Single(design.Photos);
+        var placed = await PlaceAsync(customer, new(design.DesignId, await MeasurementVersionAsync(customer), Home, Fabric, null));
+        Assert.Equal([picked.Url!], placed.DesignPhotoUrls!);
+
+        // The tailor swaps the design's photo. The order keeps the old one, and its file isn't deleted.
+        var added = await tailor.Http.PostAsJsonAsync($"/api/tailors/me/designs/{design.DesignId}/photos", new PhotoUploadRequest("image/jpeg"));
+        var spare = (await added.Content.ReadFromJsonAsync<PhotoUploadResponse>())!;
+        var removed = await tailor.Http.DeleteAsync($"/api/tailors/me/designs/{design.DesignId}/photos/{picked.PhotoId}");
+        Assert.True(removed.IsSuccessStatusCode);
+
+        var asTailor = await tailor.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placed.OrderId}");
+        Assert.Equal([picked.Url!], asTailor!.DesignPhotoUrls!);
+        Assert.DoesNotContain(api.Storage.DeletedKeys, k => k.Contains(picked.PhotoId));
+
+        // A photo no order shows still loses its file.
+        Assert.True((await tailor.Http.DeleteAsync($"/api/tailors/me/designs/{design.DesignId}/photos/{spare.PhotoId}")).IsSuccessStatusCode);
+        Assert.Contains(api.Storage.DeletedKeys, k => k.Contains(spare.PhotoId));
+    }
+
+    [Fact]
     public async Task Orders_need_an_orderable_design_the_customers_own_measurements_and_a_valid_address()
     {
         var (tailor, design) = await PublishedDesignAsync(40_000_00);
@@ -117,6 +141,7 @@ public class PlaceOrderTests(TailorFitApiFactory api)
         var asRider = await rider.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{placed.OrderId}");
         Assert.Null(asRider!.Measurements);
         Assert.Null(asRider.Notes);
+        Assert.Null(asRider.DesignPhotoUrls);
         Assert.Equal("Fabric shop", asRider.MaterialPickupAddress!.Line);
         Assert.NotNull(asRider.DeliveryAddress);
 

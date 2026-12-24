@@ -5,8 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/security/biometric_login_store.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../shared/entities/gender.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/gender_selector.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -18,7 +20,7 @@ import '../widgets/profile_avatar.dart';
 
 /// Shared Account & Profile editor for Customer, Tailor, and Rider accounts:
 /// - Upload or remove profile picture
-/// - Edit full name and phone number (with country code picker)
+/// - Edit full name, gender and phone number (with country code picker)
 /// - Change password
 class EditProfilePage extends ConsumerStatefulWidget {
   const EditProfilePage({super.key});
@@ -38,6 +40,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   final _confirmPasswordCtrl = TextEditingController();
 
   CountryDialOption _selectedCountry = kCountryDialOptions.first;
+  Gender? _gender;
   bool _hydrated = false;
   bool _savingProfile = false;
   bool _updatingPhoto = false;
@@ -61,25 +64,10 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     _hydrated = true;
     _nameCtrl.text = profile.fullName;
 
-    final rawPhone = profile.phoneNumber?.trim() ?? '';
-    if (rawPhone.isNotEmpty) {
-      // Match longest dial code first (e.g. +234 before +20 / +1).
-      final sorted = [...kCountryDialOptions]
-        ..sort((a, b) => b.dialCode.length.compareTo(a.dialCode.length));
-      CountryDialOption? matched;
-      for (final opt in sorted) {
-        if (rawPhone.startsWith(opt.dialCode)) {
-          matched = opt;
-          break;
-        }
-      }
-      if (matched != null) {
-        _selectedCountry = matched;
-        _phoneCtrl.text = rawPhone.substring(matched.dialCode.length);
-      } else {
-        _phoneCtrl.text = rawPhone;
-      }
-    }
+    final phone = splitPhoneNumber(profile.phoneNumber);
+    _selectedCountry = phone.country;
+    _phoneCtrl.text = phone.local;
+    _gender = profile.gender;
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
@@ -204,6 +192,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
       await ref.read(accountRepositoryProvider).updateMyProfile(
             fullName: _nameCtrl.text.trim(),
             phoneNumber: combinedPhone,
+            gender: _gender,
           );
       ref.invalidate(myUserProfileProvider);
       if (!mounted) return;
@@ -382,6 +371,13 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                                 setState(() => _selectedCountry = c),
                             label: 'Phone number',
                             enabled: !_savingProfile,
+                          ),
+                          const SizedBox(height: 14),
+                          GenderSelector(
+                            value: _gender,
+                            onChanged: _savingProfile
+                                ? null
+                                : (g) => setState(() => _gender = g),
                           ),
                           if (profile.profileUpdateCount > 0) ...[
                             const SizedBox(height: 10),

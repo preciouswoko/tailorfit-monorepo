@@ -200,6 +200,14 @@ internal sealed class DesignCatalogue(TailorFitDbContext db, TailorBlacklistScre
         return found.Select(f => blocked.Contains(f.UserId) ? f.Card with { IsOrderable = false } : f.Card).ToList();
     }
 
+    public async Task<IReadOnlyList<string>> ListPhotoKeysAsync(string designId, CancellationToken ct = default) =>
+        await db.Set<Design>().AsNoTracking()
+            .Where(d => d.Id == designId)
+            .SelectMany(d => d.Photos)
+            .OrderBy(p => p.CreatedAtUtc)
+            .Select(p => p.ObjectKey)
+            .ToListAsync(ct);
+
     public Task RecordCompletedOrderAsync(string designId, CancellationToken ct = default) =>
         db.Set<Design>().Where(d => d.Id == designId)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.CompletedOrders, d => d.CompletedOrders + 1), ct);

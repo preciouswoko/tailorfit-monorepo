@@ -1,5 +1,6 @@
 import '../entities/measurement_entities.dart';
 import '../services/scan_photo_capture_service.dart';
+import '../../../../shared/entities/gender.dart';
 
 abstract interface class MeasurementRepository {
   Future<List<MeasurementSetSummary>> getSets();
@@ -9,6 +10,7 @@ abstract interface class MeasurementRepository {
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   });
@@ -17,6 +19,7 @@ abstract interface class MeasurementRepository {
     required String setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   });
 
   Future<MeasurementVersion> addVersion({
@@ -51,6 +54,7 @@ abstract interface class ScanRepository {
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   });
 
   /// Uploads front and side photos to pre-signed URLs and ALWAYS deletes any

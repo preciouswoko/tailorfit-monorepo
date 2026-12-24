@@ -21,6 +21,7 @@ import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../domain/entities/tailor_order_entities.dart';
 import '../state/tailor_orders_providers.dart';
+import '../widgets/order_design_photos_card.dart';
 
 /// Tailor Order Detail: header, customer note, handover code + live rider ETA,
 /// server-driven `nextActions` buttons, frozen 16-field measurement sheet, and
@@ -626,6 +627,10 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
               text:
                   "This order can no longer be cancelled. You've been paid an advance; the rest comes when the customer confirms receipt.",
             ),
+          ],
+          if (detail.designPhotoUrls.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            OrderDesignPhotosCard(photoUrls: detail.designPhotoUrls),
           ],
           if (trimmedNote.isNotEmpty) ...[
             const SizedBox(height: 14),
@@ -1319,6 +1324,15 @@ class _MeasurementSheetCard extends StatelessWidget {
                         style: AppTextStyles.body(
                           fontSize: 12.5,
                           color: AppColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Gender: ${measurements.gender?.label ?? 'not given yet'}',
+                        key: const Key('measurement_gender_text'),
+                        style: AppTextStyles.label(
+                          fontSize: 13.5,
+                          color: AppColors.oxblood,
                         ),
                       ),
                     ],

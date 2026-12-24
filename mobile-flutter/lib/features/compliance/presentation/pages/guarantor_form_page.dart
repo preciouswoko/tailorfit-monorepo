@@ -5,6 +5,7 @@ import '../../../../core/utils/validators.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
+import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../../shared/widgets/tailorfit_text_field.dart';
 import '../../domain/entities/due_diligence.dart';
@@ -30,6 +31,7 @@ class _GuarantorFormPageState extends ConsumerState<GuarantorFormPage> {
   late final TextEditingController _idNumberController;
   late GuarantorIdType _idType;
 
+  CountryDialOption _phoneCountry = kCountryDialOptions.first;
   bool _saving = false;
   Map<String, String> _fieldErrors = {};
   String? _formError;
@@ -41,7 +43,9 @@ class _GuarantorFormPageState extends ConsumerState<GuarantorFormPage> {
     super.initState();
     final g = widget.existing;
     _nameController = TextEditingController(text: g?.fullName ?? '');
-    _phoneController = TextEditingController(text: g?.phoneNumber ?? '');
+    final phone = splitPhoneNumber(g?.phoneNumber);
+    _phoneCountry = phone.country;
+    _phoneController = TextEditingController(text: phone.local);
     _emailController = TextEditingController(text: g?.email ?? '');
     _addressController = TextEditingController(text: g?.address ?? '');
     _occupationController = TextEditingController(text: g?.occupation ?? '');
@@ -81,7 +85,10 @@ class _GuarantorFormPageState extends ConsumerState<GuarantorFormPage> {
 
     final input = GuarantorInput(
       fullName: _nameController.text,
-      phoneNumber: _phoneController.text,
+      phoneNumber: Validators.combineCountryAndPhone(
+                _phoneCountry.dialCode,
+                _phoneController.text,
+              ),
       email:
           _emailController.text.trim().isEmpty ? null : _emailController.text,
       address: _addressController.text,
@@ -160,19 +167,14 @@ class _GuarantorFormPageState extends ConsumerState<GuarantorFormPage> {
                   validator: Validators.fullName,
                 ),
                 const SizedBox(height: 14),
-                TailorFitTextField(
+                PhoneNumberField(
                   controller: _phoneController,
+                  selectedCountry: _phoneCountry,
+                  onCountryChanged: (c) => setState(() => _phoneCountry = c),
                   label: 'Phone number',
-                  hint: '+2348012345678',
-                  keyboardType: TextInputType.phone,
+                  requiredField: true,
                   errorText: _fieldErrors['phoneNumber'],
-                  onChanged: (_) => _clearFieldError('phoneNumber'),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Phone number is required.';
-                    }
-                    return Validators.optionalPhone(v);
-                  },
+                  onChanged: () => _clearFieldError('phoneNumber'),
                 ),
                 const SizedBox(height: 14),
                 TailorFitTextField(

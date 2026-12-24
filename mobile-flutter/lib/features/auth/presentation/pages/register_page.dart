@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/security/biometric_login_store.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../shared/entities/gender.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/error_banner.dart';
+import '../../../../shared/widgets/gender_selector.dart';
 import '../../../../shared/widgets/phone_number_field.dart';
 import '../../../../shared/widgets/ring_t_loader.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
@@ -33,6 +35,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   UserRole _selectedRole = UserRole.customer;
   CountryDialOption _selectedCountry = kCountryDialOptions.first;
+  Gender? _gender;
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
   bool _acceptedFabricLiability = false;
@@ -65,7 +68,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _hasAttemptedSubmit = true;
       _termsError = null;
     });
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate() || _gender == null) return;
     if (!_acceptedTerms || docs.isEmpty) {
       setState(() {
         _termsError = 'Please accept the current legal documents to continue.';
@@ -93,6 +96,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           fullName: _nameController.text.trim(),
           role: _selectedRole,
           phoneNumber: normalizedPhone,
+          gender: _gender,
           acceptedTerms: docs.map((d) => d.toReference()).toList(),
         );
   }
@@ -154,6 +158,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   label: 'Full name',
                   hint: 'Amaka Okafor',
                   validator: Validators.fullName,
+                ),
+                const SizedBox(height: 14),
+                GenderSelector(
+                  value: _gender,
+                  onChanged: (g) => setState(() => _gender = g),
+                  errorText: _hasAttemptedSubmit && _gender == null
+                      ? 'Choose male or female.'
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TailorFitTextField(

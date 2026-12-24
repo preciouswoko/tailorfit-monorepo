@@ -54,10 +54,15 @@ components:
         fullName: { type: string, maxLength: 120 }
         role: { type: string, enum: [Customer, Tailor, Rider] }
         phoneNumber: { $ref: '#/components/schemas/PhoneNumber' }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         acceptedTerms:
           type: array
           description: The current version of every legal document the role must accept (from GET /api/legal/documents/current?role=...). Sign-up is refused without them.
           items: { $ref: '#/components/schemas/TermsReference' }
+    Gender:
+      type: string
+      description: Whether clothes are cut for a man or a woman (boy or girl). Null means nobody has said yet.
+      enum: [Male, Female]
     LoginRequest:
       type: object
       description: Sign in with email or phone number. If both are sent, email is used.
@@ -106,6 +111,7 @@ components:
         fullName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         phoneNumber: { type: string, nullable: true, description: E.164 }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         jobTitle: { type: string, maxLength: 100, nullable: true }
         department: { type: string, maxLength: 80, nullable: true }
         adminPermissions:
@@ -162,10 +168,11 @@ components:
           items: { $ref: '#/components/schemas/AccountDeletionBlocker' }
     UpdateProfileRequest:
       type: object
-      description: Omitted or null fields are unchanged. Send an empty string to clear optional fields (phoneNumber, jobTitle, department).
+      description: Omitted or null fields are unchanged. Send an empty string to clear optional fields (phoneNumber, gender, jobTitle, department).
       properties:
         fullName: { type: string, maxLength: 120, nullable: true }
         phoneNumber: { type: string, nullable: true }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         jobTitle: { type: string, maxLength: 100, nullable: true }
         department: { type: string, maxLength: 80, nullable: true }
     ChangePasswordRequest:
@@ -614,7 +621,7 @@ components:
       required: [id, fieldName, changedByUserId, changedAtUtc]
       properties:
         id: { type: string }
-        fieldName: { type: string, enum: [FullName, PhoneNumber, JobTitle, Department, ProfilePhoto] }
+        fieldName: { type: string, enum: [FullName, PhoneNumber, Gender, JobTitle, Department, ProfilePhoto] }
         oldValue: { type: string, nullable: true }
         newValue: { type: string, nullable: true }
         changedByUserId: { type: string }
@@ -628,6 +635,7 @@ components:
         fullName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
         phoneNumber: { type: string, nullable: true, description: E.164 }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         profilePhotoUrl: { type: string, format: uri, nullable: true }
         profileUpdateCount: { type: integer }
         lastProfileUpdatedAtUtc: { type: string, format: date-time, nullable: true }
@@ -830,6 +838,7 @@ components:
         targetSetId: { type: string, nullable: true, description: Optional existing measurement set owned by the caller to append this scan estimate to }
         targetName: { type: string, maxLength: 60, nullable: true, description: Optional name for a new family measurement profile when targetSetId is omitted }
         targetRelationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Optional relationship for a new family measurement profile when targetSetId is omitted }
+        targetGender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true, description: Optional gender for a new family measurement profile when targetSetId is omitted }
     CreateScanResponse:
       type: object
       properties:
@@ -1542,6 +1551,7 @@ components:
         setId: { type: string }
         setName: { type: string, nullable: true, description: 'Name of the measurement profile this order is for (e.g. "My measurements", "Ada", "Tobi")' }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Who the garment is for (Self, Spouse, Child, Parent, Other) }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true, description: 'Gender on the measurement profile. For the customer''s own (Self) profile without one, the gender on their account' }
         number: { type: integer }
         isEstimate: { type: boolean }
         values: { $ref: '#/components/schemas/MeasurementValues' }
@@ -1663,6 +1673,7 @@ components:
             preferredRiderId: { type: string, nullable: true, description: 'Customer-chosen preferred rider offered trips first, if any' }
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
             designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38). Customer, tailor and Admin only.' }
+            designPhotoUrls: { type: array, nullable: true, items: { type: string, format: uri }, description: 'Photos of what the customer picked, cover first, as short-lived links: the catalogue design''s photos when the order was placed, or the customer''s own custom request photos. Customer, tailor and Admin only.' }
             tailorVoucher:
               type: object
               nullable: true
@@ -3066,14 +3077,16 @@ components:
       properties:
         name: { type: string, maxLength: 60, nullable: true, description: Defaults to "My measurements" (or relationship label when provided) }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Defaults to Self }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         values: { $ref: '#/components/schemas/MeasurementValues' }
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit notes for the tailor }
     UpdateMeasurementSetRequest:
       type: object
-      description: Rename a saved measurement profile or change who it is for without creating a new measurement version.
+      description: Rename a saved measurement profile, or change who it is for or their gender, without creating a new measurement version.
       properties:
         name: { type: string, maxLength: 60, nullable: true }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
     AddMeasurementVersionRequest:
       type: object
       description: A new version replaces every value, so send all of them, not just the changed ones.
@@ -3142,6 +3155,7 @@ components:
         setId: { type: string }
         name: { type: string }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship' }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         current: { $ref: '#/components/schemas/MeasurementVersion' }
         versionCount: { type: integer }
         updatedAtUtc: { type: string, format: date-time }
@@ -3152,6 +3166,7 @@ components:
         setId: { type: string }
         name: { type: string }
         relationship: { $ref: '#/components/schemas/MeasurementRelationship' }
+        gender: { allOf: [{ $ref: '#/components/schemas/Gender' }], nullable: true }
         current: { $ref: '#/components/schemas/MeasurementVersion' }
         versions:
           type: array
@@ -7237,7 +7252,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set for this user }
     patch:
-      summary: Rename a measurement profile or update its relationship (Self, Spouse, Child, Parent, Other)
+      summary: Rename a measurement profile or update its relationship (Self, Spouse, Child, Parent, Other) or gender
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: setId, in: path, required: true, schema: { type: string } }
@@ -7252,7 +7267,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MeasurementSet' }
-        '400': { description: Invalid name or relationship }
+        '400': { description: Invalid name, relationship or gender }
         '401': { description: Missing or invalid bearer token }
         '404': { description: No such set for this user }
         '409': { description: Changed concurrently }

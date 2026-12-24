@@ -66,6 +66,22 @@ const List<CountryDialOption> kCountryDialOptions = [
       isoCode: 'IN', name: 'India', dialCode: '+91', flag: '🇮🇳'),
 ];
 
+/// Splits a stored number such as `+2348031234567` into its country and the
+/// part people type themselves. Numbers without a country code, or from a
+/// country not in the list, are kept whole.
+({CountryDialOption country, String local}) splitPhoneNumber(String? stored) {
+  final raw = stored?.trim() ?? '';
+  // Longest dial code first (e.g. +234 before +20).
+  final byLength = [...kCountryDialOptions]
+    ..sort((a, b) => b.dialCode.length.compareTo(a.dialCode.length));
+  for (final option in byLength) {
+    if (raw.startsWith(option.dialCode)) {
+      return (country: option, local: raw.substring(option.dialCode.length));
+    }
+  }
+  return (country: kCountryDialOptions.first, local: raw);
+}
+
 /// Phone input with a searchable country dial code picker. Keeps a single
 /// [TextFormField] internally and automatically normalizes local trunk zeros
 /// (e.g. `07068929971` + `+234` -> `+2347068929971`).
@@ -74,10 +90,13 @@ class PhoneNumberField extends StatelessWidget {
   final CountryDialOption selectedCountry;
   final ValueChanged<CountryDialOption> onCountryChanged;
   final String label;
-  final String hint;
+  final String? hint;
   final bool requiredField;
   final bool enabled;
   final String? errorText;
+  final String? helperText;
+  final VoidCallback? onChanged;
+  final AutovalidateMode? autovalidateMode;
   final TextInputAction textInputAction;
 
   const PhoneNumberField({
@@ -86,10 +105,13 @@ class PhoneNumberField extends StatelessWidget {
     required this.selectedCountry,
     required this.onCountryChanged,
     this.label = 'Phone number (optional)',
-    this.hint = '801 234 5678',
+    this.hint,
     this.requiredField = false,
     this.enabled = true,
     this.errorText,
+    this.helperText,
+    this.onChanged,
+    this.autovalidateMode,
     this.textInputAction = TextInputAction.next,
   });
 
@@ -171,10 +193,16 @@ class PhoneNumberField extends StatelessWidget {
                 textInputAction: textInputAction,
                 enabled: enabled,
                 validator: _validate,
+                autovalidateMode: autovalidateMode,
+                onChanged: onChanged == null ? null : (_) => onChanged!(),
                 style: AppTextStyles.body(),
                 decoration: InputDecoration(
-                  hintText: hint,
+                  hintText: hint ??
+                      (selectedCountry.isoCode == 'NG' ? '0803 123 4567' : null),
                   errorText: errorText,
+                  errorMaxLines: 2,
+                  helperText: helperText,
+                  helperMaxLines: 3,
                   hintStyle: AppTextStyles.body(color: AppColors.muted),
                 ),
               ),

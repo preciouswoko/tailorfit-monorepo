@@ -75,6 +75,18 @@ public sealed class UpdateMyProfile(
             }
         }
 
+        if (request.Gender is not null)
+        {
+            if (!Genders.TryParse(request.Gender, out var next)) return Error.Validation(Genders.InvalidMessage);
+            var previous = user.Gender;
+            if (previous != next)
+            {
+                user.ChangeGender(next);
+                changes.Add(ProfileChangeLog.Record(
+                    user.Id, user.Id, ProfileChangeLog.FieldNames.Gender, previous?.ToString(), next?.ToString(), now));
+            }
+        }
+
         if (request.JobTitle is not null)
         {
             if (!User.IsValidJobTitle(request.JobTitle))
@@ -290,6 +302,7 @@ internal static class ProfileMapper
             user.MustChangePassword,
             PhotoUrl(user.ProfilePhotoObjectKey, storage),
             user.ProfileUpdateCount,
-            user.LastProfileUpdatedAtUtc);
+            user.LastProfileUpdatedAtUtc,
+            user.Gender?.ToString());
     }
 }

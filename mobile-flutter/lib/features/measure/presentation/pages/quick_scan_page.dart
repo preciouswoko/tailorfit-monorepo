@@ -22,6 +22,9 @@ import '../widgets/measurement_body_report_card.dart';
 import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
 import 'full_screen_scan_camera_page.dart';
+import '../../../../shared/entities/gender.dart';
+import '../../../../shared/widgets/gender_selector.dart';
+import '../../../account/presentation/state/account_provider.dart';
 
 class QuickScanPage extends ConsumerStatefulWidget {
   final MeasurementSetSummary? initialTargetSet;
@@ -43,6 +46,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
   String? _selectedTargetSetId;
   MeasurementRelationship _newProfileRelationship =
       MeasurementRelationship.spouse;
+  Gender? _newProfileGender;
   bool _initialTargetApplied = false;
   bool _isSeatedAdaptiveMode = false;
 
@@ -169,6 +173,12 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
     }
   }
 
+  Gender? _effectiveNewProfileGender(Gender? accountGender) =>
+      _newProfileGender ??
+      (_newProfileRelationship == MeasurementRelationship.self
+          ? accountGender
+          : null);
+
   void _syncTargetProfile() {
     final notifier = ref.read(quickScanControllerProvider.notifier);
     if (_creatingNewProfile) {
@@ -176,6 +186,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
       notifier.setTargetProfile(
         name: rawName.isEmpty ? _newProfileRelationship.defaultName : rawName,
         relationship: _newProfileRelationship,
+        gender: _effectiveNewProfileGender(ref.read(accountGenderProvider)),
       );
     } else {
       notifier.setTargetProfile(setId: _selectedTargetSetId);
@@ -446,7 +457,16 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
               _syncTargetProfile();
             },
             onNewProfileRelationshipChanged: (rel) {
-              setState(() => _newProfileRelationship = rel);
+              setState(() {
+                _newProfileRelationship = rel;
+                _newProfileGender = null;
+              });
+              _syncTargetProfile();
+            },
+            newProfileGender:
+                _effectiveNewProfileGender(ref.watch(accountGenderProvider)),
+            onNewProfileGenderChanged: (gender) {
+              setState(() => _newProfileGender = gender);
               _syncTargetProfile();
             },
             onNewProfileNameChanged: _syncTargetProfile,
@@ -548,6 +568,8 @@ class _CaptureBody extends StatelessWidget {
   final ValueChanged<String> onSelectExistingTarget;
   final VoidCallback onSelectNewProfile;
   final ValueChanged<MeasurementRelationship> onNewProfileRelationshipChanged;
+  final Gender? newProfileGender;
+  final ValueChanged<Gender> onNewProfileGenderChanged;
   final VoidCallback onNewProfileNameChanged;
   final bool isSeatedAdaptiveMode;
   final ValueChanged<bool> onScanModeChanged;
@@ -584,6 +606,8 @@ class _CaptureBody extends StatelessWidget {
     required this.onSelectExistingTarget,
     required this.onSelectNewProfile,
     required this.onNewProfileRelationshipChanged,
+    required this.newProfileGender,
+    required this.onNewProfileGenderChanged,
     required this.onNewProfileNameChanged,
     required this.isSeatedAdaptiveMode,
     required this.onScanModeChanged,
@@ -724,7 +748,14 @@ class _CaptureBody extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
+                  GenderSelector(
+                    keyPrefix: 'scan_new_gender',
+                    label: 'Male or female?',
+                    value: newProfileGender,
+                    onChanged: onNewProfileGenderChanged,
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     key: const Key('scan_new_profile_name_field'),
                     controller: newProfileNameController,

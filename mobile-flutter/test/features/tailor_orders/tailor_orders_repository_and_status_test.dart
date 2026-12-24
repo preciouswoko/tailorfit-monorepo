@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/core/services/realtime_notification_service.dart';
 import 'package:tailorfit_mobile/features/auth/domain/entities/user_role.dart';
@@ -200,11 +201,13 @@ void main() {
           'measurements': {
             'versionId': 'v-3',
             'setId': 'set-1',
+            'gender': 'Male',
             'number': 3,
             'isEstimate': true,
             'values': {'chestCm': 102.0, 'waistCm': 84.5},
             'notes': 'Prefers relaxed shoulder',
           },
+          'designPhotoUrls': ['https://photos.test/cover.jpg'],
           'nextActions': ['TimelineIssued', 'Disputed'],
           'events': [
             {
@@ -279,6 +282,8 @@ void main() {
     final detail = await repo.getOrderDetail('ord-1');
     expect(detail.measurements?.number, 3);
     expect(detail.measurements?.isEstimate, isTrue);
+    expect(detail.measurements?.gender, Gender.male);
+    expect(detail.designPhotoUrls, ['https://photos.test/cover.jpg']);
     expect(detail.measurements?.values.chestCm, 102.0);
     expect(detail.notes, 'Keep sleeves slightly tapered');
 

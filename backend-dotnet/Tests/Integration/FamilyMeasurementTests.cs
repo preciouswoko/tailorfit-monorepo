@@ -50,6 +50,64 @@ public class FamilyMeasurementTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Gender_is_kept_on_a_profile_and_shown_to_the_tailor()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var (tailor, design) = await PublishedDesignAsync(api, 40_000_00);
+
+        var child = await CreateSetAsync(customer, new CreateMeasurementSetRequest("Tobi", Values, null, "Child", "male"));
+        Assert.Equal("Male", child.Gender);
+        Assert.Equal("Male", (await TailorViewAsync(customer, tailor, design.DesignId, child)).Measurements!.Gender);
+
+        var parent = await CreateSetAsync(customer, new CreateMeasurementSetRequest("Mum", Values, null, "Parent"));
+        Assert.Null(parent.Gender);
+        var patched = await customer.Http.PatchAsJsonAsync(
+            $"/api/measurements/sets/{parent.SetId}", new UpdateMeasurementSetRequest(Gender: "Female"));
+        var updated = (await patched.Content.ReadFromJsonAsync<MeasurementSetResponse>())!;
+        Assert.Equal(("Mum", "Parent", "Female"), (updated.Name, updated.Relationship, updated.Gender));
+
+        foreach (var bad in new[] { "Unknown", "" })
+        {
+            var refused = await customer.Http.PatchAsJsonAsync(
+                $"/api/measurements/sets/{parent.SetId}", new UpdateMeasurementSetRequest(Gender: bad));
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Only_the_customers_own_profile_falls_back_to_the_gender_on_their_account()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var (tailor, design) = await PublishedDesignAsync(api, 40_000_00);
+        var self = await CreateSetAsync(customer, new CreateMeasurementSetRequest(null, Values));
+        var spouse = await CreateSetAsync(customer, new CreateMeasurementSetRequest(null, Values, null, "Spouse"));
+
+        var profile = await customer.Http.PatchAsJsonAsync("/api/users/me", new { gender = "Female" });
+        Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
+
+        Assert.Equal("Female", (await TailorViewAsync(customer, tailor, design.DesignId, self)).Measurements!.Gender);
+        Assert.Null((await TailorViewAsync(customer, tailor, design.DesignId, spouse)).Measurements!.Gender);
+    }
+
+    private static async Task<MeasurementSetResponse> CreateSetAsync(TestUserClient customer, CreateMeasurementSetRequest request)
+    {
+        var response = await customer.Http.PostAsJsonAsync("/api/measurements/sets", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<MeasurementSetResponse>())!;
+    }
+
+    private static async Task<OrderDetailResponse> TailorViewAsync(
+        TestUserClient customer, TestUserClient tailor, string designId, MeasurementSetResponse set)
+    {
+        var home = new OrderAddressDto("10 Admiralty Way", "Lagos", "Lagos", "NG", null, "+2348012345678", null, 6.45, 3.39);
+        var placed = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+            designId, set.Current.VersionId, home, null, null, "SelfPickup", AcceptCancellationTerms: true));
+        Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
+        var order = (await placed.Content.ReadFromJsonAsync<OrderDetailResponse>())!;
+        return (await tailor.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{order.OrderId}"))!;
+    }
+
+    [Fact]
     public async Task Child_scan_request_accepts_height_down_to_60_cm_and_targets_family_profile()
     {
         var customer = await api.CreateClientAsync(TestRoles.Customer);
@@ -60,7 +118,12 @@ public class FamilyMeasurementTests(TailorFitApiFactory api)
 
         var childScan = await customer.Http.PostAsJsonAsync(
             "/api/scans",
-            new CreateScanRequest(85, 14, TargetName: "Tobi", TargetRelationship: "Child"));
+            new CreateScanRequest(85, 14, TargetName: "Tobi", TargetRelationship: "Child", TargetGender: "Male"));
         Assert.Equal(HttpStatusCode.Created, childScan.StatusCode);
+
+        var badGender = await customer.Http.PostAsJsonAsync(
+            "/api/scans",
+            new CreateScanRequest(85, 14, TargetName: "Tobi", TargetRelationship: "Child", TargetGender: "Boy"));
+        Assert.Equal(HttpStatusCode.BadRequest, badGender.StatusCode);
     }
 }

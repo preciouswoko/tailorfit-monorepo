@@ -7,12 +7,15 @@ export interface AuthResponse {
   accessTokenExpiresAtUtc: string;
 }
 
+export type Gender = 'Male' | 'Female';
+
 export interface UserProfile {
   userId: string;
   email: string;
   fullName: string;
   role: string;
   phoneNumber: string | null;
+  gender?: Gender | null;
   jobTitle?: string | null;
   department?: string | null;
   adminPermissions?: string[];
@@ -153,6 +156,7 @@ export interface AdminUserSummary {
   fullName: string;
   role: string;
   phoneNumber: string | null;
+  gender?: Gender | null;
   profilePhotoUrl?: string | null;
   profileUpdateCount?: number;
   lastProfileUpdatedAtUtc?: string | null;

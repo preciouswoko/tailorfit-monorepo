@@ -231,8 +231,12 @@ public sealed class RequestDesignPhotoUpload(MyDesigns mine, IDesignRepository d
     }
 }
 
-/// <summary>Deletes the stored file, then the record. The last photo going unpublishes the design.</summary>
-public sealed class RemoveDesignPhoto(MyDesigns mine, IDesignRepository designs, IObjectStorage storage, TimeProvider clock)
+/// <summary>
+/// Removes the photo from the design, and its stored file unless an order still shows it. The last photo going unpublishes
+/// the design.
+/// </summary>
+public sealed class RemoveDesignPhoto(
+    MyDesigns mine, IDesignRepository designs, IObjectStorage storage, IEnumerable<IDesignPhotoUse> uses, TimeProvider clock)
 {
     public async Task<Result<bool>> HandleAsync(string userId, string designId, string photoId, CancellationToken ct = default)
     {
@@ -244,6 +248,10 @@ public sealed class RemoveDesignPhoto(MyDesigns mine, IDesignRepository designs,
         if (photo is null) return Error.NotFound();
 
         if (!await designs.TrySaveChangesAsync(ct)) return Error.Conflict(DesignMessages.ChangedConcurrently);
+        foreach (var use in uses)
+        {
+            if (await use.IsInUseAsync(design.Id, photo.ObjectKey, ct)) return true;
+        }
         await storage.DeleteObjectsAsync([photo.ObjectKey], ct);
         return true;
     }

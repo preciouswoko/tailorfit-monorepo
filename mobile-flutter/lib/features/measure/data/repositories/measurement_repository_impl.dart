@@ -2,6 +2,7 @@ import '../../domain/entities/measurement_entities.dart';
 import '../../domain/repositories/measurement_repository.dart';
 import '../../domain/services/scan_photo_capture_service.dart';
 import '../datasources/measurement_remote_datasource.dart';
+import '../../../../shared/entities/gender.dart';
 
 class MeasurementRepositoryImpl
     implements MeasurementRepository, ScanRepository {
@@ -19,12 +20,14 @@ class MeasurementRepositoryImpl
   Future<MeasurementSet> createSet({
     String? name,
     MeasurementRelationship relationship = MeasurementRelationship.self,
+    Gender? gender,
     required MeasurementValues values,
     String? notes,
   }) {
     return _remote.createSet(
       name: name,
       relationship: relationship,
+      gender: gender,
       values: values,
       notes: notes,
     );
@@ -35,11 +38,13 @@ class MeasurementRepositoryImpl
     required String setId,
     String? name,
     MeasurementRelationship? relationship,
+    Gender? gender,
   }) {
     return _remote.updateSet(
       setId: setId,
       name: name,
       relationship: relationship,
+      gender: gender,
     );
   }
 
@@ -89,6 +94,7 @@ class MeasurementRepositoryImpl
     String? targetSetId,
     String? targetName,
     MeasurementRelationship? targetRelationship,
+    Gender? targetGender,
   }) {
     return _remote.createScan(
       heightCm: heightCm,
@@ -96,6 +102,7 @@ class MeasurementRepositoryImpl
       targetSetId: targetSetId,
       targetName: targetName,
       targetRelationship: targetRelationship,
+      targetGender: targetGender,
     );
   }
 

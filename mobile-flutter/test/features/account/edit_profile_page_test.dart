@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/shared/entities/gender.dart';
 import 'package:tailorfit_mobile/core/constants/api_paths.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/core/security/biometric_login_store.dart';
@@ -30,6 +31,7 @@ class _FakeAccountRepository implements AccountRepository {
   Future<UserProfile> updateMyProfile({
     String? fullName,
     String? phoneNumber,
+    Gender? gender,
   }) async {
     profile = UserProfile(
       userId: profile.userId,
@@ -37,6 +39,7 @@ class _FakeAccountRepository implements AccountRepository {
       fullName: fullName ?? profile.fullName,
       role: profile.role,
       phoneNumber: phoneNumber == '' ? null : (phoneNumber ?? profile.phoneNumber),
+      gender: gender ?? profile.gender,
       profilePhotoUrl: profile.profilePhotoUrl,
       profileUpdateCount: profile.profileUpdateCount + 1,
       lastProfileUpdatedAtUtc: DateTime.utc(2026, 12, 24, 9),
@@ -151,14 +154,25 @@ void main() {
       find.byKey(const Key('edit_profile_full_name_field')),
       'Ada Nwosu',
     );
+    await tester.ensureVisible(find.byKey(const Key('gender_Female')));
+    await tester.tap(find.byKey(const Key('gender_Female')));
+    await tester.ensureVisible(find.byKey(const Key('save_profile_button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save_profile_button')));
     await tester.pumpAndSettle();
 
     expect(repo.profile.fullName, 'Ada Nwosu');
     expect(repo.profile.phoneNumber, '+2348012345678');
+    expect(repo.profile.gender, Gender.female);
     expect(find.text('Profile updated 2 times.'), findsOneWidget);
 
     // Upload profile photo from gallery
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('change_profile_photo_button')),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('change_profile_photo_button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('profile_photo_gallery_option')));
