@@ -14,11 +14,18 @@ class FcmNotificationService {
 
   Stream<String> get onTokenRefresh => _messaging.onTokenRefresh;
 
+  Stream<RemoteMessage> get onForegroundMessage => FirebaseMessaging.onMessage;
+
   Future<String?> initForRole({
     required String role,
     required String platform,
   }) async {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
+    await _messaging.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
     await _messaging.subscribeToTopic('tailorfit_all');
     await _messaging.subscribeToTopic('tailorfit_${role.toLowerCase()}');
     final token = await _messaging.getToken();

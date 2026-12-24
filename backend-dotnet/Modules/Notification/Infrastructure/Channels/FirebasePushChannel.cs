@@ -6,8 +6,10 @@ using TailorFit.Modules.Notification.Application;
 namespace TailorFit.Modules.Notification.Infrastructure.Channels;
 
 /// <summary>Firebase Cloud Messaging. A failed push is logged and never fails the caller.</summary>
-internal sealed class FirebasePushChannel : IPushChannel
+public sealed class FirebasePushChannel : IPushChannel
 {
+    public const string AndroidChannelId = "tailorfit_alerts";
+
     private readonly ILogger<FirebasePushChannel> _logger;
 
     public FirebasePushChannel(IConfiguration config, ILogger<FirebasePushChannel> logger)
@@ -30,7 +32,7 @@ internal sealed class FirebasePushChannel : IPushChannel
         var topic = $"tailorfit_{targetRole.ToLowerInvariant()}";
         try
         {
-            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, topic: topic, data: data), ct);
+            await FirebaseMessaging.DefaultInstance.SendAsync(BuildMessage(title, body, topic: topic, data: data), ct);
         }
         catch (Exception ex)
         {
@@ -44,7 +46,7 @@ internal sealed class FirebasePushChannel : IPushChannel
     {
         try
         {
-            await FirebaseMessaging.DefaultInstance.SendAsync(Build(title, body, token: deviceToken, data: data), ct);
+            await FirebaseMessaging.DefaultInstance.SendAsync(BuildMessage(title, body, token: deviceToken, data: data), ct);
         }
         catch (Exception ex)
         {
@@ -52,12 +54,28 @@ internal sealed class FirebasePushChannel : IPushChannel
         }
     }
 
-    private static Message Build(
+    public static Message BuildMessage(
         string title, string body, string? topic = null, string? token = null, IReadOnlyDictionary<string, string>? data = null) => new()
     {
         Topic = topic,
         Token = token,
         Data = data is { Count: > 0 } ? data : null,
-        Notification = new FirebaseAdmin.Messaging.Notification { Title = title, Body = body }
+        Notification = new FirebaseAdmin.Messaging.Notification { Title = title, Body = body },
+        Android = new AndroidConfig
+        {
+            Priority = Priority.High,
+            Notification = new AndroidNotification
+            {
+                ChannelId = AndroidChannelId,
+                Sound = "default"
+            }
+        },
+        Apns = new ApnsConfig
+        {
+            Aps = new Aps
+            {
+                Sound = "default"
+            }
+        }
     };
 }

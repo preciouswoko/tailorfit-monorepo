@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/api_client.dart';
 import '../core/services/fcm_notification_service.dart';
+import '../core/services/notification_sound_service.dart';
 import '../features/account/presentation/state/account_provider.dart';
 import '../features/auth/domain/entities/user_role.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
@@ -80,6 +81,7 @@ class FcmNotificationBinder {
   String? _registeredUserId;
   UserRole? _registeredRole;
   StreamSubscription<String>? _tokenRefreshSub;
+  StreamSubscription<Object?>? _foregroundMessageSub;
 
   FcmNotificationBinder(this._ref);
 
@@ -125,6 +127,17 @@ class FcmNotificationBinder {
               .catchError((_) {}),
         );
       });
+      await _foregroundMessageSub?.cancel();
+      _foregroundMessageSub = service.onForegroundMessage.listen((_) {
+        final current = _ref.read(authControllerProvider);
+        if (current.status != AuthStatus.authenticated) return;
+        unawaited(_ref.read(notificationSoundServiceProvider).play());
+        unawaited(
+          _ref
+              .read(notificationsControllerProvider.notifier)
+              .refresh(silent: true),
+        );
+      });
     } catch (_) {
       // Firebase is optional in local/widget-test environments.
     }
@@ -133,6 +146,8 @@ class FcmNotificationBinder {
   Future<void> _cleanup(UserRole? previousRole) async {
     await _tokenRefreshSub?.cancel();
     _tokenRefreshSub = null;
+    await _foregroundMessageSub?.cancel();
+    _foregroundMessageSub = null;
     if (previousRole == null) return;
     try {
       final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
@@ -154,5 +169,7 @@ class FcmNotificationBinder {
   void dispose() {
     unawaited(_tokenRefreshSub?.cancel());
     _tokenRefreshSub = null;
+    unawaited(_foregroundMessageSub?.cancel());
+    _foregroundMessageSub = null;
   }
 }

@@ -1,3 +1,4 @@
+import AudioToolbox
 import Flutter
 import UIKit
 #if canImport(GoogleMaps)
@@ -39,6 +40,21 @@ import GoogleMaps
           }
         case "isConfigured":
           result(self.mapsApiKeyProvided)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+    if let soundRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "TailorFitNotificationSound") {
+      let soundChannel = FlutterMethodChannel(
+        name: "tailorfit/notification_sound",
+        binaryMessenger: soundRegistrar.messenger()
+      )
+      soundChannel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "play":
+          AudioServicesPlaySystemSound(1007)
+          result(true)
         default:
           result(FlutterMethodNotImplemented)
         }
