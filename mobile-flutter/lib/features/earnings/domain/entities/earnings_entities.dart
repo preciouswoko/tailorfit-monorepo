@@ -200,6 +200,7 @@ class FabricInvoicePage {
 enum TailorDebtKind {
   tailorCharged('TailorCharged', 'Charged'),
   debtRecovered('DebtRecovered', 'Recovered from payout'),
+  debtPaid('DebtPaid', 'Paid by bank transfer'),
   debtWaived('DebtWaived', 'Waived'),
   unknown('Unknown', 'Adjustment');
 

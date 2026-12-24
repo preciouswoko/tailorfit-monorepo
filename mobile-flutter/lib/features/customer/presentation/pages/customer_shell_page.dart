@@ -316,7 +316,7 @@ class _CustomerProfileFooter extends ConsumerWidget {
               style: AppTextStyles.label(fontSize: 15),
             ),
             subtitle: Text(
-              'Choose whether riders need your 4-digit code at handover.',
+              'Choose whether riders and your tailor need your 4-digit code at handover.',
               style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
             ),
             trailing: const Icon(Icons.chevron_right, color: AppColors.muted),

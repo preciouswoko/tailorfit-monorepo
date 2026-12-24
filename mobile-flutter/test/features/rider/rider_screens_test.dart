@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tailorfit_mobile/core/services/camera_photo_picker.dart';
 import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/compliance/domain/entities/due_diligence.dart';
 import 'package:tailorfit_mobile/features/compliance/presentation/state/compliance_provider.dart';
@@ -88,6 +89,11 @@ class _FakeRiderRepo implements RiderRepository {
   });
 
   bool goOfflineCalled = false;
+
+  List<GoodsToPassOn> goodsToPassOn = const [];
+
+  @override
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() async => goodsToPassOn;
 
   @override
   Future<RiderProfile?> getMyProfile() async => profile;
@@ -547,7 +553,7 @@ void main() {
           overrides: [
             riderRepositoryProvider.overrideWithValue(repo),
             dueDiligenceStatusProvider.overrideWith((_) async => _compliance),
-            riderCameraPhotoPickerProvider.overrideWithValue(
+            cameraPhotoPickerProvider.overrideWithValue(
               () async => (
                 bytes: Uint8List.fromList([1, 2, 3]),
                 contentType: 'image/jpeg',
@@ -830,7 +836,7 @@ void main() {
           riderRepositoryProvider.overrideWithValue(repo),
           riderLocationServiceProvider
               .overrideWithValue(_FakeLocationService()),
-          riderCameraPhotoPickerProvider.overrideWithValue(
+          cameraPhotoPickerProvider.overrideWithValue(
             () async => (
               bytes: Uint8List.fromList([1, 2, 3]),
               contentType: 'image/jpeg',

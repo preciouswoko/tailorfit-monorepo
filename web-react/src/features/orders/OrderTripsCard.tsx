@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RingTLoader } from '../../components/RingTLoader';
-import { fetchOrderTrips, reassignTrip, TRIP_REASON_MAX, type AdminTrip } from '../../shared/api/orders';
+import { fetchOrderTrips, reassignTrip, TRIP_REASON_MAX, type AdminTrip, type TripHandover } from '../../shared/api/orders';
 import { errorText, formatDate, formatMinor } from '../payouts/format';
 import { ReasonAction } from '../payouts/shared';
 
@@ -13,6 +13,7 @@ const KIND_LABELS: Record<string, string> = {
 
 const STAGE_LABELS: Record<string, string> = {
   pickup: 'Picked up',
+  transfer: 'Passed to another rider',
   dropoff: 'Dropped off',
 };
 
@@ -63,8 +64,12 @@ export function OrderTripsCard({ orderId, onChanged }: { orderId: string; onChan
 
 function TripBlock({ trip, onReassigned }: { trip: AdminTrip; onReassigned: () => void }) {
   const [riderId, setRiderId] = useState('');
+  const [goodsAlreadyPassed, setGoodsAlreadyPassed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const open = trip.status !== 'Completed' && trip.status !== 'Cancelled';
+  const namedRider = riderId.trim();
+  const canSayPassed = trip.pickedUpAtUtc !== null && namedRider !== '';
+  const passed = canSayPassed && goodsAlreadyPassed;
 
   return (
     <div className="tf-form-stack">
@@ -90,8 +95,17 @@ function TripBlock({ trip, onReassigned }: { trip: AdminTrip; onReassigned: () =
         <dt>Assigned</dt>
         <dd>{formatDate(trip.assignedAtUtc)}</dd>
         {(trip.handovers ?? []).map((handover) => (
-          <HandoverRow key={handover.stage} stage={handover.stage} at={handover.recordedAtUtc} photoUrl={handover.photoUrl} />
+          <HandoverRow key={`${handover.stage}-${handover.recordedAtUtc}`} handover={handover} />
         ))}
+        {trip.goodsWithRiderUserId && (
+          <>
+            <dt>Goods are with</dt>
+            <dd>
+              <span className="tf-mono">{trip.goodsWithRiderUserId}</span>, who is still responsible for them until the new
+              rider enters their code.
+            </dd>
+          </>
+        )}
         {trip.handoverLockedUntilUtc && new Date(trip.handoverLockedUntilUtc) > new Date() && (
           <>
             <dt>Paused</dt>
@@ -110,17 +124,35 @@ function TripBlock({ trip, onReassigned }: { trip: AdminTrip; onReassigned: () =
             <span>Move to rider (rider id, or leave empty to find the next rider)</span>
             <input className="tf-input tf-mono" value={riderId} onChange={(event) => setRiderId(event.target.value)} />
           </label>
+          {canSayPassed && (
+            <label className="tf-check-row">
+              <input
+                type="checkbox"
+                checked={goodsAlreadyPassed}
+                onChange={(event) => setGoodsAlreadyPassed(event.target.checked)}
+              />
+              <span>
+                The new rider already has the goods. Tick only if you confirmed it with both riders: no code is asked, and
+                the new rider becomes responsible for the goods.
+              </span>
+            </label>
+          )}
           <ReasonAction
             label="Reassign trip"
             maxLength={TRIP_REASON_MAX}
             placeholder="Why this trip is moving, for example the rider's bike broke down."
             confirmText={
-              riderId.trim()
-                ? `Give this trip to rider ${riderId.trim()}? The current rider is taken off it.`
-                : 'Take this trip off the current rider and offer it to the next nearest rider?'
+              (namedRider
+                ? `Give this trip to rider ${namedRider}? The current rider is taken off it.`
+                : 'Take this trip off the current rider and offer it to the next nearest rider?') +
+              (trip.pickedUpAtUtc === null
+                ? ''
+                : passed
+                  ? ' You are confirming that they already have the goods.'
+                  : ' The goods stay with the rider who has them until the new rider enters their code.')
             }
             onConfirm={async (reason) => {
-              await reassignTrip(trip.tripId, riderId.trim() || null, reason);
+              await reassignTrip(trip.tripId, { riderId: namedRider || null, reason, goodsAlreadyPassed: passed });
               setNotice('Trip reassigned.');
               onReassigned();
             }}
@@ -131,12 +163,13 @@ function TripBlock({ trip, onReassigned }: { trip: AdminTrip; onReassigned: () =
   );
 }
 
-function HandoverRow({ stage, at, photoUrl }: { stage: string; at: string; photoUrl: string | null }) {
+function HandoverRow({ handover }: { handover: TripHandover }) {
+  const { stage, recordedAtUtc, photoUrl, riderUserId, fromRiderUserId } = handover;
   return (
     <>
       <dt>{STAGE_LABELS[stage.toLowerCase()] ?? stage}</dt>
       <dd>
-        {formatDate(at)}
+        {formatDate(recordedAtUtc)}
         {photoUrl && (
           <>
             {' · '}
@@ -144,6 +177,18 @@ function HandoverRow({ stage, at, photoUrl }: { stage: string; at: string; photo
               Photo
             </a>
           </>
+        )}
+        {riderUserId && (
+          <div className="tf-muted">
+            {fromRiderUserId ? 'From rider ' : 'Rider '}
+            <span className="tf-mono">{fromRiderUserId ?? riderUserId}</span>
+            {fromRiderUserId && (
+              <>
+                {' to '}
+                <span className="tf-mono">{riderUserId}</span>
+              </>
+            )}
+          </div>
         )}
       </dd>
     </>

@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { RingTLoader } from '../../components/RingTLoader';
-import { fetchAdminOrder, type AdminOrderDetail, type OrderAddress } from '../../shared/api/orders';
+import {
+  fetchAdminOrder,
+  fetchOrderTimeline,
+  type AdminOrderDetail,
+  type OrderAddress,
+  type OrderTimeline,
+} from '../../shared/api/orders';
 import { fetchTickets, type AdminTicket } from '../../shared/api/support';
 import { useAuth } from '../auth/AuthContext';
 import { errorText, formatDate, formatMinor } from '../payouts/format';
+import { FabricReturnCard } from './FabricReturnCard';
 import { OrderActions } from './OrderActions';
 import { OrderMoneyCard } from './OrderMoneyCard';
+import { OrderPhotosCard } from './OrderPhotosCard';
 import { OrderTripsCard } from './OrderTripsCard';
 import { orderChipClass, statusLabel } from './orderFormat';
 
@@ -15,6 +23,7 @@ export function OrderDetailPage() {
   const { orderId = '' } = useParams();
   const { hasPermission } = useAuth();
   const [detail, setDetail] = useState<AdminOrderDetail | null>(null);
+  const [timeline, setTimeline] = useState<OrderTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -23,7 +32,9 @@ export function OrderDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      setDetail(await fetchAdminOrder(orderId));
+      const [loadedOrder, loadedTimeline] = await Promise.all([fetchAdminOrder(orderId), fetchOrderTimeline(orderId)]);
+      setDetail(loadedOrder);
+      setTimeline(loadedTimeline);
     } catch (err) {
       setError(errorText(err, 'Could not load this order.'));
     } finally {
@@ -66,6 +77,9 @@ export function OrderDetailPage() {
   }
 
   const { order } = detail;
+  const exceptions = timeline?.exceptions ?? null;
+  const photos = timeline?.photos ?? [];
+  const unusual = order.measurements?.unusual ?? [];
 
   return (
     <section className="tf-stack">
@@ -98,9 +112,9 @@ export function OrderDetailPage() {
             label="Ready by"
             value={
               order.completionDate &&
-              order.exceptions?.originalCompletionDate &&
-              order.exceptions.originalCompletionDate !== order.completionDate
-                ? `${order.completionDate} (originally ${order.exceptions.originalCompletionDate})`
+              exceptions?.originalCompletionDate &&
+              exceptions.originalCompletionDate !== order.completionDate
+                ? `${order.completionDate} (originally ${exceptions.originalCompletionDate})`
                 : (order.completionDate ?? '—')
             }
           />
@@ -108,14 +122,14 @@ export function OrderDetailPage() {
         </div>
       </div>
 
-      {order.exceptions && (
+      {exceptions && (
         <div className="tf-card">
           <div className="tf-section-head">
             <h3 className="tf-panel-heading">Deadlines, remakes and exceptions</h3>
-            {order.exceptions.cancelledForLateTailor && (
+            {exceptions.cancelledForLateTailor && (
               <span className="tf-chip tf-chip-rejected">Cancelled for late tailor</span>
             )}
-            {order.exceptions.lateSinceUtc && !order.exceptions.cancelledForLateTailor && (
+            {exceptions.lateSinceUtc && !exceptions.cancelledForLateTailor && (
               <span className="tf-chip tf-chip-warning">Late</span>
             )}
           </div>
@@ -123,45 +137,63 @@ export function OrderDetailPage() {
             <dt>Current completion date</dt>
             <dd>{order.completionDate ?? '—'}</dd>
             <dt>Original completion date</dt>
-            <dd>{order.exceptions.originalCompletionDate ?? '—'}</dd>
+            <dd>{exceptions.originalCompletionDate ?? '—'}</dd>
             <dt>Late since</dt>
-            <dd>{order.exceptions.lateSinceUtc ? formatDate(order.exceptions.lateSinceUtc) : 'On time'}</dd>
+            <dd>{exceptions.lateSinceUtc ? formatDate(exceptions.lateSinceUtc) : 'On time'}</dd>
             <dt>Remakes used</dt>
             <dd>
-              {order.exceptions.remakesUsed} of 2 ({order.exceptions.remakesLeft} left)
-              {order.exceptions.remakeAllowedUntilUtc && (
+              {exceptions.remakesUsed} of 2 ({exceptions.remakesLeft} left)
+              {exceptions.remakeAllowedUntilUtc && (
                 <span className="tf-muted">
-                  {' · '}window until {formatDate(order.exceptions.remakeAllowedUntilUtc)}
+                  {' · '}window until {formatDate(exceptions.remakeAllowedUntilUtc)}
                 </span>
               )}
             </dd>
+            {exceptions.remakeDueDate && (
+              <>
+                <dt>Remake due</dt>
+                <dd>{exceptions.remakeDueDate}</dd>
+              </>
+            )}
+            <dt>Finished late</dt>
+            <dd>
+              {exceptions.finishedLate
+                ? "Yes. If the customer says it isn't finished, check the tailor's photo, then cancel with a full refund or send it back to Sewing."
+                : 'No'}
+            </dd>
+            <dt>Unusual measurements</dt>
+            <dd>
+              {unusual.length === 0
+                ? 'None'
+                : unusual.map((m) => `${m.field.replace(/Cm$/, '')} ${m.valueCm} cm (usually ${m.usualMinCm} to ${m.usualMaxCm})`).join(', ')}
+            </dd>
             <dt>Cancelled for late tailor</dt>
-            <dd>{order.exceptions.cancelledForLateTailor ? 'Yes (full refund to customer; tailor charged)' : 'No'}</dd>
+            <dd>{exceptions.cancelledForLateTailor ? 'Yes (full refund to customer; tailor charged)' : 'No'}</dd>
             <dt>Extension request</dt>
             <dd>
-              {order.exceptions.extension ? (
+              {exceptions.extension ? (
                 <div className="tf-stack">
                   <div className="tf-inline-row">
                     <span>
-                      {order.exceptions.extension.previousDate} → {order.exceptions.extension.requestedDate}
+                      {exceptions.extension.previousDate} → {exceptions.extension.requestedDate}
                     </span>
                     <span
                       className={
-                        order.exceptions.extension.status === 'Accepted'
+                        exceptions.extension.status === 'Accepted'
                           ? 'tf-chip tf-chip-verified'
-                          : order.exceptions.extension.status === 'Rejected'
+                          : exceptions.extension.status === 'Rejected'
                             ? 'tf-chip tf-chip-rejected'
                             : 'tf-chip tf-chip-warning'
                       }
                     >
-                      {order.exceptions.extension.status}
+                      {exceptions.extension.status}
                     </span>
                   </div>
-                  {order.exceptions.extension.reason && <div>{order.exceptions.extension.reason}</div>}
+                  {exceptions.extension.reason && <div>{exceptions.extension.reason}</div>}
                   <div className="tf-muted">
-                    Requested {formatDate(order.exceptions.extension.requestedAtUtc)}
-                    {order.exceptions.extension.answeredAtUtc
-                      ? ` · Answered ${formatDate(order.exceptions.extension.answeredAtUtc)}`
+                    Requested {formatDate(exceptions.extension.requestedAtUtc)}
+                    {exceptions.extension.answeredAtUtc
+                      ? ` · Answered ${formatDate(exceptions.extension.answeredAtUtc)}`
                       : ''}
                   </div>
                 </div>
@@ -172,6 +204,11 @@ export function OrderDetailPage() {
           </dl>
         </div>
       )}
+
+      {exceptions?.fabricReturn && (
+        <FabricReturnCard orderId={order.orderId} fabricReturn={exceptions.fabricReturn} onChanged={changed} />
+      )}
+      {photos.length > 0 && <OrderPhotosCard photos={photos} />}
 
       <div className="tf-overview-grid">
         <div className="tf-card">
@@ -219,7 +256,7 @@ export function OrderDetailPage() {
                 <div className="tf-inline-row">
                   <span className={orderChipClass(event.toStatus)}>{statusLabel(event.toStatus)}</span>
                   <span className="tf-muted">
-                    by {event.actor} · {formatDate(event.occurredAtUtc)}
+                    by {event.actorName ? `${event.actor} ${event.actorName}` : event.actor} · {formatDate(event.occurredAtUtc)}
                   </span>
                 </div>
                 {event.reason && <div>{event.reason}</div>}

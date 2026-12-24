@@ -96,7 +96,7 @@ class _TimelineEventRow extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          'By ${_actorLabel(event.actor)}',
+          'By ${event.actorLabel(_actorLabel(event.actor))}',
           style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
         ),
         if (reason.isNotEmpty) ...[

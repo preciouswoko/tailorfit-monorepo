@@ -19,8 +19,14 @@ public sealed class RiderTripsController(
     GetMyTrip getTrip,
     RequestHandoverPhotoUpload photoUpload,
     ConfirmHandover confirmHandover,
-    ReportCustomerUnavailable customerUnavailable) : ControllerBase
+    ReportCustomerUnavailable customerUnavailable,
+    ListGoodsToPassOn goodsToPassOn) : ControllerBase
 {
+    /// <summary>Goods the rider still has after their trip went to another rider, with the code to read out.</summary>
+    [HttpGet("goods-to-pass-on")]
+    public async Task<IActionResult> GoodsToPassOn(CancellationToken ct) =>
+        Ok(await goodsToPassOn.HandleAsync(User.UserId()!, ct));
+
     [HttpGet("offers")]
     public async Task<IActionResult> Offers(CancellationToken ct) =>
         Ok(await listOffers.HandleAsync(User.UserId()!, ct));
@@ -53,7 +59,7 @@ public sealed class RiderTripsController(
         return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 
-    /// <summary>A pre-signed URL for the photo of the trip's next handover (stage is pickup or dropoff).</summary>
+    /// <summary>A pre-signed URL for the photo of the trip's next handover (stage is pickup, dropoff or transfer).</summary>
     [HttpPost("trips/{tripId}/handovers/{stage}/photo")]
     public async Task<IActionResult> HandoverPhoto(string tripId, string stage, [FromBody] HandoverPhotoUploadRequest request, CancellationToken ct)
     {

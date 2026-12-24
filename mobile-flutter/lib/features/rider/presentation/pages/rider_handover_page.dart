@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/services/camera_photo_picker.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/entities/rider_entities.dart';
 import '../../domain/services/rider_trip_stepper.dart';
 import '../state/rider_profile_provider.dart';
@@ -103,7 +105,7 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
 
   Future<void> _captureOptionalPhoto() async {
     if (_uploadingPhoto) return;
-    final picker = ref.read(riderCameraPhotoPickerProvider);
+    final picker = ref.read(cameraPhotoPickerProvider);
     final picked = await picker();
     if (picked == null || !mounted) return;
 
@@ -240,9 +242,11 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.stage == HandoverStage.pickup
-              ? 'Record pickup'
-              : 'Record drop-off',
+          switch (widget.stage) {
+            HandoverStage.transfer => 'Take over the goods',
+            HandoverStage.pickup => 'Record pickup',
+            HandoverStage.dropoff => 'Record drop-off',
+          },
         ),
       ),
       body: LoadingOverlay(
@@ -293,6 +297,8 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
       returningToTailor: trip.isReturningToTailor,
     );
     final needsPin = trip.nextHandoverNeedsPin ?? true;
+    final isFabricReturnPickup = trip.kind == TripKind.fabricReturn &&
+        widget.stage == HandoverStage.pickup;
     final canSubmit =
         allChecked && !_isLocked && !_submitting && !state.isSubmitting;
 
@@ -352,12 +358,17 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Photo of goods (optional)',
+                  isFabricReturnPickup
+                      ? 'Photo of the fabric'
+                      : 'Photo of goods (optional)',
                   style: AppTextStyles.heading(fontSize: 17),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Take a quick photo of the sealed bag or fabric. This is optional and never blocks handover.',
+                  isFabricReturnPickup
+                      ? 'Show the fabric as it is now, with any cut pieces. You need this photo if the tailor has not added one.'
+                      : 'Take a quick photo of the sealed bag or fabric. This is optional and never blocks handover.',
+                  key: const Key('handover_photo_hint'),
                   style: AppTextStyles.body(
                     fontSize: 13,
                     color: AppColors.muted,
@@ -518,9 +529,11 @@ class _RiderHandoverPageState extends ConsumerState<RiderHandoverPage> {
         const SizedBox(height: 16),
         TailorFitPrimaryButton(
           key: const Key('confirm_handover_submit_button'),
-          label: widget.stage == HandoverStage.pickup
-              ? 'Confirm pickup'
-              : 'Confirm drop-off',
+          label: switch (widget.stage) {
+            HandoverStage.transfer => 'I have the goods',
+            HandoverStage.pickup => 'Confirm pickup',
+            HandoverStage.dropoff => 'Confirm drop-off',
+          },
           isLoading: state.isSubmitting,
           onPressed: canSubmit ? () => _submit(trip) : null,
         ),

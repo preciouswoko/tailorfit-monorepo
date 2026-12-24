@@ -28,8 +28,12 @@ public class OrderTests(TailorFitApiFactory api)
         var date = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(10);
         var timeline = await MoveAsync(tailor, orderId, new("TimelineIssued", null, date));
         Assert.Equal(date, timeline.CompletionDate);
-        foreach (var to in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" })
+        foreach (var to in new[] { "Cutting", "Sewing", "FittingQC" })
             await MoveAsync(tailor, orderId, new(to, null, null));
+        var withoutPhoto = await tailor.Http.PostAsJsonAsync($"/api/orders/{orderId}/transitions", new OrderTransitionRequest("ReadyForPickup", null, null));
+        Assert.Equal(HttpStatusCode.BadRequest, withoutPhoto.StatusCode);
+        var ready = await TestOrders.MarkReadyAsync(api, tailor, orderId);
+        Assert.Equal("Ready", Assert.Single(ready.Photos!).Kind);
 
         await AddRiderAsync(orderId, rider.UserId);
         await MoveAsync(rider, orderId, new("OutForDelivery", null, null));

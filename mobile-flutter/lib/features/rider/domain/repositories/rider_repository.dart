@@ -30,6 +30,9 @@ abstract interface class RiderRepository {
 
   Future<List<RiderTripOffer>> listOffers();
 
+  /// Goods this rider must hand to the rider who has the trip now.
+  Future<List<GoodsToPassOn>> listGoodsToPassOn();
+
   Future<TripOfferAnswer> acceptOffer(String offerId);
 
   Future<TripOfferAnswer> declineOffer(String offerId);

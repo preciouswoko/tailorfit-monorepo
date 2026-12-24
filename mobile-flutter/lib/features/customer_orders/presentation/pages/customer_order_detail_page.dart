@@ -8,6 +8,8 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/order_photo_card.dart';
+import '../../../../shared/widgets/fabric_return_card.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/report_item_claim_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
@@ -22,6 +24,7 @@ import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/services/customer_order_stepper.dart';
 import '../state/customer_order_providers.dart';
+import '../widgets/handover_code_cards.dart';
 import '../widgets/live_tracking_section.dart';
 import '../widgets/order_stepper_card.dart';
 import '../widgets/order_timeline_card.dart';
@@ -197,7 +200,7 @@ class _CustomerOrderDetailPageState
     final reason = await _promptReasonDialog(
       title: 'Cancel for a full refund',
       subtitle:
-          "You'll get everything you paid back. If a rider collected your fabric, we'll bring it back to you.",
+          "You'll get everything you paid back. If your tailor has your fabric, it comes back in the state it is in now, so it may already be cut or partly sewn.",
       fieldKey: const Key('cancel_late_order_reason_field'),
       confirmKey: const Key('confirm_cancel_late_order_button'),
       confirmLabel: 'Cancel for a full refund',
@@ -395,6 +398,36 @@ class _CustomerOrderDetailPageState
     }
   }
 
+  Future<void> _reportUnfinished(
+    CustomerOrderDetailController controller,
+  ) async {
+    final reason = await _promptReasonDialog(
+      title: "This isn't finished",
+      subtitle:
+          "Tell us what is missing in your tailor's photo. TailorFit Support checks it, then either refunds you in full or sends it back to your tailor to finish.",
+      fieldKey: const Key('unfinished_reason_field'),
+      confirmKey: const Key('confirm_unfinished_button'),
+      confirmLabel: 'Send to support',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await controller.reportProblem("This isn't finished: $reason");
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sent. Our support team will check the photo.'),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      );
+    }
+  }
+
   Future<void> _getHelp(CustomerOrderDetailController controller) async {
     final result = await showDialog<({String subject, String description})>(
       context: context,
@@ -561,10 +594,13 @@ class _CustomerOrderDetailPageState
         status == OrderStatus.sewing ||
         status == OrderStatus.fittingQc;
     final showLateBanner =
-        exceptions?.lateSinceUtc != null && isMakingStage;
+        exceptions?.lateSinceUtc != null && (isMakingStage || canCancel);
     final allowRemake = canRequestRework &&
         (exceptions == null || exceptions.canRequestRemakeAt(_now().toUtc()));
     final canDispute = timeline.nextActions.contains(OrderStatus.disputed);
+    final canReportUnfinished = canDispute &&
+        status == OrderStatus.readyForPickup &&
+        exceptions?.finishedLate == true;
     final showNoCancelNotice = !canCancel &&
         !showLateBanner &&
         timeline.tailorHasFabric &&
@@ -604,8 +640,51 @@ class _CustomerOrderDetailPageState
             const SizedBox(height: 12),
             _LateOrderBanner(
               lateSinceUtc: exceptions!.lateSinceUtc!,
+              dateWasSet: detail.completionDate != null,
               isBusy: state.isActionBusy,
               onCancelForFullRefund: () => _cancelLateOrder(controller),
+            ),
+          ],
+          if (exceptions?.fabricReturn case final fabricReturn?) ...[
+            const SizedBox(height: 12),
+            FabricReturnCard(
+              fabricReturn: fabricReturn,
+              dueLabel: _formatDateTime(fabricReturn.dueAtUtc.toLocal()),
+            ),
+          ],
+          if (timeline.photos
+              .any((p) => p.kind == OrderPhotoKind.fabricReturn)) ...[
+            const SizedBox(height: 12),
+            OrderPhotoCard(
+              photos: timeline.photos,
+              kind: OrderPhotoKind.fabricReturn,
+              title: 'Your fabric at the workshop',
+              note: 'Taken by your tailor before a rider collects it.',
+            ),
+          ],
+          if (timeline.photos.any((p) => p.kind == OrderPhotoKind.ready)) ...[
+            const SizedBox(height: 12),
+            OrderPhotoCard(
+              photos: timeline.photos,
+              kind: OrderPhotoKind.ready,
+              title: 'Your finished garment',
+              note: 'Taken by your tailor when they marked it ready.',
+            ),
+          ],
+          if (canReportUnfinished) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('report_unfinished_button'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+                minimumSize: const Size(double.infinity, 46),
+              ),
+              onPressed: state.isActionBusy
+                  ? null
+                  : () => _reportUnfinished(controller),
+              icon: const Icon(Icons.flag_outlined, size: 18),
+              label: const Text("This isn't finished"),
             ),
           ],
           if (detail.designSpec != null) ...[
@@ -691,6 +770,20 @@ class _CustomerOrderDetailPageState
               isLoading: state.isPaymentBusy,
               onPressed: state.isPaymentBusy ? null : () => _pay(controller),
             ),
+          ],
+          if (timeline.collection case final collection?) ...[
+            const SizedBox(height: 14),
+            if (!collection.codeRequired)
+              const HandoverCodeOffBanner(
+                key: Key('collection_code_off_banner'),
+              )
+            else if (collection.code case final code?)
+              HandoverCodeCard(
+                key: const Key('collection_code_card'),
+                title: 'Your collection code: $code',
+                advice:
+                    'Read it out to your tailor only when you have the garment in your hands. Never share it by message or phone.',
+              ),
           ],
           if (status == OrderStatus.delivered) ...[
             const SizedBox(height: 14),
@@ -1074,6 +1167,17 @@ class _OrderStatusHeader extends StatelessWidget {
                 ],
               ),
             ],
+            if (exceptions?.remakeDueDate case final remakeDue?) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Your remake should be ready by ${_formatDateOnly(remakeDue)}',
+                key: const Key('customer_remake_due_text'),
+                style: AppTextStyles.label(
+                  fontSize: 13.5,
+                  color: AppColors.oxblood,
+                ),
+              ),
+            ],
             if (exceptions?.cancelledForLateTailor == true) ...[
               const SizedBox(height: 8),
               Text(
@@ -1227,11 +1331,15 @@ class _ExtensionRequestCard extends StatelessWidget {
 
 class _LateOrderBanner extends StatelessWidget {
   final DateTime lateSinceUtc;
+
+  /// False when the tailor never set a completion date.
+  final bool dateWasSet;
   final bool isBusy;
   final VoidCallback onCancelForFullRefund;
 
   const _LateOrderBanner({
     required this.lateSinceUtc,
+    required this.dateWasSet,
     required this.isBusy,
     required this.onCancelForFullRefund,
   });
@@ -1260,7 +1368,10 @@ class _LateOrderBanner extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Your tailor has missed the agreed date.',
+                  dateWasSet
+                      ? 'Your tailor has missed the agreed date.'
+                      : "Your tailor hasn't set a completion date.",
+                  key: const Key('customer_late_order_title'),
                   style: AppTextStyles.label(
                     fontSize: 14,
                     color: AppColors.error,
@@ -1271,7 +1382,9 @@ class _LateOrderBanner extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Late since ${_formatDateTime(lateSinceUtc.toLocal())}. You can keep waiting, or cancel now for a full refund.',
+            'Late since ${_formatDateTime(lateSinceUtc.toLocal())}. The choice is yours:\n'
+            '• Keep waiting. You don\'t need to do anything.\n'
+            '• Cancel for a full refund. If your tailor has your fabric, it comes back in the state it is in now, so it may already be cut.',
             style: AppTextStyles.body(fontSize: 13, color: AppColors.ink),
           ),
           const SizedBox(height: 12),

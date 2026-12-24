@@ -8,7 +8,8 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../state/handover_pin_provider.dart';
 
-/// Customer Profile setting for turning rider delivery handover codes on/off.
+/// Customer Profile setting for turning handover codes on/off, for riders and
+/// for collecting from the tailor.
 class DeliveryCodeSettingPage extends ConsumerStatefulWidget {
   const DeliveryCodeSettingPage({super.key});
 
@@ -29,7 +30,7 @@ class _DeliveryCodeSettingPageState
             style: AppTextStyles.heading(fontSize: 20),
           ),
           content: Text(
-            "Riders will hand over without a code. We'll email you to confirm.",
+            "Riders can hand over, and your tailor can mark an order as collected, without a code. We'll email you to confirm.",
             style: AppTextStyles.body(fontSize: 14),
           ),
           actions: [
@@ -135,7 +136,7 @@ class _DeliveryCodeSettingPageState
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   requirePin
-                      ? 'Riders must enter your 4-digit code in person before collecting your fabric or handing over your garment.'
+                      ? 'Riders must enter your 4-digit code to collect your fabric or hand over your garment. Your tailor must enter it when you collect in person.'
                       : 'Delivery codes are off for your handovers. Turn this back on at any time for added protection.',
                   style: AppTextStyles.body(
                     fontSize: 13,
@@ -168,7 +169,7 @@ class _DeliveryCodeSettingPageState
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    "Your tailor's handovers always need a code, even if you turn delivery codes off for your own handovers.",
+                    "Your tailor's handovers with riders always need a code, even if you turn delivery codes off for your own handovers.",
                     style: AppTextStyles.body(
                       fontSize: 13,
                       color: AppColors.ink,

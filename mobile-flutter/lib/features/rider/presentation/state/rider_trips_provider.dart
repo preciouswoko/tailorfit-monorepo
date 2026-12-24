@@ -219,6 +219,24 @@ final riderTripsListControllerProvider =
   (ref) => RiderTripsListController(ref.watch(riderRepositoryProvider)),
 );
 
+/// Goods to hand to another rider. Loads again whenever the active trips do,
+/// because that is when a trip can have moved to someone else.
+final riderGoodsToPassOnProvider =
+    FutureProvider.autoDispose<List<GoodsToPassOn>>((ref) async {
+  final hasLoaded = ref.watch(
+    riderTripsListControllerProvider.select(
+      (s) => s.buckets[RiderTripGroup.active]?.hasLoaded ?? false,
+    ),
+  );
+  ref.watch(
+    riderTripsListControllerProvider.select(
+      (s) => s.buckets[RiderTripGroup.active]?.items,
+    ),
+  );
+  if (!hasLoaded) return const [];
+  return ref.watch(riderRepositoryProvider).listGoodsToPassOn();
+});
+
 class RiderTripDetailState {
   final RiderTrip? trip;
   final bool isLoading;

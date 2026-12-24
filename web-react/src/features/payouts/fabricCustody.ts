@@ -22,6 +22,8 @@ const FABRIC_RUN = 'MaterialPickup';
 export const TRIP_KIND_LABELS: Record<string, string> = {
   MaterialPickup: 'Fabric run (customer to tailor)',
   Delivery: 'Garment delivery (tailor to customer)',
+  Return: 'Remake collection (customer to tailor)',
+  FabricReturn: 'Fabric return (tailor to customer)',
 };
 
 export function isInvoiceable(orderStatus: string): boolean {
@@ -33,7 +35,7 @@ function standingInvoice(invoices: FabricInvoice[], userId: string | null): Fabr
 }
 
 /**
- * The tailor and each trip's rider, in the order they held the fabric, with the same checks the API makes:
+ * The tailor and each trip's riders, in the order they held the fabric, with the same checks the API makes:
  * the tailor only once a rider handed the fabric over (or there was no fabric run), a rider only on a trip where they
  * confirmed collecting, and one standing invoice per person per order. Agreement acceptance is checked by the API.
  */
@@ -55,20 +57,27 @@ export function liableCandidates(custody: FabricCustody, formatTime: (value: str
     blockedReason: fabricNeverArrived ? 'No rider handed the fabric over with the tailor’s PIN.' : null,
   };
 
-  const riders = custody.trips.map<LiableCandidate>((trip) => {
+  const riders = custody.trips.flatMap<LiableCandidate>((trip) => {
+    const holders: Array<string | null> = trip.holderUserIds?.length ? trip.holderUserIds : [trip.riderUserId];
     const collected = trip.riderUserId !== null && trip.pickedUpAtUtc !== null;
     const handedOn = trip.droppedOffAtUtc ? `, handed on ${formatTime(trip.droppedOffAtUtc)}` : ', not handed on yet';
-    return {
-      key: `trip-${trip.tripId}`,
+    const collectedText = `Collected ${formatTime(trip.pickedUpAtUtc ?? '')}${handedOn}. Trip ${trip.status}.`;
+    return holders.map((holder, index) => ({
+      key: `trip-${trip.tripId}-${index}`,
       party: 'Rider',
-      userId: trip.riderUserId,
+      userId: holder,
       tripId: trip.tripId,
-      label: `Rider on ${TRIP_KIND_LABELS[trip.kind] ?? trip.kind}`,
-      detail: collected
-        ? `Collected ${formatTime(trip.pickedUpAtUtc!)}${handedOn}. Trip ${trip.status}.`
-        : `Never confirmed collecting. Trip ${trip.status}.`,
+      label:
+        holders.length > 1
+          ? `Rider ${index + 1} of ${holders.length} on ${TRIP_KIND_LABELS[trip.kind] ?? trip.kind}`
+          : `Rider on ${TRIP_KIND_LABELS[trip.kind] ?? trip.kind}`,
+      detail: !collected
+        ? `Never confirmed collecting. Trip ${trip.status}.`
+        : holders.length > 1
+          ? `Riders passed the goods on during this trip; see the times on the order page. ${collectedText}`
+          : collectedText,
       blockedReason: collected ? null : 'No rider confirmed collecting the goods on this trip.',
-    };
+    }));
   });
 
   return [tailor, ...riders].map((candidate) => {

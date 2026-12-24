@@ -757,6 +757,14 @@ namespace TailorFit.Api.Migrations
                     b.Property<double>("FromLongitude")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("GoodsWithRiderId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("GoodsWithRiderUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTimeOffset?>("HandoverLockedUntilUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -810,6 +818,9 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("StalledAlertAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -826,6 +837,14 @@ namespace TailorFit.Api.Migrations
                     b.Property<double>("ToLongitude")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("TransferCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("TransferCodeFailures")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -836,6 +855,9 @@ namespace TailorFit.Api.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GoodsWithRiderUserId")
+                        .HasFilter("\"GoodsWithRiderUserId\" IS NOT NULL");
 
                     b.HasIndex("OrderMoveDue")
                         .HasFilter("\"OrderMoveDue\" IS NOT NULL");
@@ -856,6 +878,10 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("Id")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("FromRiderUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision");
@@ -895,7 +921,8 @@ namespace TailorFit.Api.Migrations
                         .HasFilter("\"PhotoObjectKey\" IS NOT NULL");
 
                     b.HasIndex("LegId", "Stage")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Stage\" <> 'Transfer'");
 
                     b.ToTable("DeliveryLegHandovers", (string)null);
                 });
@@ -2463,6 +2490,17 @@ namespace TailorFit.Api.Migrations
                     b.Property<bool>("CancelledForLateTailor")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CollectionCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("CollectionCodeFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CollectionLockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");
 
@@ -2498,6 +2536,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<string>("DesignSpec")
                         .HasColumnType("jsonb");
 
+                    b.Property<bool>("FinishedLate")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("LastSequence")
                         .HasColumnType("integer");
 
@@ -2530,6 +2571,12 @@ namespace TailorFit.Api.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<int>("RemakeCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("RemakeDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("RemindersSent")
                         .HasColumnType("integer");
 
                     b.Property<bool>("RequiresMaterialPickup")
@@ -2617,6 +2664,10 @@ namespace TailorFit.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("RiderUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
 
@@ -2631,6 +2682,43 @@ namespace TailorFit.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("OrderEvents", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.OrderPhoto", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ObjectKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("TakenAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("TakenAtUtc")
+                        .HasDatabaseName("IX_OrderPhotos_Stored")
+                        .HasFilter("\"ObjectKey\" IS NOT NULL");
+
+                    b.ToTable("OrderPhotos", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.OrderRider", b =>
@@ -3437,6 +3525,20 @@ namespace TailorFit.Api.Migrations
                     b.HasIndex("UserId", "PaidAtUtc");
 
                     b.ToTable("SubscriptionCharges", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Payments.Domain.TailorDebtReminder", b =>
+                {
+                    b.Property<string>("TailorUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("LastSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TailorUserId");
+
+                    b.ToTable("TailorDebtReminders", (string)null);
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Pricing.Domain.DeliverySettings", b =>
@@ -4781,6 +4883,39 @@ namespace TailorFit.Api.Migrations
                                 .HasForeignKey("OrderId");
                         });
 
+                    b.OwnsOne("TailorFit.Modules.Orders.Domain.FabricReturn", "FabricReturn", b1 =>
+                        {
+                            b1.Property<string>("OrderId")
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<DateTimeOffset?>("ClosedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("FabricReturnClosedAtUtc");
+
+                            b1.Property<DateTimeOffset?>("CollectedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("FabricReturnCollectedAtUtc");
+
+                            b1.Property<DateTimeOffset>("DueAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("FabricReturnDueAtUtc");
+
+                            b1.Property<DateTimeOffset?>("HeldBackAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("FabricReturnHeldBackAtUtc");
+
+                            b1.HasKey("OrderId");
+
+                            b1.HasIndex("DueAtUtc")
+                                .HasDatabaseName("IX_Orders_FabricReturns")
+                                .HasFilter("\"FabricReturnDueAtUtc\" IS NOT NULL");
+
+                            b1.ToTable("Orders");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderId");
+                        });
+
                     b.OwnsOne("TailorFit.Modules.Orders.Domain.OrderAddress", "DeliveryAddress", b1 =>
                         {
                             b1.Property<string>("OrderId")
@@ -5183,6 +5318,8 @@ namespace TailorFit.Api.Migrations
 
                     b.Navigation("Extension");
 
+                    b.Navigation("FabricReturn");
+
                     b.Navigation("MaterialPickupAddress");
 
                     b.Navigation("Pricing");
@@ -5192,6 +5329,15 @@ namespace TailorFit.Api.Migrations
                 {
                     b.HasOne("TailorFit.Modules.Orders.Domain.Order", null)
                         .WithMany("Events")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.OrderPhoto", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Orders.Domain.Order", null)
+                        .WithMany("Photos")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -5333,6 +5479,8 @@ namespace TailorFit.Api.Migrations
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
                     b.Navigation("Events");
+
+                    b.Navigation("Photos");
 
                     b.Navigation("Riders");
                 });

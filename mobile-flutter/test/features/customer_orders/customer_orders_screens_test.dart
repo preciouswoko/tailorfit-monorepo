@@ -264,6 +264,7 @@ OrderTimeline _timeline({
   bool requiresMaterialPickup = true,
   List<OrderStatus> nextActions = const [],
   List<OrderEvent> events = const [],
+  OrderCollection? collection,
 }) {
   return OrderTimeline(
     orderId: 'ord-1',
@@ -275,6 +276,7 @@ OrderTimeline _timeline({
     completionDate: DateTime.utc(2026, 12, 24),
     nextActions: nextActions,
     events: events,
+    collection: collection,
   );
 }
 
@@ -598,9 +600,45 @@ void main() {
         find.text('No code needed. You turned delivery codes off.'),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('pin_off_settings_link_trip-1')));
+      await tester.tap(find.byKey(const Key('pin_off_settings_link')));
       await tester.pumpAndSettle();
       expect(find.text('Require delivery code'), findsOneWidget);
+    });
+
+    testWidgets('shows the collection code, or that codes are off',
+        (tester) async {
+      for (final (collection, visible, hidden) in const [
+        (
+          OrderCollection(codeRequired: true, code: '0427'),
+          'collection_code_card',
+          'collection_code_off_banner',
+        ),
+        (
+          OrderCollection(codeRequired: false),
+          'collection_code_off_banner',
+          'collection_code_card',
+        ),
+      ]) {
+        final repo = _FakeCustomerOrdersRepo(
+          detail: _detail(
+            status: OrderStatus.readyForPickup,
+            deliveryMethod: DeliveryMethod.selfPickup,
+          ),
+          timeline: _timeline(
+            status: OrderStatus.readyForPickup,
+            collection: collection,
+          ),
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(buildDetailApp(repo: repo));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key(visible)), findsOneWidget);
+        expect(find.byKey(Key(hidden)), findsNothing);
+        expect(
+          find.text('Your collection code: 0427'),
+          collection.codeRequired ? findsOneWidget : findsNothing,
+        );
+      }
     });
 
     testWidgets(
@@ -734,7 +772,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining("Your tailor's handovers always need a code"),
+        find.textContaining("Your tailor's handovers with riders always need a code"),
         findsOneWidget,
       );
 
@@ -743,7 +781,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          "Riders will hand over without a code. We'll email you to confirm.",
+          "Riders can hand over, and your tailor can mark an order as collected, without a code. We'll email you to confirm.",
         ),
         findsOneWidget,
       );

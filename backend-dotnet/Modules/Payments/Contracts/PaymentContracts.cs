@@ -111,9 +111,10 @@ public interface IEscrow
 /// <summary>
 /// An admin invoices the tailor or rider at fault for damaged or lost fabric. <paramref name="LiableParty"/> is
 /// "Tailor" or "Rider"; a rider needs <paramref name="TripId"/>, the trip on which they held the fabric.
-/// <paramref name="DueInDays"/> defaults to 14.
+/// <paramref name="DueInDays"/> defaults to 14. <paramref name="RiderUserId"/> is needed only when the goods passed between
+/// riders on that trip, to say which of them is at fault.
 /// </summary>
-public record IssueFabricInvoiceRequest(string? LiableParty, string? TripId, long? AmountMinor, string? Reason, int? DueInDays = null);
+public record IssueFabricInvoiceRequest(string? LiableParty, string? TripId, long? AmountMinor, string? Reason, int? DueInDays = null, string? RiderUserId = null);
 
 /// <summary>Money the tailor or rider paid by bank transfer, with the transfer's reference.</summary>
 public record RecordFabricInvoicePaymentRequest(long? AmountMinor, string? Reference);
@@ -140,7 +141,8 @@ public record FabricInvoiceResponse(
 
 /// <summary>One trip of the order: the rider who confirmed collecting the fabric and when it was handed on.</summary>
 public record FabricCustodyTripResponse(
-    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc);
+    string TripId, string Kind, string Status, string? RiderUserId, DateTimeOffset? PickedUpAtUtc, DateTimeOffset? DroppedOffAtUtc,
+    IReadOnlyList<string>? HolderUserIds = null);
 
 /// <summary>Who held an order's fabric, from the handover records, and the invoices already issued for it.</summary>
 public record FabricCustodyResponse(
@@ -152,12 +154,20 @@ public record FabricCustodyResponse(
 
 /// <summary>
 /// What a tailor owes TailorFit (T29) and its latest movements. Kind is TailorCharged (a late order's payouts or a rider
-/// trip they were responsible for), DebtRecovered (kept from a payout) or DebtWaived (written off by an admin).
+/// trip they were responsible for), DebtRecovered (kept from a payout), DebtPaid (the tailor paid
+/// by bank transfer) or DebtWaived (written off by an admin).
 /// AmountMinor is positive when the debt grew and negative when it shrank.
 /// </summary>
 public record TailorDebtResponse(string TailorUserId, long OwedMinor, string Currency, IReadOnlyList<TailorDebtEntryResponse> Entries);
 
 public record TailorDebtEntryResponse(string Kind, string? OrderId, long AmountMinor, string Description, DateTimeOffset AtUtc);
+
+/// <summary>A tailor who owes TailorFit money, for the admin list. LastMovementAtUtc is when the debt last grew or shrank.</summary>
+public record TailorDebtorResponse(
+    string TailorUserId, string? FullName, long OwedMinor, DateTimeOffset LastMovementAtUtc, DateTimeOffset? LastRemindedAtUtc);
+
+/// <summary>Money the tailor paid by bank transfer towards what they owe, with the transfer's reference.</summary>
+public record RecordTailorDebtPaymentRequest(long? AmountMinor, string? Reference);
 
 /// <summary>An admin writes off part or all of what a tailor owes, for example when a delay wasn't their fault.</summary>
 public record WaiveTailorDebtRequest(long? AmountMinor, string? Reason);

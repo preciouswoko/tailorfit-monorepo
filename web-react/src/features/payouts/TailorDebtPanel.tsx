@@ -9,17 +9,19 @@ import {
   type TailorDebtEntryKind,
 } from '../../shared/api/tailorDebts';
 import { errorText, formatDate, formatMinor } from './format';
+import { RecordDebtPaymentForm } from './RecordDebtPaymentForm';
 
 const KIND_LABELS: Record<string, string> = {
   TailorCharged: 'Charged',
   DebtRecovered: 'Recovered',
+  DebtPaid: 'Paid by transfer',
   DebtWaived: 'Waived',
 };
 
 function kindChipClass(kind: TailorDebtEntryKind): string {
   if (kind === 'TailorCharged') return 'tf-chip tf-chip-rejected';
   if (kind === 'DebtWaived') return 'tf-chip tf-chip-warning';
-  if (kind === 'DebtRecovered') return 'tf-chip tf-chip-verified';
+  if (kind === 'DebtRecovered' || kind === 'DebtPaid') return 'tf-chip tf-chip-verified';
   return 'tf-chip';
 }
 
@@ -220,6 +222,17 @@ export function TailorDebtPanel({
                 </tbody>
               </table>
             </div>
+          )}
+
+          {debt.owedMinor > 0 && (
+            <RecordDebtPaymentForm
+              debt={debt}
+              onRecorded={(updated, message) => {
+                setDebt(updated);
+                setNotice(message);
+                onChanged?.();
+              }}
+            />
           )}
 
           {debt.owedMinor > 0 && (

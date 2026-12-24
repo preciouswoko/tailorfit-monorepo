@@ -39,11 +39,13 @@ export interface FabricInvoice {
 
 export interface FabricCustodyTrip {
   tripId: string;
-  kind: 'MaterialPickup' | 'Delivery';
+  kind: 'MaterialPickup' | 'Delivery' | 'Return' | 'FabricReturn' | (string & {});
   status: string;
   riderUserId: string | null;
   pickedUpAtUtc: string | null;
   droppedOffAtUtc: string | null;
+  /** Every rider who held the goods, in order, when they passed from one to another. */
+  holderUserIds?: string[] | null;
 }
 
 export interface FabricCustody {
@@ -60,6 +62,8 @@ export interface IssueFabricInvoiceRequest {
   amountMinor: number;
   reason: string;
   dueInDays: number;
+  /** Which rider is at fault, when more than one held the goods on the trip. */
+  riderUserId?: string;
 }
 
 export interface FabricInvoiceQuery {

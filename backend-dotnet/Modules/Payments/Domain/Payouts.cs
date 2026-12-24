@@ -362,3 +362,16 @@ public static class EscrowRelease
     public static long TaxInside(long grossMinor, long paymentAmountMinor, long paymentTaxMinor) =>
         paymentAmountMinor <= 0 ? 0 : (long)Math.Round(grossMinor * (decimal)paymentTaxMinor / paymentAmountMinor, MidpointRounding.AwayFromZero);
 }
+
+/// <summary>When a tailor was last asked to pay what they owe, so the reminder repeats at a steady pace.</summary>
+public sealed class TailorDebtReminder
+{
+    private TailorDebtReminder() { }
+
+    public string TailorUserId { get; private set; } = string.Empty;
+    public DateTimeOffset LastSentAtUtc { get; private set; }
+
+    public static TailorDebtReminder Create(string tailorUserId, DateTimeOffset now) => new() { TailorUserId = tailorUserId, LastSentAtUtc = now };
+
+    public void SentAgain(DateTimeOffset now) => LastSentAtUtc = now;
+}

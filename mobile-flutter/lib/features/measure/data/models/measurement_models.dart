@@ -60,7 +60,23 @@ abstract final class MeasurementModels {
       notes: json['notes'] as String?,
       scanId: json['scanId'] as String?,
       createdAtUtc: _parseDate(json['createdAtUtc']),
+      unusual: parseUnusual(json['unusual']),
     );
+  }
+
+  static List<UnusualMeasurement> parseUnusual(Object? raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (json) => UnusualMeasurement(
+            field: (json['field'] ?? '').toString(),
+            valueCm: _toDouble(json['valueCm']) ?? 0,
+            usualMinCm: _toDouble(json['usualMinCm']) ?? 0,
+            usualMaxCm: _toDouble(json['usualMaxCm']) ?? 0,
+          ),
+        )
+        .toList();
   }
 
   static MeasurementVersionSummary parseVersionSummary(

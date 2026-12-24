@@ -97,6 +97,13 @@ public static class OrderTransitions
                 guard: o => o.LateSinceUtc is not null,
                 why: "You can cancel once the tailor has missed the agreed completion date by more than a day.");
         }
+        // The same when the tailor has everything they need but never sets a date.
+        foreach (var waiting in new[] { OrderStatus.Paid, OrderStatus.MaterialReceived })
+        {
+            Add(waiting, OrderStatus.Cancelled, [OrderActor.Customer], reason: true,
+                guard: o => o.LateSinceUtc is not null,
+                why: $"You can cancel if the tailor hasn't set a completion date within {Order.TimelineGrace.TotalDays:0} days.");
+        }
 
         // Delivery: the rider's verified handovers move these (System); an admin can record one with a reason. Orders
         // from before rider trips (no delivery snapshot) are still moved by their rider.
@@ -106,8 +113,12 @@ public static class OrderTransitions
             guard: o => !o.IsSelfPickup && !o.HasRiderTrips, why: HandoverWhy);
         Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Admin], reason: true,
             guard: o => !o.IsSelfPickup, why: SelfPickupWhy);
-        // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual.
+        // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual. The tailor needs
+        // the customer's collection code (CollectionCodes) unless the customer turned codes off; an admin can record it
+        // with a reason when the code can't be used, for example when the customer's phone is off.
         Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Tailor],
+            guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
+        Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Admin], reason: true,
             guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.System]);
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider], guard: o => !o.HasRiderTrips, why: HandoverWhy);
@@ -138,17 +149,20 @@ public static class OrderTransitions
             else Add(status, OrderStatus.Cancelled, [OrderActor.Admin], reason: true);
         }
 
-        // An admin resolves a dispute: finish it, cancel it (only if the tailor didn't have the fabric yet), send it to
-        // rework, or resume where it stopped. Money can be returned with a refund while it is disputed.
+        // An admin resolves a dispute: finish it, cancel it (only if the tailor didn't have the fabric yet, or was late), send
+        // it to rework, or resume where it stopped. Money can be returned with a refund while it is disputed.
         Add(OrderStatus.Disputed, OrderStatus.Completed, [OrderActor.Admin], reason: true);
         Add(OrderStatus.Disputed, OrderStatus.Cancelled, [OrderActor.Admin], reason: true,
-            guard: o => o.StatusBeforeDispute is not { } before || !OrderStatuses.TailorHasFabric(before), why: NoCancelWhy);
+            guard: o => o.TailorAtFault || o.StatusBeforeDispute is not { } before || !OrderStatuses.TailorHasFabric(before), why: NoCancelWhy);
         Add(OrderStatus.Disputed, OrderStatus.Rework, [OrderActor.Admin], reason: true);
         foreach (var status in Enum.GetValues<OrderStatus>().Where(OrderStatuses.IsFunded).Where(s => s != OrderStatus.Rework))
         {
             var resumeTo = status;
             Add(OrderStatus.Disputed, resumeTo, [OrderActor.Admin], reason: true,
-                guard: o => o.StatusBeforeDispute == resumeTo, why: "A dispute can only resume where the order stopped.");
+                guard: o => o.StatusBeforeDispute == resumeTo
+                    // The photo showed a garment that isn't finished: it goes back to the tailor's table, not to a rider.
+                    || (resumeTo == OrderStatus.Sewing && o.StatusBeforeDispute == OrderStatus.ReadyForPickup),
+                why: "A dispute can only resume where the order stopped.");
         }
 
         return rules;
