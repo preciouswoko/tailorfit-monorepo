@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/services/camera_photo_picker.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
+import '../../../../shared/widgets/fabric_return_card.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
+import '../../../../shared/widgets/order_photo_card.dart';
 import '../../../../shared/widgets/report_item_claim_sheet.dart';
 import '../../../../shared/widgets/state_views.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
@@ -16,12 +19,14 @@ import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
 import '../../../measure/presentation/widgets/unit_toggle.dart';
+import '../../../measure/presentation/widgets/unusual_measurements_notice.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../domain/entities/tailor_order_entities.dart';
 import '../state/tailor_orders_providers.dart';
 import '../widgets/collection_code_dialog.dart';
+import '../widgets/proof_photo_dialog.dart';
 
 /// Tailor Order Detail: header, customer note, handover code + live rider ETA,
 /// server-driven `nextActions` buttons, frozen 16-field measurement sheet, and
@@ -128,6 +133,17 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
       return;
     }
 
+    if (target == OrderStatus.readyForPickup) {
+      final marked = await _showProofPhotoDialog(
+        title: spec.confirmTitle,
+        message: spec.confirmMessage,
+        confirmLabel: spec.buttonLabel,
+        onSubmit: (controller, photo) => controller.markReady(photo),
+      );
+      if (mounted && marked) _onTransitionSuccess(spec);
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -152,6 +168,44 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
       OrderTransitionRequest(to: target),
       spec: spec,
     );
+  }
+
+  Future<bool> _showProofPhotoDialog({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required Future<void> Function(
+      TailorOrderDetailController controller,
+      PickedPhoto photo,
+    ) onSubmit,
+  }) async {
+    final done = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ProofPhotoDialog(
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        onSubmit: (photo) => onSubmit(
+          ref.read(
+            tailorOrderDetailControllerProvider(widget.orderId).notifier,
+          ),
+          photo,
+        ),
+      ),
+    );
+    return done == true;
+  }
+
+  Future<void> _addFabricReturnPhoto() async {
+    final added = await _showProofPhotoDialog(
+      title: 'Photograph the fabric',
+      message:
+          'Show all of the fabric as it is now, with any cut pieces. The customer will see it.',
+      confirmLabel: 'Send photo',
+      onSubmit: (controller, photo) => controller.addFabricReturnPhoto(photo),
+    );
+    if (mounted && added) _showSnack('Photo sent. Now hand it to the rider.');
   }
 
   Future<void> _showReasonDialog(TailorTransitionActionSpec spec) async {
@@ -603,7 +657,17 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
           ),
           if (exceptions?.lateSinceUtc != null) ...[
             const SizedBox(height: 12),
-            _TailorLateWarningBanner(lateSinceUtc: exceptions!.lateSinceUtc!),
+            _TailorLateWarningBanner(
+              dateWasSet: timeline.completionDate != null,
+            ),
+          ],
+          if (exceptions?.fabricReturn case final fabricReturn?) ...[
+            const SizedBox(height: 12),
+            FabricReturnCard(
+              fabricReturn: fabricReturn,
+              dueLabel: _formatDateTime(fabricReturn.dueAtUtc.toLocal()),
+              onAddPhoto: _addFabricReturnPhoto,
+            ),
           ],
           if (exceptions != null &&
               (exceptions.canRequestExtension ||
@@ -630,7 +694,8 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
               text: _postAcceptNotice!,
             ),
           ],
-          if (timeline.tailorHasFabric) ...[
+          if (timeline.tailorHasFabric &&
+              exceptions?.lateSinceUtc == null) ...[
             const SizedBox(height: 12),
             const _InfoNoticeCard(
               key: Key('fabric_with_tailor_notice'),
@@ -660,6 +725,14 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
                   _handleAction(detail, timeline, target),
             ),
           ],
+          for (final (kind, title) in const [
+            (OrderPhotoKind.fabricReturn, 'Your photo of the fabric'),
+            (OrderPhotoKind.ready, 'Your photo of the finished garment'),
+          ])
+            if (timeline.photos.any((p) => p.kind == kind)) ...[
+              const SizedBox(height: 14),
+              OrderPhotoCard(photos: timeline.photos, kind: kind, title: title),
+            ],
           if (detail.designSpec != null) ...[
             const SizedBox(height: 14),
             DesignSpecCard(spec: detail.designSpec!),
@@ -673,7 +746,10 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
             ),
           ],
           const SizedBox(height: 14),
-          _TimelineCard(events: timeline.events),
+          _TimelineCard(
+            events: timeline.events,
+            deliveryMethod: detail.deliveryMethod,
+          ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
             key: const Key('tailor_report_claim_button'),
@@ -799,6 +875,17 @@ class _OrderHeaderCard extends StatelessWidget {
                 ],
               ),
             ],
+            if (exceptions?.remakeDueDate case final remakeDue?) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Finish the remake by ${_formatDateOnly(remakeDue)}',
+                key: const Key('tailor_remake_due_text'),
+                style: AppTextStyles.label(
+                  fontSize: 13.5,
+                  color: AppColors.oxblood,
+                ),
+              ),
+            ],
             if (exceptions?.cancelledForLateTailor == true) ...[
               const SizedBox(height: 8),
               Text(
@@ -818,9 +905,10 @@ class _OrderHeaderCard extends StatelessWidget {
 }
 
 class _TailorLateWarningBanner extends StatelessWidget {
-  final DateTime lateSinceUtc;
+  /// False when the order is late because no completion date was ever set.
+  final bool dateWasSet;
 
-  const _TailorLateWarningBanner({required this.lateSinceUtc});
+  const _TailorLateWarningBanner({required this.dateWasSet});
 
   @override
   Widget build(BuildContext context) {
@@ -843,7 +931,9 @@ class _TailorLateWarningBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'This order is late. The customer can now cancel for a full refund, and you would repay what you were paid.',
+              dateWasSet
+                  ? 'This order is late. The customer can now cancel for a full refund, and you would repay what you were paid.'
+                  : 'You have not set a completion date in time. Set one now, or the customer can cancel for a full refund and you would repay what you were paid.',
               style: AppTextStyles.body(
                 fontSize: 13,
                 color: AppColors.ink,
@@ -1020,6 +1110,12 @@ class _TailorRemakeCard extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 6),
+          Text(
+            'Once you have the garment back, you have 7 days to finish the remake. After that the order counts as late.',
+            key: const Key('tailor_remake_deadline_note'),
+            style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+          ),
         ],
       ),
     );
@@ -1351,6 +1447,14 @@ class _MeasurementSheetCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (measurements.unusual.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              UnusualMeasurementsNotice(
+                unusual: measurements.unusual,
+                unit: unit,
+                advice: 'Check these with the customer before you cut.',
+              ),
+            ],
             const SizedBox(height: 14),
             for (final group in MeasurementGroup.values) ...[
               Padding(
@@ -1402,8 +1506,15 @@ class _MeasurementSheetCard extends StatelessWidget {
 
 class _TimelineCard extends StatelessWidget {
   final List<OrderEvent> events;
+  final DeliveryMethod deliveryMethod;
 
-  const _TimelineCard({required this.events});
+  const _TimelineCard({required this.events, required this.deliveryMethod});
+
+  String _statusLabel(OrderStatus status) =>
+      status == OrderStatus.delivered &&
+              deliveryMethod == DeliveryMethod.selfPickup
+          ? 'Collected'
+          : status.plainLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1444,12 +1555,12 @@ class _TimelineCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              event.toStatus.plainLabel,
+                              _statusLabel(event.toStatus),
                               style: AppTextStyles.label(fontSize: 14),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${event.actor.displayLabel} • ${_formatDateTime(event.occurredAtUtc.toLocal())}',
+                              '${event.actorLabel(event.actor.displayLabel)} • ${_formatDateTime(event.occurredAtUtc.toLocal())}',
                               style: AppTextStyles.body(
                                 fontSize: 12,
                                 color: AppColors.muted,

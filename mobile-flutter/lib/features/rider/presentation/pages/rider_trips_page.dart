@@ -15,6 +15,7 @@ import '../../domain/services/rider_location_service.dart';
 import '../state/rider_offers_provider.dart';
 import '../state/rider_profile_provider.dart';
 import '../state/rider_trips_provider.dart';
+import '../widgets/goods_to_pass_on_card.dart';
 import '../widgets/rider_offer_card.dart';
 
 /// Rider Trips tab: large Online/Offline switch, live job offers with
@@ -242,6 +243,8 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
     final tripsState = ref.watch(riderTripsListControllerProvider);
     final tripsController = ref.read(riderTripsListControllerProvider.notifier);
     final liveOffers = offersState.liveOffers;
+    final goodsToPassOn =
+        ref.watch(riderGoodsToPassOnProvider).valueOrNull ?? const [];
 
     return RefreshIndicator(
       color: AppColors.oxblood,
@@ -252,6 +255,7 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
         if (ref.read(riderProfileControllerProvider).isOnline) {
           await ref.read(riderOffersControllerProvider.notifier).refreshNow();
         }
+        ref.invalidate(riderGoodsToPassOnProvider);
         await tripsController.refresh(silent: true);
       },
       child: ListView(
@@ -323,6 +327,10 @@ class _RiderTripsPageState extends ConsumerState<RiderTripsPage> {
               ),
               const SizedBox(height: 12),
             ],
+          ],
+          for (final goods in goodsToPassOn) ...[
+            const SizedBox(height: 14),
+            GoodsToPassOnCard(goods: goods),
           ],
           // Below the job offers, which riders have seconds to answer.
           const FingerprintReminderCard(padding: EdgeInsets.only(top: 14)),

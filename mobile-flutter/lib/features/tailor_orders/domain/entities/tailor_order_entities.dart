@@ -182,6 +182,9 @@ class OrderEvent {
   final String? reason;
   final DateTime occurredAtUtc;
 
+  /// The rider's first name when a rider's handover moved the order.
+  final String? actorName;
+
   const OrderEvent({
     required this.sequence,
     this.fromStatus,
@@ -189,7 +192,63 @@ class OrderEvent {
     required this.actor,
     this.reason,
     required this.occurredAtUtc,
+    this.actorName,
   });
+
+  /// [label] for who did this, with the rider's name when known.
+  String actorLabel(String label) {
+    final name = actorName?.trim() ?? '';
+    return name.isEmpty ? label : '$label · $name';
+  }
+}
+
+/// What a tailor's proof photo shows, matching `OrderPhotoKind` in
+/// `contracts/openapi.yaml`.
+enum OrderPhotoKind {
+  ready('Ready'),
+  fabricReturn('FabricReturn');
+
+  final String apiValue;
+  const OrderPhotoKind(this.apiValue);
+
+  static OrderPhotoKind? tryFromApi(String? raw) {
+    for (final value in values) {
+      if (value.apiValue.toLowerCase() == (raw ?? '').toLowerCase()) {
+        return value;
+      }
+    }
+    return null;
+  }
+}
+
+/// A photo the tailor took as proof. [url] is null once it was deleted.
+class OrderPhoto {
+  final OrderPhotoKind kind;
+  final DateTime takenAtUtc;
+  final String? url;
+
+  const OrderPhoto({required this.kind, required this.takenAtUtc, this.url});
+}
+
+/// The customer's fabric going home after a cancellation.
+class FabricReturn {
+  final DateTime dueAtUtc;
+  final bool photoNeeded;
+  final DateTime? collectedAtUtc;
+  final DateTime? closedAtUtc;
+
+  /// True while the tailor's payouts wait for the fabric. Tailor only.
+  final bool payoutsPaused;
+
+  const FabricReturn({
+    required this.dueAtUtc,
+    required this.photoNeeded,
+    this.collectedAtUtc,
+    this.closedAtUtc,
+    this.payoutsPaused = false,
+  });
+
+  bool get isWaiting => collectedAtUtc == null && closedAtUtc == null;
 }
 
 /// Frozen measurement snapshot attached to an order. Kept in memory only (NDPA).
@@ -203,6 +262,9 @@ class OrderMeasurements {
   final MeasurementValues values;
   final String? notes;
 
+  /// Values outside what people usually measure, to check with the customer.
+  final List<UnusualMeasurement> unusual;
+
   const OrderMeasurements({
     required this.versionId,
     required this.setId,
@@ -212,6 +274,7 @@ class OrderMeasurements {
     required this.isEstimate,
     required this.values,
     this.notes,
+    this.unusual = const [],
   });
 
   String? get recipientLabel {
@@ -278,6 +341,13 @@ class OrderExceptions {
   final DateTime? remakeAllowedUntilUtc;
   final bool cancelledForLateTailor;
 
+  /// When the current remake must be ready; null until the garment is back.
+  final DateTime? remakeDueDate;
+
+  /// The garment was marked ready only after the order was late.
+  final bool finishedLate;
+  final FabricReturn? fabricReturn;
+
   const OrderExceptions({
     this.originalCompletionDate,
     this.extension,
@@ -287,6 +357,9 @@ class OrderExceptions {
     this.remakesLeft = 2,
     this.remakeAllowedUntilUtc,
     this.cancelledForLateTailor = false,
+    this.remakeDueDate,
+    this.finishedLate = false,
+    this.fabricReturn,
   });
 
   /// True when [originalCompletionDate] is set and falls on a different
@@ -384,6 +457,7 @@ class OrderTimeline {
   final List<OrderEvent> events;
   final OrderExceptions? exceptions;
   final OrderCollection? collection;
+  final List<OrderPhoto> photos;
 
   const OrderTimeline({
     required this.orderId,
@@ -397,6 +471,7 @@ class OrderTimeline {
     required this.events,
     this.exceptions,
     this.collection,
+    this.photos = const [],
   });
 
   /// True once the fabric is with the tailor (including disputes raised afterward).
@@ -509,11 +584,15 @@ class OrderTransitionRequest {
   final DateTime? completionDate;
   final String? collectionCode;
 
+  /// The uploaded photo of the finished garment, when marking it ready.
+  final String? photoKey;
+
   const OrderTransitionRequest({
     required this.to,
     this.reason,
     this.completionDate,
     this.collectionCode,
+    this.photoKey,
   });
 
   Map<String, dynamic> toJson() {
@@ -529,6 +608,9 @@ class OrderTransitionRequest {
     }
     if (collectionCode != null) {
       map['collectionCode'] = collectionCode;
+    }
+    if (photoKey != null) {
+      map['photoKey'] = photoKey;
     }
     return map;
   }
@@ -933,7 +1015,7 @@ class TailorTransitionActionSpec {
           buttonLabel: 'Ready',
           confirmTitle: 'Mark garment as ready?',
           confirmMessage:
-              'Confirm the garment is finished and ready for collection.',
+              'Take a photo of the finished garment. The customer will see it.',
         );
       case OrderStatus.delivered:
         return const TailorTransitionActionSpec(

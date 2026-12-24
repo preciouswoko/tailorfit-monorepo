@@ -264,6 +264,22 @@ class _T29TailorRepo implements TailorOrdersRepository {
   });
 
   @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) =>
+      throw UnimplementedError();
+
+  @override
   Future<OrderDetail> getOrderDetail(String orderId) async => detail;
 
   @override
@@ -389,6 +405,9 @@ class _T29RiderRepo implements RiderRepository {
     this.unavailableResponse,
     this.unavailableError,
   });
+
+  @override
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() async => const [];
 
   @override
   Future<RiderTrip> getTrip(String tripId) async => trip;
@@ -707,7 +726,7 @@ void main() {
 
       expect(
         find.text(
-          "You'll get everything you paid back. If a rider collected your fabric, we'll bring it back to you.",
+          "You'll get everything you paid back. If your tailor has your fabric, it comes back in the state it is in now, so it may already be cut or partly sewn.",
         ),
         findsOneWidget,
       );

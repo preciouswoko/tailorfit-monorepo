@@ -60,6 +60,7 @@ abstract final class TailorOrderModels {
       actor: OrderActor.fromApi(json['actor']?.toString()),
       reason: json['reason'] as String?,
       occurredAtUtc: _parseDate(json['occurredAtUtc']),
+      actorName: json['actorName'] as String?,
     );
   }
 
@@ -103,7 +104,38 @@ abstract final class TailorOrderModels {
       remakeAllowedUntilUtc:
           _parseNullableDate(json['remakeAllowedUntilUtc'])?.toUtc(),
       cancelledForLateTailor: json['cancelledForLateTailor'] == true,
+      remakeDueDate: _parseNullableDate(json['remakeDueDate']),
+      finishedLate: json['finishedLate'] == true,
+      fabricReturn: parseFabricReturn(json['fabricReturn']),
     );
+  }
+
+  static FabricReturn? parseFabricReturn(Object? raw) {
+    if (raw is! Map) return null;
+    return FabricReturn(
+      dueAtUtc: _parseDate(raw['dueAtUtc']),
+      photoNeeded: raw['photoNeeded'] == true,
+      collectedAtUtc: _parseNullableDate(raw['collectedAtUtc'])?.toUtc(),
+      closedAtUtc: _parseNullableDate(raw['closedAtUtc'])?.toUtc(),
+      payoutsPaused: raw['payoutsPaused'] == true,
+    );
+  }
+
+  static List<OrderPhoto> parsePhotos(Object? raw) {
+    if (raw is! List) return const [];
+    final photos = <OrderPhoto>[];
+    for (final json in raw.whereType<Map<String, dynamic>>()) {
+      final kind = OrderPhotoKind.tryFromApi(json['kind']?.toString());
+      if (kind == null) continue;
+      photos.add(
+        OrderPhoto(
+          kind: kind,
+          takenAtUtc: _parseDate(json['takenAtUtc']),
+          url: json['url'] as String?,
+        ),
+      );
+    }
+    return photos;
   }
 
   static OrderCollection? parseCollection(Object? raw) {
@@ -137,6 +169,7 @@ abstract final class TailorOrderModels {
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
       exceptions: parseOrderExceptions(json['exceptions']),
       collection: parseCollection(json['collection']),
+      photos: parsePhotos(json['photos']),
     );
   }
 
@@ -155,6 +188,7 @@ abstract final class TailorOrderModels {
       isEstimate: raw['isEstimate'] == true,
       values: MeasurementModels.parseMeasurementValues(valuesJson),
       notes: raw['notes'] as String?,
+      unusual: MeasurementModels.parseUnusual(raw['unusual']),
     );
   }
 

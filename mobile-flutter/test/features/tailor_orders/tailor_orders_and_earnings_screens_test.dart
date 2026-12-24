@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +39,31 @@ class _FakeTailorOrdersRepository implements TailorOrdersRepository {
     required this.timeline,
     this.tracking,
   });
+
+  Object? photoUploadError;
+  final List<OrderPhotoKind> uploadedKinds = [];
+  String? fabricPhotoKey;
+
+  @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {
+    if (photoUploadError case final error?) throw error;
+    uploadedKinds.add(kind);
+    return 'orders/$orderId/${kind.name}/1.jpg';
+  }
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) async {
+    fabricPhotoKey = photoKey;
+    return nextTransitionResult ?? timeline;
+  }
 
   @override
   Future<OrderPage> listMyOrders({

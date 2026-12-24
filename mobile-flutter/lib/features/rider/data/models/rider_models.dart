@@ -100,6 +100,17 @@ abstract final class RiderModels {
     );
   }
 
+  static GoodsToPassOn goodsToPassOnFromJson(Map<String, dynamic> json) {
+    return GoodsToPassOn(
+      tripId: json['tripId']?.toString() ?? '',
+      orderId: json['orderId']?.toString() ?? '',
+      kind: TripKind.fromApi(json['kind']?.toString()),
+      code: json['code']?.toString() ?? '',
+      nextRiderName: json['nextRiderName']?.toString(),
+      nextRiderPhone: json['nextRiderPhone']?.toString(),
+    );
+  }
+
   static TripOfferAnswer offerAnswerFromJson(Map<String, dynamic> json) {
     final rawTrip = json['trip'];
     return TripOfferAnswer(

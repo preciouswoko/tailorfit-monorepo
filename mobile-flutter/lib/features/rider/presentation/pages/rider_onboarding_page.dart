@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/services/camera_photo_picker.dart';
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
@@ -174,7 +175,7 @@ class _RiderOnboardingPageState extends ConsumerState<RiderOnboardingPage> {
   }
 
   Future<void> _captureAndUploadDocument(RiderDocumentType type) async {
-    final picker = ref.read(riderCameraPhotoPickerProvider);
+    final picker = ref.read(cameraPhotoPickerProvider);
     final picked = await picker();
     if (picked == null || !mounted) return;
     final contentType =

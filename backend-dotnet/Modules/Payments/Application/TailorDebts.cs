@@ -123,7 +123,7 @@ public sealed class RecordTailorDebtPayment(
         var debt = await debts.HandleAsync(tailorUserId, ct);
         await audit.RecordAsync(adminUserId, AuditActions.TailorDebtPaymentRecorded, AuditSubjectTypes.TailorDebt, tailorUserId,
             $"{Naira.Format(amount)} received, reference {reference}; {Naira.Format(debt.OwedMinor)} still owed.", ct);
-        await notifications.NotifyUserAsync(tailorUserId, "Tailor", "Payment received",
+        await notifications.NotifyUserAsync(tailorUserId, "Tailor", "Transfer received",
             $"Thank you. We received {Naira.Format(amount)} towards what you owe. " +
             (debt.OwedMinor > 0 ? $"You still owe {Naira.Format(debt.OwedMinor)}." : "You owe nothing now."), ct: ct);
         return debt;

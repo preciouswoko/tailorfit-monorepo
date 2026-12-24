@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entities/tailor_order_entities.dart';
 
 abstract class TailorOrdersRepository {
@@ -14,6 +16,19 @@ abstract class TailorOrdersRepository {
   Future<OrderTimeline> transitionOrder({
     required String orderId,
     required OrderTransitionRequest request,
+  });
+
+  /// Uploads a proof photo and returns its key.
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  });
+
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
   });
 
   Future<OrderTracking> getOrderTracking(String orderId);

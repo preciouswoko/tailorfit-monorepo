@@ -726,9 +726,11 @@ class _RiderTripStopCard extends StatelessWidget {
               const SizedBox(height: 12),
               TailorFitPrimaryButton(
                 key: Key('rider_record_handover_${stop.stage.urlSegment}'),
-                label: stop.stage == HandoverStage.pickup
-                    ? 'Record pickup'
-                    : 'Record drop-off',
+                label: switch (stop.stage) {
+                  HandoverStage.transfer => 'Take over the goods',
+                  HandoverStage.pickup => 'Record pickup',
+                  HandoverStage.dropoff => 'Record drop-off',
+                },
                 onPressed: onRecordHandover,
               ),
             ],

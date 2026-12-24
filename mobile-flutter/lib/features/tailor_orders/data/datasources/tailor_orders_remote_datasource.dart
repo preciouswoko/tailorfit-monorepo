@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_paths.dart';
@@ -8,7 +10,18 @@ import '../models/tailor_order_models.dart';
 class TailorOrdersRemoteDatasource {
   final Dio _dio;
 
-  TailorOrdersRemoteDatasource(this._dio);
+  /// Sends photos straight to storage, without our auth headers.
+  final Dio _uploadDio;
+
+  TailorOrdersRemoteDatasource(this._dio, {Dio? uploadDio})
+      : _uploadDio = uploadDio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 20),
+                sendTimeout: const Duration(seconds: 45),
+                receiveTimeout: const Duration(seconds: 20),
+              ),
+            );
 
   Future<OrderPage> listMyOrders({
     OrderGroup? group,
@@ -58,6 +71,59 @@ class TailorOrdersRemoteDatasource {
       final response = await _dio.post<Map<String, dynamic>>(
         ApiPaths.orderTransitions(orderId),
         data: request.toJson(),
+      );
+      return TailorOrderModels.parseTimeline(response.data ?? const {});
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
+  /// Uploads a proof photo and returns the key to send with the request it
+  /// proves.
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {
+    final String photoKey;
+    final String uploadUrl;
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderPhotos(orderId),
+        data: <String, dynamic>{
+          'kind': kind.apiValue,
+          'contentType': contentType,
+        },
+      );
+      photoKey = (response.data?['photoKey'] ?? '').toString();
+      uploadUrl = (response.data?['uploadUrl'] ?? '').toString();
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+    try {
+      await _uploadDio.put<void>(
+        uploadUrl,
+        data: Stream.fromIterable([bytes]),
+        options: Options(
+          contentType: contentType,
+          headers: {Headers.contentLengthHeader: bytes.length},
+        ),
+      );
+    } on DioException catch (e) {
+      throw DioErrorMapper.mapUpload(e);
+    }
+    return photoKey;
+  }
+
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiPaths.orderFabricReturnPhoto(orderId),
+        data: <String, dynamic>{'photoKey': photoKey},
       );
       return TailorOrderModels.parseTimeline(response.data ?? const {});
     } on DioException catch (e) {

@@ -275,6 +275,8 @@ enum RiderTripStatus {
 }
 
 enum HandoverStage {
+  /// Taking the goods from the rider who had the trip before.
+  transfer('Transfer', 'transfer', 'Take over'),
   pickup('Pickup', 'pickup', 'Pickup'),
   dropoff('Dropoff', 'dropoff', 'Drop-off');
 
@@ -297,7 +299,8 @@ enum HandoverStage {
 
 enum HandoverParty {
   customer('Customer', 'Customer'),
-  tailor('Tailor', 'Tailor');
+  tailor('Tailor', 'Tailor'),
+  rider('Rider', 'Rider');
 
   final String apiValue;
   final String label;
@@ -309,6 +312,28 @@ enum HandoverParty {
     }
     return HandoverParty.customer;
   }
+}
+
+/// Goods this rider still has after the trip was given to another rider. They
+/// read [code] out only when handing the goods over.
+class GoodsToPassOn {
+  final String tripId;
+  final String orderId;
+  final TripKind kind;
+  final String code;
+
+  /// Null until another rider has taken the trip.
+  final String? nextRiderName;
+  final String? nextRiderPhone;
+
+  const GoodsToPassOn({
+    required this.tripId,
+    required this.orderId,
+    required this.kind,
+    required this.code,
+    this.nextRiderName,
+    this.nextRiderPhone,
+  });
 }
 
 /// Rider-facing label for a trip kind, including T29 `Return` and
@@ -460,7 +485,10 @@ class RiderTrip {
   /// True while the rider has collected the fabric/garment and has not yet
   /// handed it over at drop-off.
   bool get isCarryingGoods =>
-      isAssigned && pickedUpAtUtc != null && droppedOffAtUtc == null;
+      isAssigned &&
+      pickedUpAtUtc != null &&
+      droppedOffAtUtc == null &&
+      nextHandover != HandoverStage.transfer;
 
   /// True when the rider's next active handover is at the customer's stop
   /// (`Delivery` drop-off, `MaterialPickup` pickup, `Return` pickup, or

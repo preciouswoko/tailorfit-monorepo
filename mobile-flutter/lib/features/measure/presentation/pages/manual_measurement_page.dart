@@ -7,6 +7,7 @@ import '../../../../shared/widgets/loading_overlay.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/unit_toggle.dart';
+import '../widgets/unusual_measurements_notice.dart';
 
 class ManualMeasurementPage extends ConsumerStatefulWidget {
   /// When non-null, saving appends a new immutable Manual version to this set.
@@ -35,6 +36,9 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   final Set<String> _dirtyFields = {};
   final Map<String, String> _fieldErrors = {};
 
+  /// The set being updated. A set just created here becomes one to update when
+  /// the customer goes back to fix an unusual value.
+  MeasurementSetSummary? _existingSet;
   late MeasurementUnit _unit;
   late MeasurementRelationship _relationship;
   bool _saving = false;
@@ -44,7 +48,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   void initState() {
     super.initState();
     _unit = ref.read(measurementUnitProvider);
-    final existing = widget.existingSet;
+    final existing = _existingSet = widget.existingSet;
     _relationship = existing?.relationship ?? MeasurementRelationship.self;
     _nameController.text = existing?.name ?? _relationship.defaultName;
     _notesController.text = existing?.current.notes ?? '';
@@ -77,7 +81,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
             .any((r) => r.defaultName.toLowerCase() == currentName.toLowerCase());
     setState(() {
       _relationship = next;
-      if (widget.existingSet == null && isDefaultName) {
+      if (_existingSet == null && isDefaultName) {
         _nameController.text = next.defaultName;
       }
     });
@@ -235,15 +239,25 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
 
     try {
       final repo = ref.read(measurementRepositoryProvider);
-      if (widget.existingSet == null) {
-        await repo.createSet(
+      final isNew = _existingSet == null;
+      final MeasurementSetSummary saved;
+      if (isNew) {
+        final created = await repo.createSet(
           name: name.isEmpty ? null : name,
           relationship: _relationship,
           values: values,
           notes: notes.isEmpty ? null : notes,
         );
+        saved = MeasurementSetSummary(
+          setId: created.setId,
+          name: created.name,
+          relationship: created.relationship,
+          current: created.current,
+          versionCount: created.versions.length,
+          updatedAtUtc: created.updatedAtUtc,
+        );
       } else {
-        final existing = widget.existingSet!;
+        final existing = _existingSet!;
         final nameChanged = name.isNotEmpty && name != existing.name;
         final relationshipChanged = _relationship != existing.relationship;
         if (nameChanged || relationshipChanged) {
@@ -253,24 +267,40 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
             relationship: relationshipChanged ? _relationship : null,
           );
         }
-        await repo.addVersion(
+        final version = await repo.addVersion(
           setId: existing.setId,
           values: values,
           notes: notes.isEmpty ? null : notes,
+        );
+        saved = MeasurementSetSummary(
+          setId: existing.setId,
+          name: nameChanged ? name : existing.name,
+          relationship: _relationship,
+          current: version,
+          versionCount: existing.versionCount + 1,
+          updatedAtUtc: version.createdAtUtc,
         );
       }
 
       if (!mounted) return;
       ref.invalidate(measurementSetsProvider);
-      if (widget.existingSet != null) {
-        ref.invalidate(
-          measurementSetDetailProvider(widget.existingSet!.setId),
-        );
+      if (!isNew) ref.invalidate(measurementSetDetailProvider(saved.setId));
+      if (saved.current.unusual.isNotEmpty) {
+        setState(() => _saving = false);
+        final fix = await _askAboutUnusual(saved.current.unusual);
+        if (!mounted) return;
+        if (fix) {
+          setState(() {
+            _existingSet = saved;
+            _dirtyFields.clear();
+          });
+          return;
+        }
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.existingSet == null
+            isNew
                 ? 'Measurement set saved.'
                 : 'New measurement version saved.',
           ),
@@ -293,9 +323,41 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
     }
   }
 
+  /// True when the customer wants to correct a value they already saved.
+  Future<bool> _askAboutUnusual(List<UnusualMeasurement> unusual) async {
+    final fix = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Saved. Please check these'),
+        content: SingleChildScrollView(
+          child: UnusualMeasurementsNotice(
+            unusual: unusual,
+            unit: _unit,
+            advice:
+                'Measure again if you are not sure. If they are right, leave them as they are.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('unusual_measurements_fix_button'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Change them'),
+          ),
+          FilledButton(
+            key: const Key('unusual_measurements_keep_button'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text("They're right"),
+          ),
+        ],
+      ),
+    );
+    return fix == true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.existingSet != null;
+    final isEditing = _existingSet != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -328,7 +390,7 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                           Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
                     ),
                     child: Text(
-                      'Saving creates version ${widget.existingSet!.current.number + 1} for "${widget.existingSet!.name}". Earlier versions are preserved automatically.',
+                      'Saving creates version ${_existingSet!.current.number + 1} for "${_existingSet!.name}". Earlier versions are preserved automatically.',
                       style: AppTextStyles.body(fontSize: 13),
                     ),
                   ),

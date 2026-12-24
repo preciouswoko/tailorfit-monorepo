@@ -128,6 +128,22 @@ class _EmptyTailorOrdersRepository implements TailorOrdersRepository {
   const _EmptyTailorOrdersRepository();
 
   @override
+  Future<String> uploadPhoto({
+    required String orderId,
+    required OrderPhotoKind kind,
+    required Uint8List bytes,
+    required String contentType,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OrderTimeline> addFabricReturnPhoto({
+    required String orderId,
+    required String photoKey,
+  }) =>
+      throw UnimplementedError();
+
+  @override
   Future<OrderPage> listMyOrders({
     OrderGroup? group,
     int page = 1,
@@ -380,6 +396,9 @@ class _EmptyRiderLocationService implements RiderLocationService {
 
 class _EmptyRiderRepository implements RiderRepository {
   const _EmptyRiderRepository();
+
+  @override
+  Future<List<GoodsToPassOn>> listGoodsToPassOn() async => const [];
 
   @override
   Future<RiderProfile?> getMyProfile() async => null;
