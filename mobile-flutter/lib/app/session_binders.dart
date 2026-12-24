@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/network/api_client.dart';
 import '../core/services/fcm_notification_service.dart';
 import '../core/services/notification_preferences_provider.dart';
 import '../core/services/notification_sound_service.dart';
+import '../core/storage/preferences_storage.dart';
 import '../features/account/presentation/state/account_provider.dart';
 import '../features/auth/domain/entities/user_role.dart';
 import '../features/auth/presentation/state/auth_controller.dart';
@@ -67,140 +67,137 @@ final authSessionCleanupBinderProvider = Provider<void>((ref) {
   });
 });
 
-/// Keeps FCM permission, device-token registration, token refresh, and role
-/// topics in sync with the signed-in session.
+/// Keeps push in step with the signed-in session and the user's choices: who is
+/// signed in, whether push is on, and whether it makes a sound.
 final fcmNotificationBinderProvider = Provider<FcmNotificationBinder>((ref) {
   final binder = FcmNotificationBinder(ref);
   ref.onDispose(binder.dispose);
-  ref.listen<AuthState>(
-    authControllerProvider,
-    (_, next) => binder.sync(next, ref.read(notificationPreferencesProvider)),
-  );
+  ref.listen<AuthState>(authControllerProvider, (_, __) => binder.sync());
   ref.listen<NotificationPreferences>(
     notificationPreferencesProvider,
-    (_, prefs) => binder.sync(ref.read(authControllerProvider), prefs),
+    (_, __) => binder.sync(),
   );
-  binder.sync(
-    ref.read(authControllerProvider),
-    ref.read(notificationPreferencesProvider),
-  );
+  binder.sync();
   return binder;
 });
 
+/// What this phone should be registered for.
+typedef _PushTarget = ({String userId, UserRole role, bool soundEnabled});
+
 class FcmNotificationBinder {
+  /// False once Firebase confirmed this phone's token is deleted. Anything else
+  /// means it may still get pushes, so a clean-up that failed (for example a
+  /// sign-out while offline) is tried again the next time the app starts.
+  static const String mayReceivePushKey = 'tf_push_may_be_registered';
+
   final Ref _ref;
-  String? _registeredUserId;
-  UserRole? _registeredRole;
-  bool? _registeredSoundEnabled;
+  _PushTarget? _wanted;
+  _PushTarget? _registered;
+  bool _hasSynced = false;
+  Future<void> _work = Future<void>.value();
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<Object?>? _foregroundMessageSub;
 
   FcmNotificationBinder(this._ref);
 
-  void sync(AuthState auth, NotificationPreferences prefs) {
+  /// Completes when every change so far has been applied.
+  @visibleForTesting
+  Future<void> get settled => _work;
+
+  void sync() {
+    final auth = _ref.read(authControllerProvider);
+    final prefs = _ref.read(notificationPreferencesProvider);
+    if (!prefs.isLoaded || auth.status == AuthStatus.initializing) return;
+
     final session = auth.session;
-    if (auth.status == AuthStatus.authenticated &&
-        session != null &&
-        prefs.notificationsEnabled) {
-      if (_registeredUserId != session.userId ||
-          _registeredRole != session.role) {
-        final previousRole = _registeredRole;
-        _registeredUserId = session.userId;
-        _registeredRole = session.role;
-        _registeredSoundEnabled = prefs.soundEnabled;
-        unawaited(
-          _registerForSession(
-            session.role,
-            previousRole,
+    final wanted = auth.status == AuthStatus.authenticated &&
+            session != null &&
+            prefs.notificationsEnabled
+        ? (
+            userId: session.userId,
+            role: session.role,
             soundEnabled: prefs.soundEnabled,
-          ),
-        );
-      } else if (_registeredSoundEnabled != prefs.soundEnabled) {
-        _registeredSoundEnabled = prefs.soundEnabled;
-        unawaited(_updateForegroundSound(prefs.soundEnabled));
+          )
+        : null;
+    if (_hasSynced && wanted == _wanted) return;
+    _hasSynced = true;
+    _wanted = wanted;
+
+    // One change at a time, so a slow registration can't finish after, and
+    // undo, a later switch-off or sign-out.
+    _work = _work.then((_) async {
+      if (wanted != _wanted) return;
+      try {
+        await (wanted == null ? _stop() : _start(wanted));
+      } catch (_) {
+        // Firebase is optional in local/widget-test environments.
       }
-      return;
-    }
-
-    if (_registeredUserId != null || _registeredRole != null) {
-      final previousRole = _registeredRole;
-      _registeredUserId = null;
-      _registeredRole = null;
-      _registeredSoundEnabled = null;
-      unawaited(_cleanup(previousRole));
-    }
+    });
   }
 
-  Future<void> _registerForSession(
-    UserRole role,
-    UserRole? previousRole, {
-    required bool soundEnabled,
-  }) async {
-    try {
-      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
-      if (previousRole != null && previousRole != role) {
-        await service.unsubscribeRole(role: previousRole.apiValue);
-      }
-      final platform = _currentPlatform();
-      await service.initForRole(
-        role: role.apiValue,
-        platform: platform,
-        soundEnabled: soundEnabled,
+  Future<void> _start(_PushTarget target) async {
+    final service = _ref.read(fcmNotificationServiceProvider);
+    final previous = _registered;
+    if (previous != null &&
+        (previous.role != target.role ||
+            previous.soundEnabled != target.soundEnabled)) {
+      await service.unsubscribeRole(
+        role: previous.role.apiValue,
+        soundEnabled: previous.soundEnabled,
       );
-      await _tokenRefreshSub?.cancel();
-      _tokenRefreshSub = service.onTokenRefresh.listen((token) {
-        final current = _ref.read(authControllerProvider);
-        if (current.status != AuthStatus.authenticated) return;
-        unawaited(
-          service
-              .registerToken(token: token, platform: platform)
-              .catchError((_) {}),
-        );
-      });
-      await _foregroundMessageSub?.cancel();
-      _foregroundMessageSub = service.onForegroundMessage.listen((_) {
-        final current = _ref.read(authControllerProvider);
-        if (current.status != AuthStatus.authenticated) return;
-        unawaited(_ref.read(notificationSoundServiceProvider).play());
-        unawaited(
-          _ref
-              .read(notificationsControllerProvider.notifier)
-              .refresh(silent: true),
-        );
-      });
-    } catch (_) {
-      // Firebase is optional in local/widget-test environments.
     }
-  }
+    await _ref
+        .read(preferencesStorageProvider)
+        .setBool(mayReceivePushKey, true);
+    _registered = target;
 
-  Future<void> _updateForegroundSound(bool soundEnabled) async {
-    try {
-      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
-      await service.setForegroundPresentation(
-        alert: true,
-        badge: true,
-        sound: soundEnabled,
+    final platform = _currentPlatform();
+    await service.initForRole(
+      role: target.role.apiValue,
+      platform: platform,
+      soundEnabled: target.soundEnabled,
+    );
+    await _cancelSubscriptions();
+    _tokenRefreshSub = service.onTokenRefresh.listen((token) {
+      if (_wanted != target) return;
+      unawaited(
+        service
+            .registerToken(
+              token: token,
+              platform: platform,
+              soundEnabled: target.soundEnabled,
+            )
+            .catchError((_) {}),
       );
-    } catch (_) {}
+    });
+    _foregroundMessageSub = service.onForegroundMessage.listen((_) {
+      if (_wanted != target) return;
+      unawaited(_ref.read(notificationSoundServiceProvider).play());
+      unawaited(
+        _ref
+            .read(notificationsControllerProvider.notifier)
+            .refresh(silent: true),
+      );
+    });
   }
 
-  Future<void> _cleanup(UserRole? previousRole) async {
+  /// Deletes the phone's push token, which ends personal and role pushes alike.
+  /// The API drops its copy the next time Firebase refuses it, so this works
+  /// after sign-out too, when the API can no longer be called.
+  Future<void> _stop() async {
+    await _cancelSubscriptions();
+    _registered = null;
+    final storage = _ref.read(preferencesStorageProvider);
+    if (await storage.getBool(mayReceivePushKey) == false) return;
+    await _ref.read(fcmNotificationServiceProvider).stopReceiving();
+    await storage.setBool(mayReceivePushKey, false);
+  }
+
+  Future<void> _cancelSubscriptions() async {
     await _tokenRefreshSub?.cancel();
     _tokenRefreshSub = null;
     await _foregroundMessageSub?.cancel();
     _foregroundMessageSub = null;
-    if (previousRole == null) return;
-    try {
-      final service = FcmNotificationService(dio: _ref.read(apiClientProvider));
-      await service.setForegroundPresentation(
-        alert: false,
-        badge: false,
-        sound: false,
-      );
-      await service.unsubscribeRole(role: previousRole.apiValue);
-    } catch (_) {
-      // Firebase is optional in local/widget-test environments.
-    }
   }
 
   static String _currentPlatform() {
@@ -212,10 +209,5 @@ class FcmNotificationBinder {
     };
   }
 
-  void dispose() {
-    unawaited(_tokenRefreshSub?.cancel());
-    _tokenRefreshSub = null;
-    unawaited(_foregroundMessageSub?.cancel());
-    _foregroundMessageSub = null;
-  }
+  void dispose() => unawaited(_cancelSubscriptions());
 }

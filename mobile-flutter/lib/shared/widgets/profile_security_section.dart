@@ -265,7 +265,7 @@ class ProfileSecuritySection extends ConsumerWidget {
                       subtitle: Text(
                         notifPrefs.notificationsEnabled
                             ? 'Receive order, ride, and account alerts'
-                            : 'Paused — alerts still stay in your bell inbox',
+                            : 'Paused. Alerts still stay in your bell inbox',
                       ),
                       onChanged: (enabled) => ref
                           .read(notificationPreferencesProvider.notifier)
@@ -289,7 +289,7 @@ class ProfileSecuritySection extends ConsumerWidget {
                             ? 'Turn on notifications above to enable sound'
                             : notifPrefs.soundEnabled
                                 ? 'Play a chime when new notifications arrive'
-                                : 'Silent — notifications arrive without sound',
+                                : 'Silent. Notifications arrive without sound',
                       ),
                       onChanged: notifPrefs.notificationsEnabled
                           ? (enabled) => ref

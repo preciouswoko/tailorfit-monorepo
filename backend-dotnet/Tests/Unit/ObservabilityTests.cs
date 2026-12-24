@@ -332,6 +332,15 @@ public class ObservabilityTests
     }
 
     [Fact]
+    public void Traced_addresses_never_carry_map_coordinates()
+    {
+        var traced = ObservabilityExtensions.TraceUrl(
+            new Uri("https://osrm.example/route/v1/driving/3.351500,6.601800;-3.421900,6.428100?overview=false"));
+
+        Assert.Equal("https://osrm.example/route/v1/driving/[redacted];[redacted]", traced);
+    }
+
+    [Fact]
     public async Task Modal_scan_client_propagates_w3c_traceparent_header_and_never_sends_the_user_id()
     {
         string? capturedTraceparent = null;

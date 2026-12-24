@@ -16,11 +16,11 @@ public sealed class RegisterDeviceToken(IDeviceTokenRepository deviceTokens)
         {
             var existing = await deviceTokens.FindByTokenAsync(token, ct);
             if (existing is null)
-                deviceTokens.Add(DeviceToken.Register(userId, token, request.Platform));
+                deviceTokens.Add(DeviceToken.Register(userId, token, request.Platform, request.SoundEnabled));
             else if (existing.UserId == userId)
-                existing.Refresh(request.Platform);
+                existing.Refresh(request.Platform, request.SoundEnabled);
             else
-                existing.Reassign(userId, request.Platform);
+                existing.Reassign(userId, request.Platform, request.SoundEnabled);
 
             if (await deviceTokens.TrySaveChangesAsync(ct))
                 return true;

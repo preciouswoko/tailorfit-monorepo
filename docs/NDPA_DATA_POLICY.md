@@ -58,6 +58,13 @@ A customer can turn on a link that lets anyone see their wishlist and pay for an
 - **Control:** the link is a random secret, off by default, and stops working when the customer stops sharing. The secret is masked in logs and traces.
 - **The person paying** gives a name (shown to the customer) and an email (sent to Paystack for the receipt, never shown to the customer). The page says so before they pay. They are not sent marketing.
 
+## Map and route providers
+
+- **What is sent:** to price a delivery, the API sends the coordinates of the customer's pin and the tailor's shop to the route provider; during a trip it sends the rider's position and the next stop, at most about once a minute. Never names, phone numbers, street addresses or order ids.
+- **Who receives it:** Google Routes when `GOOGLE_MAPS_API_KEY` is set, otherwise the OSRM server named in `OSRM_BASE_URL`, which must be one TailorFit runs or has an agreement with. The public OSRM demo server keeps requests in its logs and is not allowed for real users. With neither set, nothing is sent and deliveries can't be priced.
+- **Traces:** coordinates in outgoing addresses are masked before a trace is recorded.
+- **Map pictures in the app:** without a Google key, the app loads map tiles from OpenStreetMap, which sees the phone's IP address and which area is being viewed. This is for testing; choose a tile provider with an agreement before launch.
+
 ## Retention schedule (T41)
 
 | Data | Where | Kept for | How it is deleted |

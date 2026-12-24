@@ -2,6 +2,7 @@ global using TailorFit.BuildingBlocks.Infrastructure.Observability;
 
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -23,7 +24,7 @@ namespace TailorFit.BuildingBlocks.Infrastructure.Observability;
 /// PII redaction across every sink, OpenTelemetry traces/metrics over OTLP when configured,
 /// and global exception + request logging via <see cref="IStartupFilter"/>.
 /// </summary>
-public static class ObservabilityExtensions
+public static partial class ObservabilityExtensions
 {
     public const string ServiceName = "tailorfit-api";
 
@@ -68,8 +69,7 @@ public static class ObservabilityExtensions
                         {
                             if (request.RequestUri is not null)
                             {
-                                var stripped = StripQueryString(request.RequestUri);
-                                activity.SetTag("url.full", stripped);
+                                activity.SetTag("url.full", TraceUrl(request.RequestUri));
                                 activity.SetTag("url.query", null);
                             }
                         };
@@ -153,6 +153,12 @@ public static class ObservabilityExtensions
     }
 
     public static string StripQueryString(Uri uri) => uri.GetLeftPart(UriPartial.Path);
+
+    /// <summary>The address recorded on a trace: no query string, and no map coordinates (some route servers take them in the path).</summary>
+    public static string TraceUrl(Uri uri) => CoordinatePair().Replace(StripQueryString(uri), PiiRedaction.Placeholder);
+
+    [GeneratedRegex(@"-?\d{1,3}\.\d{3,},-?\d{1,3}\.\d{3,}")]
+    private static partial Regex CoordinatePair();
 
     private static void ConfigureOtlp(OtlpExporterOptions options, string endpoint, string? protocol)
     {

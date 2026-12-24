@@ -1,6 +1,7 @@
 namespace TailorFit.Modules.Notification.Contracts;
 
-public record RegisterDeviceTokenRequest(string FcmToken, string Platform);
+/// <summary>SoundEnabled false makes pushes to this device arrive silently; apps that don't send it keep the sound.</summary>
+public record RegisterDeviceTokenRequest(string FcmToken, string Platform, bool SoundEnabled = true);
 public record BroadcastNotificationRequest(string TargetRole, string Title, string Body, bool SendEmail = false);
 
 /// <summary>What was dispatched, as returned by <c>POST /api/notifications/broadcast</c>.</summary>

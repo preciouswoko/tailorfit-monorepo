@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.44.0
+  version: 1.45.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -820,6 +820,7 @@ components:
       properties:
         fcmToken: { type: string }
         platform: { type: string, enum: [android, ios, web] }
+        soundEnabled: { type: boolean, default: true, description: False makes pushes to this device arrive without sound. Send the token again to change it. }
     CreateScanRequest:
       type: object
       required: [heightCm]
@@ -4036,7 +4037,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterDeviceTokenRequest' }
       responses:
-        '200': { description: Token saved }
+        '200': { description: 'Token saved. To stop pushes, delete the token with Firebase; the API forgets it the next time Firebase refuses it.' }
   /api/scans:
     post:
       summary: Create a scan job and return real R2 pre-signed PUT upload URLs. Customers only.

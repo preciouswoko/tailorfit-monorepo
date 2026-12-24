@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/preferences_storage.dart';
@@ -8,9 +6,14 @@ class NotificationPreferences {
   final bool notificationsEnabled;
   final bool soundEnabled;
 
+  /// False until the saved choices have been read. Nothing may register for
+  /// push before then, or a phone with push off would be registered again.
+  final bool isLoaded;
+
   const NotificationPreferences({
     this.notificationsEnabled = true,
     this.soundEnabled = true,
+    this.isLoaded = false,
   });
 
   bool get shouldPlaySound => notificationsEnabled && soundEnabled;
@@ -22,6 +25,7 @@ class NotificationPreferences {
     return NotificationPreferences(
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       soundEnabled: soundEnabled ?? this.soundEnabled,
+      isLoaded: isLoaded,
     );
   }
 }
@@ -32,10 +36,11 @@ class NotificationPreferencesController
   static const String soundEnabledKey = 'tf_notification_sound_enabled';
 
   final PreferencesStorage _prefs;
+  late final Future<void> _loaded;
 
   NotificationPreferencesController(this._prefs)
       : super(const NotificationPreferences()) {
-    unawaited(_load());
+    _loaded = _load();
   }
 
   Future<void> _load() async {
@@ -46,13 +51,16 @@ class NotificationPreferencesController
       state = NotificationPreferences(
         notificationsEnabled: enabled ?? true,
         soundEnabled: sound ?? true,
+        isLoaded: true,
       );
     } catch (_) {
-      // Keep safe defaults when storage is unavailable in tests.
+      if (mounted) state = const NotificationPreferences(isLoaded: true);
     }
   }
 
   Future<void> setNotificationsEnabled(bool enabled) async {
+    await _loaded;
+    if (!mounted) return;
     state = state.copyWith(notificationsEnabled: enabled);
     try {
       await _prefs.setBool(notificationsEnabledKey, enabled);
@@ -60,6 +68,8 @@ class NotificationPreferencesController
   }
 
   Future<void> setSoundEnabled(bool enabled) async {
+    await _loaded;
+    if (!mounted) return;
     state = state.copyWith(soundEnabled: enabled);
     try {
       await _prefs.setBool(soundEnabledKey, enabled);
