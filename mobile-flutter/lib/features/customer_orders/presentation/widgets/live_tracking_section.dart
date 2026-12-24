@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import 'handover_code_cards.dart';
 import 'live_tracking_map.dart';
 
 /// Displays active and completed delivery trips for a customer order,
@@ -282,12 +282,16 @@ class _ActiveTripCard extends StatelessWidget {
                 !trip.isAwaitingCustomer &&
                 !trip.returningToTailor) ...[
               const SizedBox(height: 12),
-              _PinOffBanner(tripId: trip.tripId),
+              HandoverCodeOffBanner(
+                key: Key('customer_pin_off_banner_${trip.tripId}'),
+              ),
             ] else if (trip.shouldShowCustomerHandoverCode) ...[
               const SizedBox(height: 12),
-              _CustomerHandoverCodeCard(
-                tripId: trip.tripId,
-                code: trip.handoverCode!.trim(),
+              HandoverCodeCard(
+                key: Key('customer_handover_code_card_${trip.tripId}'),
+                title: 'Your code for the rider: ${trip.handoverCode!.trim()}',
+                advice:
+                    'Read it out in person only. Never share it by message or phone.',
               ),
             ],
             if (photos.isNotEmpty) ...[
@@ -436,93 +440,6 @@ class _FinishedTripRow extends StatelessWidget {
             const SizedBox(height: 10),
             _HandoverPhotosStrip(handovers: photos),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CustomerHandoverCodeCard extends StatelessWidget {
-  final String tripId;
-  final String code;
-
-  const _CustomerHandoverCodeCard({
-    required this.tripId,
-    required this.code,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: Key('customer_handover_code_card_$tripId'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.oxblood,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Your code for the rider: $code',
-            style: AppTextStyles.heading(
-              fontSize: 20,
-              color: AppColors.champagne,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Read it out in person only. Never share it by message or phone.',
-            style: AppTextStyles.body(
-              fontSize: 13,
-              color: AppColors.ivory,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PinOffBanner extends StatelessWidget {
-  final String tripId;
-
-  const _PinOffBanner({required this.tripId});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: Key('customer_pin_off_banner_$tripId'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.champagne.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'No code needed. You turned delivery codes off.',
-            style: AppTextStyles.body(
-              fontSize: 13.5,
-              color: AppColors.ink,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextButton(
-            key: Key('pin_off_settings_link_$tripId'),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: () => context.push('/customer/delivery-code'),
-            child: const Text('Delivery code settings'),
-          ),
         ],
       ),
     );

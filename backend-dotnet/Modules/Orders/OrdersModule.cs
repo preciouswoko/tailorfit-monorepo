@@ -47,6 +47,7 @@ public static class OrdersModule
         services.AddScoped<IOrderWorkflow, OrderWorkflow>();
         services.AddScoped<ICustomerDesignOrders, CustomerDesignOrders>();
         services.AddScoped<GetOrderTimeline>();
+        services.AddScoped<CollectionCodes>();
         services.AddScoped<TransitionOrder>();
         services.AddScoped<ConfirmReceipt>();
         services.AddScoped<RequestCompletionExtension>();

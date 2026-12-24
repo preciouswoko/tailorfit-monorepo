@@ -106,8 +106,12 @@ public static class OrderTransitions
             guard: o => !o.IsSelfPickup && !o.HasRiderTrips, why: HandoverWhy);
         Add(OrderStatus.ReadyForPickup, OrderStatus.OutForDelivery, [OrderActor.Admin], reason: true,
             guard: o => !o.IsSelfPickup, why: SelfPickupWhy);
-        // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual.
+        // Self-pickup: the tailor hands the garment to the customer, who then confirms receipt as usual. The tailor needs
+        // the customer's collection code (CollectionCodes) unless the customer turned codes off; an admin can record it
+        // with a reason when the code can't be used, for example when the customer's phone is off.
         Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Tailor],
+            guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
+        Add(OrderStatus.ReadyForPickup, OrderStatus.Delivered, [OrderActor.Admin], reason: true,
             guard: o => o.IsSelfPickup, why: "A rider delivers this order.");
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.System]);
         Add(OrderStatus.OutForDelivery, OrderStatus.Delivered, [OrderActor.Rider], guard: o => !o.HasRiderTrips, why: HandoverWhy);

@@ -106,6 +106,14 @@ abstract final class TailorOrderModels {
     );
   }
 
+  static OrderCollection? parseCollection(Object? raw) {
+    if (raw is! Map) return null;
+    return OrderCollection(
+      codeRequired: raw['codeRequired'] != false,
+      code: raw['code']?.toString(),
+    );
+  }
+
   static OrderClaimResult parseClaimResult(Map<String, dynamic> json) {
     return OrderClaimResult(
       ticketId: (json['ticketId'] ?? '').toString(),
@@ -128,6 +136,7 @@ abstract final class TailorOrderModels {
       events:
           rawEvents.whereType<Map<String, dynamic>>().map(parseEvent).toList(),
       exceptions: parseOrderExceptions(json['exceptions']),
+      collection: parseCollection(json['collection']),
     );
   }
 

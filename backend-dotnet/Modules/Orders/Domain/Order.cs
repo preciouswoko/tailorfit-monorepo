@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Domain;
+
 namespace TailorFit.Modules.Orders.Domain;
 
 /// <summary>
@@ -23,6 +25,12 @@ public sealed class Order
     /// refund (T29).
     /// </summary>
     public static readonly TimeSpan LateGrace = TimeSpan.FromHours(24);
+
+    /// <summary>Wrong collection codes allowed before the code is replaced and collection pauses.</summary>
+    public const int MaxCollectionAttempts = 5;
+
+    /// <summary>How long collection pauses after <see cref="MaxCollectionAttempts"/> wrong codes.</summary>
+    public static readonly TimeSpan CollectionLockout = TimeSpan.FromMinutes(15);
 
     /// <summary>States in which the tailor is making the garment and owes it by <see cref="CompletionDate"/>.</summary>
     public static bool IsBeingMade(OrderStatus status) =>
@@ -79,6 +87,17 @@ public sealed class Order
     /// were already paid from this order is charged to the tailor.
     /// </summary>
     public bool CancelledForLateTailor { get; private set; }
+
+    /// <summary>
+    /// The code the customer reads out to the tailor when collecting in person. Set only while a self-pickup order is
+    /// ready to collect, new each time it becomes ready, and never shown to the tailor or admins.
+    /// </summary>
+    public string? CollectionCode { get; private set; }
+
+    public int CollectionCodeFailures { get; private set; }
+
+    /// <summary>Set after too many wrong codes; no collection code is accepted until then.</summary>
+    public DateTimeOffset? CollectionLockedUntilUtc { get; private set; }
 
     public DateTimeOffset PlacedAtUtc { get; private set; }
 
@@ -237,6 +256,9 @@ public sealed class Order
         if (Extension is { Status: ExtensionStatus.Pending } && !IsBeingMade(to) && to != OrderStatus.Disputed)
             Extension = Extension with { Status = ExtensionStatus.Lapsed, AnsweredAtUtc = now };
 
+        if (to == OrderStatus.ReadyForPickup && IsSelfPickup) IssueCollectionCode();
+        else ClearCollectionCode();
+
         var from = Status;
         if (to == OrderStatus.Disputed) StatusBeforeDispute = from;
         else if (from == OrderStatus.Disputed) StatusBeforeDispute = null;
@@ -245,6 +267,35 @@ public sealed class Order
         UpdatedAtUtc = now;
         Append(from, to, actor, actorUserId, trimmed, now);
         return null;
+    }
+
+    /// <summary>
+    /// Checks the code the customer read out to the tailor. A wrong code counts against it; the last allowed miss
+    /// replaces the code and pauses collection for <see cref="CollectionLockout"/>, so 4 digits can't be guessed.
+    /// </summary>
+    public CollectionCodeResult CheckCollectionCode(string? code, DateTimeOffset now)
+    {
+        if (CollectionLockedUntilUtc > now) return CollectionCodeResult.Locked;
+        if (CollectionCode is not null && HandoverCode.Matches(CollectionCode, code)) return CollectionCodeResult.Verified;
+
+        if (++CollectionCodeFailures < MaxCollectionAttempts) return CollectionCodeResult.WrongCode;
+        IssueCollectionCode();
+        CollectionLockedUntilUtc = now + CollectionLockout;
+        return CollectionCodeResult.CodeReplaced;
+    }
+
+    private void IssueCollectionCode()
+    {
+        CollectionCode = HandoverCode.NewUnlike(CollectionCode);
+        CollectionCodeFailures = 0;
+        CollectionLockedUntilUtc = null;
+    }
+
+    private void ClearCollectionCode()
+    {
+        CollectionCode = null;
+        CollectionCodeFailures = 0;
+        CollectionLockedUntilUtc = null;
     }
 
     /// <summary>
@@ -375,6 +426,19 @@ public sealed class OrderRider
 
     internal static OrderRider Create(string orderId, string riderUserId, DateTimeOffset now) =>
         new() { OrderId = orderId, RiderUserId = riderUserId, AddedAtUtc = now };
+}
+
+/// <summary>What happened when the tailor entered a collection code.</summary>
+public enum CollectionCodeResult
+{
+    Verified,
+    WrongCode,
+
+    /// <summary>That was the last allowed miss: a new code was issued and collection is paused.</summary>
+    CodeReplaced,
+
+    /// <summary>Collection is still paused from earlier wrong codes; this attempt wasn't checked.</summary>
+    Locked
 }
 
 public enum ExtensionStatus

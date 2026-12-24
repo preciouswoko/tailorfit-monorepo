@@ -72,14 +72,17 @@ public static class OrderTimelineMapper
 }
 
 /// <summary>Read an order's timeline. Anyone who isn't on the order gets 404, so order ids leak nothing.</summary>
-public sealed class GetOrderTimeline(IOrderRepository orders, TimeProvider clock)
+public sealed class GetOrderTimeline(IOrderRepository orders, CollectionCodes collection, TimeProvider clock)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(string userId, string role, string orderId, CancellationToken ct = default)
     {
         var actor = OrderActors.FromRole(role);
         var order = await orders.FindAsync(orderId, ct);
         if (actor is null || order is null || !order.IsParticipant(userId, actor.Value)) return Error.NotFound();
-        return OrderTimelineMapper.ToResponse(order, actor.Value, clock.GetUtcNow());
+        return OrderTimelineMapper.ToResponse(order, actor.Value, clock.GetUtcNow()) with
+        {
+            Collection = await collection.DescribeAsync(order, actor.Value, ct)
+        };
     }
 }
 
@@ -177,7 +180,8 @@ public static class OrderNotices
             OrderStatus.ReadyForPickup when change.FromStatus == OrderStatus.OutForDelivery =>
                 ("Back at the workshop", $"We couldn't hand over {name}, so it's safe back at the tailor's workshop. Choose a new delivery time in the app."),
             OrderStatus.ReadyForPickup when order.IsSelfPickup =>
-                ("Ready to collect", $"{name} is ready! You can collect it from your tailor."),
+                ("Ready to collect", $"{name} is ready! You can collect it from your tailor. " +
+                    "If the order shows a collection code, read it out only once you have the garment."),
             OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready, and a rider will bring it to you soon."),
             OrderStatus.OutForDelivery => ("Out for delivery", $"{name} is on its way to you."),
             OrderStatus.Delivered when order.IsSelfPickup =>
@@ -201,15 +205,21 @@ public static class OrderNotices
 
 /// <summary>
 /// A signed-in customer, tailor, rider or admin moves an order. An admin's move is an override (resolving a dispute,
-/// recording a handover by hand, cancelling), so it is also written to the audit log (T26).
+/// recording a handover by hand, cancelling), so it is also written to the audit log (T26). A tailor recording that the
+/// customer collected the garment must give the customer's code first, unless the customer turned codes off.
 /// </summary>
-public sealed class TransitionOrder(OrderStateMachine machine, IAuditLog audit)
+public sealed class TransitionOrder(OrderStateMachine machine, CollectionCodes collection, IOrderRepository orders, IAuditLog audit)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(
         string userId, string role, string orderId, OrderTransitionRequest request, CancellationToken ct = default)
     {
         var actor = OrderActors.FromRole(role);
         if (actor is null) return Error.NotFound();
+
+        if (actor == OrderActor.Tailor && OrderStatusNames.Parse(request.To) == OrderStatus.Delivered
+            && await collection.CheckAsync(orderId, userId, request.CollectionCode, ct) is { } refusal)
+            return refusal;
+
         var result = await machine.MoveAsync(orderId, request.To, actor.Value, userId, request.Reason, request.CompletionDate, ct);
 
         if (result.IsSuccess && actor == OrderActor.Admin)
@@ -220,6 +230,9 @@ public sealed class TransitionOrder(OrderStateMachine machine, IAuditLog audit)
                 userId, AuditActions.OrderMovedByAdmin, AuditSubjectTypes.Order, orderId,
                 $"{adminEvent.FromStatus} -> {adminEvent.ToStatus}: {adminEvent.Reason}", ct);
         }
+
+        if (result.IsSuccess && result.Value!.Status == nameof(OrderStatus.ReadyForPickup) && await orders.FindAsync(orderId, ct) is { } ready)
+            return result.Value with { Collection = await collection.DescribeAsync(ready, actor.Value, ct) };
         return result;
     }
 }

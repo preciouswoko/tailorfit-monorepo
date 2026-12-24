@@ -360,6 +360,18 @@ class OrderClaimResult {
   });
 }
 
+/// Collecting a garment in person. Present only while a self-pickup order is
+/// ready to collect.
+class OrderCollection {
+  /// The customer's own setting; false means the tailor needs no code.
+  final bool codeRequired;
+
+  /// What the customer reads out. The server sends it to the customer only.
+  final String? code;
+
+  const OrderCollection({required this.codeRequired, this.code});
+}
+
 class OrderTimeline {
   final String orderId;
   final String title;
@@ -371,6 +383,7 @@ class OrderTimeline {
   final List<OrderStatus> nextActions;
   final List<OrderEvent> events;
   final OrderExceptions? exceptions;
+  final OrderCollection? collection;
 
   const OrderTimeline({
     required this.orderId,
@@ -383,6 +396,7 @@ class OrderTimeline {
     required this.nextActions,
     required this.events,
     this.exceptions,
+    this.collection,
   });
 
   /// True once the fabric is with the tailor (including disputes raised afterward).
@@ -493,11 +507,13 @@ class OrderTransitionRequest {
   final OrderStatus to;
   final String? reason;
   final DateTime? completionDate;
+  final String? collectionCode;
 
   const OrderTransitionRequest({
     required this.to,
     this.reason,
     this.completionDate,
+    this.collectionCode,
   });
 
   Map<String, dynamic> toJson() {
@@ -510,6 +526,9 @@ class OrderTransitionRequest {
       final m = completionDate!.month.toString().padLeft(2, '0');
       final d = completionDate!.day.toString().padLeft(2, '0');
       map['completionDate'] = '$y-$m-$d';
+    }
+    if (collectionCode != null) {
+      map['collectionCode'] = collectionCode;
     }
     return map;
   }

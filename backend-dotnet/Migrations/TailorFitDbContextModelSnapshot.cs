@@ -2451,6 +2451,17 @@ namespace TailorFit.Api.Migrations
                     b.Property<bool>("CancelledForLateTailor")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CollectionCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<int>("CollectionCodeFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CollectionLockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly?>("CompletionDate")
                         .HasColumnType("date");
 

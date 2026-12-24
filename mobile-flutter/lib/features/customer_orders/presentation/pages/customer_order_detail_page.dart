@@ -22,6 +22,7 @@ import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/services/customer_order_stepper.dart';
 import '../state/customer_order_providers.dart';
+import '../widgets/handover_code_cards.dart';
 import '../widgets/live_tracking_section.dart';
 import '../widgets/order_stepper_card.dart';
 import '../widgets/order_timeline_card.dart';
@@ -691,6 +692,20 @@ class _CustomerOrderDetailPageState
               isLoading: state.isPaymentBusy,
               onPressed: state.isPaymentBusy ? null : () => _pay(controller),
             ),
+          ],
+          if (timeline.collection case final collection?) ...[
+            const SizedBox(height: 14),
+            if (!collection.codeRequired)
+              const HandoverCodeOffBanner(
+                key: Key('collection_code_off_banner'),
+              )
+            else if (collection.code case final code?)
+              HandoverCodeCard(
+                key: const Key('collection_code_card'),
+                title: 'Your collection code: $code',
+                advice:
+                    'Read it out to your tailor only when you have the garment in your hands. Never share it by message or phone.',
+              ),
           ],
           if (status == OrderStatus.delivered) ...[
             const SizedBox(height: 14),

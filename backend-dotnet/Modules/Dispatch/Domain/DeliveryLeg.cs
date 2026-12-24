@@ -1,3 +1,5 @@
+using TailorFit.BuildingBlocks.Domain;
+
 namespace TailorFit.Modules.Dispatch.Domain;
 
 /// <summary>

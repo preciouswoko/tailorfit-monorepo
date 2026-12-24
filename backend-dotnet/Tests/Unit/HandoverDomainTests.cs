@@ -1,3 +1,4 @@
+using TailorFit.BuildingBlocks.Domain;
 using TailorFit.Modules.Dispatch.Domain;
 using Xunit;
 

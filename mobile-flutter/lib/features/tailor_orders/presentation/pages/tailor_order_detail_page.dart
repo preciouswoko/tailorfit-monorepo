@@ -21,6 +21,7 @@ import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_studio/presentation/state/tailor_studio_providers.dart';
 import '../../domain/entities/tailor_order_entities.dart';
 import '../state/tailor_orders_providers.dart';
+import '../widgets/collection_code_dialog.dart';
 
 /// Tailor Order Detail: header, customer note, handover code + live rider ETA,
 /// server-driven `nextActions` buttons, frozen 16-field measurement sheet, and
@@ -113,6 +114,17 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
 
     if (spec.requiresReason) {
       await _showReasonDialog(spec);
+      return;
+    }
+
+    if (target == OrderStatus.delivered &&
+        timeline.collection?.codeRequired == true) {
+      final collected = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => CollectionCodeDialog(orderId: widget.orderId),
+      );
+      if (mounted && collected == true) _onTransitionSuccess(spec);
       return;
     }
 

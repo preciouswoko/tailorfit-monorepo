@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Npgsql;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Domain;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Dispatch.Application;
 using TailorFit.Modules.Dispatch.Domain;

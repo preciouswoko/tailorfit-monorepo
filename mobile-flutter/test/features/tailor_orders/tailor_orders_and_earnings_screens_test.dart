@@ -247,6 +247,7 @@ OrderTimeline _makeTimeline({
     OrderStatus.accepted,
     OrderStatus.cancelled,
   ],
+  OrderCollection? collection,
 }) {
   return OrderTimeline(
     orderId: 'ord-1',
@@ -264,6 +265,7 @@ OrderTimeline _makeTimeline({
         occurredAtUtc: DateTime.utc(2026, 12, 10, 9),
       ),
     ],
+    collection: collection,
   );
 }
 
@@ -387,6 +389,80 @@ void main() {
     expect(repo.detailLoadCount, greaterThan(loadsBefore));
     expect(find.text('Order already changed by customer.'), findsOneWidget);
   });
+
+  for (final codeRequired in [true, false]) {
+    testWidgets(
+        'Recording a collection ${codeRequired ? 'needs' : "doesn't need"} the customer code',
+        (tester) async {
+      final repo = _FakeTailorOrdersRepository(
+        detail: _makeDetail(
+          status: OrderStatus.readyForPickup,
+          deliveryMethod: DeliveryMethod.selfPickup,
+          nextActions: const [OrderStatus.delivered],
+        ),
+        timeline: _makeTimeline(
+          status: OrderStatus.readyForPickup,
+          nextActions: const [OrderStatus.delivered],
+          collection: OrderCollection(codeRequired: codeRequired),
+        ),
+      );
+      final realtime = RealtimeNotificationService();
+      addTearDown(realtime.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tailorOrdersRepositoryProvider.overrideWithValue(repo),
+            realtimeNotificationServiceProvider.overrideWithValue(realtime),
+            tailorStudioRepositoryProvider.overrideWithValue(_StubStudioRepo()),
+            tailorProfileProvider.overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(
+            home: TailorOrderDetailPage(orderId: 'ord-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final action = find.byKey(const Key('order_action_Delivered'));
+      await tester.scrollUntilVisible(action, 200);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+
+      if (!codeRequired) {
+        expect(find.byKey(const Key('collection_code_field')), findsNothing);
+        await tester.tap(find.byKey(const Key('confirm_transition_button')));
+        await tester.pumpAndSettle();
+        expect(repo.lastTransitionRequest?.toJson(), {'to': 'Delivered'});
+        return;
+      }
+
+      final field = find.byKey(const Key('collection_code_field'));
+      final submit = find.byKey(const Key('submit_collection_code_button'));
+      await tester.enterText(field, '12');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter all 4 digits.'), findsOneWidget);
+      expect(repo.lastTransitionRequest, isNull);
+
+      repo.nextTransitionError =
+          const ValidationFailure("That code doesn't match. 4 tries left.");
+      await tester.enterText(field, '1234');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(
+        find.text("That code doesn't match. 4 tries left."),
+        findsOneWidget,
+      );
+
+      await tester.enterText(field, '0427');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(repo.lastTransitionRequest?.toJson(), {
+        'to': 'Delivered',
+        'collectionCode': '0427',
+      });
+    });
+  }
 
   testWidgets('Completion date picker enforces after-today and 365-day limits',
       (tester) async {

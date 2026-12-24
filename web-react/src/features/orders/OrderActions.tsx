@@ -20,7 +20,7 @@ function describe(detail: AdminOrderDetail, to: OrderStatus): { label: string; e
     return { label: 'Send back for rework', effect: 'The garment goes back to the tailor for the changes the customer asked for.' };
   return {
     label: `Record ${statusLabel(to)}`,
-    effect: 'Use this only when the step cannot be done in the app, for example a rider handover without a code.',
+    effect: 'Use this only when the step cannot be done in the app, for example a handover without a code.',
   };
 }
 

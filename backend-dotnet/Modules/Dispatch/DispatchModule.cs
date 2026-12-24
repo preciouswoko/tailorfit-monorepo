@@ -34,6 +34,7 @@ public static class DispatchModule
         services.AddScoped<HandoverFollowUp>();
         services.AddScoped<ICustomerHandoverSettingsRepository, CustomerHandoverSettingsRepository>();
         services.AddScoped<HandoverPinPolicy>();
+        services.AddScoped<ICollectionCodeSetting>(sp => sp.GetRequiredService<HandoverPinPolicy>());
         services.AddScoped<GetMyHandoverPin>();
         services.AddScoped<SetMyHandoverPin>();
         services.AddScoped<RequestHandoverPhotoUpload>();

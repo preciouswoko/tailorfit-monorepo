@@ -17,7 +17,14 @@ public record OrderTimelineResponse(
     DateOnly? CompletionDate,
     IReadOnlyList<string> NextActions,
     IReadOnlyList<OrderEventResponse> Events,
-    OrderExceptionsResponse? Exceptions = null);
+    OrderExceptionsResponse? Exceptions = null,
+    CollectionResponse? Collection = null);
+
+/// <summary>
+/// Collecting in person: set only while a self-pickup order is ready to collect. <paramref name="CodeRequired"/> is the
+/// customer's own setting. <paramref name="Code"/> is what the customer reads out to the tailor, shown to the customer only.
+/// </summary>
+public record CollectionResponse(bool CodeRequired, string? Code);
 
 /// <summary>
 /// T29: deadlines, the tailor's one extension request, lateness and remakes, for the apps to show and act on.
@@ -145,7 +152,14 @@ public record OrderDetailResponse(
 /// </summary>
 public record OrderTailorVoucherResponse(string Code, long DiscountMinor);
 
-public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate);
+/// <param name="CollectionCode">The customer's 4-digit code, when the tailor records that the customer collected the garment.</param>
+public record OrderTransitionRequest(string? To, string? Reason, DateOnly? CompletionDate, string? CollectionCode = null);
+
+/// <summary>Whether a customer wants their code asked for when they collect from the tailor. Dispatch owns the setting.</summary>
+public interface ICollectionCodeSetting
+{
+    Task<bool> CustomerRequiresPinAsync(string customerUserId, CancellationToken ct = default);
+}
 
 /// <summary>
 /// How other modules move orders as the platform: payments mark an order Paid (T16), dispatch adds riders and moves

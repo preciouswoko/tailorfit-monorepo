@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace TailorFit.Modules.Dispatch.Domain;
 
 /// <summary>The two handovers of every trip: the rider collecting the goods, and the rider handing them over.</summary>
@@ -90,32 +87,9 @@ public sealed record HandoverOutcome(HandoverResult Result, int AttemptsLeft = 0
     public bool CodeReplaced { get; init; }
 }
 
-/// <summary>Four-digit handover codes, drawn from a cryptographic random source and compared in constant time.</summary>
-public static class HandoverCode
-{
-    public const int Length = 4;
-
-    public static string New() => RandomNumberGenerator.GetInt32(0, 10_000).ToString("D4");
-
-    /// <summary>A new code that differs from <paramref name="other"/>, so the two codes of a trip are never the same.</summary>
-    public static string NewUnlike(string? other)
-    {
-        string code;
-        do code = New(); while (code == other);
-        return code;
-    }
-
-    public static bool Matches(string expected, string? given)
-    {
-        var typed = (given ?? string.Empty).Trim();
-        return typed.Length == Length
-            && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(typed));
-    }
-}
-
 /// <summary>
-/// A customer's choice about the PIN for their own handovers (the fabric pickup and the garment drop-off). On by
-/// default. Turned off, the rider records those handovers with nothing to enter. The tailor's handovers always need their
+/// A customer's choice about the PIN for their own handovers (the fabric pickup, the garment drop-off, and collecting the
+/// garment from the tailor in person). On by default. Turned off, those handovers are recorded with nothing to enter. The tailor's handovers always need their
 /// PIN, because the fabric reaching the tailor releases money.
 /// </summary>
 public sealed class CustomerHandoverSettings

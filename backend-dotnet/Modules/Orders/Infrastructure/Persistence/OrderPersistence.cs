@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Npgsql;
+using TailorFit.BuildingBlocks.Domain;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Orders.Application;
 using TailorFit.Modules.Orders.Domain;
@@ -25,6 +26,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Currency).HasMaxLength(3);
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(24);
         builder.Property(o => o.StatusBeforeDispute).HasConversion<string>().HasMaxLength(24);
+
+        builder.Property(o => o.CollectionCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
 
         builder.HasIndex(o => new { o.CustomerUserId, o.Status });
         builder.HasIndex(o => new { o.TailorUserId, o.Status });
