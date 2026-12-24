@@ -25,7 +25,8 @@ public sealed class ObservabilityLogContextMiddleware(RequestDelegate next)
         "api/tailors/me",
         "api/tailors/me/designs",
         "api/payouts/account",
-        "api/compliance/me/kyc"
+        "api/compliance/me/kyc",
+        "api/orders/{orderId}/review"
     };
 
     public async Task InvokeAsync(HttpContext context)

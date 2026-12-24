@@ -37,8 +37,19 @@ internal sealed class OrdersAccountErasure(TailorFitDbContext db, IObjectStorage
             .Where(r => r.CustomerUserId == userId)
             .ToListAsync(ct);
         var removedPhotos = requests.SelectMany(r => r.ErasePersonalDetails(now)).ToList();
-        if (removedPhotos.Count > 0 && storage.IsConfigured)
-            await storage.DeleteObjectsAsync(removedPhotos.Select(p => p.ObjectKey).ToList(), ct);
+        var reviewPhotos = new List<string>();
+        var userReviews = await db.Set<DesignReview>()
+            .Include(r => r.Photos)
+            .Where(r => r.CustomerUserId == userId)
+            .ToListAsync(ct);
+        foreach (var rev in userReviews)
+            reviewPhotos.AddRange(rev.Photos.Select(p => p.ObjectKey));
+        if (userReviews.Count > 0)
+            db.Set<DesignReview>().RemoveRange(userReviews);
+
+        var allPhotoKeys = removedPhotos.Select(p => p.ObjectKey).Concat(reviewPhotos).ToList();
+        if (allPhotoKeys.Count > 0 && storage.IsConfigured)
+            await storage.DeleteObjectsAsync(allPhotoKeys, ct);
 
         await db.SaveChangesAsync(ct);
     }

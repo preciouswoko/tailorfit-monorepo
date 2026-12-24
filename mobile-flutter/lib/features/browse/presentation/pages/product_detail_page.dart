@@ -10,6 +10,7 @@ import '../../../../shared/widgets/state_views.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../../cart/presentation/widgets/add_to_cart_button.dart';
 import '../../../cart/presentation/widgets/cart_icon_button.dart';
+import '../../../reviews/presentation/widgets/design_reviews_section.dart';
 import '../../../wishlist/presentation/widgets/wishlist_heart_button.dart';
 import '../state/catalogue_providers.dart';
 import '../../domain/entities/catalogue_entities.dart';
@@ -33,6 +34,35 @@ class ProductDetailPage extends ConsumerStatefulWidget {
 
 class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
   int _photoIndex = 0;
+
+  void _openOrderCheckout(DesignDetail design) {
+    context.push(
+      '/customer/orders/new',
+      extra: widget.designIdeaId == null
+          ? design
+          : DesignIdeaOrderArgs(
+              design: design,
+              designIdeaId: widget.designIdeaId!,
+            ),
+    );
+  }
+
+  void _openFullScreenPhoto(DesignDetail design, int initialIndex) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _FullScreenDesignPhotoViewer(
+          design: design,
+          designIdeaId: widget.designIdeaId,
+          initialIndex: initialIndex,
+          onOrderNow: () {
+            Navigator.of(context).pop();
+            _openOrderCheckout(design);
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,27 +89,71 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
               Expanded(
                 child: ListView(
                   children: [
-                    SizedBox(
-                      height: 300,
+                    Container(
+                      height: 430,
+                      color: AppColors.ivory,
                       child: Stack(
                         children: [
                           PageView.builder(
                             itemCount: gallery.length,
                             onPageChanged: (i) =>
                                 setState(() => _photoIndex = i),
-                            itemBuilder: (_, index) => LazyNetworkImage(
-                              url: gallery[index],
-                              width: double.infinity,
-                              height: 300,
+                            itemBuilder: (_, index) => GestureDetector(
+                              key: Key('design_hero_photo_$index'),
+                              onTap: () => _openFullScreenPhoto(design, index),
+                              child: LazyNetworkImage(
+                                url: gallery[index],
+                                width: double.infinity,
+                                height: 430,
+                                fit: BoxFit.contain,
+                                alignment: Alignment.center,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 12,
+                            right: 12,
+                            child: GestureDetector(
+                              key: const Key('design_zoom_shop_pill'),
+                              onTap: () =>
+                                  _openFullScreenPhoto(design, _photoIndex),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.ink.withValues(alpha: 0.78),
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.zoom_in_rounded,
+                                      size: 16,
+                                      color: AppColors.champagne,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      gallery.length > 1
+                                          ? 'View full & shop (${_photoIndex + 1}/${gallery.length})'
+                                          : 'View full & shop',
+                                      style: AppTextStyles.label(
+                                        fontSize: 11.5,
+                                        color: AppColors.ivory,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                           if (gallery.length > 1)
                             Positioned(
-                              bottom: 12,
-                              left: 0,
-                              right: 0,
+                              bottom: 16,
+                              left: 14,
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   for (var i = 0; i < gallery.length; i++)
                                     Container(
@@ -90,8 +164,9 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: _photoIndex == i
-                                            ? AppColors.champagne
-                                            : AppColors.ivory.withValues(alpha: 0.65),
+                                            ? AppColors.oxblood
+                                            : AppColors.oxblood
+                                                .withValues(alpha: 0.3),
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                     ),
@@ -240,6 +315,8 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                               ),
                             ),
                           ],
+                          const SizedBox(height: 24),
+                          DesignReviewsSection(designId: design.designId),
                         ],
                       ),
                     ),
@@ -271,15 +348,7 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                               ? 'Order now'
                               : 'Currently unavailable',
                           onPressed: design.isAvailable
-                              ? () => context.push(
-                                    '/customer/orders/new',
-                                    extra: widget.designIdeaId == null
-                                        ? design
-                                        : DesignIdeaOrderArgs(
-                                            design: design,
-                                            designIdeaId: widget.designIdeaId!,
-                                          ),
-                                  )
+                              ? () => _openOrderCheckout(design)
                               : null,
                         ),
                       ),
@@ -290,6 +359,147 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _FullScreenDesignPhotoViewer extends StatefulWidget {
+  final DesignDetail design;
+  final String? designIdeaId;
+  final int initialIndex;
+  final VoidCallback onOrderNow;
+
+  const _FullScreenDesignPhotoViewer({
+    required this.design,
+    this.designIdeaId,
+    required this.initialIndex,
+    required this.onOrderNow,
+  });
+
+  @override
+  State<_FullScreenDesignPhotoViewer> createState() =>
+      _FullScreenDesignPhotoViewerState();
+}
+
+class _FullScreenDesignPhotoViewerState
+    extends State<_FullScreenDesignPhotoViewer> {
+  late final PageController _pageController;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageController = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gallery = widget.design.galleryUrls;
+    return Scaffold(
+      backgroundColor: AppColors.ink,
+      appBar: AppBar(
+        backgroundColor: AppColors.ink,
+        foregroundColor: AppColors.ivory,
+        title: Text(
+          gallery.length > 1
+              ? 'Photo ${_currentIndex + 1} of ${gallery.length}'
+              : widget.design.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          WishlistHeartButton(designId: widget.design.designId),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: gallery.length,
+              onPageChanged: (i) => setState(() => _currentIndex = i),
+              itemBuilder: (_, index) => InteractiveViewer(
+                minScale: 1.0,
+                maxScale: 4.0,
+                child: Center(
+                  child: LazyNetworkImage(
+                    url: gallery[index],
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            decoration: const BoxDecoration(
+              color: AppColors.card,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.design.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.heading(fontSize: 16),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        CurrencyFormatter.formatNaira(widget.design.priceMinor),
+                        style: AppTextStyles.heading(
+                          fontSize: 16,
+                          color: AppColors.gold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (widget.design.isAvailable) ...[
+                        Expanded(
+                          child: AddToCartButton(
+                            design: widget.design,
+                            designIdeaId: widget.designIdeaId,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: TailorFitPrimaryButton(
+                          key: const Key('fullscreen_order_now_button'),
+                          label: widget.design.isAvailable
+                              ? 'Order now'
+                              : 'Currently unavailable',
+                          onPressed: widget.design.isAvailable
+                              ? widget.onOrderNow
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

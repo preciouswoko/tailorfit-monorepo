@@ -16,7 +16,15 @@ public static class OrdersModule
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderQueries, OrderQueries>();
         services.AddScoped<ICustomRequestRepository, CustomRequestRepository>();
+        services.AddScoped<IDesignReviewRepository, DesignReviewRepository>();
         services.AddScoped<TailorFit.Modules.Identity.Contracts.IAccountErasure, OrdersAccountErasure>();
+        services.AddScoped<SubmitOrderReview>();
+        services.AddScoped<GetMyOrderReview>();
+        services.AddScoped<ManageReviewPhotos>();
+        services.AddScoped<ListDesignReviews>();
+        services.AddScoped<ListAdminReviews>();
+        services.AddScoped<ModerateAdminReview>();
+        services.AddScoped<DeleteAdminReview>();
         services.AddScoped<ICustomRequestQueries, CustomRequestQueries>();
         services.AddScoped<DesignSpecs>();
         services.AddScoped<CustomRequestMapper>();

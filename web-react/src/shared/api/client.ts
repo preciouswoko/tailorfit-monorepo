@@ -111,6 +111,33 @@ export interface PagedResponse<T> {
   total: number;
 }
 
+export interface AdminReviewPhoto {
+  photoId: string;
+  url: string | null;
+  uploadedAtUtc: string;
+}
+
+export interface AdminReview {
+  reviewId: string;
+  orderId: string;
+  orderTitle: string;
+  designId: string | null;
+  tailorId: string;
+  customerUserId: string;
+  customerName: string;
+  customerEmail: string | null;
+  rating: number;
+  condition: 'Excellent' | 'Good' | 'Fair' | 'Poor' | string;
+  comment: string | null;
+  status: 'Published' | 'Hidden' | string;
+  adminModerationNote: string | null;
+  moderatedByUserId: string | null;
+  moderatedAtUtc: string | null;
+  photos: AdminReviewPhoto[];
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
 export interface AdminProfileChange {
   id: string;
   fieldName: string;
@@ -809,6 +836,40 @@ export function requestMyProfilePhotoUpload(contentType: string): Promise<Profil
 
 export function removeMyProfilePhoto(): Promise<UserProfile> {
   return send<UserProfile>('/api/users/me/photo', { method: 'DELETE' }, true);
+}
+
+export function fetchAdminReviews(query: {
+  status?: string;
+  condition?: string;
+  maxRating?: number;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PagedResponse<AdminReview>> {
+  const params = new URLSearchParams();
+  if (query.status && query.status !== 'All') params.set('status', query.status);
+  if (query.condition && query.condition !== 'All') params.set('condition', query.condition);
+  if (query.maxRating) params.set('maxRating', String(query.maxRating));
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.page) params.set('page', String(query.page));
+  if (query.pageSize) params.set('pageSize', String(query.pageSize));
+  const qs = params.toString();
+  return send<PagedResponse<AdminReview>>(`/api/admin/reviews${qs ? `?${qs}` : ''}`, {}, true);
+}
+
+export function moderateAdminReview(
+  reviewId: string,
+  request: { status: 'Published' | 'Hidden'; moderationNote?: string | null }
+): Promise<AdminReview> {
+  return send<AdminReview>(
+    `/api/admin/reviews/${encodeURIComponent(reviewId)}/moderate`,
+    { method: 'POST', body: JSON.stringify(request) },
+    true
+  );
+}
+
+export function deleteAdminReview(reviewId: string): Promise<void> {
+  return send<void>(`/api/admin/reviews/${encodeURIComponent(reviewId)}`, { method: 'DELETE' }, true);
 }
 
 export async function uploadPresignedFile(uploadUrl: string, file: File): Promise<void> {

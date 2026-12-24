@@ -8,6 +8,7 @@ class LazyNetworkImage extends StatelessWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+  final Alignment alignment;
   final BorderRadius? borderRadius;
   final IconData placeholderIcon;
 
@@ -17,6 +18,7 @@ class LazyNetworkImage extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.borderRadius,
     this.placeholderIcon = Icons.checkroom_outlined,
   });
@@ -34,6 +36,7 @@ class LazyNetworkImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        alignment: alignment,
         gaplessPlayback: true,
         frameBuilder: (context, imageChild, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) {

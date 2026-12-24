@@ -17,6 +17,7 @@ import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
+import '../../../reviews/presentation/widgets/order_review_card.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
 import '../../domain/services/customer_order_stepper.dart';
@@ -718,9 +719,13 @@ class _CustomerOrderDetailPageState
           ],
           const SizedBox(height: 14),
           OrderStepperCard(detail: detail),
-          if (status == OrderStatus.completed && kEnableOrderRatings) ...[
+          if (status == OrderStatus.delivered ||
+              status == OrderStatus.completed) ...[
             const SizedBox(height: 14),
-            const _RateOrderSlotCard(),
+            OrderReviewCard(
+              orderId: detail.orderId,
+              designId: detail.designId,
+            ),
           ],
           if (canCancel && !showLateBanner) ...[
             const SizedBox(height: 12),
@@ -970,32 +975,6 @@ class _AfterDeliveryCard extends StatelessWidget {
             Text(
               "If you don't respond, the order completes by itself after 3 days.",
               style: AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RateOrderSlotCard extends StatelessWidget {
-  const _RateOrderSlotCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      key: const Key('rate_order_slot'),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Rate your order', style: AppTextStyles.heading(fontSize: 17)),
-            const SizedBox(height: 6),
-            Text(
-              'Share feedback on the fit and your tailor.',
-              style: AppTextStyles.body(fontSize: 13.5, color: AppColors.muted),
             ),
           ],
         ),

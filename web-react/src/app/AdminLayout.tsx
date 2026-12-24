@@ -28,6 +28,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/orders', label: 'Orders & Logistics', permissions: ['orders'] },
       { to: '/support', label: 'Support & Disputes', permissions: ['support', 'orders'] },
+      { to: '/reviews', label: 'Reviews & Ratings', permissions: ['support', 'orders'] },
       { to: '/payouts', label: 'Escrow, Payouts & Refunds', permissions: ['finance'] },
     ],
   },
@@ -70,6 +71,10 @@ const HEADINGS: Record<string, { title: string; sub: string }> = {
   '/support': {
     title: 'Support & Disputes',
     sub: 'Tickets from customers, tailors and riders, and orders paused by a dispute.',
+  },
+  '/reviews': {
+    title: 'Customer Reviews & Ratings',
+    sub: 'Moderate verified garment reviews, received-item photos, condition reports and star ratings.',
   },
   '/payouts': {
     title: 'Escrow, Payouts & Refunds',

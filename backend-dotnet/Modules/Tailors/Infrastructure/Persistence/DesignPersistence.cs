@@ -210,6 +210,18 @@ internal sealed class DesignCatalogue(TailorFitDbContext db, TailorBlacklistScre
                 .SetProperty(d => d.RatingTotal, d => d.RatingTotal + value)
                 .SetProperty(d => d.AverageRating, d => (double)(d.RatingTotal + value) / (d.RatingCount + 1)), ct);
     }
+
+    public Task SetRatingAggregateAsync(string designId, int ratingCount, int ratingTotal, CancellationToken ct = default)
+    {
+        var count = Math.Max(0, ratingCount);
+        var total = count == 0 ? 0 : Math.Max(0, ratingTotal);
+        double? avg = count == 0 ? null : (double)total / count;
+        return db.Set<Design>().Where(d => d.Id == designId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.RatingCount, count)
+                .SetProperty(d => d.RatingTotal, total)
+                .SetProperty(d => d.AverageRating, avg), ct);
+    }
 }
 
 /// <summary>The best-selling orderable designs a suggestion is picked from, with each tailor's account and business phone for screening.</summary>

@@ -14,6 +14,7 @@ import { PayoutsPage } from '../features/payouts/PayoutsPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { OrderDetailPage } from '../features/orders/OrderDetailPage';
 import { SupportPage } from '../features/support/SupportPage';
+import { ReviewsPage } from '../features/reviews/ReviewsPage';
 import { AccountPage } from '../features/account/AccountPage';
 import { TeamPage } from '../features/team/TeamPage';
 import { AdminLayout } from './AdminLayout';
@@ -85,6 +86,7 @@ export function AppRoutes() {
 
           <Route element={<RequirePermission anyOf={['support', 'orders']} />}>
             <Route path="/support" element={<SupportPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
           </Route>
 
           <Route element={<RequirePermission anyOf={['finance']} />}>

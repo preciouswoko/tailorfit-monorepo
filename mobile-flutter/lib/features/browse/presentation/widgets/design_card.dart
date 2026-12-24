@@ -29,7 +29,10 @@ class DesignCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  LazyNetworkImage(url: design.coverPhotoUrl),
+                  LazyNetworkImage(
+                    url: design.coverPhotoUrl,
+                    alignment: Alignment.topCenter,
+                  ),
                   Positioned(
                     top: 8,
                     left: 8,

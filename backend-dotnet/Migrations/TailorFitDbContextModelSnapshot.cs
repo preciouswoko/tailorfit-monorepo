@@ -2339,6 +2339,100 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("CustomRequestQuotes", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.DesignReview", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AdminModerationNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DesignId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ModeratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ModeratedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("TailorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("DesignId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("DesignReviews", (string)null);
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.DesignReviewPhoto", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("ReviewId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewId");
+
+                    b.ToTable("DesignReviewPhotos", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
                     b.Property<string>("Id")
@@ -4605,6 +4699,15 @@ namespace TailorFit.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.DesignReviewPhoto", b =>
+                {
+                    b.HasOne("TailorFit.Modules.Orders.Domain.DesignReview", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>
                 {
                     b.OwnsOne("TailorFit.Modules.Orders.Domain.CompletionExtension", "Extension", b1 =>
@@ -5190,6 +5293,11 @@ namespace TailorFit.Api.Migrations
                     b.Navigation("Photos");
 
                     b.Navigation("Quotes");
+                });
+
+            modelBuilder.Entity("TailorFit.Modules.Orders.Domain.DesignReview", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("TailorFit.Modules.Orders.Domain.Order", b =>

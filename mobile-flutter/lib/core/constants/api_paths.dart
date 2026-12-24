@@ -38,6 +38,13 @@ abstract final class ApiPaths {
   static const String designs = '/api/designs';
   static const String designsBestSellers = '/api/designs/best-sellers';
   static String design(String designId) => '/api/designs/$designId';
+  static String designReviews(String designId) =>
+      '/api/designs/$designId/reviews';
+  static String orderReview(String orderId) => '/api/orders/$orderId/review';
+  static String orderReviewPhotos(String orderId) =>
+      '/api/orders/$orderId/review/photos';
+  static String orderReviewPhoto(String orderId, String photoId) =>
+      '/api/orders/$orderId/review/photos/$photoId';
 
   static const String tailors = '/api/tailors';
   static String tailor(String tailorId) => '/api/tailors/$tailorId';

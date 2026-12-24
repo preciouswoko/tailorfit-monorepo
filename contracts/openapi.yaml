@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.41.0
+  version: 1.42.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -3625,6 +3625,77 @@ paths:
               schema: { $ref: '#/components/schemas/MyTermsStatus' }
         '400': { description: A version is not current or the document does not apply to the caller's role }
         '401': { description: Missing or invalid bearer token }
+  /api/designs/{designId}/reviews:
+    get:
+      summary: List published customer reviews for a catalogue design (with delivered-item photos and condition)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: pageSize, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Paginated published reviews and average rating }
+        '401': { description: Missing or invalid bearer token }
+  /api/orders/{orderId}/review:
+    get:
+      summary: Read the signed-in customer's review for a delivered or completed order
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Customer's review }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Caller is not the customer on this order }
+        '404': { description: No review submitted yet }
+    put:
+      summary: Create or update the customer's verified review (rating 1-5, garment condition, comment)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Saved review }
+        '400': { description: Invalid rating, condition, or comment }
+        '409': { description: Order is not Delivered or Completed yet }
+  /api/orders/{orderId}/review/photos:
+    post:
+      summary: Request a pre-signed R2 upload URL for a photo of the received garment (max 4 per review)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Pre-signed upload URL ready }
+        '409': { description: Maximum 4 photos reached }
+  /api/orders/{orderId}/review/photos/{photoId}:
+    delete:
+      summary: Delete a photo from the customer's review
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+        - { name: photoId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Photo removed }
+  /api/admin/reviews:
+    get:
+      summary: Admin moderation list of customer reviews with filters and photos
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paginated admin reviews }
+  /api/admin/reviews/{reviewId}/moderate:
+    post:
+      summary: Admin hides or publishes a customer review and recalculates the design rating average
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: reviewId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Moderated review }
+  /api/admin/reviews/{reviewId}:
+    delete:
+      summary: Admin permanently deletes a customer review and its photos
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: reviewId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Review deleted }
   /api/users/me:
     get:
       summary: Read the signed-in user's profile and consents

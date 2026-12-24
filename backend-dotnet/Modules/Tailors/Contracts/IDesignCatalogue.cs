@@ -17,6 +17,9 @@ public interface IDesignCatalogue
 
     /// <summary>Adds a 1 to 5 star rating to the design's average.</summary>
     Task RecordRatingAsync(string designId, int stars, CancellationToken ct = default);
+
+    /// <summary>Replaces the design's rating aggregate from all currently published reviews.</summary>
+    Task SetRatingAggregateAsync(string designId, int ratingCount, int ratingTotal, CancellationToken ct = default);
 }
 
 /// <summary>Design suggestions for design ideas (T38): only orderable designs of verified tailors who are not blacklisted.</summary>

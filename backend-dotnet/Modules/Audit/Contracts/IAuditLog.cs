@@ -28,6 +28,7 @@ public static class AuditSubjectTypes
     public const string PopupCampaign = "PopupCampaign";
     public const string CustomerKyc = "CustomerKyc";
     public const string KycConfirmation = "KycConfirmation";
+    public const string DesignReview = "DesignReview";
 
     /// <summary>What a tailor owes TailorFit (T29); the subject id is the tailor's user id.</summary>
     public const string TailorDebt = "TailorDebt";
@@ -35,7 +36,7 @@ public static class AuditSubjectTypes
     /// <summary>Account-level actions; for a broadcast the subject id is the target role.</summary>
     public const string User = "User";
 
-    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Voucher, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, CustomerKyc, KycConfirmation, User];
+    public static readonly IReadOnlyList<string> All = [Tailor, TailorMatchingSettings, PricingRule, TaxRule, DeliveryTariff, LegalDocument, Guarantor, Blacklist, Rider, DeliveryTrip, FreeTripGrant, Voucher, Payout, Refund, FabricInvoice, Order, SupportTicket, MeasurementReminder, PremiumSettings, PremiumSubscription, ScanQuota, TailorDebt, OnboardingSlide, PopupCampaign, CustomerKyc, KycConfirmation, DesignReview, User];
 
     /// <summary>The canonical spelling of a subject type, or null when the value is not one of <see cref="All"/>.</summary>
     public static string? Match(string? value) =>
@@ -98,6 +99,8 @@ public static class AuditActions
     public const string AdminStaffCreated = "admin_staff.created";
     public const string AdminStaffUpdated = "admin_staff.updated";
     public const string AdminStaffSuspended = "admin_staff.suspended";
+    public const string ReviewModerated = "review.moderated";
+    public const string ReviewDeleted = "review.deleted";
     public const string AdminStaffReactivated = "admin_staff.reactivated";
     public const string AdminStaffPasswordReset = "admin_staff.password_reset";
 
