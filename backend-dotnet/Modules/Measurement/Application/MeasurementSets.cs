@@ -39,16 +39,20 @@ internal static class MeasurementMapper
         v.NeckCm, v.ShoulderCm, v.ChestCm, v.WaistCm, v.HipsCm, v.SleeveCm, v.BicepCm, v.WristCm,
         v.BackLengthCm, v.TopLengthCm, v.InseamCm, v.OutseamCm, v.ThighCm, v.KneeCm, v.AnkleCm, v.HeightCm);
 
-    public static MeasurementVersionResponse ToResponse(this MeasurementVersion v) => new(
-        v.Id, v.MeasurementSetId, v.Number, v.Source.ToString(), v.IsEstimate, v.Values.ToDto(), v.Notes, v.ScanId, v.CreatedAtUtc);
+    public static MeasurementVersionResponse ToResponse(this MeasurementVersion v, MeasurementRelationship relationship) => new(
+        v.Id, v.MeasurementSetId, v.Number, v.Source.ToString(), v.IsEstimate, v.Values.ToDto(), v.Notes, v.ScanId, v.CreatedAtUtc,
+        UsualRanges.Outside(v.Values, relationship is MeasurementRelationship.Child or MeasurementRelationship.Other)
+            .Select(u => new UnusualMeasurementResponse(
+                char.ToLowerInvariant(u.Field[0]) + u.Field[1..], u.ValueCm, u.UsualMinCm, u.UsualMaxCm))
+            .ToList());
 
     public static MeasurementSetSummary ToSummary(this MeasurementSet s) =>
-        new(s.Id, s.Name, s.Current.ToResponse(), s.Versions.Count, s.UpdatedAtUtc, s.Relationship.ToString());
+        new(s.Id, s.Name, s.Current.ToResponse(s.Relationship), s.Versions.Count, s.UpdatedAtUtc, s.Relationship.ToString());
 
     public static MeasurementSetResponse ToResponse(this MeasurementSet s) => new(
         s.Id,
         s.Name,
-        s.Current.ToResponse(),
+        s.Current.ToResponse(s.Relationship),
         s.Versions
             .OrderByDescending(v => v.Number)
             .Select(v => new MeasurementVersionSummary(v.Id, v.Number, v.Source.ToString(), v.IsEstimate, v.CreatedAtUtc))
@@ -160,7 +164,7 @@ public sealed class AddMyMeasurementVersion(IMeasurementSetRepository sets, Time
 
         var version = set.AddVersion(new MeasurementEntry(MeasurementSource.Manual, values.Value!, request.Notes, userId), clock.GetUtcNow());
         if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
-        return version.ToResponse();
+        return version.ToResponse(set.Relationship);
     }
 }
 
@@ -168,8 +172,9 @@ public sealed class GetMyMeasurementVersion(IMeasurementSetRepository sets)
 {
     public async Task<Result<MeasurementVersionResponse>> HandleAsync(string userId, string setId, int number, CancellationToken ct = default)
     {
-        var version = (await sets.FindOwnedAsync(setId, userId, ct))?.Versions.FirstOrDefault(v => v.Number == number);
-        return version is null ? Error.NotFound() : version.ToResponse();
+        var set = await sets.FindOwnedAsync(setId, userId, ct);
+        var version = set?.Versions.FirstOrDefault(v => v.Number == number);
+        return version is null ? Error.NotFound() : version.ToResponse(set!.Relationship);
     }
 }
 
@@ -178,11 +183,16 @@ public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, Tim
 {
     public async Task<MeasurementVersionResponse?> FindOwnedVersionAsync(string ownerUserId, string versionId, CancellationToken ct = default) =>
         await sets.FindOwnerOfVersionAsync(versionId, ct) == ownerUserId
-            ? (await sets.FindVersionAsync(versionId, ct))?.ToResponse()
+            ? await FindVersionAsync(versionId, ct)
             : null;
 
-    public async Task<MeasurementVersionResponse?> FindVersionAsync(string versionId, CancellationToken ct = default) =>
-        (await sets.FindVersionAsync(versionId, ct))?.ToResponse();
+    public async Task<MeasurementVersionResponse?> FindVersionAsync(string versionId, CancellationToken ct = default)
+    {
+        var version = await sets.FindVersionAsync(versionId, ct);
+        if (version is null) return null;
+        var set = await sets.FindAsync(version.MeasurementSetId, ct);
+        return version.ToResponse(set?.Relationship ?? MeasurementRelationship.Self);
+    }
 
     public async Task<MeasurementSetMeta?> FindSetMetaAsync(string setId, CancellationToken ct = default)
     {
@@ -201,6 +211,6 @@ public sealed class MeasurementSetsForOrders(IMeasurementSetRepository sets, Tim
 
         var version = set.AddVersion(new MeasurementEntry(MeasurementSource.Tailor, parsed.Value!, notes, tailorUserId), clock.GetUtcNow());
         if (!await sets.TrySaveChangesAsync(ct)) return Error.Conflict(MeasurementMapper.ChangedConcurrently);
-        return version.ToResponse();
+        return version.ToResponse(set.Relationship);
     }
 }

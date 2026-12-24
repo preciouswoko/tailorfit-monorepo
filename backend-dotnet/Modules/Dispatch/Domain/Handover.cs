@@ -1,23 +1,32 @@
 namespace TailorFit.Modules.Dispatch.Domain;
 
-/// <summary>The two handovers of every trip: the rider collecting the goods, and the rider handing them over.</summary>
+/// <summary>
+/// The two handovers of every trip, the rider collecting the goods and the rider handing them over, plus one in between
+/// when an admin gives the trip to another rider after the goods were collected.
+/// </summary>
 public enum HandoverStage
 {
     Pickup,
-    Dropoff
+    Dropoff,
+
+    /// <summary>The new rider takes the goods from the rider who had them.</summary>
+    Transfer
 }
 
 /// <summary>Who holds a handover code and reads it out to the rider: the person handing over or receiving the goods.</summary>
 public enum HandoverParty
 {
     Customer,
-    Tailor
+    Tailor,
+
+    /// <summary>The rider who has the goods and is passing them to the trip's new rider.</summary>
+    Rider
 }
 
 /// <summary>
 /// Proof that one handover happened (T21): the rider typed the code the other person read out to them (unless the
 /// customer turned their PIN off for their own handovers), optionally with a photo of the goods. Append-only; one per
-/// stage per trip.
+/// stage per trip, except transfers between riders, which can happen more than once.
 /// </summary>
 public sealed class LegHandover
 {
@@ -27,6 +36,9 @@ public sealed class LegHandover
     public string LegId { get; private set; } = string.Empty;
     public HandoverStage Stage { get; private set; }
     public string RiderUserId { get; private set; } = string.Empty;
+
+    /// <summary>For a transfer: the rider who had the goods until now.</summary>
+    public string? FromRiderUserId { get; private set; }
 
     /// <summary>An optional photo of the goods in private object storage, shown through short-lived links only.</summary>
     public string? PhotoObjectKey { get; private set; }
@@ -47,12 +59,14 @@ public sealed class LegHandover
     }
 
     internal static LegHandover Record(
-        string legId, HandoverStage stage, string riderUserId, string? photoObjectKey, double? latitude, double? longitude, DateTimeOffset now) =>
+        string legId, HandoverStage stage, string riderUserId, string? photoObjectKey, double? latitude, double? longitude, DateTimeOffset now,
+        string? fromRiderUserId = null) =>
         new()
         {
             LegId = legId,
             Stage = stage,
             RiderUserId = riderUserId,
+            FromRiderUserId = fromRiderUserId,
             PhotoObjectKey = photoObjectKey,
             Latitude = latitude,
             Longitude = longitude,

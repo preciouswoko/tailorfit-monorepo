@@ -30,7 +30,16 @@ public record UpdateMeasurementSetRequest(string? Name = null, string? Relations
 /// <summary>Adds a new Manual version. It replaces every value, so send all of them, not just the changed ones.</summary>
 public record AddMeasurementVersionRequest(MeasurementValuesDto Values, string? Notes = null);
 
-/// <summary>One immutable version. <see cref="Source"/> is Manual, Scan or Tailor; Scan versions are estimates.</summary>
+/// <summary>
+/// A saved value outside what people usually measure, so the customer and tailor can check it. Field is the value's name as
+/// sent, for example "wristCm".
+/// </summary>
+public record UnusualMeasurementResponse(string Field, double ValueCm, double UsualMinCm, double UsualMaxCm);
+
+/// <summary>
+/// One immutable version. <see cref="Source"/> is Manual, Scan or Tailor; Scan versions are estimates. <see cref="Unusual"/>
+/// lists values worth checking; it is empty when none stand out.
+/// </summary>
 public record MeasurementVersionResponse(
     string VersionId,
     string SetId,
@@ -40,7 +49,8 @@ public record MeasurementVersionResponse(
     MeasurementValuesDto Values,
     string? Notes,
     string? ScanId,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<UnusualMeasurementResponse>? Unusual = null);
 
 public record MeasurementVersionSummary(string VersionId, int Number, string Source, bool IsEstimate, DateTimeOffset CreatedAtUtc);
 

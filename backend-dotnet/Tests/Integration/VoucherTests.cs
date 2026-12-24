@@ -93,7 +93,8 @@ public class VoucherTests(TailorFitApiFactory api)
         Assert.Equal(HttpStatusCode.OK, (await WebhookAsync(FakePaystack.ChargeSuccess(checkout.Reference))).StatusCode);
 
         await MoveAsync(tailor, placed.OrderId, "TimelineIssued", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7));
-        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC", "ReadyForPickup" }) await MoveAsync(tailor, placed.OrderId, step);
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, placed.OrderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, placed.OrderId);
         await customer.Http.PutAsJsonAsync("/api/customers/me/handover-pin", new HandoverPinSettingRequest(false));
         await MoveAsync(tailor, placed.OrderId, "Delivered");
         Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{placed.OrderId}/confirm-receipt", null)).StatusCode);

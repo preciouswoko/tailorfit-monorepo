@@ -32,10 +32,19 @@ public interface IOrderQueries
     Task<IReadOnlyList<string>> ListInStatusSinceBeforeAsync(OrderStatus status, DateTimeOffset before, int limit, CancellationToken ct = default);
 
     /// <summary>
-    /// Ids of orders still being made whose completion date is before <paramref name="before"/>, not yet marked late and
-    /// with no extension request waiting for the customer (T29), earliest date first.
+    /// Ids of orders still being made whose completion date (or remake date) is before <paramref name="before"/>, not yet
+    /// marked late and with no extension request waiting for the customer (T29), earliest date first.
     /// </summary>
     Task<IReadOnlyList<string>> ListPastCompletionDateAsync(DateOnly before, int limit, CancellationToken ct = default);
+
+    /// <summary>Ids of orders in <paramref name="status"/> unchanged since before <paramref name="before"/> that had fewer than <paramref name="level"/> reminders, oldest first.</summary>
+    Task<IReadOnlyList<string>> ListQuietAsync(OrderStatus status, DateTimeOffset before, int level, int limit, CancellationToken ct = default);
+
+    /// <summary>Ids of cancelled orders whose fabric is still at the tailor, due back before <paramref name="dueBefore"/>, with fewer than <paramref name="level"/> reminders.</summary>
+    Task<IReadOnlyList<string>> ListFabricReturnsDueAsync(DateTimeOffset dueBefore, int level, int limit, CancellationToken ct = default);
+
+    /// <summary>One of this tailor's orders whose fabric they are holding back, or null.</summary>
+    Task<string?> FindHeldBackFabricAsync(string tailorUserId, CancellationToken ct = default);
 
     /// <summary>Every order matching the admin filters, most recently changed first, with its riders, untracked.</summary>
     Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(AdminOrderQuery query, CancellationToken ct = default);
@@ -72,11 +81,11 @@ public static class OrderGroups
 }
 
 /// <summary>Builds what each role may see of an order (data minimisation, NDPA).</summary>
-public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSpecs designSpecs)
+public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSpecs designSpecs, OrderTimelines timelines)
 {
     public async Task<OrderDetailResponse> ToDetailAsync(Order order, OrderActor viewer, CancellationToken ct = default)
     {
-        var timeline = OrderTimelineMapper.ToResponse(order, viewer);
+        var timeline = await timelines.DescribeAsync(order, viewer, ct);
         var seesWork = viewer is OrderActor.Customer or OrderActor.Tailor or OrderActor.Admin;
         var seesAddresses = viewer is OrderActor.Customer or OrderActor.Rider or OrderActor.Admin;
 
@@ -89,7 +98,7 @@ public sealed class OrderDetailMapper(IMeasurementSets measurementSets, DesignSp
                 var meta = await measurementSets.FindSetMetaAsync(version.SetId, ct);
                 measurements = new(
                     version.VersionId, version.SetId, version.Number, version.IsEstimate,
-                    version.Values, version.Notes, meta?.Name, meta?.Relationship);
+                    version.Values, version.Notes, meta?.Name, meta?.Relationship, version.Unusual);
             }
         }
 

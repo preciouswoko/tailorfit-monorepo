@@ -4,29 +4,15 @@ using TailorFit.Modules.Orders.Contracts;
 
 namespace TailorFit.Modules.Dispatch.Application;
 
-/// <summary>A handover photo still in storage, with the order it belongs to.</summary>
-public sealed record HandoverPhoto(string HandoverId, string OrderId, string PhotoObjectKey, DateTimeOffset RecordedAtUtc);
-
-/// <summary>Where the sweep got to, so photos that must be kept don't block the ones behind them.</summary>
-public sealed record HandoverPhotoCursor(DateTimeOffset RecordedAtUtc, string HandoverId);
-
-public interface IHandoverPhotoStore
-{
-    /// <summary>Untracked, oldest first: handovers with a photo recorded before <paramref name="recordedBefore"/>, after <paramref name="after"/>.</summary>
-    Task<IReadOnlyList<HandoverPhoto>> ListAsync(DateTimeOffset recordedBefore, HandoverPhotoCursor? after, int limit, CancellationToken ct = default);
-
-    /// <summary>Clears the photo key and records when it was deleted.</summary>
-    Task MarkDeletedAsync(IReadOnlyCollection<string> handoverIds, DateTimeOffset now, CancellationToken ct = default);
-}
-
 /// <summary>
 /// Deletes handover photos 90 days after their order ended (Completed or Cancelled), as Precious decided in the T41
 /// review. Photos are kept while the order is still running or disputed, and while any <see cref="IHandoverPhotoHold"/>
 /// holds the order (an open support ticket or an unpaid fabric damage invoice), because they are evidence. The
-/// handover record itself stays: it is part of the order's custody history.
+/// record itself stays: it is part of the order's custody history. Covers every <see cref="IHandoverPhotoStore"/>: riders'
+/// handover photos and the tailor's photos of the finished garment and of fabric going home.
 /// </summary>
 public sealed class HandoverPhotoRetentionSweep(
-    IHandoverPhotoStore store, IOrderWorkflow orders, IEnumerable<IHandoverPhotoHold> holds, IObjectStorage storage)
+    IEnumerable<IHandoverPhotoStore> stores, IOrderWorkflow orders, IEnumerable<IHandoverPhotoHold> holds, IObjectStorage storage)
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(90);
     public const int BatchSize = 100;
@@ -38,6 +24,13 @@ public sealed class HandoverPhotoRetentionSweep(
     {
         if (!storage.IsConfigured) return 0;
 
+        var deleted = 0;
+        foreach (var store in stores) deleted += await RunAsync(store, now, ct);
+        return deleted;
+    }
+
+    private async Task<int> RunAsync(IHandoverPhotoStore store, DateTimeOffset now, CancellationToken ct)
+    {
         var endedBefore = now - Retention;
         var deleted = 0;
         HandoverPhotoCursor? cursor = null;

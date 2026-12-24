@@ -23,6 +23,8 @@ internal static class OrderMessages
 {
     public const string ChangedConcurrently = "The order was changed by another request. Reload and try again.";
 
+    public static readonly string TooManyPhotos = $"This order already has {Order.MaxPhotos} photos. Contact support to continue.";
+
     public const string AcceptCancellationTerms =
         "Tick \"I accept\" to agree that the order can't be cancelled once the tailor has your fabric (acceptCancellationTerms).";
 }
@@ -40,49 +42,15 @@ public static class OrderActors
     };
 }
 
-public static class OrderTimelineMapper
-{
-    public static OrderTimelineResponse ToResponse(Order order, OrderActor viewer, DateTimeOffset? now = null) => new(
-        order.Id,
-        order.Title,
-        order.Status.ToString(),
-        order.PriceMinor,
-        order.Currency,
-        order.RequiresMaterialPickup,
-        order.CompletionDate,
-        OrderTransitions.NextFor(order, viewer).Select(s => s.ToString()).ToList(),
-        order.Events.OrderBy(e => e.Sequence)
-            .Select(e => new OrderEventResponse(
-                e.Sequence, e.FromStatus?.ToString(), e.ToStatus.ToString(), e.Actor.ToString(), e.Reason, e.OccurredAtUtc))
-            .ToList(),
-        Exceptions(order, viewer, now ?? DateTimeOffset.UtcNow));
-
-    private static OrderExceptionsResponse Exceptions(Order order, OrderActor viewer, DateTimeOffset now) => new(
-        order.OriginalCompletionDate,
-        order.Extension is { } e
-            ? new CompletionExtensionResponse(e.PreviousDate, e.RequestedDate, e.Reason, e.RequestedAtUtc, e.Status.ToString(), e.AnsweredAtUtc)
-            : null,
-        viewer == OrderActor.Tailor && order.Extension is null && Order.IsBeingMade(order.Status)
-            && order.CompletionDate is { } date && DateOnly.FromDateTime(now.UtcDateTime) <= date,
-        order.LateSinceUtc,
-        order.RemakeCount,
-        Math.Max(0, Order.MaxRemakes - order.RemakeCount),
-        order.Status == OrderStatus.Delivered && order.DeliveredAtUtc is { } delivered ? delivered + Order.RemakeWindow : null,
-        order.CancelledForLateTailor);
-}
-
 /// <summary>Read an order's timeline. Anyone who isn't on the order gets 404, so order ids leak nothing.</summary>
-public sealed class GetOrderTimeline(IOrderRepository orders, CollectionCodes collection, TimeProvider clock)
+public sealed class GetOrderTimeline(IOrderRepository orders, OrderTimelines timelines)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(string userId, string role, string orderId, CancellationToken ct = default)
     {
         var actor = OrderActors.FromRole(role);
         var order = await orders.FindAsync(orderId, ct);
         if (actor is null || order is null || !order.IsParticipant(userId, actor.Value)) return Error.NotFound();
-        return OrderTimelineMapper.ToResponse(order, actor.Value, clock.GetUtcNow()) with
-        {
-            Collection = await collection.DescribeAsync(order, actor.Value, ct)
-        };
+        return await timelines.DescribeAsync(order, actor.Value, ct);
     }
 }
 
@@ -92,14 +60,17 @@ public sealed class GetOrderTimeline(IOrderRepository orders, CollectionCodes co
 /// </summary>
 public sealed class OrderStateMachine(
     IOrderRepository orders,
+    OrderTimelines timelines,
     INotificationPublisher notifications,
     IServiceProvider services,
     ILogger<OrderStateMachine> logger,
     TimeProvider clock)
 {
+    /// <param name="riderUserId">The rider whose verified handover makes this move, when there is one.</param>
+    /// <param name="readyPhotoKey">The checked, uploaded photo to keep with the move, when there is one.</param>
     public async Task<Result<OrderTimelineResponse>> MoveAsync(
         string orderId, string? toStatus, OrderActor actor, string? actorUserId, string? reason, DateOnly? completionDate,
-        CancellationToken ct = default)
+        CancellationToken ct = default, string? riderUserId = null, string? readyPhotoKey = null)
     {
         var order = await orders.FindAsync(orderId, ct);
         if (order is null || (actorUserId is not null && !order.IsParticipant(actorUserId, actor))) return Error.NotFound();
@@ -109,7 +80,8 @@ public sealed class OrderStateMachine(
             .FirstOrDefault(s => string.Equals(s.ToString(), toStatus?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (to is null) return Error.Validation($"to must be one of {string.Join(", ", Enum.GetNames<OrderStatus>())}.");
 
-        var refusal = order.Apply(to.Value, actor, actorUserId, reason, clock.GetUtcNow(), completionDate);
+        var now = clock.GetUtcNow();
+        var refusal = order.Apply(to.Value, actor, actorUserId, reason, now, completionDate, riderUserId);
         if (refusal is not null)
         {
             return refusal.Kind switch
@@ -120,12 +92,14 @@ public sealed class OrderStateMachine(
             };
         }
 
+        if (readyPhotoKey is not null && !order.AddPhoto(OrderPhotoKind.Ready, readyPhotoKey, now))
+            return Error.Conflict(OrderMessages.TooManyPhotos);
         if (!await orders.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
         await NotifyAsync(order, actor, actorUserId, ct);
         var latest = order.Events[^1];
         await PublishAsync(new OrderStatusChanged(order.Id, latest.FromStatus!.Value.ToString(), latest.ToStatus.ToString(), actor.ToString()), ct);
-        return OrderTimelineMapper.ToResponse(order, actor, clock.GetUtcNow());
+        return await timelines.DescribeAsync(order, actor, ct);
     }
 
     // Handlers are resolved when needed, not injected: dispatch's handler itself moves orders through this class.
@@ -182,7 +156,7 @@ public static class OrderNotices
             OrderStatus.ReadyForPickup when order.IsSelfPickup =>
                 ("Ready to collect", $"{name} is ready! You can collect it from your tailor. " +
                     "If the order shows a collection code, read it out only once you have the garment."),
-            OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready, and a rider will bring it to you soon."),
+            OrderStatus.ReadyForPickup => ("Ready", $"{name} is ready, and a rider will bring it to you soon. Open the order to see the tailor's photo."),
             OrderStatus.OutForDelivery => ("Out for delivery", $"{name} is on its way to you."),
             OrderStatus.Delivered when order.IsSelfPickup =>
                 ("Collected", $"You've collected {name}. We hope you love it! Please confirm you're happy, or ask for changes."),
@@ -191,7 +165,10 @@ public static class OrderNotices
             OrderStatus.Cancelled when change is { FromStatus: OrderStatus.Placed, Actor: OrderActor.Tailor } =>
                 ("Order declined", $"Sorry, the tailor can't take on {name} right now. You haven't been charged."),
             OrderStatus.Cancelled when order.CancelledForLateTailor =>
-                ("Order cancelled", $"{name} was cancelled because the tailor missed the agreed completion date. The customer gets a full refund."),
+                ("Order cancelled", (order.CompletionDate is null
+                    ? $"{name} was cancelled because the tailor didn't set a completion date in time. The customer gets a full refund."
+                    : $"{name} was cancelled because the tailor missed the agreed completion date. The customer gets a full refund.")
+                    + (order.FabricReturn is null ? string.Empty : " A rider will bring the customer's fabric back in the state it is in now.")),
             OrderStatus.Cancelled => ("Order cancelled", $"{name} has been cancelled."),
             OrderStatus.Disputed => ("Order disputed", $"{name} is on hold while our team looks into it. We'll keep you posted."),
             OrderStatus.Rework when order.HasRiderTrips =>
@@ -206,9 +183,10 @@ public static class OrderNotices
 /// <summary>
 /// A signed-in customer, tailor, rider or admin moves an order. An admin's move is an override (resolving a dispute,
 /// recording a handover by hand, cancelling), so it is also written to the audit log (T26). A tailor recording that the
-/// customer collected the garment must give the customer's code first, unless the customer turned codes off.
+/// customer collected the garment must give the customer's code first, unless the customer turned codes off, and one marking
+/// it ready must show a photo of it.
 /// </summary>
-public sealed class TransitionOrder(OrderStateMachine machine, CollectionCodes collection, IOrderRepository orders, IAuditLog audit)
+public sealed class TransitionOrder(OrderStateMachine machine, CollectionCodes collection, OrderPhotoUploads photos, IAuditLog audit)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(
         string userId, string role, string orderId, OrderTransitionRequest request, CancellationToken ct = default)
@@ -216,11 +194,21 @@ public sealed class TransitionOrder(OrderStateMachine machine, CollectionCodes c
         var actor = OrderActors.FromRole(role);
         if (actor is null) return Error.NotFound();
 
-        if (actor == OrderActor.Tailor && OrderStatusNames.Parse(request.To) == OrderStatus.Delivered
+        var to = OrderStatusNames.Parse(request.To);
+        if (actor == OrderActor.Tailor && to == OrderStatus.Delivered
             && await collection.CheckAsync(orderId, userId, request.CollectionCode, ct) is { } refusal)
             return refusal;
 
-        var result = await machine.MoveAsync(orderId, request.To, actor.Value, userId, request.Reason, request.CompletionDate, ct);
+        string? readyPhoto = null;
+        if (actor == OrderActor.Tailor && to == OrderStatus.ReadyForPickup)
+        {
+            var photo = await photos.CheckReadyAsync(orderId, userId, request.PhotoKey, ct);
+            if (!photo.IsSuccess) return photo.Error!;
+            readyPhoto = photo.Value!.Key;
+        }
+
+        var result = await machine.MoveAsync(
+            orderId, request.To, actor.Value, userId, request.Reason, request.CompletionDate, ct, readyPhotoKey: readyPhoto);
 
         if (result.IsSuccess && actor == OrderActor.Admin)
         {
@@ -230,9 +218,6 @@ public sealed class TransitionOrder(OrderStateMachine machine, CollectionCodes c
                 userId, AuditActions.OrderMovedByAdmin, AuditSubjectTypes.Order, orderId,
                 $"{adminEvent.FromStatus} -> {adminEvent.ToStatus}: {adminEvent.Reason}", ct);
         }
-
-        if (result.IsSuccess && result.Value!.Status == nameof(OrderStatus.ReadyForPickup) && await orders.FindAsync(orderId, ct) is { } ready)
-            return result.Value with { Collection = await collection.DescribeAsync(ready, actor.Value, ct) };
         return result;
     }
 }
@@ -286,6 +271,10 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>
         machine.MoveAsync(orderId, toStatus, OrderActor.System, null, reason, null, ct);
 
+    public Task<Result<OrderTimelineResponse>> ApplyRiderHandoverAsync(
+        string orderId, string toStatus, string riderUserId, CancellationToken ct = default) =>
+        machine.MoveAsync(orderId, toStatus, OrderActor.System, null, "Rider handover recorded in the app.", null, ct, riderUserId);
+
     public async Task<Result<bool>> AddRiderAsync(string orderId, string riderUserId, CancellationToken ct = default)
     {
         var order = await orders.FindAsync(orderId, ct);
@@ -337,7 +326,7 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
             riderDelivery ? d!.PickupTripMinor : 0, riderDelivery ? d!.PickupDistanceMeters : 0,
             riderDelivery ? d!.DeliveryTripMinor : 0, riderDelivery ? d!.DeliveryDistanceMeters : 0,
             riderDelivery ? d!.PickupRiderBasisMinor : 0, riderDelivery ? d!.DeliveryRiderBasisMinor : 0,
-            o.RemakeCount, o.PreferredRiderId);
+            o.RemakeCount, o.PreferredRiderId, o.FabricReturn is { IsWaiting: true }, o.FabricReturn is { ClosedAtUtc: not null });
     }
 
     private static DispatchPoint? Point(OrderAddress? a) =>

@@ -6,6 +6,7 @@ using TailorFit.BuildingBlocks.Domain;
 using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Dispatch.Application;
 using TailorFit.Modules.Dispatch.Domain;
+using TailorFit.Modules.Orders.Contracts;
 
 namespace TailorFit.Modules.Dispatch.Infrastructure.Persistence;
 
@@ -42,6 +43,10 @@ internal sealed class DeliveryLegConfiguration : IEntityTypeConfiguration<Delive
         builder.Property(l => l.PickupCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
         builder.Property(l => l.DropoffCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
         builder.Property(l => l.OrderMoveDue).HasMaxLength(32);
+        builder.Property(l => l.TransferCode).HasMaxLength(HandoverCode.Length).IsFixedLength();
+        builder.Property(l => l.GoodsWithRiderId).HasMaxLength(64);
+        builder.Property(l => l.GoodsWithRiderUserId).HasMaxLength(64);
+        builder.HasIndex(l => l.GoodsWithRiderUserId).HasFilter("\"GoodsWithRiderUserId\" IS NOT NULL");
         builder.Ignore(l => l.ChargedToTailor);
         builder.Ignore(l => l.IsAtCustomerStop);
         builder.HasIndex(l => l.OrderMoveDue).HasFilter("\"OrderMoveDue\" IS NOT NULL");
@@ -64,10 +69,12 @@ internal sealed class LegHandoverConfiguration : IEntityTypeConfiguration<LegHan
         builder.Property(h => h.LegId).HasMaxLength(16);
         builder.Property(h => h.Stage).HasConversion<string>().HasMaxLength(16);
         builder.Property(h => h.RiderUserId).HasMaxLength(64);
+        builder.Property(h => h.FromRiderUserId).HasMaxLength(64);
         builder.Property(h => h.PhotoObjectKey).HasMaxLength(200);
         builder.HasIndex(h => h.RecordedAtUtc).HasFilter("\"PhotoObjectKey\" IS NOT NULL").HasDatabaseName("IX_DeliveryLegHandovers_Photos");
         // One proof per handover: a second one for the same stage is refused by the database too.
-        builder.HasIndex(h => new { h.LegId, h.Stage }).IsUnique();
+        // Goods can change riders more than once on one trip, so transfers are not limited.
+        builder.HasIndex(h => new { h.LegId, h.Stage }).IsUnique().HasFilter("\"Stage\" <> 'Transfer'");
     }
 }
 
@@ -198,6 +205,26 @@ internal sealed class DeliveryLegRepository(TailorFitDbContext db) : IDeliveryLe
 
     public async Task<IReadOnlyList<DeliveryLeg>> ListActiveForRiderAsync(string riderUserId, CancellationToken ct = default) =>
         await WithOffers.Where(l => l.RiderUserId == riderUserId && l.Status == LegStatus.Assigned).ToListAsync(ct);
+
+    private static readonly LegStatus[] Open = [LegStatus.Searching, LegStatus.Offered, LegStatus.Assigned];
+
+    public async Task<IReadOnlyList<DeliveryLeg>> ListGoodsHeldByAsync(string riderUserId, CancellationToken ct = default) =>
+        await Legs.AsNoTracking()
+            .Where(l => l.GoodsWithRiderUserId == riderUserId && Open.Contains(l.Status))
+            .OrderBy(l => l.PickedUpAtUtc)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<string>> ListStalledAsync(
+        DateTimeOffset assignedBefore, DateTimeOffset collectedBefore, int limit, CancellationToken ct = default) =>
+        await Legs.AsNoTracking()
+            .Where(l => l.Status == LegStatus.Assigned && l.StalledAlertAtUtc == null && l.DroppedOffAtUtc == null
+                && (l.PickedUpAtUtc == null
+                    ? l.AssignedAtUtc <= assignedBefore
+                    : l.PickedUpAtUtc <= collectedBefore && l.AssignedAtUtc <= collectedBefore))
+            .OrderBy(l => l.AssignedAtUtc).ThenBy(l => l.Id)
+            .Take(limit)
+            .Select(l => l.Id)
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<DeliveryLeg>> ListOrderMovesDueAsync(int limit, CancellationToken ct = default) =>
         await WithOffers.Where(l => l.OrderMoveDue != null).OrderBy(l => l.UpdatedAtUtc).ThenBy(l => l.Id).Take(limit).ToListAsync(ct);

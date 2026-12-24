@@ -7,14 +7,14 @@ using TailorFit.Modules.Orders.Contracts;
 namespace TailorFit.Modules.Dispatch.Application;
 
 /// <summary>
-/// Whether a handover needs its PIN: always for the tailor's handovers (the fabric reaching the tailor releases
+/// Whether a handover needs its PIN: always for the tailor's handovers and goods passing between riders (the fabric reaching the tailor releases
 /// money), and for the customer's only while they keep their PIN on (the default). The same setting covers an order the
 /// customer collects from the tailor, which Orders asks about through <see cref="ICollectionCodeSetting"/>.
 /// </summary>
 public sealed class HandoverPinPolicy(ICustomerHandoverSettingsRepository settings) : ICollectionCodeSetting
 {
     public async Task<bool> IsRequiredAsync(DeliveryLeg leg, HandoverStage stage, string customerUserId, CancellationToken ct = default) =>
-        leg.CodeHolder(stage) == HandoverParty.Tailor || await CustomerRequiresPinAsync(customerUserId, ct);
+        leg.CodeHolder(stage) != HandoverParty.Customer || await CustomerRequiresPinAsync(customerUserId, ct);
 
     public async Task<bool> CustomerRequiresPinAsync(string customerUserId, CancellationToken ct = default) =>
         (await settings.FindAsync(customerUserId, ct))?.RequirePin ?? true;

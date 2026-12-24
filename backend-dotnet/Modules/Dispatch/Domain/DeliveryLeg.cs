@@ -91,6 +91,43 @@ public sealed class DeliveryLeg
     public DateTimeOffset? DroppedOffAtUtc { get; private set; }
 
     /// <summary>
+    /// The rider who still has the goods although the trip was given to someone else. The next rider must take the goods
+    /// from them with <see cref="TransferCode"/> before going on, so there is never a gap in who held them.
+    /// </summary>
+    public string? GoodsWithRiderUserId { get; private set; }
+
+    /// <summary>That rider's profile id, so the trip isn't offered straight back to them.</summary>
+    public string? GoodsWithRiderId { get; private set; }
+
+    /// <summary>The code the rider with the goods reads out to the new rider. Never shown to the new rider.</summary>
+    public string? TransferCode { get; private set; }
+
+    public int TransferCodeFailures { get; private set; }
+
+    /// <summary>When admins were told this trip isn't moving, so they hear of it once per rider.</summary>
+    public DateTimeOffset? StalledAlertAtUtc { get; private set; }
+
+    /// <summary>How long a rider may take to collect, once assigned, before admins are told.</summary>
+    public static readonly TimeSpan CollectWithin = TimeSpan.FromHours(2);
+
+    /// <summary>How long a rider may carry the goods before admins are told.</summary>
+    public static readonly TimeSpan DeliverWithin = TimeSpan.FromHours(6);
+
+    /// <summary>
+    /// True the first time the assigned rider has taken too long: to collect the goods, or to hand them over once on board.
+    /// </summary>
+    public bool RaiseStalled(DateTimeOffset now)
+    {
+        if (Status != LegStatus.Assigned || StalledAlertAtUtc is not null || DroppedOffAtUtc is not null) return false;
+        var dueAt = PickedUpAtUtc is { } collected ? Later(collected, AssignedAtUtc) + DeliverWithin : AssignedAtUtc + CollectWithin;
+        if (now < dueAt) return false;
+        StalledAlertAtUtc = now;
+        return true;
+    }
+
+    private static DateTimeOffset Later(DateTimeOffset a, DateTimeOffset? b) => b is { } other && other > a ? other : a;
+
+    /// <summary>
     /// The order state a verified handover still has to move the order to (for example MaterialReceived). Cleared once
     /// the order has moved; <c>DispatchSweep</c> retries anything left, so a handover always reaches the order.
     /// </summary>
@@ -140,6 +177,7 @@ public sealed class DeliveryLeg
     /// <summary>The handover the rider has to record next, or null when the trip has no rider or is finished.</summary>
     public HandoverStage? NextHandover => Status != LegStatus.Assigned ? null
         : PickedUpAtUtc is null ? HandoverStage.Pickup
+        : GoodsWithRiderUserId is not null ? HandoverStage.Transfer
         : DroppedOffAtUtc is null ? HandoverStage.Dropoff
         : null;
 
@@ -148,6 +186,7 @@ public sealed class DeliveryLeg
     /// </summary>
     public HandoverParty CodeHolder(HandoverStage stage) => (Kind, stage) switch
     {
+        (_, HandoverStage.Transfer) => HandoverParty.Rider,
         (LegKind.MaterialPickup, HandoverStage.Pickup) => HandoverParty.Customer,
         (LegKind.MaterialPickup, HandoverStage.Dropoff) => HandoverParty.Tailor,
         (LegKind.Delivery, HandoverStage.Pickup) => HandoverParty.Tailor,
@@ -214,11 +253,10 @@ public sealed class DeliveryLeg
         if (photoObjectKey is not null && !photoObjectKey.StartsWith(PhotoFolder(stage), StringComparison.Ordinal))
             throw new ArgumentException("The photo doesn't belong to this handover.", nameof(photoObjectKey));
 
-        var pickup = stage == HandoverStage.Pickup;
-        if (codeRequired && !HandoverCode.Matches(pickup ? PickupCode : DropoffCode, code))
+        if (codeRequired && !HandoverCode.Matches(ExpectedCode(stage), code))
         {
             UpdatedAtUtc = now;
-            var failures = pickup ? ++PickupCodeFailures : ++DropoffCodeFailures;
+            var failures = CountFailure(stage);
             if (failures < MaxHandoverAttempts) return new(HandoverResult.WrongCode, MaxHandoverAttempts - failures);
 
             ReplaceCode(stage);
@@ -226,16 +264,21 @@ public sealed class DeliveryLeg
             return new(HandoverResult.Locked, 0, HandoverLockedUntilUtc) { CodeReplaced = true };
         }
 
-        _handovers.Add(LegHandover.Record(Id, stage, riderUserId, photoObjectKey, latitude, longitude, now));
-        if (pickup)
+        _handovers.Add(LegHandover.Record(Id, stage, riderUserId, photoObjectKey, latitude, longitude, now,
+            stage == HandoverStage.Transfer ? GoodsWithRiderUserId : null));
+        switch (stage)
         {
-            PickedUpAtUtc = now;
-            PickupCodeFailures = 0;
-        }
-        else
-        {
-            DroppedOffAtUtc = now;
-            DropoffCodeFailures = 0;
+            case HandoverStage.Pickup:
+                PickedUpAtUtc = now;
+                PickupCodeFailures = 0;
+                break;
+            case HandoverStage.Transfer:
+                EndTransfer();
+                break;
+            default:
+                DroppedOffAtUtc = now;
+                DropoffCodeFailures = 0;
+                break;
         }
         UpdatedAtUtc = now;
         return new(HandoverResult.Verified);
@@ -247,18 +290,45 @@ public sealed class DeliveryLeg
     /// <summary>The order has moved (or no longer can); nothing is left to repair.</summary>
     public void OrderMoveDone() => OrderMoveDue = null;
 
+    private string ExpectedCode(HandoverStage stage) => stage switch
+    {
+        HandoverStage.Pickup => PickupCode,
+        HandoverStage.Transfer => TransferCode ?? string.Empty,
+        _ => DropoffCode
+    };
+
+    private int CountFailure(HandoverStage stage) => stage switch
+    {
+        HandoverStage.Pickup => ++PickupCodeFailures,
+        HandoverStage.Transfer => ++TransferCodeFailures,
+        _ => ++DropoffCodeFailures
+    };
+
     private void ReplaceCode(HandoverStage stage)
     {
-        if (stage == HandoverStage.Pickup)
+        switch (stage)
         {
-            PickupCode = HandoverCode.NewUnlike(DropoffCode);
-            PickupCodeFailures = 0;
+            case HandoverStage.Pickup:
+                PickupCode = HandoverCode.NewUnlike(DropoffCode);
+                PickupCodeFailures = 0;
+                break;
+            case HandoverStage.Transfer:
+                TransferCode = HandoverCode.NewUnlike(DropoffCode);
+                TransferCodeFailures = 0;
+                break;
+            default:
+                DropoffCode = HandoverCode.NewUnlike(PickupCode);
+                DropoffCodeFailures = 0;
+                break;
         }
-        else
-        {
-            DropoffCode = HandoverCode.NewUnlike(PickupCode);
-            DropoffCodeFailures = 0;
-        }
+    }
+
+    private void EndTransfer()
+    {
+        GoodsWithRiderUserId = null;
+        GoodsWithRiderId = null;
+        TransferCode = null;
+        TransferCodeFailures = 0;
     }
 
     public LegOffer? PendingOffer => _offers.FirstOrDefault(o => o.Status == OfferStatus.Pending);
@@ -326,6 +396,7 @@ public sealed class DeliveryLeg
         .Where(o => o.Status is OfferStatus.Pending or OfferStatus.Accepted
             || (o.RespondedAtUtc ?? o.ExpiresAtUtc) > now - AskAgainAfter)
         .Select(o => o.RiderId)
+        .Concat(GoodsWithRiderId is { } holder ? [holder] : Array.Empty<string>())
         .ToHashSet();
 
     public bool IsDueForSearch(DateTimeOffset now) =>
@@ -426,16 +497,22 @@ public sealed class DeliveryLeg
 
     /// <summary>
     /// An admin takes the trip off its rider (or withdraws a live offer) and either names the next rider or lets dispatch
-    /// search again. Returns the rider user id who lost the trip, if any.
+    /// search again. Returns the rider user id who lost the trip, if any. When the goods are already on board they stay with
+    /// that rider until the next one takes them with a code, unless <paramref name="goodsAlreadyPassed"/>: the admin
+    /// knows the named rider has them (for example the first rider's phone is broken).
     /// </summary>
-    public string? Reassign(string? riderId, string? riderUserId, DateTimeOffset now)
+    public string? Reassign(string? riderId, string? riderUserId, DateTimeOffset now, bool goodsAlreadyPassed = false)
     {
         if (!IsOpen) throw new InvalidOperationException($"A {Status} trip can't be reassigned.");
         if (DroppedOffAtUtc is not null) throw new InvalidOperationException("A trip whose drop-off is already recorded can't be reassigned.");
         if ((riderId is null) != (riderUserId is null)) throw new ArgumentException("Give both the rider id and user id, or neither.");
 
+        if (goodsAlreadyPassed && (riderId is null || PickedUpAtUtc is null))
+            throw new ArgumentException("Goods can only have been passed to a named rider, after they were collected.", nameof(goodsAlreadyPassed));
+
         var previous = RiderUserId;
         PendingOffer?.Respond(OfferStatus.Withdrawn, now);
+        TrackGoods(riderUserId, goodsAlreadyPassed, now);
         RiderId = null;
         RiderUserId = null;
         RiderPayMinor = null;
@@ -444,6 +521,33 @@ public sealed class DeliveryLeg
         if (riderId is null) BackToSearching(now);
         else AssignTo(riderId, riderUserId!, now);
         return previous;
+    }
+
+    /// <summary>Keeps who has the goods right when the trip changes rider after the pickup.</summary>
+    private void TrackGoods(string? nextRiderUserId, bool alreadyPassed, DateTimeOffset now)
+    {
+        if (PickedUpAtUtc is null) return;
+        // Still waiting for an earlier transfer: the goods never left that rider.
+        var holderUserId = GoodsWithRiderUserId ?? RiderUserId;
+        var holderId = GoodsWithRiderId ?? RiderId;
+        if (holderUserId is null) return;
+
+        if (holderUserId == nextRiderUserId)
+        {
+            EndTransfer();
+            return;
+        }
+        if (alreadyPassed)
+        {
+            _handovers.Add(LegHandover.Record(Id, HandoverStage.Transfer, nextRiderUserId!, null, null, null, now, holderUserId));
+            EndTransfer();
+            return;
+        }
+        if (GoodsWithRiderUserId is not null) return;
+        GoodsWithRiderUserId = holderUserId;
+        GoodsWithRiderId = holderId;
+        ReplaceCode(HandoverStage.Transfer);
+        HandoverLockedUntilUtc = null;
     }
 
     public void Complete(DateTimeOffset now)
@@ -507,6 +611,7 @@ public sealed class DeliveryLeg
         RiderUserId = riderUserId;
         RiderPayMinor = ExpectedRiderPayMinor;
         Status = LegStatus.Assigned;
+        StalledAlertAtUtc = null;
         AssignedAtUtc = now;
         NextSearchAtUtc = null;
         EmptySearches = 0;

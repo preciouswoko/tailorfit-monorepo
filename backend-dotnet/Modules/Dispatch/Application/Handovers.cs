@@ -15,6 +15,8 @@ internal static class HandoverOrderRules
 {
     public static (IReadOnlyCollection<string> AllowedIn, string? MovesTo) For(DeliveryLeg leg, HandoverStage stage) => (leg.Kind, stage) switch
     {
+        // One rider passes the goods to another on the way: allowed whenever the drop-off is, and the order doesn't move.
+        (_, HandoverStage.Transfer) => (For(leg, HandoverStage.Dropoff).AllowedIn, null),
         (LegKind.MaterialPickup, HandoverStage.Pickup) => (["MaterialPickup"], null),
         (LegKind.MaterialPickup, HandoverStage.Dropoff) => (["MaterialPickup"], "MaterialReceived"),
         // An admin may already have moved the order out for delivery; the pickup is still recorded.
@@ -34,11 +36,21 @@ internal static class HandoverOrderRules
 
 internal static class HandoverMessages
 {
-    public const string BadStage = "stage must be pickup or dropoff.";
+    public const string BadStage = "stage must be pickup, dropoff or transfer.";
     public const string CollectFirst = "Collect the item first: the pickup handover isn't recorded yet.";
     public const string AlreadyDone = "This handover is already recorded.";
     public const string NotActive = "This trip isn't active, so there is no handover to record.";
     public const string PhotoMissing = "That photo wasn't uploaded for this handover. Upload it first, or leave photoKey out.";
+
+    public const string TransferFirst = "Take the item from the rider who has it first, with their 4-digit code.";
+    public const string FabricPhotoNeeded = "The tailor must photograph the customer's fabric before you take it. Ask them to add it in their app, or add a photo here.";
+
+    public static string OutOfOrder(HandoverStage next, HandoverStage asked) => (next, asked) switch
+    {
+        (HandoverStage.Transfer, HandoverStage.Dropoff) => TransferFirst,
+        (HandoverStage.Pickup, _) => CollectFirst,
+        _ => AlreadyDone
+    };
 
     public static string OnHold(string status) =>
         $"This order is {status}, so the handover can't be recorded now. Please contact TailorFit support.";
@@ -72,8 +84,7 @@ public sealed class RequestHandoverPhotoUpload(IDeliveryLegRepository legs, IObj
         var leg = await legs.FindAsync(tripId, ct);
         if (leg is null || leg.RiderUserId != riderUserId) return Error.NotFound();
         if (leg.NextHandover is null) return Error.Conflict(HandoverMessages.NotActive);
-        if (leg.NextHandover != stage)
-            return Error.Conflict(stage == HandoverStage.Dropoff ? HandoverMessages.CollectFirst : HandoverMessages.AlreadyDone);
+        if (leg.NextHandover is { } next && next != stage) return Error.Conflict(HandoverMessages.OutOfOrder(next, stage));
         if (!storage.IsConfigured) return Error.Unavailable("Photo storage is not configured.");
 
         var key = $"{leg.PhotoFolder(stage)}{Guid.NewGuid():N}.{extension}";
@@ -97,6 +108,8 @@ public sealed class ConfirmHandover(
     HandoverPinPolicy pins,
     INotificationPublisher notifications,
     TripStops stops,
+    IFabricReturns fabricReturns,
+    RiderRelease release,
     TimeProvider clock)
 {
     public async Task<Result<RiderTripResponse>> HandleAsync(
@@ -109,8 +122,7 @@ public sealed class ConfirmHandover(
         var leg = await legs.FindAsync(tripId, ct);
         if (leg is null || leg.RiderUserId != riderUserId) return Error.NotFound();
         if (leg.NextHandover is null) return Error.Conflict(HandoverMessages.NotActive);
-        if (leg.NextHandover != stage)
-            return Error.Conflict(stage == HandoverStage.Dropoff ? HandoverMessages.CollectFirst : HandoverMessages.AlreadyDone);
+        if (leg.NextHandover is { } due && due != stage) return Error.Conflict(HandoverMessages.OutOfOrder(due, stage));
 
         var photoKey = string.IsNullOrWhiteSpace(request.PhotoKey) ? null : request.PhotoKey.Trim();
         if (photoKey is not null)
@@ -125,10 +137,15 @@ public sealed class ConfirmHandover(
         if (order is null) return Error.NotFound();
         if (!allowedIn.Contains(order.Status)) return Error.Conflict(HandoverMessages.OnHold(order.Status));
 
+        var takesFabricHome = leg.Kind == LegKind.FabricReturn && stage == HandoverStage.Pickup;
+        if (takesFabricHome && photoKey is null && await fabricReturns.NeedsPhotoAsync(leg.OrderId, ct))
+            return Error.Validation(HandoverMessages.FabricPhotoNeeded);
+
         var pinRequired = await pins.IsRequiredAsync(leg, stage, order.CustomerUserId, ct);
         if (pinRequired && string.IsNullOrWhiteSpace(request.Code))
             return Error.Validation("code is required: the 4 digits the other person reads out.");
 
+        var goodsFrom = leg.GoodsWithRiderUserId;
         var outcome = leg.RecordHandover(
             stage, riderUserId, request.Code, photoKey, request.Latitude, request.Longitude, clock.GetUtcNow(), pinRequired);
         if (outcome.Result == HandoverResult.Verified && movesTo is not null) leg.ExpectOrderMove(movesTo);
@@ -152,6 +169,8 @@ public sealed class ConfirmHandover(
         }
 
         await followUp.ApplyAsync(leg, ct);
+        if (takesFabricHome) await fabricReturns.RecordCollectedAsync(leg.OrderId, ct);
+        if (stage == HandoverStage.Transfer && goodsFrom is not null) await release.AfterTransferAsync(leg, goodsFrom, ct);
         if (leg.Kind == LegKind.FabricReturn && stage == HandoverStage.Dropoff) await FinishFabricReturnAsync(leg, order, ct);
         if (leg.Kind == LegKind.MaterialPickup && stage == HandoverStage.Pickup) await TellFabricOnTheWayAsync(order, ct);
         var trip = await stops.AddToAsync(DispatchMapper.ToRiderTrip(leg), leg, ct);
@@ -196,11 +215,14 @@ public sealed class ConfirmHandover(
     /// <summary>The person holding the code is told it changed (never the code itself, which stays in the app); admins hear of it.</summary>
     private async Task TellCodeReplacedAsync(DeliveryLeg leg, HandoverStage stage, OrderDispatchInfo order, CancellationToken ct)
     {
-        var (userId, role) = leg.CodeHolder(stage) == HandoverParty.Customer
-            ? (order.CustomerUserId, "Customer")
-            : (order.TailorUserId, "Tailor");
+        var (userId, role) = leg.CodeHolder(stage) switch
+        {
+            HandoverParty.Customer => (order.CustomerUserId, "Customer"),
+            HandoverParty.Rider => (leg.GoodsWithRiderUserId!, "Rider"),
+            _ => (order.TailorUserId, "Tailor")
+        };
         await notifications.NotifyUserAsync(userId, role, "New handover code",
-            $"Your rider entered the wrong code too many times for \"{order.Title}\", so we've made a new one. Open the order to see it. " +
+            $"The rider entered the wrong code too many times for \"{order.Title}\", so we've made a new one. Open the order to see it. " +
             "Only read it out to the rider in person.", link: new NotificationLink(order.OrderId), ct: ct);
         await notifications.NotifyRoleAsync("Admin", "Handover code locked",
             $"Too many wrong {stage.ToString().ToLowerInvariant()} codes on trip {leg.Id} (order {leg.OrderId}). The code was replaced.",
@@ -222,11 +244,15 @@ public sealed class HandoverFollowUp(
     public async Task ApplyAsync(DeliveryLeg leg, CancellationToken ct = default)
     {
         if (leg.OrderMoveDue is not { } to) return;
+        // The rider who really recorded the drop-off or pickup, even if the trip has changed hands since.
+        var rider = leg.Handovers.OrderBy(h => h.RecordedAtUtc).LastOrDefault()?.RiderUserId ?? leg.RiderUserId;
 
         var order = await orders.FindForDispatchAsync(leg.OrderId, ct);
         if (order is not null && order.Status != to && !Ended.Contains(order.Status))
         {
-            var moved = await orders.ApplySystemTransitionAsync(leg.OrderId, to, "Rider handover recorded in the app.", ct);
+            var moved = rider is null
+                ? await orders.ApplySystemTransitionAsync(leg.OrderId, to, "Handover recorded in the app.", ct)
+                : await orders.ApplyRiderHandoverAsync(leg.OrderId, to, rider, ct);
             if (!moved.IsSuccess)
             {
                 var now = await orders.FindForDispatchAsync(leg.OrderId, ct);

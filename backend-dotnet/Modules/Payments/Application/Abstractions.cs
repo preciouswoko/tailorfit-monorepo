@@ -177,6 +177,10 @@ public interface ILedgerQueries
     Task<IReadOnlyList<(LedgerTransaction Transaction, LedgerEntry Entry)>> EntriesForAccountAsync(
         string account, int limit, CancellationToken ct = default);
 
+    /// <summary>Accounts under this prefix with a positive balance and when they last moved, largest first.</summary>
+    Task<IReadOnlyList<(string Account, long Balance, DateTimeOffset LastMovementAtUtc)>> PositiveBalancesAsync(
+        string accountPrefix, int limit, CancellationToken ct = default);
+
     /// <summary>What postings of this kind took out of the order's escrow, net of what they put back.</summary>
     Task<long> EscrowDebitsAsync(string orderId, LedgerTransactionKind kind, CancellationToken ct = default);
 
@@ -202,6 +206,13 @@ public sealed record ReconciliationData(
     IReadOnlyList<(string OrderId, long EscrowMinor)> QueuedRefunds,
     IReadOnlyList<(string UserId, long Balance)> PayableBalances,
     IReadOnlyList<(string UserId, long Owed)> PayoutsOutstanding);
+
+/// <summary>When each tailor was last asked to pay what they owe.</summary>
+public interface ITailorDebtReminders
+{
+    Task<IReadOnlyDictionary<string, DateTimeOffset>> LastSentAsync(IReadOnlyCollection<string> tailorUserIds, CancellationToken ct = default);
+    Task RecordSentAsync(string tailorUserId, DateTimeOffset now, CancellationToken ct = default);
+}
 
 /// <summary>Payouts, refunds, payout bank accounts and the freeze switch (T24).</summary>
 public interface IPayoutRepository

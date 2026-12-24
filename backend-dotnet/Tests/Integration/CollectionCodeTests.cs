@@ -100,7 +100,7 @@ public class CollectionCodeTests(TailorFitApiFactory api)
             Assert.True((await scope.ServiceProvider.GetRequiredService<IOrderWorkflow>().ApplySystemTransitionAsync(orderId, "Paid")).IsSuccess);
         await MoveAsync(tailor, orderId, new("TimelineIssued", null, DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5)));
         foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, new(step, null, null));
-        return (customer, tailor, orderId, await MoveAsync(tailor, orderId, new("ReadyForPickup", null, null)));
+        return (customer, tailor, orderId, await TestOrders.MarkReadyAsync(api, tailor, orderId));
     }
 
     private static string Other(string code) => code == "1234" ? "4321" : "1234";

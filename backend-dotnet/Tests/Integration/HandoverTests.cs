@@ -83,7 +83,7 @@ public class HandoverTests(TailorFitApiFactory api)
         Assert.Equal("Completed", done.Status);
 
         var timeline = await TimelineAsync(customer, orderId);
-        Assert.Equal(("MaterialReceived", "System"), (timeline.Status, timeline.Events[^1].Actor));
+        Assert.Equal(("MaterialReceived", "Rider"), (timeline.Status, timeline.Events[^1].Actor));
         Assert.Contains("handover", timeline.Events[^1].Reason);
         var payouts = (await MoneyAsync(admin, orderId)).Payouts!;
         Assert.Contains(payouts, p => p.Purpose == "TailorAdvance");

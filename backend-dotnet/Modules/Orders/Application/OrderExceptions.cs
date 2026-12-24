@@ -21,7 +21,8 @@ internal static class OrderRefusals
 /// The tailor asks once, before the completion date, for a later date with a reason (T29). The date changes only if the
 /// customer accepts; the customer is asked straight away.
 /// </summary>
-public sealed class RequestCompletionExtension(IOrderRepository orders, INotificationPublisher notifications, TimeProvider clock)
+public sealed class RequestCompletionExtension(
+    IOrderRepository orders, OrderTimelines timelines, INotificationPublisher notifications, TimeProvider clock)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(
         string tailorUserId, string orderId, RequestExtensionRequest request, CancellationToken ct = default)
@@ -39,12 +40,13 @@ public sealed class RequestCompletionExtension(IOrderRepository orders, INotific
             $"Your tailor asks to move \"{order.Title}\" from {e.PreviousDate:d MMM yyyy} to {e.RequestedDate:d MMM yyyy}: {e.Reason}. " +
             "Open the order to accept or reject. If you reject, the original date stays.",
             link: new NotificationLink(order.Id), ct: ct);
-        return OrderTimelineMapper.ToResponse(order, OrderActor.Tailor, now);
+        return await timelines.DescribeAsync(order, OrderActor.Tailor, ct);
     }
 }
 
 /// <summary>The customer accepts (the date moves) or rejects (the original date stays) the tailor's request (T29).</summary>
-public sealed class AnswerCompletionExtension(IOrderRepository orders, INotificationPublisher notifications, TimeProvider clock)
+public sealed class AnswerCompletionExtension(
+    IOrderRepository orders, OrderTimelines timelines, INotificationPublisher notifications, TimeProvider clock)
 {
     public async Task<Result<OrderTimelineResponse>> HandleAsync(
         string customerUserId, string orderId, AnswerExtensionRequest request, CancellationToken ct = default)
@@ -64,7 +66,7 @@ public sealed class AnswerCompletionExtension(IOrderRepository orders, INotifica
             : ("New date rejected", $"The customer kept the original date for \"{order.Title}\": {e.PreviousDate:d MMM yyyy}. " +
                 "If it isn't ready by then, the customer can cancel with a full refund, and what you were paid for it will be taken from your next payouts.");
         await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", title, body, link: new NotificationLink(order.Id), ct: ct);
-        return OrderTimelineMapper.ToResponse(order, OrderActor.Customer, now);
+        return await timelines.DescribeAsync(order, OrderActor.Customer, ct);
     }
 }
 
@@ -119,14 +121,15 @@ public sealed class LateOrderSweep(
 
         var link = new NotificationLink(order.Id);
         await notifications.NotifyUserAsync(order.TailorUserId, "Tailor", "Order is late",
-            $"\"{order.Title}\" was due on {order.CompletionDate:d MMM yyyy}. Please finish it as soon as you can. " +
+            $"\"{order.Title}\" was due on {order.DueDate:d MMM yyyy}. Please finish it as soon as you can. " +
             "The customer can now cancel with a full refund, and what you were paid for it would be taken from your next payouts.",
             link: link, ct: ct);
         await notifications.NotifyUserAsync(order.CustomerUserId, "Customer", "Your order is late",
-            $"Sorry, \"{order.Title}\" wasn't ready by {order.CompletionDate:d MMM yyyy}. You can keep waiting, or cancel in the app and get a full refund.",
+            $"Sorry, \"{order.Title}\" wasn't ready by {order.DueDate:d MMM yyyy}. You can keep waiting, or cancel in the app and get a full refund" +
+            (order.RequiresMaterialPickup ? ", with your fabric back in the state it is in now." : "."),
             link: link, ct: ct);
         await notifications.NotifyRoleAsync("Admin", "Order late",
-            $"Order {order.Id} ({order.Title}) missed its completion date of {order.CompletionDate:d MMM yyyy}.",
+            $"Order {order.Id} ({order.Title}) missed its completion date of {order.DueDate:d MMM yyyy}.",
             link: new NotificationLink(order.Id), ct: ct);
         return true;
     }

@@ -53,6 +53,8 @@ public static class DispatchModule
         services.AddScoped<ListTrips>();
         services.AddScoped<GetTrip>();
         services.AddScoped<ReassignTrip>();
+        services.AddScoped<RiderRelease>();
+        services.AddScoped<ListGoodsToPassOn>();
 
         // Handover photo retention (T41): 90 days after the order ends, unless another module holds it.
         services.AddScoped<IHandoverPhotoStore, HandoverPhotoStore>();
