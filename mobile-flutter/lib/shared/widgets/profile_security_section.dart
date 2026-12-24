@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../../features/account/presentation/state/account_provider.dart';
+import '../../features/account/presentation/widgets/profile_avatar.dart';
 import '../../features/auth/presentation/state/auth_controller.dart';
 import '../../features/compliance/domain/entities/due_diligence.dart';
 import '../../features/compliance/presentation/state/compliance_provider.dart';
@@ -43,16 +44,6 @@ class ProfileSecuritySection extends ConsumerWidget {
             ? profile!.fullName.trim()
             : (session?.email ?? status.role);
         final displayEmail = profile?.email ?? session?.email;
-        final photoUrl = profile?.profilePhotoUrl;
-        final initialsSource =
-            displayName.isNotEmpty ? displayName : status.role;
-        final initialsParts = initialsSource
-            .split(RegExp(r'\s+'))
-            .where((p) => p.isNotEmpty)
-            .toList();
-        final initials = initialsParts.length >= 2
-            ? '${initialsParts[0][0]}${initialsParts[1][0]}'.toUpperCase()
-            : initialsSource.substring(0, initialsSource.length >= 2 ? 2 : 1).toUpperCase();
 
         return RefreshIndicator(
           color: AppColors.oxblood,
@@ -69,23 +60,11 @@ class ProfileSecuritySection extends ConsumerWidget {
                   GestureDetector(
                     key: const Key('profile_header_avatar'),
                     onTap: () => context.push('/profile/edit'),
-                    child: (photoUrl != null && photoUrl.isNotEmpty)
-                        ? CircleAvatar(
-                            radius: 30,
-                            backgroundColor: AppColors.champagne,
-                            backgroundImage: NetworkImage(photoUrl),
-                          )
-                        : CircleAvatar(
-                            radius: 30,
-                            backgroundColor: AppColors.oxblood,
-                            child: Text(
-                              initials,
-                              style: AppTextStyles.heading(
-                                fontSize: 19,
-                                color: AppColors.champagne,
-                              ),
-                            ),
-                          ),
+                    child: ProfileAvatar(
+                      photoUrl: profile?.profilePhotoUrl,
+                      label: displayName,
+                      radius: 30,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(

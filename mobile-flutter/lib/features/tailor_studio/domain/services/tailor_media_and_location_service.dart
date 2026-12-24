@@ -104,14 +104,15 @@ class DeviceStudioFilePickerService implements StudioFilePickerService {
     );
     if (picked == null) return null;
 
-    final bytes = await picked.readAsBytes();
-    if (bytes.isEmpty) {
-      throw const ValidationFailure('Could not read the selected video file.');
-    }
-    if (bytes.length > maxVideoBytes) {
+    // Checked before reading: a long phone video can be larger than memory.
+    if (await picked.length() > maxVideoBytes) {
       throw const ValidationFailure(
         'Video is too large. Please keep showcase videos under 50 MB.',
       );
+    }
+    final bytes = await picked.readAsBytes();
+    if (bytes.isEmpty) {
+      throw const ValidationFailure('Could not read the selected video file.');
     }
 
     final contentType = detectVideoContentType(

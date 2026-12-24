@@ -55,10 +55,8 @@ class _DesignVideoPlayerPageState extends State<DesignVideoPlayerPage> {
     _controller = null;
     await prev?.dispose();
 
+    final ctrl = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
     try {
-      final ctrl = VideoPlayerController.networkUrl(
-        Uri.parse(widget.videoUrl),
-      );
       await ctrl.initialize();
       await ctrl.setLooping(true);
       await ctrl.setVolume(_muted ? 0.0 : 1.0);
@@ -73,6 +71,7 @@ class _DesignVideoPlayerPageState extends State<DesignVideoPlayerPage> {
         _loading = false;
       });
     } catch (_) {
+      await ctrl.dispose();
       if (!mounted) return;
       setState(() {
         _loading = false;

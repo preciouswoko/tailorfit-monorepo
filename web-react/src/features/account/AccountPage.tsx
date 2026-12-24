@@ -38,7 +38,13 @@ export function AccountPage() {
     setProfileSuccess(null);
     try {
       const slot = await requestMyProfilePhotoUpload(file.type);
-      await uploadPresignedFile(slot.uploadUrl, file);
+      try {
+        await uploadPresignedFile(slot.uploadUrl, file);
+      } catch (err) {
+        // The account already points at the photo that never arrived.
+        await removeMyProfilePhoto().then(updateUserProfile, () => undefined);
+        throw err;
+      }
       const refreshed = await fetchMe();
       updateUserProfile(refreshed);
       setProfileSuccess('Your profile picture has been updated.');

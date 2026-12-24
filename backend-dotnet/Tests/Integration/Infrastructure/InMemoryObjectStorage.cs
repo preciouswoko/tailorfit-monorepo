@@ -32,8 +32,13 @@ public sealed class InMemoryObjectStorage : IObjectStorage
     public string CreatePresignedGetUrl(string objectKey, int expiresMinutes = 15) =>
         $"https://storage.integration.test/get/{objectKey}";
 
+    /// <summary>Deletes of keys that start with this fail until it is set back to null, as in a storage outage.</summary>
+    public string? FailDeletesUnder { get; set; }
+
     public Task<int> DeleteObjectsAsync(IReadOnlyCollection<string> objectKeys, CancellationToken ct)
     {
+        if (FailDeletesUnder is { } prefix && objectKeys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+            throw new IOException("Storage is down.");
         foreach (var key in objectKeys) _deleted.TryAdd(key, 0);
         return Task.FromResult(objectKeys.Count);
     }

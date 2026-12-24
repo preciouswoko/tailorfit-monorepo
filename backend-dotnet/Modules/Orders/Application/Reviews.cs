@@ -25,17 +25,40 @@ public interface IDesignReviewRepository
         CancellationToken ct = default);
     void Add(DesignReview review);
     void Remove(DesignReview review);
-    Task SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>Saves, or returns false when another request changed or created the same review first.</summary>
+    Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
+}
+
+/// <summary>Reads enum values by name only, so a number like "7" is refused.</summary>
+internal static class WireEnum
+{
+    public static bool TryParse<T>(string? value, out T result) where T : struct, Enum
+    {
+        result = default;
+        var name = Enum.GetNames<T>().FirstOrDefault(n => string.Equals(n, value?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return name is not null && Enum.TryParse(name, out result);
+    }
+}
+
+internal static class ReviewMessages
+{
+    public const string ChangedConcurrently = "This review was changed by another request. Reload and try again.";
 }
 
 internal static class ReviewMapper
 {
     private const int PhotoLinkMinutes = 60;
 
+    /// <summary>For the customer who wrote the review.</summary>
+    public static DesignReviewResponse ToOwn(DesignReview review, string displayName, IObjectStorage? storage) =>
+        ToPublic(review, displayName, storage) with { OrderId = review.OrderId };
+
+    /// <summary>For everyone who opens the design: no order id, because that order is between its customer and tailor.</summary>
     public static DesignReviewResponse ToPublic(
         DesignReview review, string displayName, IObjectStorage? storage) => new(
         review.Id,
-        review.OrderId,
+        null,
         review.DesignId,
         review.TailorId,
         displayName,
@@ -102,9 +125,8 @@ public sealed class SubmitOrderReview(
         if (validationError is not null) return Error.Validation(validationError);
 
         var order = await orders.FindAsync(orderId, ct);
-        if (order is null) return Error.NotFound("Order not found.");
-        if (!string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
-            return Error.Forbidden("You can only review your own orders.");
+        if (order is null || !string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
+            return Error.NotFound("Order not found.");
         if (order.Status is not (OrderStatus.Delivered or OrderStatus.Completed))
             return Error.Conflict("You can review an order after it has been delivered or completed.");
 
@@ -121,7 +143,7 @@ public sealed class SubmitOrderReview(
             review.Update(request.Rating, condition!.Value, request.Comment, now);
         }
 
-        await reviews.SaveChangesAsync(ct);
+        if (!await reviews.TrySaveChangesAsync(ct)) return Error.Conflict(ReviewMessages.ChangedConcurrently);
 
         if (!string.IsNullOrWhiteSpace(review.DesignId))
         {
@@ -130,7 +152,7 @@ public sealed class SubmitOrderReview(
         }
 
         var contact = await users.GetContactAsync(customerUserId, ct);
-        return ReviewMapper.ToPublic(review, ReviewMapper.ShortCustomerName(contact?.FullName), storage);
+        return ReviewMapper.ToOwn(review, ReviewMapper.ShortCustomerName(contact?.FullName), storage);
     }
 }
 
@@ -145,15 +167,14 @@ public sealed class GetMyOrderReview(
         string customerUserId, string orderId, CancellationToken ct = default)
     {
         var order = await orders.FindAsync(orderId, ct);
-        if (order is null) return Error.NotFound("Order not found.");
-        if (!string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
-            return Error.Forbidden("You can only view your own order review here.");
+        if (order is null || !string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
+            return Error.NotFound("Order not found.");
 
         var review = await reviews.FindByOrderAsync(order.Id, ct);
         if (review is null) return Error.NotFound("No review submitted for this order yet.");
 
         var contact = await users.GetContactAsync(customerUserId, ct);
-        return ReviewMapper.ToPublic(review, ReviewMapper.ShortCustomerName(contact?.FullName), storage);
+        return ReviewMapper.ToOwn(review, ReviewMapper.ShortCustomerName(contact?.FullName), storage);
     }
 }
 
@@ -174,9 +195,8 @@ public sealed class ManageReviewPhotos(
             return Error.Validation($"contentType must be one of {string.Join(", ", DesignReview.AllowedPhotoContentTypes.Keys)}.");
 
         var order = await orders.FindAsync(orderId, ct);
-        if (order is null) return Error.NotFound("Order not found.");
-        if (!string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
-            return Error.Forbidden("You can only upload photos on your own review.");
+        if (order is null || !string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
+            return Error.NotFound("Order not found.");
 
         var review = await reviews.FindByOrderAsync(order.Id, ct);
         if (review is null) return Error.NotFound("Submit your review rating first before uploading photos.");
@@ -186,7 +206,7 @@ public sealed class ManageReviewPhotos(
             return Error.Unavailable("Photo storage is not configured.");
 
         var photo = review.AddPhoto(contentType, clock.GetUtcNow());
-        await reviews.SaveChangesAsync(ct);
+        if (!await reviews.TrySaveChangesAsync(ct)) return Error.Conflict(ReviewMessages.ChangedConcurrently);
 
         var uploadUrl = storage.CreatePresignedPutUrl(photo.ObjectKey, contentType, UploadUrlMinutes);
         return new ReviewPhotoUploadResponse(photo.Id, photo.ObjectKey, uploadUrl, UploadUrlMinutes * 60);
@@ -196,9 +216,8 @@ public sealed class ManageReviewPhotos(
         string customerUserId, string orderId, string photoId, CancellationToken ct = default)
     {
         var order = await orders.FindAsync(orderId, ct);
-        if (order is null) return Error.NotFound("Order not found.");
-        if (!string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
-            return Error.Forbidden("You can only remove photos from your own review.");
+        if (order is null || !string.Equals(order.CustomerUserId, customerUserId, StringComparison.Ordinal))
+            return Error.NotFound("Order not found.");
 
         var review = await reviews.FindByOrderAsync(order.Id, ct);
         if (review is null) return Error.NotFound("Review not found.");
@@ -206,12 +225,9 @@ public sealed class ManageReviewPhotos(
         var removed = review.RemovePhoto(photoId, clock.GetUtcNow());
         if (removed is null) return Error.NotFound("Photo not found.");
 
-        await reviews.SaveChangesAsync(ct);
-        if (storage.IsConfigured)
-        {
-            try { await storage.DeleteObjectsAsync([removed.ObjectKey], ct); }
-            catch { /* Best-effort storage cleanup. */ }
-        }
+        // The file goes first: if storage fails, the record stays and the customer can try again.
+        if (storage.IsConfigured) await storage.DeleteObjectsAsync([removed.ObjectKey], ct);
+        if (!await reviews.TrySaveChangesAsync(ct)) return Error.Conflict(ReviewMessages.ChangedConcurrently);
         return true;
     }
 }
@@ -260,7 +276,7 @@ public sealed class ListAdminReviews(
         ReviewStatus? parsedStatus = null;
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
-            if (!Enum.TryParse<ReviewStatus>(status.Trim(), ignoreCase: true, out var s))
+            if (!WireEnum.TryParse<ReviewStatus>(status, out var s))
                 return Error.Validation("status must be Published, Hidden, or All.");
             parsedStatus = s;
         }
@@ -268,7 +284,7 @@ public sealed class ListAdminReviews(
         ReviewCondition? parsedCondition = null;
         if (!string.IsNullOrWhiteSpace(condition) && !condition.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
-            if (!Enum.TryParse<ReviewCondition>(condition.Trim(), ignoreCase: true, out var c))
+            if (!WireEnum.TryParse<ReviewCondition>(condition, out var c))
                 return Error.Validation("condition must be Excellent, Good, Fair, Poor, or All.");
             parsedCondition = c;
         }
@@ -311,7 +327,7 @@ public sealed class ModerateAdminReview(
     public async Task<Result<AdminReviewResponse>> HandleAsync(
         string adminUserId, string reviewId, ModerateReviewRequest request, CancellationToken ct = default)
     {
-        if (!Enum.TryParse<ReviewStatus>(request.Status?.Trim(), ignoreCase: true, out var nextStatus))
+        if (!WireEnum.TryParse<ReviewStatus>(request.Status, out var nextStatus))
             return Error.Validation("status must be Published or Hidden.");
 
         var review = await reviews.FindByIdAsync(reviewId, ct);
@@ -320,7 +336,7 @@ public sealed class ModerateAdminReview(
         var err = review.Moderate(nextStatus, request.ModerationNote, adminUserId, clock.GetUtcNow());
         if (err is not null) return Error.Validation(err);
 
-        await reviews.SaveChangesAsync(ct);
+        if (!await reviews.TrySaveChangesAsync(ct)) return Error.Conflict(ReviewMessages.ChangedConcurrently);
 
         if (!string.IsNullOrWhiteSpace(review.DesignId))
         {
@@ -354,14 +370,11 @@ public sealed class DeleteAdminReview(
         var designId = review.DesignId;
         var photoKeys = review.Photos.Select(p => p.ObjectKey).ToList();
 
-        reviews.Remove(review);
-        await reviews.SaveChangesAsync(ct);
+        // The files go first: if storage fails, the review stays and the admin can try again.
+        if (photoKeys.Count > 0 && storage.IsConfigured) await storage.DeleteObjectsAsync(photoKeys, ct);
 
-        if (photoKeys.Count > 0 && storage.IsConfigured)
-        {
-            try { await storage.DeleteObjectsAsync(photoKeys, ct); }
-            catch { /* Best-effort cleanup. */ }
-        }
+        reviews.Remove(review);
+        if (!await reviews.TrySaveChangesAsync(ct)) return Error.Conflict(ReviewMessages.ChangedConcurrently);
 
         if (!string.IsNullOrWhiteSpace(designId))
         {

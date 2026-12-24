@@ -118,7 +118,8 @@ public sealed class RequestProfilePhotoUpload(
     IBlacklist blacklist,
     IObjectStorage storage,
     IProfileChangeLogRepository changeLogs,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<RequestProfilePhotoUpload> logger)
 {
     private const int UploadUrlMinutes = 15;
 
@@ -158,7 +159,11 @@ public sealed class RequestProfilePhotoUpload(
         if (!string.IsNullOrWhiteSpace(previousKey))
         {
             try { await storage.DeleteObjectsAsync([previousKey], ct); }
-            catch { /* Best-effort cleanup of replaced profile photo. */ }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The new photo is already recorded, so a leftover file must not fail the change.
+                logger.LogWarning(ex, "Couldn't delete the replaced profile photo {ObjectKey}.", previousKey);
+            }
         }
 
         var uploadUrl = storage.CreatePresignedPutUrl(newKey, contentType, UploadUrlMinutes);
@@ -183,6 +188,9 @@ public sealed class RemoveProfilePhoto(
         var previousKey = user.ProfilePhotoObjectKey;
         if (!string.IsNullOrWhiteSpace(previousKey))
         {
+            // The file goes first: if storage fails, the record stays and the user can try again.
+            if (storage.IsConfigured) await storage.DeleteObjectsAsync([previousKey], ct);
+
             var now = clock.GetUtcNow();
             user.SetProfilePhoto(null);
             user.RecordProfileUpdate(now);
@@ -196,12 +204,6 @@ public sealed class RemoveProfilePhoto(
                     now)
             ]);
             await users.SaveChangesAsync(ct);
-
-            if (storage.IsConfigured)
-            {
-                try { await storage.DeleteObjectsAsync([previousKey], ct); }
-                catch { /* Best-effort cleanup of removed profile photo. */ }
-            }
         }
 
         return await ProfileMapper.ToResponseAsync(user, consents, storage, ct);

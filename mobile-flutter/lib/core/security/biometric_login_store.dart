@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/auth/domain/entities/user_role.dart';
+import '../utils/validators.dart';
 
 class SavedBiometricCredential {
   final String identifier;
@@ -26,6 +27,14 @@ class SavedBiometricCredential {
       return '${trimmed.substring(0, 3)}***${trimmed.substring(trimmed.length - 2)}';
     }
     return trimmed;
+  }
+
+  /// Whether this sign-in is for the account with [email] or [phoneNumber].
+  bool belongsTo({required String email, String? phoneNumber}) {
+    final saved = identifier.trim();
+    if (saved.toLowerCase() == email.trim().toLowerCase()) return true;
+    final phone = phoneNumber?.trim() ?? '';
+    return phone.isNotEmpty && Validators.normalizeLoginPhone(saved) == phone;
   }
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +61,31 @@ abstract interface class BiometricLoginStore {
   Future<void> save(SavedBiometricCredential credential);
   Future<void> clearRole(UserRole role);
   Future<void> clearAll();
+}
+
+extension BiometricPasswordChange on BiometricLoginStore {
+  /// Keeps fingerprint sign-in working after a password change. Does nothing
+  /// when no sign-in is saved for [role] or it is another person's.
+  Future<void> replacePassword({
+    required UserRole? role,
+    required String email,
+    required String? phoneNumber,
+    required String newPassword,
+  }) async {
+    if (role == null) return;
+    final saved = await readForRole(role);
+    if (saved == null ||
+        !saved.belongsTo(email: email, phoneNumber: phoneNumber)) {
+      return;
+    }
+    await save(
+      SavedBiometricCredential(
+        identifier: saved.identifier,
+        password: newPassword,
+        role: saved.role,
+      ),
+    );
+  }
 }
 
 class SecureBiometricLoginStore implements BiometricLoginStore {

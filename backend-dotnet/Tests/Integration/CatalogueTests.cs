@@ -174,6 +174,10 @@ public class CatalogueTests(TailorFitApiFactory api)
             $"/api/tailors/me/designs/{design.DesignId}/video", new VideoUploadRequest("video/mp4"));
         Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
         var ticket = (await upload.Content.ReadFromJsonAsync<VideoUploadResponse>())!;
+
+        // Until the file has arrived, customers aren't offered a video that can't play.
+        var uploading = await customer.Http.GetFromJsonAsync<DesignDetail>($"/api/designs/{design.DesignId}");
+        Assert.Null(uploading!.VideoUrl);
         api.Storage.CompleteUpload(ticket.UploadUrl);
 
         var detail = await customer.Http.GetFromJsonAsync<DesignDetail>($"/api/designs/{design.DesignId}");

@@ -86,6 +86,9 @@ export function AppRoutes() {
 
           <Route element={<RequirePermission anyOf={['support', 'orders']} />}>
             <Route path="/support" element={<SupportPage />} />
+          </Route>
+
+          <Route element={<RequirePermission anyOf={['support']} />}>
             <Route path="/reviews" element={<ReviewsPage />} />
           </Route>
 

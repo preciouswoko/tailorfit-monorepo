@@ -7,6 +7,7 @@ import '../../../../shared/themes/app_colors.dart';
 import '../../../../shared/themes/app_text_styles.dart';
 import '../../../../shared/widgets/lazy_network_image.dart';
 import '../../../../shared/widgets/tailorfit_button.dart';
+import '../../data/review_repository.dart';
 import '../../domain/entities/review_entities.dart';
 import '../state/review_providers.dart';
 
@@ -101,10 +102,44 @@ class _WriteReviewSheetState extends ConsumerState<WriteReviewSheet> {
       setState(() {
         _uploadedPhotos.removeWhere((p) => p.photoId == photo.photoId);
       });
+      _refreshReviews();
     } on AppFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _refreshReviews() {
+    ref.invalidate(orderReviewProvider(widget.orderId));
+    final designId = widget.designId;
+    if (designId != null && designId.isNotEmpty) {
+      ref.invalidate(designReviewsProvider(designId));
+    }
+  }
+
+  /// Uploads the picked photos one by one. Each one that arrives leaves the
+  /// list, so trying again after a failure never sends it twice.
+  Future<void> _uploadPendingPhotos(ReviewRepository repo) async {
+    while (_pendingPhotos.isNotEmpty) {
+      final photo = _pendingPhotos.first;
+      await repo.uploadReviewPhoto(
+        orderId: widget.orderId,
+        bytes: photo.bytes,
+        contentType: photo.contentType,
+      );
+      _pendingPhotos.remove(photo);
+    }
+  }
+
+  /// After a failed save, shows the photos that did arrive.
+  Future<void> _reloadUploadedPhotos(ReviewRepository repo) async {
+    try {
+      final saved = await repo.getMyOrderReview(widget.orderId);
+      if (saved == null || !mounted) return;
+      setState(() => _uploadedPhotos = List.of(saved.photos));
+    } on AppFailure {
+      // Still offline: the message about the failed save is already showing.
     }
   }
 
@@ -113,8 +148,8 @@ class _WriteReviewSheetState extends ConsumerState<WriteReviewSheet> {
       _saving = true;
       _error = null;
     });
+    final repo = ref.read(reviewRepositoryProvider);
     try {
-      final repo = ref.read(reviewRepositoryProvider);
       await repo.submitOrderReview(
         orderId: widget.orderId,
         rating: _rating,
@@ -122,23 +157,15 @@ class _WriteReviewSheetState extends ConsumerState<WriteReviewSheet> {
         comment: _commentCtrl.text.trim(),
       );
 
-      for (final photo in _pendingPhotos) {
-        await repo.uploadReviewPhoto(
-          orderId: widget.orderId,
-          bytes: photo.bytes,
-          contentType: photo.contentType,
-        );
-      }
-
-      ref.invalidate(orderReviewProvider(widget.orderId));
-      if (widget.designId != null && widget.designId!.isNotEmpty) {
-        ref.invalidate(designReviewsProvider(widget.designId!));
-      }
-
+      await _uploadPendingPhotos(repo);
       if (!mounted) return;
+      _refreshReviews();
       Navigator.of(context).pop(true);
     } on AppFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      setState(() => _error = e.message);
+      await _reloadUploadedPhotos(repo);
+      if (mounted) _refreshReviews();
     } finally {
       if (mounted) setState(() => _saving = false);
     }

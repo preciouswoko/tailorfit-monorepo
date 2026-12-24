@@ -125,6 +125,12 @@ class AccountRepositoryImpl implements AccountRepository {
         ),
       );
     } on DioException catch (e) {
+      // The account already points at the photo that never arrived.
+      try {
+        await removeProfilePhoto();
+      } catch (_) {
+        // The avatar falls back to initials, so the upload error matters more.
+      }
       throw DioErrorMapper.mapUpload(e);
     }
 

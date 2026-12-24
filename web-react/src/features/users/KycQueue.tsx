@@ -17,6 +17,7 @@ import {
   deleteAdminTailorKyc,
   deleteAdminTailorPhoto,
   DESIGN_CATEGORIES,
+  DESIGN_VIDEO_MAX_BYTES,
   fetchAdminTailorDesigns,
   KYC_DOCUMENT_TYPES,
   publishAdminTailorDesign,
@@ -748,13 +749,24 @@ function AdminTailorUploadSection({
 
   const handleDesignVideo = async (designId: string, file: File | undefined) => {
     if (!file) return;
-    setBusy(true);
     setError(null);
     setNotice(null);
+    if (file.size > DESIGN_VIDEO_MAX_BYTES) {
+      setError('Video is too large. Please keep showcase videos under 50 MB.');
+      return;
+    }
+    setBusy(true);
     try {
       const contentType = resolveVideoContentType(file);
       const slot = await requestAdminDesignVideoUpload(tailorId, designId, contentType);
-      await uploadFileToPresignedUrl(slot.uploadUrl, file, contentType);
+      try {
+        await uploadFileToPresignedUrl(slot.uploadUrl, file, contentType);
+      } catch (err) {
+        // The design already points at the video that never arrived.
+        await deleteAdminDesignVideo(tailorId, designId).catch(() => undefined);
+        await loadDesigns();
+        throw err;
+      }
       setNotice('Design showcase video uploaded.');
       await loadDesigns();
     } catch (err) {

@@ -28,7 +28,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/orders', label: 'Orders & Logistics', permissions: ['orders'] },
       { to: '/support', label: 'Support & Disputes', permissions: ['support', 'orders'] },
-      { to: '/reviews', label: 'Reviews & Ratings', permissions: ['support', 'orders'] },
+      { to: '/reviews', label: 'Reviews & Ratings', permissions: ['support'] },
       { to: '/payouts', label: 'Escrow, Payouts & Refunds', permissions: ['finance'] },
     ],
   },
