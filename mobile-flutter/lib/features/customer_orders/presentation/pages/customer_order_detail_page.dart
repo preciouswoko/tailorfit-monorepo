@@ -18,6 +18,7 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
+import '../../../measure/presentation/state/measure_providers.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../reviews/presentation/widgets/order_review_card.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
@@ -694,7 +695,10 @@ class _CustomerOrderDetailPageState
           ],
           if (detail.lengths != null) ...[
             const SizedBox(height: 12),
-            OrderLengthsCard(lengths: detail.lengths!),
+            OrderLengthsCard(
+              lengths: detail.lengths!,
+              unit: ref.watch(measurementUnitProvider),
+            ),
           ],
           if (state.paymentPhase == PaymentUiPhase.succeeded &&
               state.paymentMessage != null) ...[
