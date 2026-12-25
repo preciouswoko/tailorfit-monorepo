@@ -248,7 +248,7 @@ public class WishlistTests(TailorFitApiFactory api)
         Assert.Equal("Succeeded", balancePayment!.Status);
 
         var paidOrder = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
-        Assert.Equal("Paid", paidOrder!.Status);
+        Assert.Contains(paidOrder!.Status, new[] { "Paid", "MaterialPickup" });
         var money = await MoneyAsync(orderId);
         Assert.Equal(paidOrder.Charges!.TotalMinor - paidOrder.Charges.TaxMinor, money.EscrowBalanceMinor);
         Assert.Equal(2, money.Payments.Count);

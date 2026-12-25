@@ -301,6 +301,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/wishlist", "", CustomerOnly },
         { "POST", "/api/wishlist/items", "{}", CustomerOnly },
         { "DELETE", $"/api/wishlist/items/{AnyId}", "", CustomerOnly },
+        { "POST", $"/api/wishlist/items/{AnyId}/return-gift", "", CustomerOnly },
         { "POST", "/api/wishlist/share", "", CustomerOnly },
         { "DELETE", "/api/wishlist/share", "", CustomerOnly },
         { "GET", "/api/admin/staff", "", AdminOnly },
