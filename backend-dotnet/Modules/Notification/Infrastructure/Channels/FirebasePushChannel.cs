@@ -9,6 +9,10 @@ namespace TailorFit.Modules.Notification.Infrastructure.Channels;
 public sealed class FirebasePushChannel : IPushChannel
 {
     public const string AndroidChannelId = "tailorfit_alerts";
+    public const string AndroidSilentChannelId = "tailorfit_silent";
+
+    /// <summary>Devices with the sound off follow this version of each role topic instead of the normal one.</summary>
+    public const string SilentTopicSuffix = "_silent";
 
     private readonly ILogger<FirebasePushChannel> _logger;
 
@@ -30,32 +34,44 @@ public sealed class FirebasePushChannel : IPushChannel
         string targetRole, string title, string body, IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default)
     {
         var topic = $"tailorfit_{targetRole.ToLowerInvariant()}";
-        try
-        {
-            await FirebaseMessaging.DefaultInstance.SendAsync(BuildMessage(title, body, topic: topic, data: data), ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "FCM topic push failed for {Topic}", topic);
-        }
+        await SendToTopicAsync(BuildMessage(title, body, topic: topic, data: data), ct);
+        await SendToTopicAsync(BuildMessage(title, body, topic: topic + SilentTopicSuffix, data: data, withSound: false), ct);
     }
 
-    public async Task SendToDeviceAsync(
-        string userId, string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data = null,
-        CancellationToken ct = default)
+    private async Task SendToTopicAsync(Message message, CancellationToken ct)
     {
         try
         {
-            await FirebaseMessaging.DefaultInstance.SendAsync(BuildMessage(title, body, token: deviceToken, data: data), ct);
+            await FirebaseMessaging.DefaultInstance.SendAsync(message, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "FCM topic push failed for {Topic}", message.Topic);
+        }
+    }
+
+    public async Task<bool> SendToDeviceAsync(
+        string userId, string deviceToken, bool withSound, string title, string body,
+        IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default)
+    {
+        try
+        {
+            await FirebaseMessaging.DefaultInstance.SendAsync(BuildMessage(title, body, token: deviceToken, data: data, withSound: withSound), ct);
+        }
+        catch (FirebaseMessagingException ex) when (ex.MessagingErrorCode == MessagingErrorCode.Unregistered)
+        {
+            return false;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "FCM direct push failed for user {UserId}", userId);
         }
+        return true;
     }
 
     public static Message BuildMessage(
-        string title, string body, string? topic = null, string? token = null, IReadOnlyDictionary<string, string>? data = null) => new()
+        string title, string body, string? topic = null, string? token = null, IReadOnlyDictionary<string, string>? data = null,
+        bool withSound = true) => new()
     {
         Topic = topic,
         Token = token,
@@ -66,15 +82,15 @@ public sealed class FirebasePushChannel : IPushChannel
             Priority = Priority.High,
             Notification = new AndroidNotification
             {
-                ChannelId = AndroidChannelId,
-                Sound = "default"
+                ChannelId = withSound ? AndroidChannelId : AndroidSilentChannelId,
+                Sound = withSound ? "default" : null
             }
         },
         Apns = new ApnsConfig
         {
             Aps = new Aps
             {
-                Sound = "default"
+                Sound = withSound ? "default" : null
             }
         }
     };

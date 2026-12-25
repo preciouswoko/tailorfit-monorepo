@@ -25,4 +25,14 @@ public class NotificationPushTests
         Assert.NotNull(msg.Apns);
         Assert.Equal("default", msg.Apns.Aps.Sound);
     }
+
+    [Fact]
+    public void Silent_messages_use_the_silent_channel_and_carry_no_sound()
+    {
+        var msg = FirebasePushChannel.BuildMessage("New order", "Body", token: "device-token-123", withSound: false);
+
+        Assert.Equal(FirebasePushChannel.AndroidSilentChannelId, msg.Android.Notification.ChannelId);
+        Assert.Null(msg.Android.Notification.Sound);
+        Assert.Null(msg.Apns.Aps.Sound);
+    }
 }

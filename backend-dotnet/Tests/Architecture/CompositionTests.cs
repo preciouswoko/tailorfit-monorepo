@@ -46,7 +46,7 @@ public class CompositionTests
         services.AddDbContext<TailorFitDbContext>(o => o.UseNpgsql("Host=localhost;Database=unused"));
         services.AddSingleton<IObjectStorage, R2ObjectStorage>();
         services.AddHttpClient();
-        services.AddSingleton<IRoutePlanner, GoogleRoutePlanner>();
+        services.AddRoutePlanner();
         services.AddIdentityModule(config, environment).AddAuditModule().AddNotificationModule().AddMeasurementModule().AddSupportModule().AddTailorsModule().AddPricingModule(config).AddComplianceModule().AddDesignIdeasModule().AddOrdersModule().AddPaymentsModule(config).AddRidersModule(config).AddDispatchModule().AddWishlistsModule(config).AddAdminModule();
 
         var controllerTypes = typeof(TailorFitDbContext).Assembly.GetTypes()

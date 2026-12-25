@@ -17,11 +17,13 @@ class MainActivity : FlutterFragmentActivity() {
         private const val SOUND_CHANNEL = "tailorfit/notification_sound"
         private const val ALERT_CHANNEL_ID = "tailorfit_alerts"
         private const val ALERT_CHANNEL_NAME = "TailorFit Alerts"
+        private const val SILENT_CHANNEL_ID = "tailorfit_silent"
+        private const val SILENT_CHANNEL_NAME = "TailorFit Alerts (silent)"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ensureAlertNotificationChannel()
+        ensureNotificationChannels()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,7 +40,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
     }
 
-    private fun ensureAlertNotificationChannel() {
+    private fun ensureNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -56,6 +58,18 @@ class MainActivity : FlutterFragmentActivity() {
             setSound(soundUri, audioAttrs)
         }
         manager.createNotificationChannel(channel)
+
+        // Used for people who turned the notification sound off in their profile.
+        val silentChannel = NotificationChannel(
+            SILENT_CHANNEL_ID,
+            SILENT_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "The same updates, without sound or vibration"
+            enableVibration(false)
+            setSound(null, null)
+        }
+        manager.createNotificationChannel(silentChannel)
     }
 
     private fun playNotificationChime() {
