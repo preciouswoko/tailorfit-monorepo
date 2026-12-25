@@ -17,7 +17,8 @@ internal static class PaymentMapper
 
 /// <summary>The customer on an accepted order starts a hosted checkout for the order's price.</summary>
 public sealed class StartOrderPayment(
-    IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock, TailorFitMetrics? metrics = null)
+    IOrderWorkflow orders, IPaymentRepository payments, IPaymentProvider provider, IUserDirectory users, TimeProvider clock, TailorFitMetrics? metrics = null,
+    IWishlistGiftRepository? wishlistGifts = null, WishlistGiftService? giftService = null)
 {
     public Task<Result<PaymentCheckoutResponse>> HandleAsync(string customerUserId, string orderId, CancellationToken ct = default) =>
         StartAsync(customerUserId, orderId, null, null, ct);
@@ -44,8 +45,30 @@ public sealed class StartOrderPayment(
         var email = guest?.Email ?? (await users.GetContactAsync(customerUserId, ct))?.Email;
         if (email is null) return Error.NotFound();
 
+        var amountMinor = order.TotalMinor;
+        var taxMinor = order.TaxMinor;
+        string? wishlistGiftId = null;
+
+        if (guest is null && order.DesignId is not null && wishlistGifts is not null)
+        {
+            var gift = await wishlistGifts.FindFundedAsync(customerUserId, order.DesignId, ct);
+            if (gift is not null)
+            {
+                if (gift.AmountMinor >= order.TotalMinor)
+                {
+                    if (giftService is not null) await giftService.TryApplyToAcceptedOrderAsync(orderId, ct);
+                    return Error.Conflict("Your wishlist gift covers this order in full. Reload to see your paid order.");
+                }
+                amountMinor = order.TotalMinor - gift.AmountMinor;
+                var giftTax = EscrowRelease.TaxInside(gift.AmountMinor, order.TotalMinor, order.TaxMinor);
+                taxMinor = Math.Clamp(order.TaxMinor - giftTax, 0, Math.Max(0, amountMinor - 1));
+                wishlistGiftId = gift.Id;
+            }
+        }
+
         var payment = Payment.Start(
-            order.OrderId, customerUserId, provider.Name, order.TotalMinor, order.Currency, clock.GetUtcNow(), order.TaxMinor, order.TaxAccount, guest);
+            order.OrderId, customerUserId, provider.Name, amountMinor, order.Currency, clock.GetUtcNow(),
+            taxMinor, taxMinor > 0 ? order.TaxAccount : null, guest, wishlistGiftId);
         var checkout = await provider.StartCheckoutAsync(
             new ProviderCheckoutRequest(payment.Reference, email, payment.AmountMinor, payment.Currency, payment.OrderId, returnUrl), ct);
         if (checkout is null)
@@ -77,7 +100,8 @@ public sealed class SettlePayment(
     OrderEscrow escrow,
     TimeProvider clock,
     ILogger<SettlePayment> logger,
-    TailorFitMetrics? metrics = null)
+    TailorFitMetrics? metrics = null,
+    WishlistGiftService? wishlistGifts = null)
 {
     public async Task<Result<Payment>> HandleAsync(string reference, CancellationToken ct = default)
     {
@@ -144,18 +168,44 @@ public sealed class SettlePayment(
         var order = await orders.FindForPaymentAsync(payment.OrderId, ct);
         if (order is null) return;
 
+        // If this was the customer's balance payment on a gifted order, attach the gift into escrow first.
+        if (payment.WishlistGiftId is not null && !payment.IsFromWishlistGift)
+        {
+            if (wishlistGifts is null || !await wishlistGifts.ApplyForBalancePaymentAsync(order, payment, ct))
+            {
+                logger.LogWarning("Balance payment {PaymentId} for order {OrderId} could not attach gift {GiftId}; queueing refund",
+                    payment.Id, order.OrderId, payment.WishlistGiftId);
+                await escrow.RefundDuplicatePaymentAsync(order, payment, ct);
+                return;
+            }
+        }
+
         var succeeded = (await payments.ListForOrderAsync(payment.OrderId, ct))
             .Where(p => p.Status == PaymentStatus.Succeeded)
             .OrderBy(p => p.PaidAtUtc ?? p.CreatedAtUtc)
             .ThenBy(p => p.Id)
             .ToList();
-        // The earliest payment stays. Payments can settle out of order, so the extra one isn't always the one settling now.
-        foreach (var duplicate in succeeded.Skip(1))
+
+        var kept = new List<Payment>();
+        if (succeeded.Count > 0)
+        {
+            kept.Add(succeeded[0]);
+            if (succeeded[0].WishlistGiftId is { } pairGiftId)
+            {
+                var partner = succeeded.Skip(1).FirstOrDefault(p =>
+                    p.WishlistGiftId == pairGiftId && p.IsFromWishlistGift != succeeded[0].IsFromWishlistGift);
+                if (partner is not null && succeeded[0].AmountMinor + partner.AmountMinor == order.TotalMinor)
+                    kept.Add(partner);
+            }
+        }
+        var keptIds = kept.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        // The earliest payment (or valid gift + balance pair) stays; any extra payment is refunded automatically.
+        foreach (var duplicate in succeeded.Where(p => !keptIds.Contains(p.Id)))
         {
             logger.LogWarning("Duplicate payment {PaymentId} succeeded for order {OrderId}; queueing automatic refund", duplicate.Id, order.OrderId);
             await escrow.RefundDuplicatePaymentAsync(order, duplicate, ct);
         }
-        if (succeeded.Count > 0 && succeeded[0].Id != payment.Id) return;
+        if (kept.Count > 0 && !keptIds.Contains(payment.Id)) return;
 
         if (order.IsFunded) return;
 
@@ -200,7 +250,8 @@ public sealed class HandlePaymentWebhook(
     SettlePremiumCharge premiumCharges,
     SyncPremiumSubscription premiumSync,
     ILogger<HandlePaymentWebhook> logger,
-    TailorFitMetrics? metrics = null)
+    TailorFitMetrics? metrics = null,
+    WishlistGiftService? wishlistGifts = null)
 {
     public async Task<Result<bool>> HandleAsync(byte[] rawBody, string? signature, CancellationToken ct = default)
     {
@@ -235,7 +286,13 @@ public sealed class HandlePaymentWebhook(
         if (settled.IsSuccess) return true;
         if (settled.Error!.Kind == ErrorKind.NotFound)
         {
-            // Not an order payment: perhaps a Premium charge (first payment or a monthly renewal).
+            if (wishlistGifts is not null)
+            {
+                var gift = await wishlistGifts.SettleAsync(webhook.Reference, ct);
+                if (gift.IsSuccess) return true;
+                if (gift.Error!.Kind != ErrorKind.NotFound) return gift.Error;
+            }
+            // Not an order payment or wishlist gift: perhaps a Premium charge (first payment or a monthly renewal).
             var premium = await premiumCharges.HandleAsync(webhook.Reference, ct);
             if (premium.IsSuccess) return true;
             if (premium.Error!.Kind != ErrorKind.NotFound) return premium.Error;

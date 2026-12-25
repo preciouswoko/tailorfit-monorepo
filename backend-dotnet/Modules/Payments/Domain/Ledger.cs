@@ -14,6 +14,11 @@ public static class LedgerAccounts
 
     public const string EscrowPrefix = "escrow:";
 
+    /// <summary>Money held for a pre-paid wishlist gift until applied to an order or refunded to the well-wisher (liability).</summary>
+    public static string Gift(string giftId) => $"{GiftPrefix}{giftId}";
+
+    public const string GiftPrefix = "gift:";
+
     /// <summary>Tax collected from customers and owed to a tax authority, for example "tax:vat:ng" (liability).</summary>
     public static string TaxPayable(string taxAccount) => $"{TaxPrefix}{taxAccount.ToLowerInvariant()}";
 
@@ -93,7 +98,10 @@ public enum LedgerTransactionKind
     DebtWaived,
 
     /// <summary>The tailor paid what they owe by bank transfer, as an admin confirmed with its reference.</summary>
-    DebtPaid
+    DebtPaid,
+
+    /// <summary>A well-wisher paid upfront for a wishlist item: clearing debited, gift liability credited.</summary>
+    GiftFunded
 }
 
 /// <summary>A balanced group of ledger entries. Append-only: corrections are new transactions, never edits.</summary>
@@ -166,6 +174,46 @@ public sealed class LedgerTransaction
             lines,
             now);
     }
+
+    /// <summary>
+    /// Moves funds from a pre-paid wishlist gift into an order's escrow (and tax payable) when applied to the order.
+    /// Recorded as <see cref="LedgerTransactionKind.PaymentCaptured"/> so reconciliation validates the order's escrow
+    /// against its succeeded payments seamlessly.
+    /// </summary>
+    public static LedgerTransaction CaptureFromGift(Payment payment, string giftId, DateTimeOffset now)
+    {
+        var lines = new List<(string, long)>
+        {
+            (LedgerAccounts.Gift(giftId), payment.AmountMinor),
+            (LedgerAccounts.Escrow(payment.OrderId), -(payment.AmountMinor - payment.TaxMinor))
+        };
+        if (payment.TaxMinor > 0) lines.Add((LedgerAccounts.TaxPayable(payment.TaxAccount!), -payment.TaxMinor));
+
+        return Post(
+            LedgerTransactionKind.PaymentCaptured,
+            $"capture:{payment.Id}",
+            payment.OrderId,
+            payment.Id,
+            payment.Currency,
+            $"Wishlist gift {giftId} ({payment.Reference}) applied to order {payment.OrderId}",
+            lines,
+            now);
+    }
+}
+
+/// <summary>Wishlist gift funding postings.</summary>
+public static class WishlistGiftPostings
+{
+    public static LedgerTransaction Funded(WishlistGift gift, DateTimeOffset now) =>
+        LedgerTransaction.Post(
+            LedgerTransactionKind.GiftFunded,
+            $"gift:funded:{gift.Id}",
+            null,
+            null,
+            gift.Currency,
+            $"Wishlist gift {gift.Reference} funded for design {gift.DesignId}",
+            [(LedgerAccounts.ProviderClearing(gift.Provider), gift.AmountMinor), (LedgerAccounts.Gift(gift.Id), -gift.AmountMinor)],
+            now);
 }
 
 /// <summary>Premium (T25) postings.</summary>
@@ -244,23 +292,45 @@ public static class LedgerPostings
         [(LedgerAccounts.ProviderClearing(provider), payout.AmountMinor), (LedgerAccounts.Payable(payout.UserId), -payout.AmountMinor)],
         now);
 
-    public static LedgerTransaction RefundSent(Refund refund, string provider, DateTimeOffset now) => LedgerTransaction.Post(
-        LedgerTransactionKind.RefundSent, $"refund:{refund.Id}:{refund.Attempts}", refund.OrderId, refund.PaymentId, refund.Currency,
-        $"Refund {refund.Id} for order {refund.OrderId}",
-        NonZero(
-            (LedgerAccounts.Escrow(refund.OrderId), refund.EscrowMinor),
-            (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), refund.TaxMinor),
-            (LedgerAccounts.ProviderClearing(provider), -refund.AmountMinor)),
-        now);
+    public static LedgerTransaction RefundSent(Refund refund, string provider, DateTimeOffset now)
+    {
+        var sourceAccount = refund.Kind == RefundKind.WishlistGift
+            ? LedgerAccounts.Gift(refund.OrderId)
+            : LedgerAccounts.Escrow(refund.OrderId);
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.RefundSent, $"refund:{refund.Id}:{refund.Attempts}",
+            refund.Kind == RefundKind.WishlistGift ? null : refund.OrderId,
+            refund.Kind == RefundKind.WishlistGift ? null : refund.PaymentId,
+            refund.Currency,
+            refund.Kind == RefundKind.WishlistGift
+                ? $"Refund {refund.Id} for wishlist gift {refund.OrderId}"
+                : $"Refund {refund.Id} for order {refund.OrderId}",
+            NonZero(
+                (sourceAccount, refund.EscrowMinor),
+                (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), refund.TaxMinor),
+                (LedgerAccounts.ProviderClearing(provider), -refund.AmountMinor)),
+            now);
+    }
 
-    public static LedgerTransaction RefundReversed(Refund refund, string provider, DateTimeOffset now) => LedgerTransaction.Post(
-        LedgerTransactionKind.RefundReversed, $"refund-reversal:{refund.Id}:{refund.Attempts}", refund.OrderId, refund.PaymentId, refund.Currency,
-        $"Refund {refund.Id} for order {refund.OrderId} failed",
-        NonZero(
-            (LedgerAccounts.ProviderClearing(provider), refund.AmountMinor),
-            (LedgerAccounts.Escrow(refund.OrderId), -refund.EscrowMinor),
-            (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), -refund.TaxMinor)),
-        now);
+    public static LedgerTransaction RefundReversed(Refund refund, string provider, DateTimeOffset now)
+    {
+        var sourceAccount = refund.Kind == RefundKind.WishlistGift
+            ? LedgerAccounts.Gift(refund.OrderId)
+            : LedgerAccounts.Escrow(refund.OrderId);
+        return LedgerTransaction.Post(
+            LedgerTransactionKind.RefundReversed, $"refund-reversal:{refund.Id}:{refund.Attempts}",
+            refund.Kind == RefundKind.WishlistGift ? null : refund.OrderId,
+            refund.Kind == RefundKind.WishlistGift ? null : refund.PaymentId,
+            refund.Currency,
+            refund.Kind == RefundKind.WishlistGift
+                ? $"Refund {refund.Id} for wishlist gift {refund.OrderId} failed"
+                : $"Refund {refund.Id} for order {refund.OrderId} failed",
+            NonZero(
+                (LedgerAccounts.ProviderClearing(provider), refund.AmountMinor),
+                (sourceAccount, -refund.EscrowMinor),
+                (refund.TaxAccount is null ? LedgerAccounts.PlatformRevenue : LedgerAccounts.TaxPayable(refund.TaxAccount), -refund.TaxMinor)),
+            now);
+    }
 
     /// <summary>
     /// The customer cancelled because the tailor was late (T29): what the order already paid out (the tailor's advance

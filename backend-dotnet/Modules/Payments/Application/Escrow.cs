@@ -314,6 +314,16 @@ public sealed class OrderEscrow(
             if (net - await payouts.RefundedEscrowForPaymentAsync(payment.Id, ct) > 0) active.Add(payment);
         }
         if (active.Count == 1) return active[0];
+        if (active.Count == 2
+            && active[0].WishlistGiftId is { } giftId
+            && active[1].WishlistGiftId == giftId
+            && active[0].IsFromWishlistGift != active[1].IsFromWishlistGift
+            && active[0].AmountMinor + active[1].AmountMinor == order.TotalMinor)
+        {
+            // Valid wishlist gift + customer delivery balance pair: return the customer's balance payment so unused
+            // delivery extras buffer refunds back to the customer who paid for delivery.
+            return active.Single(p => !p.IsFromWishlistGift);
+        }
         if (active.Count > 1)
         {
             logger.LogWarning("Order {OrderId} has {Count} unrefunded succeeded payments; escrow not released", order.OrderId, active.Count);

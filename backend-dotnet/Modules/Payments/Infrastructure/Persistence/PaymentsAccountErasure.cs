@@ -40,7 +40,13 @@ internal sealed class PaymentsAccountErasure(TailorFitDbContext db) : IAccountEr
                 where p.CustomerUserId == userId && UnfinishedRefunds.Contains(r.Status)
                 select r.Id)
             .AnyAsync(ct);
-        if (payoutsMoving || refundsMoving)
+        var giftRefundsMoving = await (
+                from r in db.Set<Refund>().AsNoTracking()
+                join g in db.Set<WishlistGift>().AsNoTracking() on r.PaymentId equals g.Id
+                where g.CustomerUserId == userId && r.Kind == RefundKind.WishlistGift && UnfinishedRefunds.Contains(r.Status)
+                select r.Id)
+            .AnyAsync(ct);
+        if (payoutsMoving || refundsMoving || giftRefundsMoving)
             blockers.Add(new(AccountDeletionBlockerCodes.PayoutsInProgress,
                 "Money is still on its way to your bank account. Wait until it arrives, or contact support."));
 
@@ -56,6 +62,8 @@ internal sealed class PaymentsAccountErasure(TailorFitDbContext db) : IAccountEr
     {
         var fromGuests = await db.Set<Payment>().Where(p => p.CustomerUserId == userId && p.PayerEmail != null).ToListAsync(ct);
         foreach (var payment in fromGuests) payment.EraseGuest();
+        var gifts = await db.Set<WishlistGift>().Where(g => g.CustomerUserId == userId).ToListAsync(ct);
+        foreach (var gift in gifts) gift.EraseGuest();
         await db.SaveChangesAsync(ct);
     }
 

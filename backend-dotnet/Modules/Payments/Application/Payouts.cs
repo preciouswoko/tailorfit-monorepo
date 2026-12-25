@@ -495,7 +495,8 @@ public sealed class PayoutSweep(
     ILedgerQueries ledger,
     PayoutSender payoutSender,
     RefundSender refundSender,
-    ILogger<PayoutSweep> logger)
+    ILogger<PayoutSweep> logger,
+    WishlistGiftService? wishlistGifts = null)
 {
     private const int BatchSize = 200;
     private static readonly TimeSpan RepairWindow = TimeSpan.FromDays(30);
@@ -505,6 +506,8 @@ public sealed class PayoutSweep(
         await Step("escrow timer", () => timer.RunAsync(now, ct));
         await Step("rider pay", () => RepairRiderPayAsync(now, ct));
         await Step("releases and refunds", () => RepairOrdersAsync(ct));
+        if (wishlistGifts is not null)
+            await Step("expired wishlist gifts", () => wishlistGifts.ExpireUnclaimedAsync(now, ct));
         await Step("payouts", () => payoutSender.SendQueuedAsync(ct));
         await Step("refunds", () => refundSender.SendQueuedAsync(ct));
         await Step("payout follow-up", () => payoutSender.CheckOutstandingAsync(ct));

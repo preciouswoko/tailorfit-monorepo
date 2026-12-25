@@ -28,6 +28,8 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.ProviderTransactionId).HasMaxLength(64);
         builder.Property(p => p.AuthorizationUrl).HasMaxLength(500);
         builder.Property(p => p.FailureReason).HasMaxLength(Payment.MaxFailureReasonLength);
+        builder.Property(p => p.WishlistGiftId).HasMaxLength(16);
+        builder.Property(p => p.IsFromWishlistGift).HasDefaultValue(false);
         builder.HasIndex(p => p.Reference).IsUnique();
         builder.HasIndex(p => new { p.OrderId, p.Status });
 
@@ -462,7 +464,7 @@ internal sealed class LedgerQueries(TailorFitDbContext db) : ILedgerQueries
             .Select(g => new { OrderId = g.Key!, Captured = -g.Sum(x => x.AmountMinor) })
             .ToListAsync(ct);
 
-        var queued = await db.Set<Refund>().Where(r => r.Status == RefundStatus.Queued)
+        var queued = await db.Set<Refund>().Where(r => r.Status == RefundStatus.Queued && r.Kind != RefundKind.WishlistGift)
             .GroupBy(r => r.OrderId).Select(g => new { OrderId = g.Key, Escrow = g.Sum(r => r.EscrowMinor) }).ToListAsync(ct);
 
         var payables = await db.Set<LedgerEntry>()

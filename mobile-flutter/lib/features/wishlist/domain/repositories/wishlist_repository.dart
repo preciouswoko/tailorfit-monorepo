@@ -7,6 +7,9 @@ abstract class WishlistRepository {
 
   Future<void> removeDesign(String designId);
 
+  /// Returns an unclaimed wishlist gift so the well-wisher gets a refund.
+  Future<void> returnGift(String designId);
+
   /// Turns the share link on, or returns the one already on.
   Future<Wishlist> share();
 

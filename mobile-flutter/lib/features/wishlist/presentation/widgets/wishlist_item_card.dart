@@ -18,6 +18,9 @@ class WishlistItemCard extends StatelessWidget {
   /// Opens the order placed for this design.
   final VoidCallback onOpenOrder;
 
+  /// Optional: returns an unclaimed gift so the well-wisher gets a refund.
+  final VoidCallback? onReturnGift;
+
   const WishlistItemCard({
     super.key,
     required this.item,
@@ -25,14 +28,18 @@ class WishlistItemCard extends StatelessWidget {
     required this.onRemove,
     required this.onAddDetails,
     required this.onOpenOrder,
+    this.onReturnGift,
   });
 
   String get _statusText => switch (item.status) {
         WishlistItemStatus.needsDetails =>
-          'Add your size and delivery details so someone can pay for this.',
+          'Anyone with your link can gift this design now — or add your size and delivery details first.',
         WishlistItemStatus.waitingForTailor =>
-          'Waiting for the tailor to accept. It can be paid for after that.',
+          'Waiting for the tailor to accept. Anyone with your link can gift the design now.',
         WishlistItemStatus.readyToPay => 'Ready to be paid for.',
+        WishlistItemStatus.gifted => item.orderId == null
+            ? 'Gifted by ${item.giftedByName ?? 'a friend'} (${CurrencyFormatter.formatNaira(item.giftedAmountMinor ?? item.priceMinor ?? 0)} paid). Add your size and delivery details to claim it.'
+            : 'Gifted by ${item.giftedByName ?? 'a friend'}. Open your order to check status or pay any delivery balance.',
         WishlistItemStatus.paid => 'Paid. Your order is under way.',
         WishlistItemStatus.unavailable =>
           'This design can no longer be ordered.',
@@ -127,7 +134,31 @@ class WishlistItemCard extends StatelessWidget {
                         label: 'Add details',
                         onPressed: onAddDetails,
                       )
-                    else if (item.orderId != null)
+                    else if (item.status == WishlistItemStatus.gifted) ...[
+                      Wrap(
+                        spacing: 12,
+                        children: [
+                          _CardAction(
+                            actionKey: item.orderId == null
+                                ? Key('wishlist_details_${item.designId}')
+                                : Key('wishlist_order_${item.designId}'),
+                            label: item.orderId == null
+                                ? 'Add details & claim gift'
+                                : 'View order',
+                            onPressed: item.orderId == null
+                                ? onAddDetails
+                                : onOpenOrder,
+                          ),
+                          if (onReturnGift != null)
+                            _CardAction(
+                              actionKey:
+                                  Key('wishlist_return_gift_${item.designId}'),
+                              label: 'Return gift',
+                              onPressed: onReturnGift!,
+                            ),
+                        ],
+                      ),
+                    ] else if (item.orderId != null)
                       _CardAction(
                         actionKey: Key('wishlist_order_${item.designId}'),
                         label: 'View order',

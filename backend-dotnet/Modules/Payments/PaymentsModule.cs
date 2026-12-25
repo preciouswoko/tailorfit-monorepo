@@ -35,6 +35,10 @@ public static class PaymentsModule
         services.AddScoped<IEscrow, Escrow>();
         services.AddScoped<StartOrderPayment>();
         services.AddScoped<IGuestOrderPayments, GuestOrderPayments>();
+        services.AddScoped<IWishlistGiftRepository, WishlistGiftRepository>();
+        services.AddScoped<WishlistGiftService>();
+        services.AddScoped<IWishlistGifts>(sp => sp.GetRequiredService<WishlistGiftService>());
+        services.AddScoped<IOrderStatusChangedHandler, OrderGiftListener>();
         services.AddScoped<SettlePayment>();
         services.AddScoped<HandlePaymentWebhook>();
         services.AddScoped<GetPayment>();

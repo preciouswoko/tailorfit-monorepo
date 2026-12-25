@@ -12,7 +12,7 @@ namespace TailorFit.Modules.Wishlists.Api;
 [Authorize(Roles = "Customer")]
 [Route("api/wishlist")]
 public sealed class WishlistController(
-    GetMyWishlist get, AddWishlistItem add, RemoveWishlistItem remove, ShareWishlist share, StopSharingWishlist stopSharing) : ControllerBase
+    GetMyWishlist get, AddWishlistItem add, RemoveWishlistItem remove, ReturnWishlistGift returnGift, ShareWishlist share, StopSharingWishlist stopSharing) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct) => Ok(await get.HandleAsync(User.UserId()!, ct));
@@ -28,6 +28,13 @@ public sealed class WishlistController(
     public async Task<IActionResult> Remove(string designId, CancellationToken ct)
     {
         var result = await remove.HandleAsync(User.UserId()!, designId, ct);
+        return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
+    }
+
+    [HttpPost("items/{designId}/return-gift")]
+    public async Task<IActionResult> ReturnGift(string designId, CancellationToken ct)
+    {
+        var result = await returnGift.HandleAsync(User.UserId()!, designId, ct);
         return result.IsSuccess ? NoContent() : result.Error!.ToActionResult();
     }
 

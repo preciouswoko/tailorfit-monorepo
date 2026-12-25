@@ -770,12 +770,48 @@ class _CustomerOrderDetailPageState
               ),
             ),
           ],
+          if (detail.hasGiftCredit &&
+              (status == OrderStatus.placed ||
+                  status == OrderStatus.accepted)) ...[
+            const SizedBox(height: 14),
+            Container(
+              key: const Key('order_gift_credit_banner'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.champagne.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.gold),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.card_giftcard_outlined,
+                    size: 20,
+                    color: AppColors.gold,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      detail.amountDueMinor == 0
+                          ? '${detail.giftPayerName ?? 'A friend'} gifted ${CurrencyFormatter.formatNaira(detail.giftCreditMinor!)} for this order — it covers the full amount once accepted.'
+                          : '${detail.giftPayerName ?? 'A friend'} gifted ${CurrencyFormatter.formatNaira(detail.giftCreditMinor!)} toward this order. Remaining balance: ${CurrencyFormatter.formatNaira(detail.amountDueMinor)}.',
+                      style: AppTextStyles.body(
+                        fontSize: 13.5,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (status == OrderStatus.accepted) ...[
             const SizedBox(height: 14),
             TailorFitPrimaryButton(
               key: const Key('pay_order_button'),
-              label:
-                  'Pay ${CurrencyFormatter.formatNaira(detail.payableTotalMinor)}',
+              label: detail.hasGiftCredit
+                  ? 'Pay balance (${CurrencyFormatter.formatNaira(detail.amountDueMinor)})'
+                  : 'Pay ${CurrencyFormatter.formatNaira(detail.payableTotalMinor)}',
               isLoading: state.isPaymentBusy,
               onPressed: state.isPaymentBusy ? null : () => _pay(controller),
             ),

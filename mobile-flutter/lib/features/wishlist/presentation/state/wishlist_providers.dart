@@ -63,6 +63,11 @@ class WishlistNotifier extends AutoDisposeAsyncNotifier<Wishlist> {
     );
   }
 
+  Future<void> returnGift(String designId) async {
+    await _repository.returnGift(designId);
+    await refresh();
+  }
+
   Future<void> share() async {
     state = AsyncData(await _repository.share());
   }

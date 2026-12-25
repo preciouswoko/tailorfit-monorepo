@@ -6,6 +6,9 @@ WishlistItem wishlistItem(
   String designId, {
   WishlistItemStatus status = WishlistItemStatus.needsDetails,
   int? amountToPayMinor,
+  int? giftAmountMinor,
+  String? giftedByName,
+  int? giftedAmountMinor,
   String? orderId,
 }) =>
     WishlistItem(
@@ -15,6 +18,9 @@ WishlistItem wishlistItem(
       priceMinor: 4500000,
       status: status,
       amountToPayMinor: amountToPayMinor,
+      giftAmountMinor: giftAmountMinor,
+      giftedByName: giftedByName,
+      giftedAmountMinor: giftedAmountMinor,
       orderId: orderId,
     );
 
@@ -51,6 +57,18 @@ class FakeWishlistRepository implements WishlistRepository {
   Future<void> removeDesign(String designId) async {
     _failIfAsked();
     items = items.where((i) => i.designId != designId).toList();
+  }
+
+  @override
+  Future<void> returnGift(String designId) async {
+    _failIfAsked();
+    items = items
+        .map(
+          (i) => i.designId == designId
+              ? wishlistItem(designId, status: WishlistItemStatus.needsDetails)
+              : i,
+        )
+        .toList();
   }
 
   @override

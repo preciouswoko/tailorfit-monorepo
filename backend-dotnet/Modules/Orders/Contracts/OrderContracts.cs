@@ -198,7 +198,10 @@ public record OrderDetailResponse(
     OrderTailorVoucherResponse? TailorVoucher = null,
     IReadOnlyList<string>? DesignPhotoUrls = null,
     OrderLengthsResponse? Lengths = null,
-    DateTimeOffset? ScanFaultAtUtc = null);
+    DateTimeOffset? ScanFaultAtUtc = null,
+    long? GiftCreditMinor = null,
+    string? GiftPayerName = null,
+    long? BalanceDueMinor = null);
 
 /// <summary>
 /// Shown to the tailor when the customer used one of the tailor's own codes: the discount comes out of their share.
@@ -371,7 +374,7 @@ public interface IScanFaults
 public record OrderPaymentInfo(
     string OrderId, string CustomerUserId, string TailorUserId, string Title, string Status, bool IsFunded, long PriceMinor, string Currency,
     long TotalMinor, long TaxMinor, string? TaxAccount, OrderMoneySplit? Split = null, bool CancelledForLateTailor = false,
-    DateTimeOffset? LastChangedAtUtc = null, bool ScanAtFault = false);
+    DateTimeOffset? LastChangedAtUtc = null, bool ScanAtFault = false, string? DesignId = null);
 
 /// <summary>
 /// The parts of an order's checkout and the shares frozen when it was placed (T15a), for escrow release (T24). Every

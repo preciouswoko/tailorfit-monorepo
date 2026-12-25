@@ -28,6 +28,14 @@ class WishlistRemoteDatasource {
     }
   }
 
+  Future<void> returnGift(String designId) async {
+    try {
+      await _dio.post<void>(ApiPaths.wishlistReturnGift(designId));
+    } on DioException catch (e) {
+      throw DioErrorMapper.map(e);
+    }
+  }
+
   Future<Wishlist> share() => _readList(
         () => _dio.post<Map<String, dynamic>>(ApiPaths.wishlistShare),
       );

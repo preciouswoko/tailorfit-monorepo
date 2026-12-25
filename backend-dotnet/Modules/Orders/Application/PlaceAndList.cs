@@ -3,6 +3,7 @@ using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Notification.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Orders.Domain;
+using TailorFit.Modules.Payments.Contracts;
 using TailorFit.Modules.Pricing.Contracts;
 using TailorFit.Modules.Riders.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
@@ -101,13 +102,30 @@ public sealed class OrderDesignPhotos(ICustomRequestRepository customRequests, I
 
 /// <summary>Builds what each role may see of an order (data minimisation, NDPA).</summary>
 public sealed class OrderDetailMapper(
-    IMeasurementSets measurementSets, DesignSpecs designSpecs, OrderDesignPhotos designPhotos, OrderTimelines timelines)
+    IMeasurementSets measurementSets, DesignSpecs designSpecs, OrderDesignPhotos designPhotos, OrderTimelines timelines,
+    IWishlistGifts? wishlistGifts = null)
 {
     public async Task<OrderDetailResponse> ToDetailAsync(Order order, OrderActor viewer, CancellationToken ct = default)
     {
         var timeline = await timelines.DescribeAsync(order, viewer, ct);
         var seesWork = viewer is OrderActor.Customer or OrderActor.Tailor or OrderActor.Admin;
         var seesAddresses = viewer is OrderActor.Customer or OrderActor.Rider or OrderActor.Admin;
+        var seesMoney = viewer is OrderActor.Customer or OrderActor.Admin;
+
+        long? giftCreditMinor = null;
+        string? giftPayerName = null;
+        long? balanceDueMinor = null;
+        if (seesMoney && wishlistGifts is not null && order.Status is OrderStatus.Placed or OrderStatus.Accepted
+            && order.DesignId is { } designId && order.Charges is { } orderCharges)
+        {
+            var gift = await wishlistGifts.FindFundedAsync(order.CustomerUserId, designId, ct);
+            if (gift is not null)
+            {
+                giftCreditMinor = Math.Min(gift.AmountMinor, orderCharges.TotalMinor);
+                giftPayerName = gift.PayerName;
+                balanceDueMinor = Math.Max(0, orderCharges.TotalMinor - gift.AmountMinor);
+            }
+        }
 
         OrderMeasurementsResponse? measurements = null;
         if (seesWork && order.MeasurementVersionId is not null)
@@ -142,7 +160,10 @@ public sealed class OrderDetailMapper(
                 : null,
             seesWork ? await designPhotos.LinksAsync(order, ct) : null,
             seesWork ? ToLengths(order, measurements) : null,
-            seesWork ? order.ScanFaultAtUtc : null);
+            seesWork ? order.ScanFaultAtUtc : null,
+            giftCreditMinor,
+            giftPayerName,
+            balanceDueMinor);
     }
 
     private static OrderLengthsResponse? ToLengths(Order order, OrderMeasurementsResponse? measurements)

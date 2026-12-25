@@ -196,6 +196,8 @@ abstract final class ApiPaths {
   static const String wishlistItems = '/api/wishlist/items';
   static String wishlistItem(String designId) =>
       '/api/wishlist/items/$designId';
+  static String wishlistReturnGift(String designId) =>
+      '/api/wishlist/items/$designId/return-gift';
   static const String wishlistShare = '/api/wishlist/share';
 
   static const String supportTickets = '/api/support/tickets';

@@ -1,6 +1,6 @@
 import { apiRequest } from './client';
 
-export type SharedWishlistItemStatus = 'NeedsDetails' | 'WaitingForTailor' | 'ReadyToPay' | 'Paid' | 'Unavailable';
+export type SharedWishlistItemStatus = 'NeedsDetails' | 'WaitingForTailor' | 'ReadyToPay' | 'Gifted' | 'Paid' | 'Unavailable';
 
 export interface SharedWishlistItem {
   designId: string;
@@ -10,8 +10,10 @@ export interface SharedWishlistItem {
   priceMinor: number | null;
   currency: string;
   status: SharedWishlistItemStatus;
-  /** The order's full total. Set only when the item can be paid for. */
+  /** The order's full total. Set only when ReadyToPay. */
   amountToPayMinor: number | null;
+  /** The design price a well-wisher can gift immediately before the customer finishes checkout. */
+  giftAmountMinor?: number | null;
 }
 
 export interface SharedWishlist {

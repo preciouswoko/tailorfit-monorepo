@@ -432,6 +432,15 @@ class CustomerOrderDetail {
   /// The garment lengths the customer picked, or null for "as in the design".
   final OrderLengths? lengths;
 
+  /// Pre-paid wishlist gift credit available for this order, if any.
+  final int? giftCreditMinor;
+
+  /// Name of the well-wisher who funded the wishlist gift.
+  final String? giftPayerName;
+
+  /// Remaining balance due after applying the wishlist gift.
+  final int? balanceDueMinor;
+
   const CustomerOrderDetail({
     required this.orderId,
     this.designId,
@@ -457,9 +466,16 @@ class CustomerOrderDetail {
     required this.events,
     this.exceptions,
     this.lengths,
+    this.giftCreditMinor,
+    this.giftPayerName,
+    this.balanceDueMinor,
   });
 
   int get payableTotalMinor => charges?.totalMinor ?? priceMinor;
+
+  int get amountDueMinor => balanceDueMinor ?? payableTotalMinor;
+
+  bool get hasGiftCredit => (giftCreditMinor ?? 0) > 0;
 
   CustomerOrderDetail withTimeline(OrderTimeline timeline) {
     return CustomerOrderDetail(
@@ -487,6 +503,9 @@ class CustomerOrderDetail {
       events: timeline.events,
       exceptions: timeline.exceptions ?? exceptions,
       lengths: lengths,
+      giftCreditMinor: giftCreditMinor,
+      giftPayerName: giftPayerName,
+      balanceDueMinor: balanceDueMinor,
     );
   }
 }

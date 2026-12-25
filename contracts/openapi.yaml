@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.48.0
+  version: 1.49.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1787,6 +1787,9 @@ components:
             designPhotoUrls: { type: array, nullable: true, items: { type: string, format: uri }, description: 'Photos of what the customer picked, cover first, as short-lived links: the catalogue design''s photos when the order was placed, or the customer''s own custom request photos. Customer, tailor and Admin only.' }
             lengths: { allOf: [{ $ref: '#/components/schemas/OrderLengths' }], nullable: true, description: 'Customer, tailor and Admin only; null when the customer left both as in the design' }
             scanFaultAtUtc: { type: string, format: date-time, nullable: true, description: 'When an admin confirmed that a wrong body scan caused a remake: TailorFit then pays the remake trips. Customer, tailor and Admin only.' }
+            giftCreditMinor: { type: integer, format: int64, nullable: true, description: 'Pre-paid wishlist gift credit available toward this order. Customer and Admin only.' }
+            giftPayerName: { type: string, nullable: true, description: 'Name of the well-wisher who funded the wishlist gift. Customer and Admin only.' }
+            balanceDueMinor: { type: integer, format: int64, nullable: true, description: 'Remaining balance due after applying the wishlist gift. Customer and Admin only.' }
             tailorVoucher:
               type: object
               nullable: true
@@ -2386,10 +2389,12 @@ components:
         paidByName: { type: string, nullable: true, description: 'Who paid from a shared wishlist; null when the customer paid' }
     WishlistItemStatus:
       type: string
-      enum: [NeedsDetails, WaitingForTailor, ReadyToPay, Paid, Unavailable]
+      enum: [NeedsDetails, WaitingForTailor, ReadyToPay, Gifted, Paid, Unavailable]
       description: >-
-        NeedsDetails: no order yet, the customer still has to give measurements and delivery. WaitingForTailor: ordered,
-        not accepted yet. ReadyToPay: accepted and unpaid. Unavailable: the design can no longer be ordered.
+        NeedsDetails: no order yet, the customer still has to give measurements and delivery (well-wishers can still
+        gift the design upfront). WaitingForTailor: ordered, not accepted yet (well-wishers can still gift upfront).
+        ReadyToPay: accepted and unpaid. Gifted: a well-wisher already paid for the design upfront. Unavailable: the
+        design can no longer be ordered.
     WishlistItem:
       type: object
       required: [designId, title, currency, status, addedAtUtc]
@@ -2402,6 +2407,9 @@ components:
         currency: { type: string, enum: [NGN] }
         status: { $ref: '#/components/schemas/WishlistItemStatus' }
         amountToPayMinor: { type: integer, format: int64, nullable: true, description: 'The order''s full total, delivery and fees included. Set only when ReadyToPay' }
+        giftAmountMinor: { type: integer, format: int64, nullable: true, description: 'The design price a well-wisher can gift immediately while NeedsDetails or WaitingForTailor' }
+        giftedByName: { type: string, nullable: true, description: 'Who gifted this item; set only on the customer''s own list when Gifted' }
+        giftedAmountMinor: { type: integer, format: int64, nullable: true, description: 'Amount paid by the well-wisher; set only on the customer''s own list when Gifted' }
         orderId: { type: string, nullable: true, description: The order placed for this design, if any }
         addedAtUtc: { type: string, format: date-time }
     Wishlist:
@@ -2422,6 +2430,7 @@ components:
         currency: { type: string, enum: [NGN] }
         status: { $ref: '#/components/schemas/WishlistItemStatus' }
         amountToPayMinor: { type: integer, format: int64, nullable: true, description: Set only when ReadyToPay }
+        giftAmountMinor: { type: integer, format: int64, nullable: true, description: 'Set when a well-wisher can gift the design immediately while NeedsDetails or WaitingForTailor' }
     SharedWishlist:
       type: object
       required: [ownerFirstName, items]
@@ -5656,7 +5665,7 @@ paths:
         '409': { description: The wishlist is full or was changed by another request }
   /api/wishlist/items/{designId}:
     delete:
-      summary: Take a design off the list. An order already placed for it is not touched.
+      summary: Take a design off the list. Refuses while an unclaimed gift is active so money isn't forgotten.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: designId, in: path, required: true, schema: { type: string } }
@@ -5664,7 +5673,18 @@ paths:
         '204': { description: Removed, or it wasn't on the list }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
-        '409': { description: The wishlist was changed by another request }
+        '409': { description: An unclaimed gift is active on this item, or the wishlist changed concurrently }
+  /api/wishlist/items/{designId}/return-gift:
+    post:
+      summary: Return an unclaimed wishlist gift so the well-wisher receives an automatic refund
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: designId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gift marked refunded and refund queued to the well-wisher }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Customer role required }
+        '404': { description: No unclaimed gift exists for this design }
   /api/wishlist/share:
     post:
       summary: Turn the share link on, or return the one already on

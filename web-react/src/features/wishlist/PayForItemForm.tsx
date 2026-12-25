@@ -6,11 +6,20 @@ interface PayForItemFormProps {
   shareToken: string;
   ownerFirstName: string;
   item: SharedWishlistItem;
+  amountMinor: number;
+  isGift?: boolean;
   onCancel: () => void;
 }
 
 /** Name and email, then on to the payment provider's own checkout page. */
-export function PayForItemForm({ shareToken, ownerFirstName, item, onCancel }: PayForItemFormProps) {
+export function PayForItemForm({
+  shareToken,
+  ownerFirstName,
+  item,
+  amountMinor,
+  isGift = false,
+  onCancel,
+}: PayForItemFormProps) {
   const [payerName, setPayerName] = useState('');
   const [payerEmail, setPayerEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +76,11 @@ export function PayForItemForm({ shareToken, ownerFirstName, item, onCancel }: P
         </p>
       )}
       <button className="tf-button" type="submit" disabled={busy}>
-        {busy ? 'Opening Paystack…' : `Continue to pay ${formatNaira(item.amountToPayMinor ?? 0)}`}
+        {busy
+          ? 'Opening Paystack…'
+          : isGift
+            ? `Continue to gift ${formatNaira(amountMinor)}`
+            : `Continue to pay ${formatNaira(amountMinor)}`}
       </button>
       <button className="tf-button tf-button-secondary" type="button" onClick={onCancel} disabled={busy}>
         Cancel

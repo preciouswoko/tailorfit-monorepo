@@ -169,6 +169,9 @@ abstract final class CheckoutModels {
       events: timeline.events,
       exceptions: timeline.exceptions,
       lengths: TailorOrderModels.parseLengths(json['lengths']),
+      giftCreditMinor: (json['giftCreditMinor'] as num?)?.toInt(),
+      giftPayerName: json['giftPayerName']?.toString(),
+      balanceDueMinor: (json['balanceDueMinor'] as num?)?.toInt(),
     );
   }
 

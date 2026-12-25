@@ -3,6 +3,7 @@ enum WishlistItemStatus {
   needsDetails,
   waitingForTailor,
   readyToPay,
+  gifted,
   paid,
   unavailable;
 
@@ -10,6 +11,7 @@ enum WishlistItemStatus {
         'NeedsDetails' => needsDetails,
         'WaitingForTailor' => waitingForTailor,
         'ReadyToPay' => readyToPay,
+        'Gifted' => gifted,
         'Paid' => paid,
         _ => unavailable,
       };
@@ -26,6 +28,15 @@ class WishlistItem {
   /// The order's full total, delivery and fees included. Set when ready to pay.
   final int? amountToPayMinor;
 
+  /// The design price a well-wisher can gift immediately before checkout.
+  final int? giftAmountMinor;
+
+  /// Name of the well-wisher who funded a gift for this item, if gifted.
+  final String? giftedByName;
+
+  /// Amount already paid by the well-wisher, if gifted.
+  final int? giftedAmountMinor;
+
   /// The order placed for this design, if any.
   final String? orderId;
 
@@ -37,6 +48,9 @@ class WishlistItem {
     this.priceMinor,
     required this.status,
     this.amountToPayMinor,
+    this.giftAmountMinor,
+    this.giftedByName,
+    this.giftedAmountMinor,
     this.orderId,
   });
 
@@ -48,6 +62,9 @@ class WishlistItem {
         priceMinor: (json['priceMinor'] as num?)?.toInt(),
         status: WishlistItemStatus.fromApi(json['status']?.toString()),
         amountToPayMinor: (json['amountToPayMinor'] as num?)?.toInt(),
+        giftAmountMinor: (json['giftAmountMinor'] as num?)?.toInt(),
+        giftedByName: json['giftedByName']?.toString(),
+        giftedAmountMinor: (json['giftedAmountMinor'] as num?)?.toInt(),
         orderId: json['orderId']?.toString(),
       );
 }

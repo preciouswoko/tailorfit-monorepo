@@ -1,4 +1,5 @@
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.Modules.Payments.Contracts;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Wishlists.Contracts;
 using TailorFit.Modules.Wishlists.Domain;
@@ -52,16 +53,25 @@ public sealed class AddWishlistItem(
     }
 }
 
-/// <summary>Takes a design off the list. An order already placed for it is not touched.</summary>
-public sealed class RemoveWishlistItem(IWishlistRepository wishlists)
+/// <summary>Takes a design off the list. Refuses while an unclaimed gift is active so money isn't forgotten.</summary>
+public sealed class RemoveWishlistItem(IWishlistRepository wishlists, IWishlistGifts? gifts = null)
 {
     public async Task<Result<bool>> HandleAsync(string customerUserId, string designId, CancellationToken ct = default)
     {
+        if (gifts is not null && await gifts.FindFundedAsync(customerUserId, designId, ct) is not null)
+            return Error.Conflict("Return or claim this gift before removing the item from your wishlist.");
         var wishlist = await wishlists.FindForCustomerAsync(customerUserId, ct);
         if (wishlist is null) return true;
         wishlist.Remove(designId);
         return await wishlists.TrySaveChangesAsync(ct) ? true : Error.Conflict(WishlistMessages.ChangedConcurrently);
     }
+}
+
+/// <summary>Customer returns an unclaimed wishlist gift so the well-wisher gets an automatic refund.</summary>
+public sealed class ReturnWishlistGift(IWishlistGifts gifts)
+{
+    public Task<Result<bool>> HandleAsync(string customerUserId, string designId, CancellationToken ct = default) =>
+        gifts.ReturnToPayerAsync(customerUserId, designId, ct);
 }
 
 public sealed class ShareWishlist(IWishlistRepository wishlists, WishlistMapper mapper, WishlistShareOptions share)

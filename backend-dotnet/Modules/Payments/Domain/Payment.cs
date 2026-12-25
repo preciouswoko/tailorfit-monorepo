@@ -79,9 +79,15 @@ public sealed class Payment
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset? PaidAtUtc { get; private set; }
 
+    /// <summary>Links either a gift-funded payment or the customer's balance top-up to the wishlist gift used.</summary>
+    public string? WishlistGiftId { get; private set; }
+
+    /// <summary>True when this payment moved funds from a pre-paid wishlist gift rather than a direct checkout.</summary>
+    public bool IsFromWishlistGift { get; private set; }
+
     public static Payment Start(
         string orderId, string customerUserId, string provider, long amountMinor, string currency, DateTimeOffset now,
-        long taxMinor = 0, string? taxAccount = null, GuestPayer? guest = null)
+        long taxMinor = 0, string? taxAccount = null, GuestPayer? guest = null, string? wishlistGiftId = null)
     {
         if (amountMinor <= 0) throw new ArgumentOutOfRangeException(nameof(amountMinor), "A payment must be for more than zero.");
         if (taxMinor < 0 || taxMinor >= amountMinor || (taxMinor > 0 && string.IsNullOrWhiteSpace(taxAccount)))
@@ -99,7 +105,43 @@ public sealed class Payment
             TaxAccount = taxMinor > 0 ? taxAccount : null,
             Currency = currency,
             Status = PaymentStatus.Pending,
-            CreatedAtUtc = now
+            CreatedAtUtc = now,
+            WishlistGiftId = wishlistGiftId,
+            IsFromWishlistGift = false
+        };
+    }
+
+    /// <summary>
+    /// Creates an already-succeeded order payment backed by a funded <see cref="WishlistGift"/> so escrow, payouts,
+    /// reconciliation and cancellation refunds treat it identically to any other guest payment.
+    /// </summary>
+    public static Payment FromWishlistGift(
+        WishlistGift gift, string orderId, long amountMinor, long taxMinor, string? taxAccount, DateTimeOffset now)
+    {
+        if (gift.Status != WishlistGiftStatus.Funded)
+            throw new InvalidOperationException($"Only a funded wishlist gift can fund an order, not {gift.Status}.");
+        if (amountMinor <= 0 || amountMinor > gift.AmountMinor)
+            throw new ArgumentOutOfRangeException(nameof(amountMinor), "Gift payment must be within the funded gift amount.");
+        if (taxMinor < 0 || taxMinor >= amountMinor || (taxMinor > 0 && string.IsNullOrWhiteSpace(taxAccount)))
+            throw new ArgumentOutOfRangeException(nameof(taxMinor), "Tax must be part of the amount and name its tax.");
+        return new Payment
+        {
+            OrderId = orderId,
+            CustomerUserId = gift.CustomerUserId,
+            PayerName = gift.PayerName,
+            PayerEmail = gift.PayerEmail,
+            Provider = gift.Provider,
+            Reference = gift.Reference,
+            ProviderTransactionId = gift.ProviderTransactionId,
+            AmountMinor = amountMinor,
+            TaxMinor = taxMinor,
+            TaxAccount = taxMinor > 0 ? taxAccount : null,
+            Currency = gift.Currency,
+            Status = PaymentStatus.Succeeded,
+            CreatedAtUtc = now,
+            PaidAtUtc = gift.FundedAtUtc ?? now,
+            WishlistGiftId = gift.Id,
+            IsFromWishlistGift = true
         };
     }
 

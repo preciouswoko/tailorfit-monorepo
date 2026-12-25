@@ -9,7 +9,10 @@ public enum RefundKind
     Admin,
 
     /// <summary>The delivery-extras buffer nobody used, returned when the order completes.</summary>
-    ExtrasBuffer
+    ExtrasBuffer,
+
+    /// <summary>An unclaimed, duplicate, surplus or returned wishlist gift sent back to the well-wisher.</summary>
+    WishlistGift
 }
 
 public enum RefundStatus
@@ -91,6 +94,32 @@ public sealed class Refund
             Currency = payment.Currency,
             Reason = reason.Length > MaxReasonLength ? reason[..MaxReasonLength] : reason,
             RequestedByUserId = requestedByUserId,
+            Status = RefundStatus.Queued,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+    }
+
+    /// <summary>Returns money held in a wishlist gift account back to the well-wisher's original payment.</summary>
+    public static Refund ForWishlistGift(
+        WishlistGift gift, string idempotencyKey, long amountMinor, string reason, DateTimeOffset now)
+    {
+        if (amountMinor <= 0 || amountMinor > gift.AmountMinor)
+            throw new ArgumentOutOfRangeException(nameof(amountMinor), "A gift refund must be within the funded gift amount.");
+        return new Refund
+        {
+            OrderId = gift.Id,
+            PaymentId = gift.Id,
+            PaymentReference = gift.Reference,
+            Kind = RefundKind.WishlistGift,
+            IdempotencyKey = idempotencyKey,
+            AmountMinor = amountMinor,
+            EscrowMinor = amountMinor,
+            TaxMinor = 0,
+            TaxAccount = null,
+            Currency = gift.Currency,
+            Reason = reason.Length > MaxReasonLength ? reason[..MaxReasonLength] : reason,
+            RequestedByUserId = null,
             Status = RefundStatus.Queued,
             CreatedAtUtc = now,
             UpdatedAtUtc = now

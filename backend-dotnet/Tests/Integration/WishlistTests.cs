@@ -76,11 +76,14 @@ public class WishlistTests(TailorFitApiFactory api)
         await SaveAsync(customer, design.DesignId);
         var token = await ShareAsync(customer);
 
-        // Not ordered, then waiting for the tailor: nobody can pay yet.
-        Assert.Equal(HttpStatusCode.Conflict, (await PayAsync(token, design.DesignId, Ada)).StatusCode);
+        // Before acceptance the well-wisher sees giftAmountMinor and can gift immediately; once accepted, full total is paid.
+        var beforeOrder = await SharedItemAsync(token);
+        Assert.Equal("NeedsDetails", beforeOrder.Status);
+        Assert.Equal(60_000_00, beforeOrder.GiftAmountMinor);
         var orderId = await OrderAsync(customer, design);
-        Assert.Equal("WaitingForTailor", (await SharedItemAsync(token)).Status);
-        Assert.Equal(HttpStatusCode.Conflict, (await PayAsync(token, design.DesignId, Ada)).StatusCode);
+        var waiting = await SharedItemAsync(token);
+        Assert.Equal("WaitingForTailor", waiting.Status);
+        Assert.Equal(60_000_00, waiting.GiftAmountMinor);
 
         await AcceptAsync(tailor, orderId);
         var order = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
@@ -168,6 +171,115 @@ public class WishlistTests(TailorFitApiFactory api)
         Assert.Null(item.OrderId);
     }
 
+    [Fact]
+    public async Task A_well_wisher_can_gift_immediately_before_checkout_and_self_pickup_order_is_funded_automatically()
+    {
+        var (tailor, design) = await CheckoutTests.PublishedDesignAsync(api, 48_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await SaveAsync(customer, design.DesignId);
+        var token = await ShareAsync(customer);
+
+        var shared = await SharedItemAsync(token);
+        Assert.Equal("NeedsDetails", shared.Status);
+        Assert.Equal(48_000_00, shared.GiftAmountMinor);
+
+        // Well-wisher pays immediately without waiting for customer details or tailor acceptance.
+        var giftCheckout = await StartAsync(token, design.DesignId);
+        Assert.StartsWith("TFG-", giftCheckout.Reference);
+        Assert.Equal(48_000_00, giftCheckout.AmountMinor);
+        api.Paystack.Complete(giftCheckout.Reference);
+        Assert.Equal("Succeeded", (await PaymentAsync(token, giftCheckout.Reference))!.Status);
+
+        // Shared link marks item as Gifted without exposing who paid; second payer is blocked.
+        var sharedRaw = await api.CreateAnonymousClient().GetStringAsync($"/api/shared-wishlists/{token}");
+        Assert.DoesNotContain(Ada.PayerName!, sharedRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Ada.PayerEmail!, sharedRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Gifted", (await SharedItemAsync(token)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await PayAsync(token, design.DesignId, Ada)).StatusCode);
+
+        // Customer's own wishlist shows who gifted it and blocks accidental removal while unclaimed.
+        var mine = Assert.Single((await WishlistAsync(customer)).Items);
+        Assert.Equal("Gifted", mine.Status);
+        Assert.Equal(Ada.PayerName, mine.GiftedByName);
+        Assert.Equal(48_000_00, mine.GiftedAmountMinor);
+        Assert.Equal(HttpStatusCode.Conflict, (await customer.Http.DeleteAsync($"/api/wishlist/items/{design.DesignId}")).StatusCode);
+
+        // Customer now adds measurements and places a SelfPickup order; when the tailor accepts, it moves straight to Paid!
+        var orderId = await OrderAsync(customer, design, deliveryMethod: "SelfPickup");
+        await AcceptAsync(tailor, orderId);
+
+        var order = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
+        Assert.Equal("Paid", order!.Status);
+        Assert.Equal("Paid", (await SharedItemAsync(token)).Status);
+        var money = await MoneyAsync(orderId);
+        Assert.Equal(order.Charges!.TotalMinor - order.Charges.TaxMinor, money.EscrowBalanceMinor);
+        Assert.Equal(Ada.PayerName, Assert.Single(money.Payments).PaidByName);
+    }
+
+    [Fact]
+    public async Task A_gifted_delivery_order_charges_only_the_remaining_balance_and_refunds_both_on_cancel()
+    {
+        var (tailor, design) = await CheckoutTests.PublishedDesignAsync(api, 40_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await SaveAsync(customer, design.DesignId);
+        var token = await ShareAsync(customer);
+
+        var giftCheckout = await StartAsync(token, design.DesignId);
+        api.Paystack.Complete(giftCheckout.Reference);
+        Assert.Equal("Succeeded", (await PaymentAsync(token, giftCheckout.Reference))!.Status);
+
+        // Customer places a Delivery order (total > 40,000 due to delivery fee + extras buffer).
+        var orderId = await OrderAsync(customer, design, deliveryMethod: "Delivery");
+        await AcceptAsync(tailor, orderId);
+
+        var detail = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
+        Assert.Equal("Accepted", detail!.Status);
+        Assert.Equal(40_000_00, detail.GiftCreditMinor);
+        Assert.Equal(Ada.PayerName, detail.GiftPayerName);
+        Assert.True(detail.BalanceDueMinor > 0);
+        Assert.Equal(detail.Charges!.TotalMinor - 40_000_00, detail.BalanceDueMinor);
+
+        // Customer pays only the remaining delivery balance.
+        var balanceCheckout = await (await customer.Http.PostAsync($"/api/orders/{orderId}/payments", null))
+            .Content.ReadFromJsonAsync<PaymentCheckoutResponse>();
+        Assert.Equal(detail.BalanceDueMinor, balanceCheckout!.AmountMinor);
+        api.Paystack.Complete(balanceCheckout.Reference);
+        var balancePayment = await customer.Http.GetFromJsonAsync<PaymentResponse>($"/api/payments/{balanceCheckout.Reference}");
+        Assert.Equal("Succeeded", balancePayment!.Status);
+
+        var paidOrder = await customer.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}");
+        Assert.Equal("Paid", paidOrder!.Status);
+        var money = await MoneyAsync(orderId);
+        Assert.Equal(paidOrder.Charges!.TotalMinor - paidOrder.Charges.TaxMinor, money.EscrowBalanceMinor);
+        Assert.Equal(2, money.Payments.Count);
+
+        // Cancelling before fabric pickup queues refunds for BOTH the gift and the customer's balance.
+        await MoveAsync(customer, orderId, "Cancelled", "Changed plans");
+        var cancelledMoney = await MoneyAsync(orderId);
+        Assert.Equal(2, cancelledMoney.Refunds!.Count);
+        Assert.Equal(paidOrder.Charges.TotalMinor, cancelledMoney.Refunds.Sum(r => r.AmountMinor));
+    }
+
+    [Fact]
+    public async Task Customer_can_return_an_unclaimed_gift_to_the_well_wisher()
+    {
+        var (_, design) = await CheckoutTests.PublishedDesignAsync(api, 35_000_00);
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await SaveAsync(customer, design.DesignId);
+        var token = await ShareAsync(customer);
+
+        var giftCheckout = await StartAsync(token, design.DesignId);
+        api.Paystack.Complete(giftCheckout.Reference);
+        Assert.Equal("Succeeded", (await PaymentAsync(token, giftCheckout.Reference))!.Status);
+
+        var returned = await customer.Http.PostAsync($"/api/wishlist/items/{design.DesignId}/return-gift", null);
+        Assert.Equal(HttpStatusCode.NoContent, returned.StatusCode);
+
+        var mine = Assert.Single((await WishlistAsync(customer)).Items);
+        Assert.Equal("NeedsDetails", mine.Status);
+        Assert.Null(mine.GiftedByName);
+    }
+
     private static async Task<WishlistResponse> WishlistAsync(TestUserClient customer) =>
         (await customer.Http.GetFromJsonAsync<WishlistResponse>("/api/wishlist"))!;
 
@@ -187,10 +299,12 @@ public class WishlistTests(TailorFitApiFactory api)
         return url.Split('/')[^1];
     }
 
-    private static async Task<string> OrderAsync(TestUserClient customer, DesignResponse design)
+    private static async Task<string> OrderAsync(TestUserClient customer, DesignResponse design, string deliveryMethod = "Delivery")
     {
         var request = new PlaceOrderRequest(
-            design.DesignId, await CheckoutTests.MeasurementVersionAsync(customer), Home, Home with { Line = "Balogun market" }, null,
+            design.DesignId, await CheckoutTests.MeasurementVersionAsync(customer), Home,
+            deliveryMethod == "SelfPickup" ? null : Home with { Line = "Balogun market" }, null,
+            DeliveryMethod: deliveryMethod,
             AcceptCancellationTerms: true);
         var response = await customer.Http.PostAsJsonAsync("/api/orders", request);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());

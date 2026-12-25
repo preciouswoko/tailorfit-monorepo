@@ -123,6 +123,35 @@ class _WishlistPageState extends ConsumerState<WishlistPage> {
         await _open('/customer/orders/new', extra: design);
       });
 
+  Future<void> _returnGift(WishlistItem item) async {
+    final giver = item.giftedByName ?? 'the sender';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Return this gift?'),
+        content: Text(
+          'We will refund $giver automatically. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep gift'),
+          ),
+          TextButton(
+            key: const Key('wishlist_return_gift_confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Return gift'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _run(() async {
+      await ref.read(wishlistProvider.notifier).returnGift(item.designId);
+      _showMessage('Gift returned. Refund is on the way to $giver.');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -173,6 +202,9 @@ class _WishlistPageState extends ConsumerState<WishlistPage> {
               ),
               onAddDetails: () => _addDetails(item),
               onOpenOrder: () => _open('/customer/orders/${item.orderId}'),
+              onReturnGift: item.status == WishlistItemStatus.gifted
+                  ? () => _returnGift(item)
+                  : null,
             ),
             const SizedBox(height: 8),
           ],

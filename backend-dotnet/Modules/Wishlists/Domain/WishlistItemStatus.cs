@@ -12,6 +12,9 @@ public enum WishlistItemStatus
     /// <summary>The tailor accepted: the customer or anyone with the link can pay the order's total.</summary>
     ReadyToPay,
 
+    /// <summary>A well-wisher already paid for this design upfront; waiting for the customer to complete details or for the tailor to accept.</summary>
+    Gifted,
+
     Paid,
 
     /// <summary>The design can't be ordered now.</summary>

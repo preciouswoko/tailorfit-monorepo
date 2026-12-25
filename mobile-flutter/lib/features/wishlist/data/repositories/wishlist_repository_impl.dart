@@ -17,6 +17,9 @@ class WishlistRepositoryImpl implements WishlistRepository {
   Future<void> removeDesign(String designId) => _remote.removeDesign(designId);
 
   @override
+  Future<void> returnGift(String designId) => _remote.returnGift(designId);
+
+  @override
   Future<Wishlist> share() => _remote.share();
 
   @override

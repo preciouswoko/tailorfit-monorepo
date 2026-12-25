@@ -153,6 +153,29 @@ void main() {
     expect(find.text('Order o3'), findsOneWidget);
   });
 
+  testWidgets('a gifted item shows who gifted it and lets the customer return it',
+      (tester) async {
+    final repository = FakeWishlistRepository([
+      wishlistItem(
+        'd-gift',
+        status: WishlistItemStatus.gifted,
+        giftedByName: 'Tunde',
+        giftedAmountMinor: 4800000,
+      ),
+    ]);
+    await pump(tester, repository);
+
+    expect(find.textContaining('Gifted by Tunde (₦48,000 paid)'), findsOneWidget);
+    expect(find.text('Add details & claim gift'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('wishlist_return_gift_d-gift')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wishlist_return_gift_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(repository.items.single.status, WishlistItemStatus.needsDetails);
+  });
+
   testWidgets('sharing on WhatsApp sends the link', (tester) async {
     await pump(tester, FakeWishlistRepository([wishlistItem('d1')]));
 

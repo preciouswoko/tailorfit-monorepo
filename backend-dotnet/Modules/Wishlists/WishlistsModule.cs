@@ -19,6 +19,7 @@ public static class WishlistsModule
         services.AddScoped<GetMyWishlist>();
         services.AddScoped<AddWishlistItem>();
         services.AddScoped<RemoveWishlistItem>();
+        services.AddScoped<ReturnWishlistGift>();
         services.AddScoped<ShareWishlist>();
         services.AddScoped<StopSharingWishlist>();
         services.AddScoped<GetSharedWishlist>();
