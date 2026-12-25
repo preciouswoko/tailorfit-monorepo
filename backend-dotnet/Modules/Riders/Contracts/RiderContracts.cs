@@ -131,7 +131,7 @@ public interface IRiderDirectory
     Task<IReadOnlyList<VerifiedRiderEntry>> ListVerifiedAsync(string? city = null, CancellationToken ct = default);
 }
 
-public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType, DateOnly? LicenceExpiry = null);
+public record RiderReference(string RiderId, string UserId, bool IsVerified, bool IsOnline, string VehicleType, DateOnly? LicenceExpiry = null, string City = "");
 
 /// <summary>Minimal verified rider record for directory queries; never exposes plate, licence number or documents.</summary>
 public record VerifiedRiderEntry(string RiderId, string UserId, string VehicleType, string City, bool IsOnline, DateOnly? LicenceExpiry);

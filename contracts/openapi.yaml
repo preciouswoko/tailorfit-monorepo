@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.47.0
+  version: 1.48.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1625,7 +1625,7 @@ components:
         notes: { type: string, maxLength: 1000, nullable: true, description: Fit or style notes for the tailor }
         deliveryMethod: { allOf: [{ $ref: '#/components/schemas/DeliveryMethod' }], nullable: true, description: 'Defaults to Delivery' }
         express: { type: boolean, default: false, description: 'Express delivery for the tariff''s express fee (Delivery only)' }
-        preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider to offer delivery trips to first (Delivery only). Falls back automatically to nearest verified rider if offline, busy, or declined.' }
+        preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider from the delivery city to offer delivery trips to first (Delivery only; 400 for a rider from another city). Falls back automatically to the nearest verified rider if offline, more than 15 km from the pickup, busy, or declined.' }
         designIdeaId: { type: string, nullable: true, description: 'Optional (T38, designId orders only): the customer''s design idea whose chosen option is this same catalogue design. Its spec is copied onto the order as designSpec. 400 when nothing is chosen, the choice is a concept or another design. Orders from a quote inherit the custom request''s designSpec instead.' }
         voucherCode: { type: string, maxLength: 20, nullable: true, description: 'Optional discount code, any letter case. The quote shows what it takes off; placing the order uses it. 400 with the reason when it can''t be used on this order.' }
         topHem: { allOf: [{ $ref: '#/components/schemas/HemLevel' }], nullable: true, description: 'Where the top should end, as a style. Leave out for "as in the design"' }
@@ -8292,11 +8292,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PublishCustomRequestResponse' }
-        '400': { description: At least one reference photo is required before publishing }
+        '400': { description: At least one reference photo that finished uploading is required before publishing }
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
         '404': { description: Request not found }
-        '409': { description: 'Request is not in Draft, or no verified tailor nearby can take it. In the second case it stays a Draft and can be published again later.' }
+        '409': { description: 'Request is not in Draft, a photo is still uploading, or no verified tailor nearby can take it. In the last two cases it stays a Draft and can be published again later.' }
   /api/custom-requests/{requestId}/close:
     post:
       summary: Close a Draft or Open custom request without picking a tailor (Customer only)

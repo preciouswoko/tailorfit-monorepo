@@ -29,7 +29,7 @@ public class PreferredRiderDispatchTests
 
         var matcher = CreateMatcher(
             riders: [preferred, nearest],
-            nearby: [new NearbyRider("RDR-NEAR", 6.5, 3.4, 0.2), new NearbyRider("RDR-PREF", 6.6, 3.5, 9.0)]);
+            nearby: [new NearbyRider("RDR-NEAR", 6.5, 3.4, 0.2), new NearbyRider("RDR-PREF", 6.55, 3.45, 7.8)]);
         var leg = PlanLeg("RDR-PREF");
 
         var chosen = await matcher.FindAsync(leg, new HashSet<string>());
@@ -44,7 +44,7 @@ public class PreferredRiderDispatchTests
         var preferred = new RiderReference("RDR-PREF", "USR-PREF", true, true, "Motorcycle", new DateOnly(2030, 1, 1));
         var legs = new StubLegRepo();
         var notifications = new RecordingNotifications();
-        var matcher = CreateMatcher(riders: [preferred], nearby: [], legs: legs);
+        var matcher = CreateMatcher(riders: [preferred], nearby: [new NearbyRider("RDR-PREF", 6.51, 3.41, 1.6)], legs: legs);
         var dispatcher = new LegDispatcher(legs, matcher, notifications);
         var leg = PlanLeg("RDR-PREF");
 
@@ -55,6 +55,20 @@ public class PreferredRiderDispatchTests
         var note = Assert.Single(notifications.Sent);
         Assert.Equal("USR-PREF", note.UserId);
         Assert.StartsWith("A customer requested you!", note.Body);
+    }
+
+    [Fact]
+    public async Task A_preferred_rider_too_far_from_the_pickup_falls_back_to_the_nearest_rider()
+    {
+        var preferredFar = new RiderReference("RDR-PREF", "USR-PREF", true, true, "Motorcycle", new DateOnly(2030, 1, 1));
+        var nearest = new RiderReference("RDR-NEAR", "USR-NEAR", true, true, "Motorcycle", new DateOnly(2030, 1, 1));
+        var matcher = CreateMatcher(
+            riders: [preferredFar, nearest],
+            nearby: [new NearbyRider("RDR-NEAR", 6.5, 3.4, 0.5), new NearbyRider("RDR-PREF", 7.38, 3.95, 115)]);
+
+        var chosen = await matcher.FindAsync(PlanLeg("RDR-PREF"), new HashSet<string>());
+
+        Assert.Equal("RDR-NEAR", chosen?.RiderId);
     }
 
     [Fact]
@@ -186,7 +200,7 @@ public class PreferredRiderDispatchTests
         var contacts = riders.Select(r => new UserContact(r.UserId, $"{r.RiderId}@example.com", r.RiderId, "Rider", "+2348011111111")).ToList();
         return new RiderMatcher(
             new StubRiderLocations(nearby),
-            new StubRiderDirectory(references: riders),
+            new StubRiderDirectory(references: riders, positions: nearby),
             new StubDueDiligence(),
             new StubUserDirectory(contacts),
             new StubBlacklist(),
@@ -211,7 +225,8 @@ public class PreferredRiderDispatchTests
 
     private sealed class StubRiderDirectory(
         IReadOnlyList<RiderReference>? references = null,
-        IReadOnlyList<VerifiedRiderEntry>? verified = null) : IRiderDirectory
+        IReadOnlyList<VerifiedRiderEntry>? verified = null,
+        IReadOnlyList<NearbyRider>? positions = null) : IRiderDirectory
     {
         private readonly IReadOnlyList<RiderReference> _refs = references ?? [];
         private readonly IReadOnlyList<VerifiedRiderEntry> _verified = verified ?? [];
@@ -221,7 +236,9 @@ public class PreferredRiderDispatchTests
         public Task<RiderReference?> FindAsync(string riderId, CancellationToken ct = default) =>
             Task.FromResult(_refs.FirstOrDefault(r => r.RiderId == riderId));
         public Task<RiderPosition?> FindPositionAsync(string riderId, CancellationToken ct = default) =>
-            Task.FromResult<RiderPosition?>(null);
+            Task.FromResult(positions?.FirstOrDefault(p => p.RiderId == riderId) is { } at
+                ? new RiderPosition(riderId, at.Latitude, at.Longitude, Now)
+                : null);
         public Task<IReadOnlyList<VerifiedRiderEntry>> ListVerifiedAsync(string? city = null, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<VerifiedRiderEntry>>(
                 string.IsNullOrWhiteSpace(city)

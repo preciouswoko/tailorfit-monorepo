@@ -30,15 +30,15 @@ public sealed class RiderMatcher(
 
     /// <summary>
     /// The rider to offer this trip to, or null when nobody suitable is nearby (or locations are down).
-    /// When the customer chose a preferred rider, try that rider first; if offline, busy, ineligible, or already asked
-    /// (declined or expired), fall back seamlessly to nearest-online auto-dispatch.
+    /// When the customer chose a preferred rider, try that rider first; if offline, too far from the pickup,
+    /// busy, ineligible, or already asked (declined or expired), fall back seamlessly to nearest-online auto-dispatch.
     /// </summary>
     public async Task<RiderReference?> FindAsync(DeliveryLeg leg, IReadOnlySet<string> skip, CancellationToken ct = default)
     {
         if (leg.PreferredRiderId is { } preferredId && !skip.Contains(preferredId))
         {
             var busyPreferred = await legs.BusyRiderIdsAsync([preferredId], ct);
-            if (!busyPreferred.Contains(preferredId))
+            if (!busyPreferred.Contains(preferredId) && await IsNearPickupAsync(preferredId, leg, ct))
             {
                 var preferred = await MayTakeWorkAsync(preferredId, ct);
                 if (preferred is not null) return preferred;
@@ -69,6 +69,11 @@ public sealed class RiderMatcher(
 
         return null;
     }
+
+    // The tailor can be in another city than the customer, so being in the delivery city is not enough for every trip.
+    private async Task<bool> IsNearPickupAsync(string riderId, DeliveryLeg leg, CancellationToken ct) =>
+        await riders.FindPositionAsync(riderId, ct) is { } position
+        && GeoDistance.DistanceKm(position.Latitude, position.Longitude, leg.FromLatitude, leg.FromLongitude) <= SearchRadiusKm;
 
     /// <summary>The rider when they are verified, online, past due diligence and not blacklisted; otherwise null.</summary>
     public async Task<RiderReference?> MayTakeWorkAsync(string riderId, CancellationToken ct = default)

@@ -348,11 +348,12 @@ public sealed class PlaceOrder(
             return Error.Validation("Express applies to rider delivery only.");
 
         var preferredRiderId = string.IsNullOrWhiteSpace(request.PreferredRiderId) ? null : request.PreferredRiderId.Trim();
+        RiderReference? preferredRider = null;
         if (preferredRiderId is not null)
         {
             if (method == DeliveryMethod.SelfPickup)
                 return Error.Validation("preferredRiderId applies to rider delivery only.");
-            var preferredRider = await riders.FindAsync(preferredRiderId, ct);
+            preferredRider = await riders.FindAsync(preferredRiderId, ct);
             if (preferredRider is not { IsVerified: true })
                 return Error.Validation("Choose a verified TailorFit rider, or leave preferredRiderId empty for automatic dispatch.");
         }
@@ -376,6 +377,10 @@ public sealed class PlaceOrder(
             (pickup, var pickupProblem) = ToAddress("materialPickupAddress", request.MaterialPickupAddress);
             if (pickupProblem is not null) return Error.Validation(pickupProblem);
         }
+
+        // The app lists riders by delivery city, so any other rider is a stale or hand-made choice.
+        if (preferredRider is not null && !string.Equals(preferredRider.City.Trim(), delivery!.City.Trim(), StringComparison.OrdinalIgnoreCase))
+            return Error.Validation("This rider works in another city. Choose a rider from the delivery city, or leave preferredRiderId empty for automatic dispatch.");
 
         if (method == DeliveryMethod.Delivery)
         {
