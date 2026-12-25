@@ -1,0 +1,54 @@
+name: Load beta test data
+
+# Loads (or hides) the closed-beta test accounts in STAGING through its public API. Start it by hand from the Actions
+# tab (works from a phone browser). Settings: ops/beta/README.md. Safe to run again.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "load adds or repairs the test data; hide takes the test tailors and rider out of the app"
+        type: choice
+        options: [load, hide]
+        default: load
+      city:
+        description: "City you'll test in"
+        required: false
+        default: "Lagos"
+      latitude:
+        description: "Map latitude near you (riders only get jobs within 15 km)"
+        required: false
+        default: "6.6018"
+      longitude:
+        description: "Map longitude near you"
+        required: false
+        default: "3.3515"
+
+concurrency:
+  group: load-beta-test-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run
+        env:
+          API_BASE_URL: ${{ vars.STAGING_API_BASE_URL }}
+          ADMIN_EMAIL: ${{ secrets.STAGING_ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
+          TEST_EMAIL: ${{ secrets.BETA_TEST_EMAIL }}
+          TEST_PASSWORD: ${{ secrets.BETA_TEST_PASSWORD }}
+          TEST_CITY: ${{ inputs.city }}
+          TEST_LATITUDE: ${{ inputs.latitude }}
+          TEST_LONGITUDE: ${{ inputs.longitude }}
+          ACTION: ${{ inputs.action }}
+        run: node ops/beta/load-test-data.mjs "$ACTION"
