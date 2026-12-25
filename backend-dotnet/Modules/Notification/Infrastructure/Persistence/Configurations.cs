@@ -39,5 +39,6 @@ internal sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<Device
         // One FCM token belongs to at most one signed-in user at a time (prevents cross-account push leaks on shared devices).
         builder.HasIndex(d => d.FcmToken).IsUnique();
         builder.HasIndex(d => d.UserId);
+        builder.Property(d => d.SoundEnabled).HasDefaultValue(true).HasSentinel(true);
     }
 }

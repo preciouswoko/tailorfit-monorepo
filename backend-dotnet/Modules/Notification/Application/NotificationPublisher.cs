@@ -54,8 +54,11 @@ public sealed class NotificationPublisher(
         if (push.IsConfigured)
         {
             var data = PushData(record);
-            foreach (var token in await deviceTokens.ListTokensAsync(userId, ct))
-                await push.SendToDeviceAsync(userId, token, title, body, data, ct);
+            foreach (var device in await deviceTokens.ListAsync(userId, ct))
+            {
+                if (!await push.SendToDeviceAsync(userId, device.FcmToken, device.SoundEnabled, title, body, data, ct))
+                    await deviceTokens.RemoveAsync(device.FcmToken, ct);
+            }
         }
 
         if (sendEmail && email.IsConfigured)

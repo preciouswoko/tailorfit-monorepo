@@ -828,6 +828,7 @@ components:
       properties:
         fcmToken: { type: string }
         platform: { type: string, enum: [android, ios, web] }
+        soundEnabled: { type: boolean, default: true, description: False makes pushes to this device arrive without sound. Send the token again to change it. }
     CreateScanRequest:
       type: object
       required: [heightCm]
@@ -4191,7 +4192,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterDeviceTokenRequest' }
       responses:
-        '200': { description: Token saved }
+        '200': { description: 'Token saved. To stop pushes, delete the token with Firebase; the API forgets it the next time Firebase refuses it.' }
   /api/scans:
     post:
       summary: Create a scan job and return real R2 pre-signed PUT upload URLs. Customers only.

@@ -214,6 +214,9 @@ class _MapPinViewState extends ConsumerState<MapPinView> {
                         pinTarget.longitude,
                       ),
                       initialZoom: hasPin ? 15 : 12,
+                      interactionOptions: const fmap.InteractionOptions(
+                        flags: fmap.InteractiveFlag.none,
+                      ),
                       onMapReady: () => _osmMapReady = true,
                       onTap: (_, pos) => _applyPin(pos.latitude, pos.longitude),
                     ),
