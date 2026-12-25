@@ -69,6 +69,7 @@ public static class OrdersModule
         services.AddScoped<IOrderStatusChangedHandler, ScanRemakeNotice>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseVoucherOnCancel>();
+        services.AddScoped<IOrderStatusChangedHandler, ReopenCustomRequestOnCancel>();
         return services;
     }
 }

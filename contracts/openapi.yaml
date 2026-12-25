@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.46.0
+  version: 1.47.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -1801,7 +1801,7 @@ components:
       required: [riderId, displayName, vehicleType, city, isOnline, completedTripsWithYou]
       properties:
         riderId: { type: string }
-        displayName: { type: string }
+        displayName: { type: string, description: 'First name and last initial, e.g. Tunde A.' }
         vehicleType: { type: string, enum: [Motorcycle, Bicycle, Car] }
         city: { type: string }
         isOnline: { type: boolean }
@@ -1946,6 +1946,7 @@ components:
     CustomRequestStatus:
       type: string
       enum: [Draft, Open, Awarded, Closed, Expired]
+      description: An Awarded request goes back to Open, with its other quotes, when the order is cancelled before payment.
     CustomQuoteStatus:
       type: string
       enum: [Submitted, Selected, Declined, Withdrawn]
@@ -8295,7 +8296,7 @@ paths:
         '401': { description: Missing or invalid bearer token }
         '403': { description: Customer role required }
         '404': { description: Request not found }
-        '409': { description: Request is not in Draft }
+        '409': { description: 'Request is not in Draft, or no verified tailor nearby can take it. In the second case it stays a Draft and can be published again later.' }
   /api/custom-requests/{requestId}/close:
     post:
       summary: Close a Draft or Open custom request without picking a tailor (Customer only)
@@ -8596,13 +8597,13 @@ paths:
         '404': { description: Popup campaign not found }
   /api/riders/available:
     get:
-      summary: List verified, cleared riders a customer may prefer at checkout (Customer only, no PII or coordinates)
+      summary: List verified, cleared riders a customer may prefer at checkout (Customer only, first name and last initial, no contact details or coordinates)
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: city, in: query, schema: { type: string }, description: 'Optional city filter (case-insensitive)' }
+        - { name: city, in: query, schema: { type: string }, description: 'The delivery city (case-insensitive). Without it the list is empty.' }
       responses:
         '200':
-          description: Verified riders sorted by past trips with this customer first, then online status
+          description: At most 20 verified riders in that city, sorted by past trips with this customer first, then online status
           content:
             application/json:
               schema:

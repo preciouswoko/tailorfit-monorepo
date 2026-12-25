@@ -220,6 +220,7 @@ class _CreateCustomRequestPageState
     });
 
     final repo = ref.read(customRequestRepositoryProvider);
+    String? savedDraftId;
     try {
       final draft = await repo.createDraft(
         CreateCustomRequestInput(
@@ -248,6 +249,7 @@ class _CreateCustomRequestPageState
         );
       }
 
+      savedDraftId = draft.requestId;
       final published = await repo.publishRequest(draft.requestId);
       ref.read(customerCustomRequestsProvider.notifier).refresh(silent: true);
 
@@ -256,9 +258,7 @@ class _CreateCustomRequestPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            count > 0
-                ? 'Sent to $count matched verified ${count == 1 ? 'tailor' : 'tailors'}.'
-                : 'Request posted. Tailors in your area will send quotes soon.',
+            'Sent to $count matched verified ${count == 1 ? 'tailor' : 'tailors'}.',
           ),
         ),
       );
@@ -266,7 +266,14 @@ class _CreateCustomRequestPageState
         '/customer/custom-requests/${published.request.requestId}',
       );
     } on AppFailure catch (e) {
-      if (mounted) {
+      if (mounted && savedDraftId != null) {
+        // The draft is complete, so sending it again from its own page beats
+        // filling in the form twice.
+        ref.read(customerCustomRequestsProvider.notifier).refresh(silent: true);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+        context.pushReplacement('/customer/custom-requests/$savedDraftId');
+      } else if (mounted) {
         setState(() {
           _errorMessage = e.message;
           _isSubmitting = false;

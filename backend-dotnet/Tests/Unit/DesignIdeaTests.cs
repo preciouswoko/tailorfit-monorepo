@@ -149,6 +149,7 @@ public class DesignIdeaTests
         Assert.Null(problem);
         Assert.Equal("Gown", request!.Category);
         Assert.True(request.HasPictures);
-        Assert.Null(request.Publish([], Now));
+        Assert.Null(request.Publish(
+            [CustomRequestMatch.Create(request.Id, "TLR-1", "USR-T1", "House of Aso", "Lagos", 4.8, 12, 30, 2.1, 88.0)], Now));
     }
 }

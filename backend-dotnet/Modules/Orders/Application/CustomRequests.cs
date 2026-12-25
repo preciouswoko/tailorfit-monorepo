@@ -28,7 +28,7 @@ public interface ICustomRequestQueries
         string tailorId, bool? hasMaterial, string? category, bool quotedOnly, DateTimeOffset now, PageRequest page, CancellationToken ct = default);
 }
 
-public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs designSpecs)
+public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs designSpecs, ITailorDirectory tailors)
 {
     public string? PhotoUrl(CustomRequestPhoto photo) =>
         storage.IsConfigured ? storage.CreatePresignedGetUrl(photo.ObjectKey) : null;
@@ -36,7 +36,11 @@ public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs desi
     public CustomRequestPhotoResponse ToPhoto(CustomRequestPhoto photo) =>
         new(photo.Id, PhotoUrl(photo), photo.CreatedAtUtc);
 
-    public CustomRequestQuoteResponse ToQuote(CustomRequest request, CustomRequestQuote quote)
+    public async Task<CustomRequestQuoteResponse> ToQuoteAsync(CustomRequest request, CustomRequestQuote quote, CancellationToken ct = default) =>
+        ToQuote(request, quote, await tailors.GetCoverPhotoUrlsAsync([quote.TailorId], ct));
+
+    private static CustomRequestQuoteResponse ToQuote(
+        CustomRequest request, CustomRequestQuote quote, IReadOnlyDictionary<string, string> covers)
     {
         var match = request.FindMatchForTailor(quote.TailorId);
         return new CustomRequestQuoteResponse(
@@ -45,7 +49,7 @@ public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs desi
             quote.TailorId,
             match?.BusinessName ?? "Verified Tailor",
             match?.City ?? request.City,
-            match?.CoverPhotoUrl,
+            covers.GetValueOrDefault(quote.TailorId),
             match?.AverageRating,
             match?.RatingCount ?? 0,
             match?.CompletedOrders ?? 0,
@@ -82,19 +86,21 @@ public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs desi
             request.UpdatedAtUtc);
     }
 
-    public CustomRequestDetailResponse ToDetail(CustomRequest request, string? viewerTailorId, DateTimeOffset now)
+    public async Task<CustomRequestDetailResponse> ToDetailAsync(
+        CustomRequest request, string? viewerTailorId, DateTimeOffset now, CancellationToken ct = default)
     {
+        var covers = await tailors.GetCoverPhotoUrlsAsync(request.Quotes.Select(q => q.TailorId).ToList(), ct);
         var visibleQuotes = viewerTailorId is null
             ? request.Quotes
                 .Where(q => q.Status != CustomQuoteStatus.Withdrawn)
                 .OrderBy(q => q.Status == CustomQuoteStatus.Selected ? 0 : 1)
                 .ThenBy(q => q.PriceMinor)
                 .ThenBy(q => q.TurnaroundDays)
-                .Select(q => ToQuote(request, q))
+                .Select(q => ToQuote(request, q, covers))
                 .ToList()
             : request.Quotes
                 .Where(q => string.Equals(q.TailorId, viewerTailorId, StringComparison.Ordinal) && q.Status != CustomQuoteStatus.Withdrawn)
-                .Select(q => ToQuote(request, q))
+                .Select(q => ToQuote(request, q, covers))
                 .ToList();
 
         var match = viewerTailorId is null ? null : request.FindMatchForTailor(viewerTailorId);
@@ -121,7 +127,15 @@ public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs desi
             designSpecs.ToResponse(request.DesignSpec));
     }
 
-    public TailorCustomRequestItemResponse ToBoardItem(CustomRequest request, string tailorId, DateTimeOffset now)
+    public async Task<IReadOnlyList<TailorCustomRequestItemResponse>> ToBoardAsync(
+        IReadOnlyList<CustomRequest> requests, string tailorId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var covers = await tailors.GetCoverPhotoUrlsAsync([tailorId], ct);
+        return requests.Select(r => ToBoardItem(r, tailorId, covers, now)).ToList();
+    }
+
+    private TailorCustomRequestItemResponse ToBoardItem(
+        CustomRequest request, string tailorId, IReadOnlyDictionary<string, string> covers, DateTimeOffset now)
     {
         var cover = request.Photos.OrderBy(p => p.CreatedAtUtc).FirstOrDefault();
         var match = request.FindMatchForTailor(tailorId);
@@ -141,7 +155,7 @@ public sealed class CustomRequestMapper(IObjectStorage storage, DesignSpecs desi
             cover is null ? designSpecs.CoverUrl(request.DesignSpec) : PhotoUrl(cover),
             request.Photos.Count,
             myQuote is not null,
-            myQuote is null ? null : ToQuote(request, myQuote),
+            myQuote is null ? null : ToQuote(request, myQuote, covers),
             request.ExpiresAtUtc,
             request.PublishedAtUtc ?? request.CreatedAtUtc);
     }
@@ -181,7 +195,7 @@ public sealed class CreateCustomRequest(
 
         repository.Add(entity);
         if (!await repository.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
-        return mapper.ToDetail(entity, null, now);
+        return await mapper.ToDetailAsync(entity, null, now, ct);
     }
 }
 
@@ -274,13 +288,14 @@ public sealed class PublishCustomRequest(
                 reference.UserId,
                 item.BusinessName,
                 item.City,
-                item.CoverPhotoUrl,
                 item.AverageRating,
                 item.RatingCount,
                 item.CompletedOrders,
                 item.DistanceKm,
                 item.Score));
         }
+
+        if (matches.Count == 0) return Error.Conflict(NoTailorMatched(entity, matchData.SearchedRadiusKm));
 
         var now = clock.GetUtcNow();
         var problem = entity.Publish(matches, now);
@@ -298,8 +313,13 @@ public sealed class PublishCustomRequest(
                 ct: ct);
         }
 
-        return new PublishCustomRequestResponse(mapper.ToDetail(entity, null, now), matchData.SearchedRadiusKm, matchData.Widened);
+        return new PublishCustomRequestResponse(
+            await mapper.ToDetailAsync(entity, null, now, ct), matchData.SearchedRadiusKm, matchData.Widened);
     }
+
+    // Nobody would ever see the request, so it stays a draft the customer can send again later.
+    private static string NoTailorMatched(CustomRequest request, double searchedRadiusKm) =>
+        $"No verified tailor within {searchedRadiusKm:0} km can take this request yet. It is saved as a draft, so you can send it again later.";
 }
 
 public sealed class ListMyCustomRequests(
@@ -341,7 +361,7 @@ public sealed class GetCustomRequestDetail(
         if (string.Equals(role, "Customer", StringComparison.OrdinalIgnoreCase))
         {
             if (entity.CustomerUserId != userId) return Error.NotFound();
-            return mapper.ToDetail(entity, null, now);
+            return await mapper.ToDetailAsync(entity, null, now, ct);
         }
 
         if (string.Equals(role, "Tailor", StringComparison.OrdinalIgnoreCase))
@@ -351,7 +371,7 @@ public sealed class GetCustomRequestDetail(
                 return Error.Conflict("Verify your tailor studio to view custom design requests.");
             if (entity.Status == CustomRequestStatus.Draft || !entity.IsMatchedTailor(tailor.TailorId))
                 return Error.NotFound();
-            return mapper.ToDetail(entity, tailor.TailorId, now);
+            return await mapper.ToDetailAsync(entity, tailor.TailorId, now, ct);
         }
 
         return Error.Forbidden();
@@ -374,7 +394,7 @@ public sealed class CloseCustomRequest(
         if (problem is not null) return Error.Conflict(problem);
         if (!await repository.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
-        return mapper.ToDetail(entity, null, now);
+        return await mapper.ToDetailAsync(entity, null, now, ct);
     }
 }
 
@@ -402,7 +422,7 @@ public sealed class ListTailorCustomRequestBoard(
         var now = clock.GetUtcNow();
         var (items, total) = await queries.ListBoardForTailorAsync(tailor.TailorId, hasMaterial, cleanCategory, quotedOnly, now, page, ct);
         return new PagedResponse<TailorCustomRequestItemResponse>(
-            items.Select(r => mapper.ToBoardItem(r, tailor.TailorId, now)).ToList(), page.Page, page.PageSize, total);
+            await mapper.ToBoardAsync(items, tailor.TailorId, now, ct), page.Page, page.PageSize, total);
     }
 }
 
@@ -432,7 +452,7 @@ public sealed class SubmitCustomQuote(
 
         if (!await repository.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
-        var response = mapper.ToQuote(entity, quote);
+        var response = await mapper.ToQuoteAsync(entity, quote, ct);
         if (created)
         {
             var naira = (quote.PriceMinor / 100m).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);

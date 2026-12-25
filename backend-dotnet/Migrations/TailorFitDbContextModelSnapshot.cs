@@ -2269,10 +2269,6 @@ namespace TailorFit.Api.Migrations
                     b.Property<int>("CompletedOrders")
                         .HasColumnType("integer");
 
-                    b.Property<string>("CoverPhotoUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
-
                     b.Property<double>("DistanceKm")
                         .HasColumnType("double precision");
 

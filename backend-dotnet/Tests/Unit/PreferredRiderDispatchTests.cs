@@ -153,9 +153,28 @@ public class PreferredRiderDispatchTests
 
         Assert.Equal(["RDR-TRUSTED", "RDR-ONLINE", "RDR-OFFLINE"], result.Select(r => r.RiderId).ToArray());
         Assert.Equal(3, result[0].CompletedTripsWithYou);
-        Assert.Equal("Tunde Trusted", result[0].DisplayName);
+        Assert.Equal("Tunde T.", result[0].DisplayName);
         Assert.True(result[1].IsOnline);
         Assert.False(result[2].IsOnline);
+    }
+
+    [Fact]
+    public async Task Available_riders_needs_a_city_and_stops_at_the_limit()
+    {
+        var riders = Enumerable.Range(1, ListAvailableRiders.MaxRiders + 5).ToList();
+        var useCase = new ListAvailableRiders(
+            new StubRiderDirectory(verified: riders
+                .Select(n => new VerifiedRiderEntry($"RDR-{n}", $"USR-{n}", "Car", "Lagos", true, new DateOnly(2030, 1, 1))).ToList()),
+            new StubDueDiligence(),
+            new StubBlacklist(),
+            new StubUserDirectory(riders.Select(n => new UserContact($"USR-{n}", $"r{n}@example.com", $"Ade Rider{n}", "Rider", null)).ToList()),
+            new StubOrderWorkflow(completedCounts: new Dictionary<string, int>()),
+            new FixedTimeProvider(Now));
+
+        Assert.Empty(await useCase.HandleAsync("USR-CUST", " "));
+        var listed = await useCase.HandleAsync("USR-CUST", "Lagos");
+        Assert.Equal(ListAvailableRiders.MaxRiders, listed.Count);
+        Assert.All(listed, r => Assert.Equal("Ade R.", r.DisplayName));
     }
 
     private static RiderMatcher CreateMatcher(

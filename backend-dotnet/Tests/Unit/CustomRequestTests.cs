@@ -35,8 +35,8 @@ public class CustomRequestTests
         Assert.NotNull(photo);
         var matches = new[]
         {
-            CustomRequestMatch.Create(req.Id, "TLR-1", "USR-T1", "House of Aso", "Lagos", null, 4.8, 12, 30, 2.1, 88.0),
-            CustomRequestMatch.Create(req.Id, "TLR-2", "USR-T2", "Zaria Couture", "Lagos", null, 4.5, 6, 14, 4.3, 74.0),
+            CustomRequestMatch.Create(req.Id, "TLR-1", "USR-T1", "House of Aso", "Lagos", 4.8, 12, 30, 2.1, 88.0),
+            CustomRequestMatch.Create(req.Id, "TLR-2", "USR-T2", "Zaria Couture", "Lagos", 4.5, 6, 14, 4.3, 74.0),
         };
         Assert.Null(req.Publish(matches, Now));
         return req;
@@ -72,7 +72,8 @@ public class CustomRequestTests
     public void Publishing_requires_at_least_one_photo_and_enforces_photo_limit()
     {
         var req = DraftRequest();
-        Assert.NotNull(req.Publish([], Now));
+        var matches = new[] { CustomRequestMatch.Create(req.Id, "TLR-1", "USR-T1", "House of Aso", "Lagos", 4.8, 12, 30, 2.1, 88.0) };
+        Assert.NotNull(req.Publish(matches, Now));
 
         for (var i = 0; i < CustomRequest.MaxPhotos; i++)
         {
@@ -89,7 +90,7 @@ public class CustomRequestTests
         Assert.Null(badType);
         Assert.Contains("contentType", typeErr!);
 
-        Assert.Null(req.Publish([], Now));
+        Assert.Null(req.Publish(matches, Now));
         Assert.Equal(CustomRequestStatus.Open, req.Status);
         Assert.Equal(Now + CustomRequest.DefaultExpiry, req.ExpiresAtUtc);
     }
@@ -167,5 +168,38 @@ public class CustomRequestTests
         var nextForTailor = OrderTransitions.NextFor(order, OrderActor.Tailor);
         Assert.Contains(OrderStatus.TimelineIssued, nextForTailor);
         Assert.DoesNotContain(OrderStatus.MaterialPickup, nextForTailor);
+    }
+
+    [Fact]
+    public void Publishing_without_a_matched_tailor_keeps_the_draft()
+    {
+        var req = DraftRequest();
+        req.AddPhoto("image/jpeg", Now);
+
+        Assert.NotNull(req.Publish([], Now));
+        Assert.Equal(CustomRequestStatus.Draft, req.Status);
+    }
+
+    [Theory]
+    [InlineData(false, CustomQuoteStatus.Submitted)]
+    [InlineData(true, CustomQuoteStatus.Withdrawn)]
+    public void A_cancelled_order_brings_the_other_quotes_back(bool cancelledByTailor, CustomQuoteStatus pickedQuote)
+    {
+        var req = OpenRequestWithMatches();
+        var picked = req.UpsertQuote("TLR-1", "USR-T1", "Silk included", 10, 90_000_00, Now).Quote!;
+        var other = req.UpsertQuote("TLR-2", "USR-T2", "Satin included", 8, 80_000_00, Now).Quote!;
+        Assert.Null(req.AwardQuote(picked.Id, "ORD-1", Now));
+
+        var later = Now + CustomRequest.DefaultExpiry + TimeSpan.FromDays(1);
+        Assert.False(req.ReopenAfterCancelledOrder("ORD-OTHER", cancelledByTailor, later));
+        Assert.True(req.ReopenAfterCancelledOrder("ORD-1", cancelledByTailor, later));
+
+        Assert.True(req.IsEffectivelyOpen(later));
+        Assert.Equal(later + CustomRequest.ReopenedExpiry, req.ExpiresAtUtc);
+        Assert.Null(req.OrderId);
+        Assert.Null(req.SelectedQuoteId);
+        Assert.Equal(CustomQuoteStatus.Submitted, other.Status);
+        Assert.Equal(pickedQuote, picked.Status);
+        Assert.Null(req.AwardQuote(other.Id, "ORD-2", later));
     }
 }

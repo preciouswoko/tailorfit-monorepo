@@ -34,12 +34,73 @@ import '../../support/scroll_past_map.dart';
 
 // 1x1 transparent PNG bytes so Image.memory decodes cleanly in widget tests.
 final _samplePng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _FakeCustomRequestRepository implements CustomRequestRepository {
@@ -49,13 +110,15 @@ class _FakeCustomRequestRepository implements CustomRequestRepository {
   bool? lastBoardQuotedOnlyFilter;
   bool photoUploaded = false;
   bool published = false;
+  AppFailure? publishFailure;
   bool throwConflictOnBoard = false;
 
   CustomRequestDetail? detailToReturn;
   List<TailorCustomRequestItem> boardItems = const [];
 
   @override
-  Future<CustomRequestDetail> createDraft(CreateCustomRequestInput input) async {
+  Future<CustomRequestDetail> createDraft(
+      CreateCustomRequestInput input) async {
     lastCreatedInput = input;
     return CustomRequestDetail(
       requestId: 'CRQ-NEW001',
@@ -103,6 +166,7 @@ class _FakeCustomRequestRepository implements CustomRequestRepository {
 
   @override
   Future<PublishCustomRequestResult> publishRequest(String requestId) async {
+    if (publishFailure case final failure?) throw failure;
     published = true;
     final detail = CustomRequestDetail(
       requestId: requestId,
@@ -229,8 +293,7 @@ class _FakeLocationService implements ShopLocationService {
 
 class _FakeAddressesStore implements LastAddressesStore {
   @override
-  Future<SavedCheckoutAddresses> load() async =>
-      const SavedCheckoutAddresses();
+  Future<SavedCheckoutAddresses> load() async => const SavedCheckoutAddresses();
 
   @override
   Future<void> save(SavedCheckoutAddresses addresses) async {}
@@ -304,7 +367,9 @@ class _FakeMeasurementRepository implements MeasurementRepository {
 
 void main() {
   group('Custom request entities, builder, and notification routing', () {
-    test('PlaceOrderRequestBuilder omits materialPickupAddress when hasMaterial is false', () {
+    test(
+        'PlaceOrderRequestBuilder omits materialPickupAddress when hasMaterial is false',
+        () {
       const addr = OrderAddress(
         line: '14 Victoria Island',
         city: 'Lagos',
@@ -331,7 +396,9 @@ void main() {
       expect(json['materialPickupAddress'], isNull);
     });
 
-    test('NotificationRouteResolver routes custom request notifications by role', () {
+    test(
+        'NotificationRouteResolver routes custom request notifications by role',
+        () {
       expect(
         NotificationRouteResolver.routeForTitle(
           'New quote on your design',
@@ -372,95 +439,155 @@ void main() {
   });
 
   group('Custom design request widget flows', () {
-    testWidgets('Customer drops photo, ticks No material, and posts request',
-        (tester) async {
-      final fakeRepo = _FakeCustomRequestRepository();
-      final router = GoRouter(
-        initialLocation: '/customer/custom-requests/new',
-        routes: [
-          GoRoute(
-            path: '/customer/custom-requests/new',
-            builder: (_, __) => const CreateCustomRequestPage(),
-          ),
-          GoRoute(
-            path: '/customer/custom-requests/:id',
-            builder: (_, state) => Scaffold(
-              body: Text('DETAIL:${state.pathParameters['id']}'),
+    for (final failure in const [
+      null,
+      ConflictFailure('No verified tailor within 50 km.'),
+    ]) {
+      testWidgets(
+          failure == null
+              ? 'Customer drops photo, ticks No material, and posts request'
+              : 'A request no tailor can take opens as the saved draft',
+          (tester) async {
+        final fakeRepo = _FakeCustomRequestRepository()
+          ..publishFailure = failure;
+        final router = GoRouter(
+          initialLocation: '/customer/custom-requests/new',
+          routes: [
+            GoRoute(
+              path: '/customer/custom-requests/new',
+              builder: (_, __) => const CreateCustomRequestPage(),
+            ),
+            GoRoute(
+              path: '/customer/custom-requests/:id',
+              builder: (_, state) => Scaffold(
+                body: Text('DETAIL:${state.pathParameters['id']}'),
+              ),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              customRequestRepositoryProvider.overrideWithValue(fakeRepo),
+              studioFilePickerServiceProvider
+                  .overrideWithValue(_FakeFilePicker()),
+              shopLocationServiceProvider
+                  .overrideWithValue(_FakeLocationService()),
+              lastAddressesStoreProvider
+                  .overrideWithValue(_FakeAddressesStore()),
+              defaultCountryCodeProvider.overrideWithValue('NG'),
+            ],
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
             ),
           ),
-        ],
-      );
+        );
+        await tester.pumpAndSettle();
 
+        // Pick a photo.
+        await tester.tap(find.byKey(const Key('custom_request_pick_gallery')));
+        await tester.pumpAndSettle();
+
+        // Fill title and description.
+        await tester.enterText(
+          find.byKey(const Key('custom_request_title_field')),
+          'Emerald silk gown',
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_request_description_field')),
+          'Floor-length emerald gown with pleated waist and light lining.',
+        );
+
+        // Tick No (tailor supplies material).
+        await tester.ensureVisible(
+          find.byKey(const Key('custom_request_has_material_no')),
+        );
+        await tester
+            .tap(find.byKey(const Key('custom_request_has_material_no')));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Tailors will include the material cost'),
+          findsOneWidget,
+        );
+
+        // City + GPS pin.
+        await tester.ensureVisible(
+          find.byKey(const Key('custom_request_city_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_request_city_field')),
+          'Lagos',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('custom_request_use_gps_button')),
+        );
+        await tester
+            .tap(find.byKey(const Key('custom_request_use_gps_button')));
+        await tester.pumpAndSettle();
+
+        // Submit.
+        await tester.ensureVisible(
+          find.byKey(const Key('custom_request_submit_button')),
+        );
+        await tester.tap(find.byKey(const Key('custom_request_submit_button')));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.lastCreatedInput?.title, 'Emerald silk gown');
+        expect(fakeRepo.lastCreatedInput?.hasMaterial, isFalse);
+        expect(fakeRepo.photoUploaded, isTrue);
+        expect(fakeRepo.published, failure == null);
+        expect(find.text('DETAIL:CRQ-NEW001'), findsOneWidget);
+        if (failure != null) expect(find.text(failure.message), findsOneWidget);
+      });
+    }
+
+    testWidgets('A draft nobody could take says so and can be sent again',
+        (tester) async {
+      final fakeRepo = _FakeCustomRequestRepository()
+        ..publishFailure =
+            const ConflictFailure('No verified tailor within 50 km.');
+      fakeRepo.detailToReturn = await fakeRepo.createDraft(
+        const CreateCustomRequestInput(
+          title: 'Emerald silk gown',
+          description: 'Floor-length emerald gown.',
+          hasMaterial: false,
+          latitude: 6.45,
+          longitude: 3.39,
+          city: 'Lagos',
+          countryCode: 'NG',
+        ),
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             customRequestRepositoryProvider.overrideWithValue(fakeRepo),
-            studioFilePickerServiceProvider
-                .overrideWithValue(_FakeFilePicker()),
-            shopLocationServiceProvider
-                .overrideWithValue(_FakeLocationService()),
-            lastAddressesStoreProvider.overrideWithValue(_FakeAddressesStore()),
-            defaultCountryCodeProvider.overrideWithValue('NG'),
           ],
-          child: MaterialApp.router(
+          child: MaterialApp(
             theme: AppTheme.light,
-            routerConfig: router,
+            home:
+                const CustomerCustomRequestDetailPage(requestId: 'CRQ-NEW001'),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Not sent to any tailor yet'), findsOneWidget);
 
-      // Pick a photo.
-      await tester.tap(find.byKey(const Key('custom_request_pick_gallery')));
+      final send = find.byKey(const Key('custom_request_send_button'));
+      await tester.ensureVisible(send);
+      await tester.tap(send);
       await tester.pumpAndSettle();
+      expect(find.text('No verified tailor within 50 km.'), findsOneWidget);
 
-      // Fill title and description.
-      await tester.enterText(
-        find.byKey(const Key('custom_request_title_field')),
-        'Emerald silk gown',
-      );
-      await tester.enterText(
-        find.byKey(const Key('custom_request_description_field')),
-        'Floor-length emerald gown with pleated waist and light lining.',
-      );
-
-      // Tick No (tailor supplies material).
-      await tester.ensureVisible(
-        find.byKey(const Key('custom_request_has_material_no')),
-      );
-      await tester.tap(find.byKey(const Key('custom_request_has_material_no')));
+      fakeRepo.publishFailure = null;
+      ScaffoldMessenger.of(tester.element(send)).clearSnackBars();
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Tailors will include the material cost'),
-        findsOneWidget,
-      );
-
-      // City + GPS pin.
-      await tester.ensureVisible(
-        find.byKey(const Key('custom_request_city_field')),
-      );
-      await tester.enterText(
-        find.byKey(const Key('custom_request_city_field')),
-        'Lagos',
-      );
-      await tester.ensureVisible(
-        find.byKey(const Key('custom_request_use_gps_button')),
-      );
-      await tester.tap(find.byKey(const Key('custom_request_use_gps_button')));
+      await tester.tap(send);
       await tester.pumpAndSettle();
-
-      // Submit.
-      await tester.ensureVisible(
-        find.byKey(const Key('custom_request_submit_button')),
-      );
-      await tester.tap(find.byKey(const Key('custom_request_submit_button')));
-      await tester.pumpAndSettle();
-
-      expect(fakeRepo.lastCreatedInput?.title, 'Emerald silk gown');
-      expect(fakeRepo.lastCreatedInput?.hasMaterial, isFalse);
-      expect(fakeRepo.photoUploaded, isTrue);
       expect(fakeRepo.published, isTrue);
-      expect(find.text('DETAIL:CRQ-NEW001'), findsOneWidget);
+      expect(send, findsNothing);
+      expect(find.text('Sent to 4 verified tailors'), findsOneWidget);
     });
 
     testWidgets('Customer compares quotes and picks a tailor into checkout',
@@ -631,7 +758,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bespoke Two-Piece'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('tailor_board_filter_needsMaterial')));
+      await tester
+          .tap(find.byKey(const Key('tailor_board_filter_needsMaterial')));
       await tester.pumpAndSettle();
       expect(fakeRepo.lastBoardHasMaterialFilter, isFalse);
 

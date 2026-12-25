@@ -160,6 +160,53 @@ public class CustomRequestTests(TailorFitApiFactory api)
         Assert.Equal(order.OrderId, afterAward.OrderId);
         Assert.Contains(afterAward.Quotes, q => q.QuoteId == q1.QuoteId && q.Status == "Selected");
         Assert.Contains(afterAward.Quotes, q => q.QuoteId != q1.QuoteId && q.Status == "Declined");
+
+        // 6. Cancelling before paying brings the request and every quote back.
+        (await customer.Http.PostAsJsonAsync($"/api/orders/{order.OrderId}/transitions", new OrderTransitionRequest("Cancelled", "Changed my mind", null)))
+            .EnsureSuccessStatusCode();
+        var reopened = (await customer.Http.GetFromJsonAsync<CustomRequestDetailResponse>($"/api/custom-requests/{draft.RequestId}"))!;
+        Assert.Equal("Open", reopened.Status);
+        Assert.Null(reopened.OrderId);
+        Assert.Equal(2, reopened.Quotes.Count(q => q.Status == "Submitted"));
+    }
+
+    [Fact]
+    public async Task A_quote_shows_the_tailors_current_photo_and_a_request_nobody_can_take_stays_a_draft()
+    {
+        var (lat, lng) = NextOrigin();
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var requestId = await DraftWithPhotoAsync(customer, lat, lng);
+
+        var nobody = await customer.Http.PostAsync($"/api/custom-requests/{requestId}/publish", null);
+        Assert.Equal(HttpStatusCode.Conflict, nobody.StatusCode);
+        Assert.Contains("saved as a draft", await nobody.Content.ReadAsStringAsync());
+        Assert.Equal("Draft", (await customer.Http.GetFromJsonAsync<CustomRequestDetailResponse>($"/api/custom-requests/{requestId}"))!.Status);
+
+        // A tailor joins the area later: the same draft can be sent.
+        var tailor = await CreateTailorAsync(lat + 0.01, lng, verify: true, name: "New In Town");
+        (await customer.Http.PostAsync($"/api/custom-requests/{requestId}/publish", null)).EnsureSuccessStatusCode();
+        (await tailor.Client.Http.PutAsJsonAsync($"/api/custom-requests/{requestId}/quotes/me",
+            new SubmitCustomQuoteRequest("Velvet and embroidery included.", 9, 90_000_00))).EnsureSuccessStatusCode();
+
+        // The photo is added after the match was saved, so only a link made on reading can show it.
+        var photo = await tailor.Client.Http.PostAsJsonAsync("/api/tailors/me/photos", new PhotoUploadRequest("image/jpeg"));
+        photo.EnsureSuccessStatusCode();
+        api.Storage.CompleteUpload((await photo.Content.ReadFromJsonAsync<PhotoUploadResponse>())!.UploadUrl);
+        var detail = (await customer.Http.GetFromJsonAsync<CustomRequestDetailResponse>($"/api/custom-requests/{requestId}"))!;
+        Assert.NotNull(Assert.Single(detail.Quotes).TailorCoverPhotoUrl);
+    }
+
+    private async Task<string> DraftWithPhotoAsync(TestUserClient customer, double lat, double lng)
+    {
+        var created = await customer.Http.PostAsJsonAsync("/api/custom-requests", new CreateCustomRequestRequest(
+            "Royal Velvet Agbada", "Navy velvet agbada with subtle gold embroidery.", "Agbada", HasMaterial: false,
+            NeededBy: null, Latitude: lat, Longitude: lng, City: "Lagos", CountryCode: "NG"));
+        created.EnsureSuccessStatusCode();
+        var requestId = (await created.Content.ReadFromJsonAsync<CustomRequestDetailResponse>())!.RequestId;
+        var photo = await customer.Http.PostAsJsonAsync($"/api/custom-requests/{requestId}/photos", new CustomRequestPhotoUploadRequest("image/jpeg"));
+        photo.EnsureSuccessStatusCode();
+        api.Storage.CompleteUpload((await photo.Content.ReadFromJsonAsync<CustomRequestPhotoUploadResponse>())!.UploadUrl);
+        return requestId;
     }
 
     private sealed record TailorFixture(TestUserClient Client, string TailorId);

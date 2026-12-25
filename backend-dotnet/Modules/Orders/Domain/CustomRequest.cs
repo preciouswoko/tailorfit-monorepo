@@ -35,6 +35,9 @@ public sealed partial class CustomRequest
     public const int MaxMatchedTailors = 25;
     public static readonly TimeSpan DefaultExpiry = TimeSpan.FromDays(7);
 
+    /// <summary>The least time the customer gets to pick another quote after their order was cancelled.</summary>
+    public static readonly TimeSpan ReopenedExpiry = TimeSpan.FromDays(3);
+
     public static readonly IReadOnlyList<string> ValidCategories =
     [
         "Agbada", "Kaftan", "Senator", "Suit", "Shirt", "Trousers",
@@ -216,6 +219,8 @@ public sealed partial class CustomRequest
             return "Only a Draft request can be published.";
         if (!HasPictures)
             return "Upload at least one design photo before publishing.";
+        if (matches.Count == 0)
+            return "A request needs at least one matched tailor before it can be published.";
 
         _matches.Clear();
         foreach (var match in matches.Take(MaxMatchedTailors))
@@ -313,6 +318,29 @@ public sealed partial class CustomRequest
         return null;
     }
 
+    /// <summary>
+    /// The order made from the picked quote was cancelled before it was paid: the request takes quotes again and the
+    /// quotes declined when that one was picked are back. The picked quote is back too, unless its tailor cancelled.
+    /// </summary>
+    public bool ReopenAfterCancelledOrder(string orderId, bool cancelledByTailor, DateTimeOffset now)
+    {
+        if (Status != CustomRequestStatus.Awarded || !string.Equals(OrderId, orderId, StringComparison.Ordinal)) return false;
+
+        foreach (var quote in _quotes)
+        {
+            if (quote.Status == CustomQuoteStatus.Selected && cancelledByTailor) quote.Withdraw(now);
+            else if (quote.Status is CustomQuoteStatus.Selected or CustomQuoteStatus.Declined) quote.Restore(now);
+        }
+
+        Status = CustomRequestStatus.Open;
+        SelectedQuoteId = null;
+        OrderId = null;
+        var earliestExpiry = now + ReopenedExpiry;
+        if (ExpiresAtUtc is null || ExpiresAtUtc < earliestExpiry) ExpiresAtUtc = earliestExpiry;
+        UpdatedAtUtc = now;
+        return true;
+    }
+
     [GeneratedRegex("^[A-Z]{2}$")]
     private static partial Regex CountryCodePattern();
 }
@@ -349,7 +377,6 @@ public sealed class CustomRequestMatch
     public string TailorUserId { get; private set; } = string.Empty;
     public string BusinessName { get; private set; } = string.Empty;
     public string City { get; private set; } = string.Empty;
-    public string? CoverPhotoUrl { get; private set; }
     public double? AverageRating { get; private set; }
     public int RatingCount { get; private set; }
     public int CompletedOrders { get; private set; }
@@ -362,7 +389,6 @@ public sealed class CustomRequestMatch
         string tailorUserId,
         string businessName,
         string city,
-        string? coverPhotoUrl,
         double? averageRating,
         int ratingCount,
         int completedOrders,
@@ -374,7 +400,6 @@ public sealed class CustomRequestMatch
             TailorUserId = tailorUserId,
             BusinessName = businessName,
             City = city,
-            CoverPhotoUrl = coverPhotoUrl,
             AverageRating = averageRating,
             RatingCount = ratingCount,
             CompletedOrders = completedOrders,
@@ -452,6 +477,12 @@ public sealed class CustomRequestQuote
     internal void Decline(DateTimeOffset now)
     {
         Status = CustomQuoteStatus.Declined;
+        UpdatedAtUtc = now;
+    }
+
+    internal void Restore(DateTimeOffset now)
+    {
+        Status = CustomQuoteStatus.Submitted;
         UpdatedAtUtc = now;
     }
 

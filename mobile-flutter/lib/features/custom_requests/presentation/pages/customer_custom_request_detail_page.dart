@@ -28,6 +28,25 @@ class CustomerCustomRequestDetailPage extends ConsumerStatefulWidget {
 class _CustomerCustomRequestDetailPageState
     extends ConsumerState<CustomerCustomRequestDetailPage> {
   bool _isClosing = false;
+  bool _isSending = false;
+
+  Future<void> _sendToTailors() async {
+    setState(() => _isSending = true);
+    try {
+      await ref
+          .read(customRequestRepositoryProvider)
+          .publishRequest(widget.requestId);
+      ref.invalidate(customRequestDetailProvider(widget.requestId));
+      ref.read(customerCustomRequestsProvider.notifier).refresh(silent: true);
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
 
   Future<void> _closeRequest() async {
     final confirm = await showDialog<bool>(
@@ -284,13 +303,15 @@ class _CustomerCustomRequestDetailPageState
                           Text(
                             detail.matchedTailorCount > 0
                                 ? 'Sent to ${detail.matchedTailorCount} verified tailors'
-                                : 'Waiting for tailors',
+                                : 'Not sent to any tailor yet',
                             style: AppTextStyles.heading(fontSize: 16),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Quotes with price, turnaround time, and tailor notes will appear here as soon as tailors respond.',
+                            detail.matchedTailorCount > 0
+                                ? 'Quotes with price, turnaround time, and tailor notes will appear here as soon as tailors respond.'
+                                : 'New tailors join often. Send it again later, or pick a ready-made design.',
                             style: AppTextStyles.body(
                               fontSize: 13,
                               color: AppColors.muted,
@@ -313,6 +334,14 @@ class _CustomerCustomRequestDetailPageState
                     ),
                     const SizedBox(height: 12),
                   ],
+                if (detail.status == CustomRequestStatus.draft) ...[
+                  const SizedBox(height: 8),
+                  TailorFitPrimaryButton(
+                    key: const Key('custom_request_send_button'),
+                    label: _isSending ? 'Sending...' : 'Send to tailors',
+                    onPressed: _isSending ? null : _sendToTailors,
+                  ),
+                ],
                 if (detail.status == CustomRequestStatus.open ||
                     detail.status == CustomRequestStatus.draft) ...[
                   const SizedBox(height: 8),
