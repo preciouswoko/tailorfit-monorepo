@@ -76,6 +76,10 @@ class CheckoutState {
   final bool express;
   final int addressPrefillVersion;
 
+  /// Where the top and trousers should end; null means as in the design.
+  final HemLevel? topHem;
+  final HemLevel? trouserHem;
+
   final String notes;
   final bool acceptCancellationTerms;
 
@@ -116,6 +120,8 @@ class CheckoutState {
     this.samePickupAsDelivery = true,
     this.express = false,
     this.addressPrefillVersion = 0,
+    this.topHem,
+    this.trouserHem,
     this.notes = '',
     this.acceptCancellationTerms = false,
     this.voucherCode,
@@ -170,6 +176,10 @@ class CheckoutState {
     bool? samePickupAsDelivery,
     bool? express,
     int? addressPrefillVersion,
+    HemLevel? topHem,
+    bool clearTopHem = false,
+    HemLevel? trouserHem,
+    bool clearTrouserHem = false,
     String? notes,
     bool? acceptCancellationTerms,
     String? voucherCode,
@@ -215,6 +225,8 @@ class CheckoutState {
       express: express ?? this.express,
       addressPrefillVersion:
           addressPrefillVersion ?? this.addressPrefillVersion,
+      topHem: clearTopHem ? null : (topHem ?? this.topHem),
+      trouserHem: clearTrouserHem ? null : (trouserHem ?? this.trouserHem),
       notes: notes ?? this.notes,
       acceptCancellationTerms:
           acceptCancellationTerms ?? this.acceptCancellationTerms,
@@ -519,6 +531,14 @@ class CheckoutController extends StateNotifier<CheckoutState> {
     );
   }
 
+  void setTopHem(HemLevel? hem) {
+    state = state.copyWith(topHem: hem, clearTopHem: hem == null);
+  }
+
+  void setTrouserHem(HemLevel? hem) {
+    state = state.copyWith(trouserHem: hem, clearTrouserHem: hem == null);
+  }
+
   void setDeliveryMethod(DeliveryMethod method) {
     if (state.deliveryMethod == method) return;
     state = state.copyWith(
@@ -786,6 +806,8 @@ class CheckoutController extends StateNotifier<CheckoutState> {
         preferredRiderId: state.selectedPreferredRiderId,
         designIdeaId: state.designIdeaId,
         voucherCode: state.voucherCode,
+        topHem: state.topHem,
+        trouserHem: state.trouserHem,
       );
     } on AppFailure catch (failure) {
       state = state.copyWith(placeOrderError: failure);

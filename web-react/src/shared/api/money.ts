@@ -58,7 +58,7 @@ export interface Payout {
   createdAtUtc: string;
   sentAtUtc: string | null;
   paidAtUtc: string | null;
-  purpose: 'TailorAdvance' | 'TailorBalance' | 'TripPay';
+  purpose: 'TailorAdvance' | 'TailorBalance' | 'TripPay' | 'TripChargeReturn';
 }
 
 export interface Refund {

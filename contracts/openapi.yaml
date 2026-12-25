@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.45.0
+  version: 1.47.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -828,12 +828,13 @@ components:
       properties:
         fcmToken: { type: string }
         platform: { type: string, enum: [android, ios, web] }
+        soundEnabled: { type: boolean, default: true, description: False makes pushes to this device arrive without sound. Send the token again to change it. }
     CreateScanRequest:
       type: object
       required: [heightCm]
       properties:
         heightCm: { type: number, minimum: 60, maximum: 250 }
-        weightKg: { type: number }
+        weightKg: { type: number, description: 'Optional, for a better estimate: girths are blended with what is typical for this height and weight. Ignored for unusual heights and weights and for seated scans' }
         targetSetId: { type: string, nullable: true, description: Optional existing measurement set owned by the caller to append this scan estimate to }
         targetName: { type: string, maxLength: 60, nullable: true, description: Optional name for a new family measurement profile when targetSetId is omitted }
         targetRelationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Optional relationship for a new family measurement profile when targetSetId is omitted }
@@ -890,7 +891,7 @@ components:
           nullable: true
           description: >-
             T39. How well this completed scan agrees with the best match among the same person's last 3 scans
-            (same measurement set, last 365 days). Null for a first scan or a scan that hasn't completed.
+            (same measurement set, measured the same way, last 365 days). Null for a first scan or a scan that hasn't completed.
         retakeRecommended:
           type: boolean
           description: >-
@@ -1435,6 +1436,22 @@ components:
         collectedAtUtc: { type: string, format: date-time, nullable: true }
         closedAtUtc: { type: string, format: date-time, nullable: true, description: An admin settled it another way }
         payoutsPaused: { type: boolean, nullable: true, description: Tailor and Admin only }
+    ConfirmScanFaultRequest:
+      type: object
+      required: [measurement, actualCm, reason]
+      properties:
+        measurement: { type: string, description: 'One the scan gave: chestCm, waistCm, hipsCm, thighCm, sleeveCm, inseamCm, outseamCm, topLengthCm, shoulderCm, bicepCm, kneeCm, backLengthCm, neckCm, ankleCm or wristCm' }
+        actualCm: { type: number, minimum: 1, maximum: 300, description: The true body measurement }
+        reason: { type: string, maxLength: 300, description: What the admin checked; kept in the audit log }
+    ScanFault:
+      type: object
+      required: [orderId, scannedCm, offByCm, toleranceCm, givenBackMinor]
+      properties:
+        orderId: { type: string }
+        scannedCm: { type: number }
+        offByCm: { type: number }
+        toleranceCm: { type: number, description: 'The scan counts as right up to this far off (the accuracy study''s limits)' }
+        givenBackMinor: { type: integer, format: int64, description: 'Rider trips already charged to the tailor and given back by this call, in kobo' }
     ChangeFabricReturnRequest:
       type: object
       required: [action, reason]
@@ -1548,7 +1565,7 @@ components:
             type: object
             required: [kind, amountMinor, description, atUtc]
             properties:
-              kind: { type: string, enum: [TailorCharged, DebtRecovered, DebtPaid, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtPaid: paid by bank transfer. DebtWaived: written off by an admin.' }
+              kind: { type: string, enum: [TailorCharged, TripChargeReturned, DebtRecovered, DebtPaid, DebtWaived], description: 'TailorCharged: a late order''s payouts or a rider trip the tailor was responsible for (remake, fabric return). DebtRecovered: kept from a payout. DebtPaid: paid by bank transfer. DebtWaived: written off by an admin.' }
               orderId: { type: string, nullable: true }
               amountMinor: { type: integer, format: int64, description: Positive when the debt grew, negative when it shrank }
               description: { type: string }
@@ -1611,6 +1628,8 @@ components:
         preferredRiderId: { type: string, nullable: true, description: 'Optional verified rider to offer delivery trips to first (Delivery only). Falls back automatically to nearest verified rider if offline, busy, or declined.' }
         designIdeaId: { type: string, nullable: true, description: 'Optional (T38, designId orders only): the customer''s design idea whose chosen option is this same catalogue design. Its spec is copied onto the order as designSpec. 400 when nothing is chosen, the choice is a concept or another design. Orders from a quote inherit the custom request''s designSpec instead.' }
         voucherCode: { type: string, maxLength: 20, nullable: true, description: 'Optional discount code, any letter case. The quote shows what it takes off; placing the order uses it. 400 with the reason when it can''t be used on this order.' }
+        topHem: { allOf: [{ $ref: '#/components/schemas/HemLevel' }], nullable: true, description: 'Where the top should end, as a style. Leave out for "as in the design"' }
+        trouserHem: { allOf: [{ $ref: '#/components/schemas/HemLevel' }], nullable: true, description: 'Where the trousers should end: Knee, Calf, Ankle or Floor. Leave out for "as in the design"' }
         acceptCancellationTerms:
           type: boolean
           description: >-
@@ -1621,6 +1640,19 @@ components:
       type: string
       description: 'Delivery: a TailorFit rider brings the garment (priced by road distance). SelfPickup: the customer collects it from the tailor; no trips, no delivery fee, no buffer, and no material pickup.'
       enum: [Delivery, SelfPickup]
+    HemLevel:
+      type: string
+      enum: [Waist, Hip, MidThigh, Knee, Calf, Ankle, Floor]
+    OrderLengths:
+      type: object
+      description: >-
+        The lengths the customer chose as a style. The centimetres are worked out from a scan and are null for typed
+        measurements, whose top length and outseam already end at the hem the customer wants.
+      properties:
+        topHem: { allOf: [{ $ref: '#/components/schemas/HemLevel' }], nullable: true }
+        topLengthCm: { type: number, nullable: true, description: 'Straight down from the nape of the neck to the hem, without hem or seam allowance' }
+        trouserHem: { allOf: [{ $ref: '#/components/schemas/HemLevel' }], nullable: true }
+        trouserLengthCm: { type: number, nullable: true, description: 'From the natural waist down the outside of the leg to the hem, without hem or seam allowance' }
     OrderMeasurements:
       type: object
       required: [versionId, setId, number, isEstimate, values]
@@ -1753,6 +1785,8 @@ components:
             cancellationTermsAcceptedAtUtc: { type: string, format: date-time, nullable: true, description: 'When the customer accepted the no-cancellation terms; null for orders placed before the tick existed' }
             designSpec: { allOf: [{ $ref: '#/components/schemas/DesignSpec' }], nullable: true, description: 'The design chosen from the customer''s fabric photo (T38). Customer, tailor and Admin only.' }
             designPhotoUrls: { type: array, nullable: true, items: { type: string, format: uri }, description: 'Photos of what the customer picked, cover first, as short-lived links: the catalogue design''s photos when the order was placed, or the customer''s own custom request photos. Customer, tailor and Admin only.' }
+            lengths: { allOf: [{ $ref: '#/components/schemas/OrderLengths' }], nullable: true, description: 'Customer, tailor and Admin only; null when the customer left both as in the design' }
+            scanFaultAtUtc: { type: string, format: date-time, nullable: true, description: 'When an admin confirmed that a wrong body scan caused a remake: TailorFit then pays the remake trips. Customer, tailor and Admin only.' }
             tailorVoucher:
               type: object
               nullable: true
@@ -2527,13 +2561,14 @@ components:
       description: >-
         Money owed to a tailor (kind Tailor: their share of an order, in two parts) or a rider (kind Rider: their pay
         for one trip). Purpose TailorAdvance is the tailor's part payment once the fabric is with them (70% of their
-        share by default, set by admins), TailorBalance the rest when the order completes, TripPay a rider's trip pay.
+        share by default, set by admins), TailorBalance the rest when the order completes, TripPay a rider's trip pay,
+        TripChargeReturn remake trips given back to the tailor because the body scan was wrong.
       required: [payoutId, userId, kind, purpose, orderId, amountMinor, currency, status, attempts, createdAtUtc]
       properties:
         payoutId: { type: string }
         userId: { type: string }
         kind: { type: string, enum: [Tailor, Rider] }
-        purpose: { type: string, enum: [TailorAdvance, TailorBalance, TripPay] }
+        purpose: { type: string, enum: [TailorAdvance, TailorBalance, TripPay, TripChargeReturn] }
         orderId: { type: string }
         tripId: { type: string, nullable: true }
         amountMinor: { type: integer, format: int64 }
@@ -4158,7 +4193,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterDeviceTokenRequest' }
       responses:
-        '200': { description: Token saved }
+        '200': { description: 'Token saved. To stop pushes, delete the token with Firebase; the API forgets it the next time Firebase refuses it.' }
   /api/scans:
     post:
       summary: Create a scan job and return real R2 pre-signed PUT upload URLs. Customers only.
@@ -6307,6 +6342,29 @@ paths:
         '403': { description: Admin role required }
         '404': { description: No such order }
         '409': { description: No fabric is waiting to go back, or payouts are already paused for it }
+  /api/admin/orders/{orderId}/scan-fault:
+    post:
+      summary: Record that a wrong body scan caused a remake, so TailorFit pays its rider trips (Admin only)
+      description: >-
+        Accepted only when the order's measurements came from a scan, a remake was asked for, and the true measurement
+        differs from the scan by more than its tolerance. Remake trips already charged to the tailor are given back, first
+        off what they owe and then as a payout; later ones on this order aren't charged. Fabric returns stay the tailor's
+        cost. Safe to repeat. The tailor is told; audit-logged.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmScanFaultRequest' }
+      responses:
+        '200': { description: The scan was at fault, content: { application/json: { schema: { $ref: '#/components/schemas/ScanFault' } } } }
+        '400': { description: 'Unknown measurement, size out of range, or reason missing or too long' }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such order }
+        '409': { description: 'No remake, no scan behind the order, or the scan was within its tolerance' }
   /api/admin/orders/{orderId}/fabric-custody:
     get:
       summary: Who held an order's fabric, from the handover records, and its fabric invoices (Admin only)

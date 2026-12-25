@@ -89,6 +89,7 @@ public static class AuditActions
     public const string PremiumSettingsChanged = "premium.settings_changed";
     public const string PremiumSubscriptionSynced = "premium.subscription_synced";
     public const string ScanQuotaGranted = "scans.quota_granted";
+    public const string ScanFaultConfirmed = "order.scan_fault_confirmed";
     public const string TailorDebtWaived = "payments.tailor_debt_waived";
     public const string TailorDebtPaymentRecorded = "payments.tailor_debt_payment_recorded";
     public const string OnboardingSlideSaved = "content.onboarding_saved";
@@ -151,6 +152,7 @@ public static class AuditActions
         PremiumSettingsChanged,
         PremiumSubscriptionSynced,
         ScanQuotaGranted,
+        ScanFaultConfirmed,
         TailorDebtWaived,
         TailorDebtPaymentRecorded,
         OnboardingSlideSaved,

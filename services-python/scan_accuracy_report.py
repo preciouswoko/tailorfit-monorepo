@@ -5,7 +5,7 @@ volunteers are tape-measured by a trained tailor and scanned at least twice each
 tape, and each measurement passes when enough scans land within its tolerance without a systematic bias.
 
 Inputs (centimetres, one decimal, header row required, blank cells allowed):
-  tape CSV   volunteer_id,heightCm,chestCm,waistCm,...      one row per volunteer
+  tape CSV   volunteer_id,heightCm,weightKg,chestCm,...     one row per volunteer (weightKg only matters with --photos)
   scans CSV  volunteer_id,chestCm,waistCm,...               one row per scan (repeat a volunteer for retakes)
 or, instead of a scans CSV, --photos DIR runs the same MediaPipe estimator the worker uses on
   DIR/<volunteer_id>/front.jpg + side.jpg, and on each DIR/<volunteer_id>/<scan>/front.jpg + side.jpg.
@@ -105,7 +105,7 @@ def read_rows(path: Path) -> list[tuple[str, Row]]:
             if not volunteer:
                 raise ValueError(f"{path} line {line}: volunteer_id is empty.")
             values: Row = {}
-            for name in (*MEASUREMENT_FIELDS, "heightCm"):
+            for name in (*MEASUREMENT_FIELDS, "heightCm", "weightKg"):
                 try:
                     value = _parse_number(record.get(name))
                 except ValueError as exc:
@@ -224,17 +224,18 @@ def scans_from_photos(photos_dir: Path, tape_rows: list[tuple[str, Row]]) -> lis
     """Runs the worker's MediaPipe estimator over each volunteer's photo pairs (needs mediapipe and the pose model)."""
     from body_measurement_estimator import MediaPipeBodyAnalyzer
 
-    heights = {v: row.get("heightCm") for v, row in tape_rows}
     analyzer = MediaPipeBodyAnalyzer()
     rows: list[tuple[str, Row]] = []
-    for volunteer, height in heights.items():
+    for volunteer, tape in tape_rows:
+        height = tape.get("heightCm")
         if height is None:
             raise ValueError(f"Volunteer {volunteer} needs heightCm in the tape CSV to run photos.")
         base = photos_dir / volunteer
         for folder in [base, *sorted(p for p in base.glob("*") if p.is_dir())]:
             front, side = folder / "front.jpg", folder / "side.jpg"
             if front.is_file() and side.is_file():
-                rows.append((volunteer, analyzer.estimate(front.read_bytes(), side.read_bytes(), height)))
+                estimate = analyzer.estimate(front.read_bytes(), side.read_bytes(), height, tape.get("weightKg"))
+                rows.append((volunteer, estimate.measurements))
     return rows
 
 

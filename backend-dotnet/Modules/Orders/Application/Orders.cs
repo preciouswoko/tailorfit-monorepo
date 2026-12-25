@@ -265,7 +265,8 @@ public sealed class OrderWorkflow(OrderStateMachine machine, IOrderRepository or
                 m.DeliveryExtrasMinor, p.TailorShareBps, m.DiscountPaidByTailor ? m.DiscountMinor - m.DiscountTaxMinor : 0)
             : null,
         o.CancelledForLateTailor,
-        o.UpdatedAtUtc);
+        o.UpdatedAtUtc,
+        o.ScanFaultAtUtc is not null);
 
     public Task<Result<OrderTimelineResponse>> ApplySystemTransitionAsync(
         string orderId, string toStatus, string? reason = null, CancellationToken ct = default) =>

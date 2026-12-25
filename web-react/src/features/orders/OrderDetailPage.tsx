@@ -16,6 +16,7 @@ import { OrderActions } from './OrderActions';
 import { OrderMoneyCard } from './OrderMoneyCard';
 import { OrderPhotosCard } from './OrderPhotosCard';
 import { OrderTripsCard } from './OrderTripsCard';
+import { ScanFaultCard } from './ScanFaultCard';
 import { orderChipClass, statusLabel } from './orderFormat';
 
 /** One order for operations: who is on it, its timeline, trips, money and support tickets, and the admin moves. */
@@ -207,6 +208,15 @@ export function OrderDetailPage() {
 
       {exceptions?.fabricReturn && (
         <FabricReturnCard orderId={order.orderId} fabricReturn={exceptions.fabricReturn} onChanged={changed} />
+      )}
+      {exceptions && exceptions.remakesUsed > 0 && order.measurements?.isEstimate && order.deliveryMethod === 'Delivery' && hasPermission('finance') && (
+        <ScanFaultCard
+          orderId={order.orderId}
+          currency={order.currency}
+          scanned={order.measurements.values ?? {}}
+          scanFaultAtUtc={order.scanFaultAtUtc ?? null}
+          onChanged={changed}
+        />
       )}
       {photos.length > 0 && <OrderPhotosCard photos={photos} />}
 

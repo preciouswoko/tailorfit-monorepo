@@ -14,7 +14,7 @@ namespace TailorFit.Api.Tests.Integration;
 [Collection(IntegrationCollection.Name)]
 public class ScanConsistencyTests(TailorFitApiFactory api)
 {
-    private static readonly Dictionary<string, double> Body = new()
+    internal static readonly Dictionary<string, double> Body = new()
     {
         ["chestCm"] = 96.0, ["waistCm"] = 82.0, ["hipsCm"] = 98.0, ["shoulderCm"] = 44.0, ["sleeveCm"] = 61.0,
         ["neckCm"] = 38.0, ["inseamCm"] = 79.0, ["bicepCm"] = 31.0, ["wristCm"] = 17.0, ["backLengthCm"] = 43.0,
@@ -97,6 +97,20 @@ public class ScanConsistencyTests(TailorFitApiFactory api)
         return owner;
     }
 
+    [Fact]
+    public async Task A_scan_measured_another_way_is_not_compared()
+    {
+        var owner = await CustomerAsync();
+        await ScanAsync(owner, Body);
+
+        var weighed = await ScanAsync(owner, GirthsScaled(1.2), method: "mediapipe_pose_silhouette_weight_v2");
+        Assert.Null(weighed.ConsistencyScore);
+        Assert.False(weighed.RetakeRecommended);
+
+        var again = await ScanAsync(owner, GirthsScaled(1.2), method: "mediapipe_pose_silhouette_weight_v2");
+        Assert.Equal(100, again.ConsistencyScore);
+    }
+
     private static Dictionary<string, double> Shifted(double waist = 0, double chest = 0, double hips = 0, double thigh = 0)
     {
         var values = new Dictionary<string, double>(Body);
@@ -113,8 +127,15 @@ public class ScanConsistencyTests(TailorFitApiFactory api)
         return Body.ToDictionary(kv => kv.Key, kv => girths.Contains(kv.Key) ? Math.Round(kv.Value * factor, 1) : kv.Value);
     }
 
-    private async Task<ScanResultResponse> ScanAsync(
-        TestUserClient owner, Dictionary<string, double> measurements, string? targetName = null, string? relationship = null)
+    private Task<ScanResultResponse> ScanAsync(
+        TestUserClient owner, Dictionary<string, double> measurements, string? targetName = null, string? relationship = null,
+        string method = "mediapipe_pose_silhouette_v2") =>
+        CompletedScanAsync(api, owner, measurements, targetName, relationship, method);
+
+    /// <summary>A scan by a 172 cm tall <paramref name="owner"/> that the worker finished with these measurements.</summary>
+    internal static async Task<ScanResultResponse> CompletedScanAsync(
+        TailorFitApiFactory api, TestUserClient owner, Dictionary<string, double> measurements, string? targetName = null, string? relationship = null,
+        string method = "mediapipe_pose_silhouette_v2")
     {
         var created = await owner.Http.PostAsJsonAsync("/api/scans", new CreateScanRequest(172, null, null, targetName, relationship));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -126,7 +147,7 @@ public class ScanConsistencyTests(TailorFitApiFactory api)
             userId = owner.UserId,
             status = "Completed",
             isEstimate = true,
-            method = "mediapipe_pose_silhouette_v1",
+            method,
             measurements,
         });
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();

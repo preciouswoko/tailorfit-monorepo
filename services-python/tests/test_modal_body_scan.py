@@ -6,7 +6,9 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from body_measurement_estimator import (
     METHOD_MEDIAPIPE_SILHOUETTE,
+    METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT,
     BodyScanDetectionError,
+    ScanEstimate,
 )
 from modal_body_scan import (
     ScanDispatchRequest,
@@ -117,9 +119,9 @@ class TestModalBodyScan(unittest.TestCase):
             return b"fake-jpeg-bytes"
 
         class _FakeAnalyzer:
-            def estimate(self, front_bytes: bytes, side_bytes: bytes, height_cm: float):
-                self.args = (front_bytes, side_bytes, height_cm)
-                return {
+            def estimate(self, front_bytes: bytes, side_bytes: bytes, height_cm: float, weight_kg=None):
+                self.weight_kg = weight_kg
+                return ScanEstimate({
                     "chestCm": 96.5,
                     "waistCm": 81.2,
                     "hipsCm": 99.8,
@@ -127,15 +129,17 @@ class TestModalBodyScan(unittest.TestCase):
                     "sleeveCm": 61.0,
                     "neckCm": 38.4,
                     "inseamCm": 78.9,
-                }
+                }, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
 
         analyzer = _FakeAnalyzer()
+        req.weight_kg = 72.5
         payload = estimate_from_photos(req, fetch_fn=fake_fetch, analyzer=analyzer)
         self.assertEqual(fetched_urls, [req.front_image_url, req.side_image_url])
         self.assertEqual(payload["status"], "Completed")
         self.assertTrue(payload["isEstimate"])
         self.assertIsNone(payload["avatarGlbUrl"])
-        self.assertEqual(payload["method"], METHOD_MEDIAPIPE_SILHOUETTE)
+        self.assertEqual(analyzer.weight_kg, 72.5)
+        self.assertEqual(payload["method"], METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
         self.assertEqual(payload["measurements"]["chestCm"], 96.5)
 
     def test_execute_scan_request_sends_user_friendly_failure_on_detection_error(self):

@@ -104,7 +104,7 @@ public sealed class CompleteScan(
     {
         var now = clock.GetUtcNow();
         var earlier = await scans.ListEarlierCompletedForSetAsync(
-            scan.UserId, setId, scan.Id, now - ScanConsistency.Lookback, ScanConsistency.MaxCompared, ct);
+            scan.UserId, setId, scan.Id, scan.Method, now - ScanConsistency.Lookback, ScanConsistency.MaxCompared, ct);
         var snapshots = earlier
             .Select(e => (Scan: e, Measured: ScanResultMapper.ParseMeasurements(e.MeasurementsJson)))
             .Where(e => e.Measured is not null && e.Scan.CompletedAtUtc is not null)

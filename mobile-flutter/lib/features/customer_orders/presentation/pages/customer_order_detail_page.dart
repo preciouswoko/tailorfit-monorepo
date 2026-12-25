@@ -18,10 +18,12 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../checkout/domain/entities/checkout_entities.dart';
 import '../../../checkout/presentation/widgets/order_charges_summary_card.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
+import '../../../measure/presentation/state/measure_providers.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
 import '../../../reviews/presentation/widgets/order_review_card.dart';
 import '../../../security/domain/services/notification_route_resolver.dart';
 import '../../../tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../../tailor_orders/presentation/widgets/order_lengths_card.dart';
 import '../../domain/services/customer_order_stepper.dart';
 import '../state/customer_order_providers.dart';
 import '../widgets/handover_code_cards.dart';
@@ -690,6 +692,13 @@ class _CustomerOrderDetailPageState
           if (detail.designSpec != null) ...[
             const SizedBox(height: 12),
             DesignSpecCard(spec: detail.designSpec!),
+          ],
+          if (detail.lengths != null) ...[
+            const SizedBox(height: 12),
+            OrderLengthsCard(
+              lengths: detail.lengths!,
+              unit: ref.watch(measurementUnitProvider),
+            ),
           ],
           if (state.paymentPhase == PaymentUiPhase.succeeded &&
               state.paymentMessage != null) ...[

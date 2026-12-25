@@ -194,6 +194,19 @@ abstract final class TailorOrderModels {
     );
   }
 
+  static OrderLengths? parseLengths(Object? raw) {
+    if (raw is! Map) return null;
+    final topHem = HemLevel.tryFromApi(raw['topHem']);
+    final trouserHem = HemLevel.tryFromApi(raw['trouserHem']);
+    if (topHem == null && trouserHem == null) return null;
+    return OrderLengths(
+      topHem: topHem,
+      topLengthCm: (raw['topLengthCm'] as num?)?.toDouble(),
+      trouserHem: trouserHem,
+      trouserLengthCm: (raw['trouserLengthCm'] as num?)?.toDouble(),
+    );
+  }
+
   static OrderDetail parseDetail(Map<String, dynamic> json) {
     final rawEvents = json['events'] as List<dynamic>? ?? const [];
     final rawVoucher = json['tailorVoucher'];
@@ -222,6 +235,7 @@ abstract final class TailorOrderModels {
           .whereType<String>()
           .where((url) => url.isNotEmpty)
           .toList(),
+      lengths: parseLengths(json['lengths']),
       tailorVoucher: rawVoucher is Map
           ? OrderTailorVoucher(
               code: (rawVoucher['code'] ?? '').toString(),

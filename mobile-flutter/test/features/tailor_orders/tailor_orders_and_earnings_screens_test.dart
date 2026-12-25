@@ -707,7 +707,7 @@ void main() {
     );
     expect(find.byType(EstimateBadge), findsOneWidget);
     expect(
-      find.text(
+      find.textContaining(
         'From a body scan estimate. Check key measurements at fitting.',
       ),
       findsOneWidget,

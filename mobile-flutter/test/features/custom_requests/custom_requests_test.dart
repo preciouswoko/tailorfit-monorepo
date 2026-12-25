@@ -30,6 +30,7 @@ import 'package:tailorfit_mobile/features/tailor_studio/domain/entities/tailor_s
 import 'package:tailorfit_mobile/features/tailor_studio/domain/services/tailor_media_and_location_service.dart';
 import 'package:tailorfit_mobile/features/tailor_studio/presentation/state/tailor_studio_providers.dart';
 import 'package:tailorfit_mobile/shared/themes/app_theme.dart';
+import '../../support/scroll_past_map.dart';
 
 // 1x1 transparent PNG bytes so Image.memory decodes cleanly in widget tests.
 final _samplePng = Uint8List.fromList(<int>[
@@ -826,6 +827,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await scrollPastMapTo(
+        tester,
+        find.byKey(const Key('tailor_supplies_material_notice')),
+      );
       expect(
         find.byKey(const Key('same_pickup_as_delivery_checkbox')),
         findsNothing,

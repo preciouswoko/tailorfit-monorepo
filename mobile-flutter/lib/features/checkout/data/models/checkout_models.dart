@@ -168,6 +168,7 @@ abstract final class CheckoutModels {
       nextActions: timeline.nextActions,
       events: timeline.events,
       exceptions: timeline.exceptions,
+      lengths: TailorOrderModels.parseLengths(json['lengths']),
     );
   }
 

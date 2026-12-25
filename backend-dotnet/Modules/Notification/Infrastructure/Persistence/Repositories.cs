@@ -108,8 +108,11 @@ internal sealed class DeviceTokenRepository(TailorFitDbContext db) : IDeviceToke
     public Task<DeviceToken?> FindByTokenAsync(string fcmToken, CancellationToken ct = default) =>
         Tokens.FirstOrDefaultAsync(d => d.FcmToken == fcmToken, ct);
 
-    public async Task<IReadOnlyList<string>> ListTokensAsync(string userId, CancellationToken ct = default) =>
-        await Tokens.AsNoTracking().Where(d => d.UserId == userId).Select(d => d.FcmToken).ToListAsync(ct);
+    public async Task<IReadOnlyList<DeviceToken>> ListAsync(string userId, CancellationToken ct = default) =>
+        await Tokens.AsNoTracking().Where(d => d.UserId == userId).ToListAsync(ct);
+
+    public Task RemoveAsync(string fcmToken, CancellationToken ct = default) =>
+        Tokens.Where(d => d.FcmToken == fcmToken).ExecuteDeleteAsync(ct);
 
     public void Add(DeviceToken token) => Tokens.Add(token);
 

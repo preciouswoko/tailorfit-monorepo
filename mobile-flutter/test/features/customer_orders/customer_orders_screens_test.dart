@@ -14,6 +14,8 @@ import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/cus
 import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/customer_orders_page.dart';
 import 'package:tailorfit_mobile/features/customer_orders/presentation/pages/delivery_code_setting_page.dart';
 import 'package:tailorfit_mobile/features/customer_orders/presentation/state/customer_order_providers.dart';
+import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
+import 'package:tailorfit_mobile/features/measure/presentation/state/measure_providers.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/state/notifications_realtime.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
 
@@ -218,6 +220,7 @@ CustomerOrderDetail _detail({
   bool requiresMaterialPickup = true,
   List<OrderStatus> nextActions = const [],
   List<OrderEvent> events = const [],
+  OrderLengths? lengths,
 }) {
   return CustomerOrderDetail(
     orderId: 'ord-1',
@@ -256,6 +259,7 @@ CustomerOrderDetail _detail({
     ),
     nextActions: nextActions,
     events: events,
+    lengths: lengths,
   );
 }
 
@@ -411,6 +415,28 @@ void main() {
         child: MaterialApp.router(routerConfig: router),
       );
     }
+
+    testWidgets('garment length follows the unit the customer chose',
+        (tester) async {
+      final repo = _FakeCustomerOrdersRepo(
+        detail: _detail(
+          status: OrderStatus.placed,
+          lengths:
+              const OrderLengths(topHem: HemLevel.knee, topLengthCm: 101.6),
+        ),
+        timeline: _timeline(status: OrderStatus.placed),
+      );
+      await tester.pumpWidget(buildDetailApp(repo: repo));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('about 101.6 cm'), findsOneWidget);
+
+      ProviderScope.containerOf(
+        tester.element(find.byType(CustomerOrderDetailPage)),
+      ).read(measurementUnitProvider.notifier).state = MeasurementUnit.inches;
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('about 40 in'), findsOneWidget);
+    });
 
     testWidgets(
         'renders delivery stepper, live TripLocation update, stale state, null coords, and handover code card',

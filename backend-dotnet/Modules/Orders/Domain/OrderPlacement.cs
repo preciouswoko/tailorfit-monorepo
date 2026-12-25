@@ -22,7 +22,9 @@ public sealed record OrderPlacement(
     string? CustomQuoteId = null,
     string? PreferredRiderId = null,
     DesignSpec? DesignSpec = null,
-    IReadOnlyList<string>? DesignPhotoObjectKeys = null);
+    IReadOnlyList<string>? DesignPhotoObjectKeys = null,
+    HemLevel? TopHem = null,
+    HemLevel? TrouserHem = null);
 
 /// <summary>
 /// A place a rider goes: the customer's delivery address or where their fabric is collected. The coordinates come from

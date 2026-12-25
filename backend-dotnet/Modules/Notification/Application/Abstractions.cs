@@ -19,7 +19,10 @@ public interface IDeviceTokenRepository
 {
     Task<DeviceToken?> FindAsync(string userId, string fcmToken, CancellationToken ct = default);
     Task<DeviceToken?> FindByTokenAsync(string fcmToken, CancellationToken ct = default);
-    Task<IReadOnlyList<string>> ListTokensAsync(string userId, CancellationToken ct = default);
+    Task<IReadOnlyList<DeviceToken>> ListAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>Deletes a token Firebase no longer knows, at once and apart from any other pending change.</summary>
+    Task RemoveAsync(string fcmToken, CancellationToken ct = default);
     void Add(DeviceToken token);
     Task SaveChangesAsync(CancellationToken ct = default);
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
@@ -38,9 +41,14 @@ public interface IPushChannel
     bool IsConfigured { get; }
     Task SendToRoleTopicAsync(
         string targetRole, string title, string body, IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default);
-    Task SendToDeviceAsync(
-        string userId, string deviceToken, string title, string body, IReadOnlyDictionary<string, string>? data = null,
-        CancellationToken ct = default);
+
+    /// <summary>
+    /// Sends to one device, silently unless <paramref name="withSound"/>. False when Firebase says the token is no longer
+    /// registered (the app deleted it at sign-out, or was uninstalled); any other failure is only logged.
+    /// </summary>
+    Task<bool> SendToDeviceAsync(
+        string userId, string deviceToken, bool withSound, string title, string body,
+        IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default);
 }
 
 /// <summary>Transactional email delivery.</summary>

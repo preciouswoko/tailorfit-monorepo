@@ -282,12 +282,8 @@ def estimate_from_photos(
     side_bytes = fetcher(req.side_image_url)
 
     engine = analyzer or MediaPipeBodyAnalyzer()
-    measurements = engine.estimate(front_bytes, side_bytes, req.height_cm)
-    return build_estimate_payload(
-        req,
-        measurements=measurements,
-        method=METHOD_MEDIAPIPE_SILHOUETTE,
-    )
+    estimate = engine.estimate(front_bytes, side_bytes, req.height_cm, req.weight_kg)
+    return build_estimate_payload(req, measurements=estimate.measurements, method=estimate.method)
 
 
 def deliver_callback(
@@ -421,7 +417,7 @@ if modal is not None:
         .run_commands(
             f"mkdir -p /models && curl -fsSL '{POSE_MODEL_URL}' -o '{DEFAULT_POSE_MODEL_PATH}'"
         )
-        .add_local_python_source("body_measurement_estimator", "scan_logging")
+        .add_local_python_source("body_measurement_estimator", "weight_based_girths", "scan_logging")
     )
 
     @app.function(

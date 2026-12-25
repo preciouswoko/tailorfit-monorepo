@@ -40,6 +40,7 @@ export function errorText(error: unknown, fallback: string): string {
 export const PURPOSE_LABELS: Record<string, string> = {
   TailorAdvance: 'Tailor advance',
   TailorBalance: 'Tailor balance',
+  TripChargeReturn: 'Remake trip given back',
   TripPay: 'Rider trip',
 };
 

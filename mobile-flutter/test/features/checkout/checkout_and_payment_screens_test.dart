@@ -30,6 +30,7 @@ import 'package:tailorfit_mobile/features/notifications/domain/entities/app_noti
 import 'package:tailorfit_mobile/features/notifications/domain/repositories/notifications_repository.dart';
 import 'package:tailorfit_mobile/features/notifications/presentation/state/notifications_provider.dart';
 import 'package:tailorfit_mobile/features/tailor_orders/domain/entities/tailor_order_entities.dart';
+import '../../support/scroll_past_map.dart';
 
 class _FakeMeasurementRepository implements MeasurementRepository {
   List<MeasurementSetSummary> sets;
@@ -469,11 +470,7 @@ void main() {
 
   Future<void> acceptTermsAndPlace(WidgetTester tester) async {
     final terms = find.byKey(const Key('cancellation-terms-accept'));
-    await tester.scrollUntilVisible(
-      terms,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await scrollPastMapTo(tester, terms);
     await tester.ensureVisible(terms);
     await tester.pumpAndSettle();
     if (!tester.widget<CheckboxListTile>(terms).value!) {
@@ -481,11 +478,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     final place = find.byKey(const Key('place_order_button'));
-    await tester.scrollUntilVisible(
-      place,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await scrollPastMapTo(tester, place);
     await tester.ensureVisible(place);
     await tester.pumpAndSettle();
     await tester.tap(place);
@@ -501,11 +494,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final phone = find.byKey(const Key('delivery_address_phone_field'));
-      await tester.scrollUntilVisible(
-        phone,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, phone);
       expect(
         find.descendant(of: phone, matching: find.text('8012345678')),
         findsOneWidget,
@@ -528,11 +517,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final phone = find.byKey(const Key('delivery_address_phone_field'));
-      await tester.scrollUntilVisible(
-        phone,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, phone);
       await tester.enterText(phone, '08');
       await acceptTermsAndPlace(tester);
 
@@ -607,11 +592,7 @@ void main() {
       );
 
       final male = find.byKey(const Key('missing_gender_Male'));
-      await tester.scrollUntilVisible(
-        male,
-        -250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, male, step: -250);
       await tester.ensureVisible(male);
       await tester.pumpAndSettle();
       await tester.tap(male);
@@ -626,6 +607,37 @@ void main() {
   });
 
   group('NewOrderPage widget tests', () {
+    testWidgets('Garment lengths are picked as a style and sent with the order',
+        (tester) async {
+      final repo = _FakeCheckoutRepository();
+      await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
+      await tester.pumpAndSettle();
+
+      Future<void> tapChip(String key) async {
+        final chip = find.byKey(Key(key));
+        await scrollPastMapTo(tester, chip, step: 200);
+        await tester.ensureVisible(chip);
+        await tester.pumpAndSettle();
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byKey(const Key('trouser_hem_Waist')), findsNothing);
+      await tapChip('top_hem_MidThigh');
+      await tapChip('trouser_hem_Floor');
+      await tapChip('trouser_hem_AsDesign');
+
+      await scrollPastMapTo(tester, find.byKey(const Key('place_order_button')));
+      await tester.tap(find.byKey(const Key('cancellation-terms-accept')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place_order_button')));
+      await tester.pumpAndSettle();
+
+      final sent = repo.lastPlaceRequest!.toJson();
+      expect(sent['topHem'], 'MidThigh');
+      expect(sent.containsKey('trouserHem'), isFalse);
+    });
+
     testWidgets(
         'Place order stays disabled until cancellation-terms-accept is ticked and sends acceptCancellationTerms true',
         (tester) async {
@@ -643,11 +655,7 @@ void main() {
       );
 
       final placeButtonFinder = find.byKey(const Key('place_order_button'));
-      await tester.scrollUntilVisible(
-        placeButtonFinder,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, placeButtonFinder);
 
       // Unticked by default -> Place order button is disabled
       final checkbox = tester.widget<CheckboxListTile>(
@@ -688,11 +696,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final noteField = find.byKey(const Key('tailor_note_field'));
-      await tester.scrollUntilVisible(
-        noteField,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, noteField);
       expect(find.text('0/1000'), findsOneWidget);
       expect(
         find.text('Only your tailor sees this. Riders never do.'),
@@ -707,11 +711,7 @@ void main() {
       await tester.enterText(noteField, '    ');
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('place_order_button')),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('place_order_button')));
       await tester.tap(find.byKey(const Key('cancellation-terms-accept')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('place_order_button')));
@@ -727,11 +727,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Delivery shows express switch & same-as-delivery checkbox
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('express_delivery_switch')),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('express_delivery_switch')));
       expect(
         find.byKey(const Key('same_pickup_as_delivery_checkbox')),
         findsOneWidget,
@@ -739,11 +735,7 @@ void main() {
       expect(find.byKey(const Key('express_delivery_switch')), findsOneWidget);
 
       // Switch to SelfPickup
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('delivery_method_self_pickup')),
-        -250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('delivery_method_self_pickup')), step: -250);
       await tester.tap(find.byKey(const Key('delivery_method_self_pickup')));
       await tester.pumpAndSettle();
 
@@ -767,11 +759,7 @@ void main() {
       await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('charges_total_amount')),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('charges_total_amount')));
       expect(
         find.textContaining('You have 2 free trips'),
         findsOneWidget,
@@ -797,11 +785,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final switchBtn = find.byKey(const Key('switch_to_self_pickup_button'));
-      await tester.scrollUntilVisible(
-        switchBtn,
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, switchBtn);
       expect(find.text('Collect from the tailor instead'), findsOneWidget);
 
       repo503.quoteError = null;
@@ -820,11 +804,7 @@ void main() {
       await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('place_order_button')),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('place_order_button')));
       await tester.tap(find.byKey(const Key('cancellation-terms-accept')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('place_order_button')));
@@ -844,20 +824,12 @@ void main() {
       await tester.pumpWidget(_buildCheckoutHarness(checkoutRepo: repo));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('charges_total_amount')),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, find.byKey(const Key('charges_total_amount')));
       expect(find.text('₦52,000'), findsOneWidget);
 
       // Clear delivery city -> quote must be cleared instead of showing stale price
       final cityField = find.byKey(const Key('delivery_address_city_field'));
-      await tester.scrollUntilVisible(
-        cityField,
-        -250,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await scrollPastMapTo(tester, cityField, step: -250);
       await tester.enterText(cityField, '');
       await tester.pumpAndSettle();
 

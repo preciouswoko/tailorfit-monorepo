@@ -62,7 +62,7 @@ public record PayoutAccountResponse(
 /// <summary>
 /// Money owed to a tailor (Kind Tailor: their share of an order) or rider (Kind Rider: their pay for one trip). Purpose
 /// is TailorAdvance (the part payment once the fabric is with the tailor), TailorBalance (the rest on completion) or
-/// TripPay. Status is Queued, Held, Sending, Sent, Paid or Failed. BlockedReason says why a queued payout is waiting.
+/// TripPay, or TripChargeReturn (a tailor's remake trips given back after a wrong scan). Status is Queued, Held, Sending, Sent, Paid or Failed. BlockedReason says why a queued payout is waiting.
 /// </summary>
 public record PayoutResponse(
     string PayoutId, string UserId, string Kind, string OrderId, string? TripId, long AmountMinor, string Currency, string Status,
@@ -168,6 +168,15 @@ public record TailorDebtorResponse(
 
 /// <summary>Money the tailor paid by bank transfer towards what they owe, with the transfer's reference.</summary>
 public record RecordTailorDebtPaymentRequest(long? AmountMinor, string? Reference);
+
+/// <summary>
+/// A true body measurement showing that the scan behind an order was wrong. <paramref name="Measurement"/> is its name, for
+/// example "waistCm"; the app compares it with the scan's value.
+/// </summary>
+public record ConfirmScanFaultRequest(string? Measurement, double? ActualCm, string? Reason);
+
+/// <summary><paramref name="GivenBackMinor"/>: rider trips already charged to the tailor and given back by this call.</summary>
+public record ScanFaultResponse(string OrderId, double ScannedCm, double OffByCm, double ToleranceCm, long GivenBackMinor);
 
 /// <summary>An admin writes off part or all of what a tailor owes, for example when a delay wasn't their fault.</summary>
 public record WaiveTailorDebtRequest(long? AmountMinor, string? Reason);

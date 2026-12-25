@@ -65,6 +65,8 @@ public static class OrdersModule
         services.AddScoped<StalledOrderSweep>();
         services.AddScoped<FabricReturnSweep>();
         services.AddHostedService<Infrastructure.OrderDeadlineWorker>();
+        services.AddScoped<IScanFaults, ScanFaults>();
+        services.AddScoped<IOrderStatusChangedHandler, ScanRemakeNotice>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseFreeTripsOnCancel>();
         services.AddScoped<IOrderStatusChangedHandler, ReleaseVoucherOnCancel>();
         services.AddScoped<IOrderStatusChangedHandler, ReopenCustomRequestOnCancel>();

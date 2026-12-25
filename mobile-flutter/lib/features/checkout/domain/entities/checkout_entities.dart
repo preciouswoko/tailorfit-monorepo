@@ -145,6 +145,10 @@ class PlaceOrderRequest {
   final String? designIdeaId;
   final String? voucherCode;
 
+  /// Where the top and trousers should end; null means as in the design.
+  final HemLevel? topHem;
+  final HemLevel? trouserHem;
+
   const PlaceOrderRequest({
     this.designId,
     this.customQuoteId,
@@ -158,6 +162,8 @@ class PlaceOrderRequest {
     this.preferredRiderId,
     this.designIdeaId,
     this.voucherCode,
+    this.topHem,
+    this.trouserHem,
   });
 
   Map<String, dynamic> toJson() {
@@ -191,6 +197,8 @@ class PlaceOrderRequest {
           trimmedIdea.isNotEmpty)
         'designIdeaId': trimmedIdea,
       if (voucherCode != null) 'voucherCode': voucherCode,
+      if (topHem != null) 'topHem': topHem!.apiValue,
+      if (trouserHem != null) 'trouserHem': trouserHem!.apiValue,
     };
   }
 }
@@ -421,6 +429,9 @@ class CustomerOrderDetail {
   final List<OrderEvent> events;
   final OrderExceptions? exceptions;
 
+  /// The garment lengths the customer picked, or null for "as in the design".
+  final OrderLengths? lengths;
+
   const CustomerOrderDetail({
     required this.orderId,
     this.designId,
@@ -445,6 +456,7 @@ class CustomerOrderDetail {
     required this.nextActions,
     required this.events,
     this.exceptions,
+    this.lengths,
   });
 
   int get payableTotalMinor => charges?.totalMinor ?? priceMinor;
@@ -474,6 +486,7 @@ class CustomerOrderDetail {
       nextActions: timeline.nextActions,
       events: timeline.events,
       exceptions: timeline.exceptions ?? exceptions,
+      lengths: lengths,
     );
   }
 }

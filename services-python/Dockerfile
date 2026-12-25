@@ -11,7 +11,7 @@ WORKDIR /app
 COPY requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt
 
-COPY body_measurement_estimator.py scan_logging.py modal_body_scan.py scan_server.py ./
+COPY body_measurement_estimator.py weight_based_girths.py scan_logging.py modal_body_scan.py scan_server.py ./
 RUN mkdir -p /models \
     && python -c "import urllib.request, body_measurement_estimator as b; urllib.request.urlretrieve(b.POSE_MODEL_URL, b.DEFAULT_POSE_MODEL_PATH)"
 

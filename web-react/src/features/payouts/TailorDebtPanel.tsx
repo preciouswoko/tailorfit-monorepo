@@ -13,6 +13,7 @@ import { RecordDebtPaymentForm } from './RecordDebtPaymentForm';
 
 const KIND_LABELS: Record<string, string> = {
   TailorCharged: 'Charged',
+  TripChargeReturned: 'Given back',
   DebtRecovered: 'Recovered',
   DebtPaid: 'Paid by transfer',
   DebtWaived: 'Waived',
@@ -20,7 +21,7 @@ const KIND_LABELS: Record<string, string> = {
 
 function kindChipClass(kind: TailorDebtEntryKind): string {
   if (kind === 'TailorCharged') return 'tf-chip tf-chip-rejected';
-  if (kind === 'DebtWaived') return 'tf-chip tf-chip-warning';
+  if (kind === 'DebtWaived' || kind === 'TripChargeReturned') return 'tf-chip tf-chip-warning';
   if (kind === 'DebtRecovered' || kind === 'DebtPaid') return 'tf-chip tf-chip-verified';
   return 'tf-chip';
 }

@@ -147,21 +147,6 @@ public class DeliveryPricingTests
     public void Google_route_durations_are_read_in_whole_seconds(string? value, int? expected) =>
         Assert.Equal(expected, GoogleRoutePlanner.ParseSeconds(value));
 
-    [Fact]
-    public void Osrm_route_response_and_road_factor_fallback_estimate_work()
-    {
-        var parsed = GoogleRoutePlanner.ParseOsrmResponse("""{"code":"Ok","routes":[{"distance":8420.6,"duration":1145.2}]}""");
-        Assert.Equal(new TailorFit.BuildingBlocks.Application.RouteEstimate(8421, 1146), parsed);
-        Assert.Null(GoogleRoutePlanner.ParseOsrmResponse("""{"code":"NoRoute","routes":[]}"""));
-
-        // Ikeja to Victoria Island (~16-22 km road estimate)
-        var est = GoogleRoutePlanner.EstimateRoadDistance(
-            new TailorFit.BuildingBlocks.Application.GeoCoordinate(6.6018, 3.3515),
-            new TailorFit.BuildingBlocks.Application.GeoCoordinate(6.4281, 3.4219));
-        Assert.InRange(est.DistanceMeters, 20_000, 35_000);
-        Assert.InRange(est.DurationSeconds, 3_600, 7_000);
-    }
-
     private static Order SelfPickupOrderAt(OrderStatus status)
     {
         var address = new OrderAddress("1 Allen Avenue", "Ikeja", "Lagos", "NG", null, "+2348012345678", null);

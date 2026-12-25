@@ -118,6 +118,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "POST", $"/api/admin/refunds/{AnyId}/retry", """{"reason":"r"}""", AdminOnly },
         { "GET", "/api/payouts/fabric-invoices", "", PayeesOnly },
         { "GET", $"/api/admin/orders/{AnyId}/fabric-custody", "", AdminOnly },
+        { "POST", $"/api/admin/orders/{AnyId}/scan-fault", """{"measurement":"waistCm","actualCm":90,"reason":"r"}""", AdminOnly },
         { "POST", $"/api/admin/orders/{AnyId}/fabric-invoices", """{"liableParty":"Tailor","amountMinor":100,"reason":"r"}""", AdminOnly },
         { "GET", "/api/admin/fabric-invoices", "", AdminOnly },
         { "POST", $"/api/admin/fabric-invoices/{AnyId}/payments", """{"amountMinor":100,"reference":"r"}""", AdminOnly },
