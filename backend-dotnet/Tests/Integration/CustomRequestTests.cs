@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.BuildingBlocks.Application;
+using TailorFit.BuildingBlocks.Infrastructure.Persistence;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Orders.Contracts;
+using TailorFit.Modules.Orders.Domain;
 using TailorFit.Modules.Tailors.Contracts;
 using TailorFit.Modules.Compliance.Contracts;
 using TailorFit.Modules.Identity.Contracts;
@@ -57,6 +61,11 @@ public class CustomRequestTests(TailorFitApiFactory api)
             new CustomRequestPhotoUploadRequest("image/jpeg"));
         Assert.Equal(HttpStatusCode.Created, photoResp.StatusCode);
         var uploadedPhoto = (await photoResp.Content.ReadFromJsonAsync<CustomRequestPhotoUploadResponse>())!;
+
+        // The photo has a record but its file isn't in storage yet.
+        var tooEarly = await customer.Http.PostAsync($"/api/custom-requests/{draft.RequestId}/publish", null);
+        Assert.Equal(HttpStatusCode.Conflict, tooEarly.StatusCode);
+        Assert.Contains("finished uploading", await tooEarly.Content.ReadAsStringAsync());
         api.Storage.CompleteUpload(uploadedPhoto.UploadUrl);
 
         var pubResp = await customer.Http.PostAsync($"/api/custom-requests/{draft.RequestId}/publish", null);
@@ -196,17 +205,58 @@ public class CustomRequestTests(TailorFitApiFactory api)
         Assert.NotNull(Assert.Single(detail.Quotes).TailorCoverPhotoUrl);
     }
 
+    [Fact]
+    public async Task Photos_whose_upload_link_expired_unused_are_left_out_but_one_must_have_arrived()
+    {
+        var (lat, lng) = NextOrigin();
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await CreateTailorAsync(lat + 0.01, lng, verify: true, name: "Late Upload Tailor");
+
+        var requestId = await DraftWithPhotoAsync(customer, lat, lng);
+        await AddUnfinishedPhotoAsync(customer, requestId);
+        await AgePhotosAsync(requestId);
+        var published = await customer.Http.PostAsync($"/api/custom-requests/{requestId}/publish", null);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        Assert.Single((await published.Content.ReadFromJsonAsync<PublishCustomRequestResponse>())!.Request.Photos);
+
+        var emptyId = await DraftAsync(customer, lat, lng);
+        await AddUnfinishedPhotoAsync(customer, emptyId);
+        await AgePhotosAsync(emptyId);
+        var refused = await customer.Http.PostAsync($"/api/custom-requests/{emptyId}/publish", null);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("never finished uploading", await refused.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<string> AddUnfinishedPhotoAsync(TestUserClient customer, string requestId)
+    {
+        var photo = await customer.Http.PostAsJsonAsync($"/api/custom-requests/{requestId}/photos", new CustomRequestPhotoUploadRequest("image/jpeg"));
+        photo.EnsureSuccessStatusCode();
+        return (await photo.Content.ReadFromJsonAsync<CustomRequestPhotoUploadResponse>())!.UploadUrl;
+    }
+
+    private async Task AgePhotosAsync(string requestId)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TailorFitDbContext>();
+        await db.Set<CustomRequestPhoto>()
+            .Where(p => EF.Property<string>(p, "CustomRequestId") == requestId)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.CreatedAtUtc, DateTimeOffset.UtcNow.AddMinutes(-16)));
+    }
+
     private async Task<string> DraftWithPhotoAsync(TestUserClient customer, double lat, double lng)
+    {
+        var requestId = await DraftAsync(customer, lat, lng);
+        api.Storage.CompleteUpload(await AddUnfinishedPhotoAsync(customer, requestId));
+        return requestId;
+    }
+
+    private static async Task<string> DraftAsync(TestUserClient customer, double lat, double lng)
     {
         var created = await customer.Http.PostAsJsonAsync("/api/custom-requests", new CreateCustomRequestRequest(
             "Royal Velvet Agbada", "Navy velvet agbada with subtle gold embroidery.", "Agbada", HasMaterial: false,
             NeededBy: null, Latitude: lat, Longitude: lng, City: "Lagos", CountryCode: "NG"));
         created.EnsureSuccessStatusCode();
-        var requestId = (await created.Content.ReadFromJsonAsync<CustomRequestDetailResponse>())!.RequestId;
-        var photo = await customer.Http.PostAsJsonAsync($"/api/custom-requests/{requestId}/photos", new CustomRequestPhotoUploadRequest("image/jpeg"));
-        photo.EnsureSuccessStatusCode();
-        api.Storage.CompleteUpload((await photo.Content.ReadFromJsonAsync<CustomRequestPhotoUploadResponse>())!.UploadUrl);
-        return requestId;
+        return (await created.Content.ReadFromJsonAsync<CustomRequestDetailResponse>())!.RequestId;
     }
 
     private sealed record TailorFixture(TestUserClient Client, string TailorId);

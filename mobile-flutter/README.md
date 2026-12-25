@@ -29,15 +29,15 @@ debug builds, for those two hosts.
 
 ### Release security & store builds
 - **HTTPS enforced in release mode:** `AppConfig` rejects missing or non-`https://` `API_BASE_URL` (and non-`https://` `PAYMENT_CALLBACK_URL`) at startup in `kReleaseMode`.
-- **Optional TLS certificate pinning:** pass comma-separated SHA-256 DER fingerprints (primary + backup pin) via `--dart-define=API_CERT_SHA256_PINS=<pin1>,<pin2>`.
+- **Optional TLS certificate pinning:** pass comma-separated SHA-256 DER fingerprints (primary + backup pin) of the API server's own certificate, not its issuer's, via `--dart-define=API_CERT_SHA256_PINS=<pin1>,<pin2>`. Read one with `openssl s_client -connect <host>:443 -servername <host> </dev/null | openssl x509 -outform der | sha256sum`.
+  **Leave it unset while the host renews certificates by itself** (Render, Cloudflare and Let's Encrypt do, every few weeks to months): each renewal changes the fingerprint and locks out every installed app until it is updated. Pin only a certificate you renew yourself, and ship the next certificate's pin before switching. It covers the app's API calls, not the live-updates (SignalR) connection.
 - **Dart obfuscation:** always build store artifacts with `--obfuscate --split-debug-info=build/symbols` and archive the symbol files outside the repo for crash symbolication:
   ```bash
   TAILORFIT_REQUIRE_RELEASE_SIGNING=true flutter build appbundle --release \
     --obfuscate --split-debug-info=build/symbols \
     --dart-define=API_BASE_URL=https://<your-api-host> \
     --dart-define=GOOGLE_MAPS_API_KEY=<android-restricted-maps-key> \
-    --dart-define=PAYMENT_CALLBACK_URL=https://<your-callback-url> \
-    --dart-define=API_CERT_SHA256_PINS=<primary-sha256>,<backup-sha256>
+    --dart-define=PAYMENT_CALLBACK_URL=https://<your-callback-url>
   ```
 - **Android release signing:** supply either a git-ignored `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `TAILORFIT_KEYSTORE_PATH`, `TAILORFIT_KEYSTORE_PASSWORD`, `TAILORFIT_KEY_ALIAS`, and `TAILORFIT_KEY_PASSWORD` environment variables. Set `TAILORFIT_REQUIRE_RELEASE_SIGNING=true` in release CI so a build never falls back to debug signing.
 - **Google Maps API key restrictions:** create separate Google Cloud API keys for Android (restricted to package `com.tailorfit.tailorfit_mobile` + release SHA-1 fingerprint) and iOS (restricted to your bundle ID), scoped strictly to Maps SDK for Android/iOS. Never reuse the backend Routes API key in the mobile app.

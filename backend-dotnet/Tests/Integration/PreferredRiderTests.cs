@@ -80,6 +80,13 @@ public class PreferredRiderTests(TailorFitApiFactory api)
             design.DesignId, versionId, home, fabric, null, "Delivery", AcceptCancellationTerms: true, PreferredRiderId: "RDR-DOESNOTEXIST"));
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
 
+        // Verified, but from another city
+        var (_, elsewhereId) = await TestRiders.OnlineAtAsync(api, 7.38, 3.95, "Ibadan");
+        var elsewhere = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
+            design.DesignId, versionId, home, fabric, null, "Delivery", AcceptCancellationTerms: true, PreferredRiderId: elsewhereId));
+        Assert.Equal(HttpStatusCode.BadRequest, elsewhere.StatusCode);
+        Assert.Contains("another city", await elsewhere.Content.ReadAsStringAsync());
+
         // Valid verified rider accepted and persisted
         var valid = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
             design.DesignId, versionId, home, fabric, null, "Delivery", AcceptCancellationTerms: true, PreferredRiderId: verifiedRiderId));

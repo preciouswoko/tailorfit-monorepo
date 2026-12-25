@@ -204,6 +204,8 @@ public sealed class ManageCustomRequestPhotos(
     IObjectStorage storage,
     TimeProvider clock)
 {
+    internal const int UploadLinkMinutes = 15;
+
     public async Task<Result<CustomRequestPhotoUploadResponse>> RequestUploadAsync(
         string customerUserId, string requestId, CustomRequestPhotoUploadRequest request, CancellationToken ct = default)
     {
@@ -224,7 +226,7 @@ public sealed class ManageCustomRequestPhotos(
         if (photo is null) return Error.Validation(problem!);
         if (!await repository.TrySaveChangesAsync(ct)) return Error.Conflict(OrderMessages.ChangedConcurrently);
 
-        var url = storage.CreatePresignedPutUrl(photo.ObjectKey, photo.ContentType);
+        var url = storage.CreatePresignedPutUrl(photo.ObjectKey, photo.ContentType, UploadLinkMinutes);
         return new CustomRequestPhotoUploadResponse(photo.Id, url);
     }
 
@@ -251,6 +253,7 @@ public sealed class PublishCustomRequest(
     ITailorMatchingService matching,
     ITailorDirectory tailors,
     INotificationPublisher notifications,
+    IObjectStorage storage,
     CustomRequestMapper mapper,
     TimeProvider clock)
 {
@@ -263,6 +266,7 @@ public sealed class PublishCustomRequest(
             return Error.Conflict("Only a Draft request can be published.");
         if (!entity.HasPictures)
             return Error.Validation("Upload at least one design photo before publishing.");
+        if (await SettleUploadsAsync(entity, ct) is { } unfinished) return unfinished;
 
         var matchQuery = new TailorMatchQuery(
             entity.Latitude,
@@ -315,6 +319,26 @@ public sealed class PublishCustomRequest(
 
         return new PublishCustomRequestResponse(
             await mapper.ToDetailAsync(entity, null, now, ct), matchData.SearchedRadiusKm, matchData.Widened);
+    }
+
+    /// <summary>
+    /// Tailors quote from the photos, so every upload must have finished. One whose link is still valid may yet arrive;
+    /// one whose link has expired never will and is left out.
+    /// </summary>
+    private async Task<Error?> SettleUploadsAsync(CustomRequest request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var photo in request.Photos.ToList())
+        {
+            if (await storage.ExistsAsync(photo.ObjectKey, ct)) continue;
+            if (now < photo.CreatedAtUtc.AddMinutes(ManageCustomRequestPhotos.UploadLinkMinutes))
+                return Error.Conflict("A photo hasn't finished uploading. Try again in a few minutes.");
+            request.RemovePhoto(photo.Id, now);
+        }
+
+        return request.HasPictures
+            ? null
+            : Error.Validation("The design photo never finished uploading. Close this request and post it again.");
     }
 
     // Nobody would ever see the request, so it stays a draft the customer can send again later.
