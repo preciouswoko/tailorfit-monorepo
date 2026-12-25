@@ -25,19 +25,23 @@ const MEASUREMENTS: Record<string, string> = {
 export function ScanFaultCard({
   orderId,
   currency,
+  scanned,
   scanFaultAtUtc,
   onChanged,
 }: {
   orderId: string;
   currency: string;
+  /** What the scan gave, in centimetres, by measurement name. */
+  scanned: Record<string, number | null>;
   scanFaultAtUtc: string | null;
   onChanged: () => void;
 }) {
-  const [measurement, setMeasurement] = useState('waistCm');
+  const options = Object.entries(MEASUREMENTS).filter(([name]) => scanned[name] != null);
+  const [measurement, setMeasurement] = useState(scanned.waistCm != null ? 'waistCm' : (options[0]?.[0] ?? ''));
   const [actual, setActual] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const actualCm = Number(actual);
-  const valid = actual.trim() !== '' && actualCm >= 1 && actualCm <= 300;
+  const valid = measurement !== '' && actual.trim() !== '' && actualCm >= 1 && actualCm <= 300;
 
   return (
     <div className="tf-card tf-form-stack">
@@ -59,9 +63,9 @@ export function ScanFaultCard({
           <label className="tf-field">
             <span>Measurement</span>
             <select className="tf-input" value={measurement} onChange={(event) => setMeasurement(event.target.value)}>
-              {Object.entries(MEASUREMENTS).map(([value, label]) => (
+              {options.map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {label}: the scan gave {scanned[value]} cm
                 </option>
               ))}
             </select>
@@ -83,7 +87,7 @@ export function ScanFaultCard({
             maxLength={SCAN_FAULT_REASON_MAX}
             disabled={!valid}
             placeholder="What you checked, for example: the tailor's photo shows the garment matches the scan."
-            confirmText="Make TailorFit pay the rider trips for this order's remakes? This can't be undone here."
+            confirmText={`${MEASUREMENTS[measurement]}: the scan gave ${scanned[measurement]} cm and the true size is ${actualCm} cm. Make TailorFit pay the rider trips for this order's remakes? This can't be undone here.`}
             onConfirm={async (reason) => {
               const result = await confirmScanFault(orderId, measurement, actualCm, reason);
               setNotice(

@@ -213,6 +213,7 @@ export function OrderDetailPage() {
         <ScanFaultCard
           orderId={order.orderId}
           currency={order.currency}
+          scanned={order.measurements.values ?? {}}
           scanFaultAtUtc={order.scanFaultAtUtc ?? null}
           onChanged={changed}
         />

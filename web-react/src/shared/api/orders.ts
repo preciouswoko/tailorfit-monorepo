@@ -187,7 +187,7 @@ export interface OrderDetail {
   completionDate: string | null;
   nextActions: OrderStatus[];
   events: OrderEvent[];
-  measurements?: { isEstimate?: boolean; unusual?: UnusualMeasurement[] | null } | null;
+  measurements?: { isEstimate?: boolean; values?: Record<string, number | null>; unusual?: UnusualMeasurement[] | null } | null;
   designId: string | null;
   tailorId: string;
   placedAtUtc: string;
