@@ -52,11 +52,12 @@ internal sealed class ScanRepository(TailorFitDbContext db) : IScanRepository
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<ScanJob>> ListEarlierCompletedForSetAsync(
-        string userId, string setId, string excludeScanId, DateTimeOffset since, int limit, CancellationToken ct = default) =>
+        string userId, string setId, string excludeScanId, string? method, DateTimeOffset since, int limit, CancellationToken ct = default) =>
         await Scans.AsNoTracking()
             .Where(s => s.UserId == userId
                 && s.RecordedSetId == setId
                 && s.Id != excludeScanId
+                && s.Method == method
                 && s.Status == ScanStatus.Completed
                 && s.MeasurementsJson != null
                 && s.CompletedAtUtc >= since)

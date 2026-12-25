@@ -2587,6 +2587,9 @@ namespace TailorFit.Api.Migrations
                     b.Property<bool>("RequiresMaterialPickup")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("ScanFaultAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -2610,6 +2613,14 @@ namespace TailorFit.Api.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("TopHem")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("TrouserHem")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");

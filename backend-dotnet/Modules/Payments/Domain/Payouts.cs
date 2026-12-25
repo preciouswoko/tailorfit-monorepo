@@ -16,7 +16,10 @@ public enum PayoutPurpose
     TailorAdvance,
 
     /// <summary>The rest of the tailor's share, sent when the customer has the finished garment.</summary>
-    TailorBalance
+    TailorBalance,
+
+    /// <summary>A remake trip the tailor had paid for, given back because the body scan was wrong.</summary>
+    TripChargeReturn
 }
 
 public enum PayoutStatus
@@ -61,7 +64,7 @@ public sealed class Payout
     /// <summary>The rider trip this pays for; null for a tailor's share.</summary>
     public string? TripId { get; private set; }
 
-    /// <summary>Unique: "advance:{orderId}", "tailor:{orderId}" or "rider:{tripId}", so the same earning is never queued twice.</summary>
+    /// <summary>Unique: "advance:{orderId}", "tailor:{orderId}", "rider:{tripId}" or "uncharge:{tripId}", so the same earning is never queued twice.</summary>
     public string EarningKey { get; private set; } = string.Empty;
 
     public long AmountMinor { get; private set; }
@@ -95,6 +98,10 @@ public sealed class Payout
     /// <summary>The rest of the tailor's share when the order completes.</summary>
     public static Payout ForTailor(string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now) =>
         Create(tailorUserId, PayeeRole.Tailor, PayoutPurpose.TailorBalance, orderId, null, $"tailor:{orderId}", amountMinor, currency, now);
+
+    /// <summary>A remake trip already taken from the tailor's pay, given back.</summary>
+    public static Payout ForTripChargeReturn(string tripId, string orderId, string tailorUserId, long amountMinor, string currency, DateTimeOffset now) =>
+        Create(tailorUserId, PayeeRole.Tailor, PayoutPurpose.TripChargeReturn, orderId, null, $"uncharge:{tripId}", amountMinor, currency, now);
 
     public static Payout ForRider(string tripId, string orderId, string riderUserId, long amountMinor, string currency, DateTimeOffset now) =>
         Create(riderUserId, PayeeRole.Rider, PayoutPurpose.TripPay, orderId, tripId, $"rider:{tripId}", amountMinor, currency, now);

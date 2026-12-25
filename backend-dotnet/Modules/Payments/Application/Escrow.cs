@@ -41,6 +41,7 @@ public sealed class OrderEscrow(
     {
         if (trip.RiderPayMinor <= 0) return;
 
+        var chargesTailor = false;
         var booked = await payouts.WithOrderLockAsync(trip.OrderId, async token =>
         {
             if ((await ledger.ExistingKeysAsync([$"rider:{trip.TripId}"], token)).Count > 0) return null;
@@ -51,20 +52,22 @@ public sealed class OrderEscrow(
             var deliveryNet = order.Split is { } s ? s.DeliveryFeeMinor - s.DeliveryTaxMinor : 0;
             var taken = await ledger.EscrowDebitsAsync(order.OrderId, LedgerTransactionKind.RiderEarned, token);
             var available = await AvailableAsync(order.OrderId, token);
+            // A remake trip after a wrong body scan is TailorFit's cost, not the tailor's or the customer's.
+            chargesTailor = trip.ChargedToTailor && !(order.ScanAtFault && ConfirmScanFault.CoversTrip(trip));
             // A trip the tailor is responsible for (T29) never uses the customer's money: TailorFit pays and the tailor owes it.
             var fromEscrow = trip.ChargedToTailor ? 0 : EscrowRelease.RiderPayFromEscrow(trip.RiderPayMinor, deliveryNet, taken, available);
 
             var now = clock.GetUtcNow();
             payouts.Add(LedgerPostings.RiderEarned(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, fromEscrow, trip.Currency, now));
             payouts.Add(Payout.ForRider(trip.TripId, order.OrderId, trip.RiderUserId, trip.RiderPayMinor, trip.Currency, now));
-            if (trip.ChargedToTailor)
+            if (chargesTailor)
                 payouts.Add(LedgerPostings.TripChargedToTailor(trip.TripId, order.OrderId, order.TailorUserId, trip.RiderPayMinor, trip.Currency, now));
             return await payouts.TrySaveChangesAsync(token) ? order : null;
         }, ct);
 
         if (booked is not null)
         {
-            if (trip.ChargedToTailor)
+            if (chargesTailor)
             {
                 await notifications.NotifyUserAsync(booked.TailorUserId, "Tailor", "Rider trip charged to you",
                     $"The {Naira.Format(trip.RiderPayMinor)} rider trip on \"{booked.Title}\" is your cost, because it was for a remake or for returning the fabric after a late order. " +

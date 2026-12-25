@@ -20,6 +20,7 @@ import '../widgets/body_scan_consent_sheet.dart';
 import '../widgets/estimate_badge.dart';
 import '../widgets/measurement_body_report_card.dart';
 import '../widgets/scan_consistency_widgets.dart';
+import '../widgets/scan_fitted_clothes_tip.dart';
 import '../widgets/unit_toggle.dart';
 import 'full_screen_scan_camera_page.dart';
 import '../../../../shared/entities/gender.dart';
@@ -865,6 +866,14 @@ class _CaptureBody extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: 6),
+                Text(
+                  'Weight is optional. Adding it makes your estimate more accurate.',
+                  style: AppTextStyles.body(
+                    fontSize: 12.5,
+                    color: AppColors.muted,
+                  ),
+                ),
                 if (state.heightCm != null) ...[
                   const SizedBox(height: 8),
                   if (state.heightCm! < 60 || state.heightCm! > 250)
@@ -970,6 +979,8 @@ class _CaptureBody extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                const ScanFittedClothesTip(),
+                const SizedBox(height: 10),
                 Container(
                   key: const Key('scan_instructions_box'),
                   width: double.infinity,
@@ -1004,7 +1015,7 @@ class _CaptureBody extends StatelessWidget {
                         nextPose == ScanPhotoPose.front
                             ? (isSeatedAdaptiveMode
                                 ? 'Seated / Adaptive: sit upright facing camera with head, shoulders & hips visible. Works for wheelchair & all body types.'
-                                : 'Stand 2–3 m back facing camera, arms slightly out, head to feet inside the guide.')
+                                : 'Stand 2–3 m back facing camera, arms slightly out, feet hip-width apart, head to feet inside the guide.')
                             : nextPose == ScanPhotoPose.side
                                 ? (isSeatedAdaptiveMode
                                     ? 'Seated / Adaptive: turn 90° sideways in your seat with head, shoulders & hips inside the guide.'

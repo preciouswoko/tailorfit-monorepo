@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
 using TailorFit.Modules.Dispatch.Contracts;
 using TailorFit.Modules.Notification.Contracts;
+using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Orders.Application;
 using TailorFit.Modules.Orders.Contracts;
 using TailorFit.Modules.Payments.Contracts;
@@ -164,6 +165,104 @@ public partial class ExceptionFlowTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task TailorFit_pays_the_remake_trips_once_an_admin_shows_the_scan_was_wrong()
+    {
+        var (rider, customer, tailor, orderId) = await RemakeBackWithTailorAsync(fromScan: true);
+        var charged = (await OwedAsync(tailor)).OwedMinor;
+        Assert.True(charged > 0);
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "Was the body scan wrong?");
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Contains(await InboxAsync(admin), n => n.Title == "Remake of a scanned order" && n.Body.Contains(orderId));
+
+        // The scan gave a waist of 82 cm, and up to 3 cm off counts as right.
+        Assert.Equal(HttpStatusCode.Conflict, (await ScanFaultAsync(admin, orderId, new("waistCm", 85, "Tailor sent photos"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ScanFaultAsync(admin, orderId, new("shoeCm", 85, "Tailor sent photos"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ScanFaultAsync(admin, orderId, new("waistCm", null, "Tailor sent photos"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ScanFaultAsync(admin, orderId, new("waistCm", 90, " "))).StatusCode);
+        Assert.Equal(charged, (await OwedAsync(tailor)).OwedMinor);
+
+        var confirmed = await ScanFaultAsync(admin, orderId, new("waistCm", 90, "Tailor sent photos"));
+        Assert.True(confirmed.StatusCode == HttpStatusCode.OK, await confirmed.Content.ReadAsStringAsync());
+        Assert.Equal(new ScanFaultResponse(orderId, 82, 8, 3, charged), await confirmed.Content.ReadFromJsonAsync<ScanFaultResponse>());
+        Assert.Equal(0, (await OwedAsync(tailor)).OwedMinor);
+        Assert.NotNull((await tailor.Http.GetFromJsonAsync<OrderDetailResponse>($"/api/orders/{orderId}"))!.ScanFaultAtUtc);
+        Assert.Contains(await InboxAsync(tailor), n => n.Title == "The body scan was wrong");
+
+        // Asking again gives nothing back twice, and the redelivery isn't charged either.
+        var again = await ScanFaultAsync(admin, orderId, new("waistCm", 90, "Tailor sent photos"));
+        Assert.Equal(0, (await again.Content.ReadFromJsonAsync<ScanFaultResponse>())!.GivenBackMinor);
+        await FinishRemakeAsync(rider, customer, tailor, orderId);
+        Assert.Equal(0, (await OwedAsync(tailor)).OwedMinor);
+
+        var money = await MoneyAsync(orderId);
+        Assert.Equal(TailorShare, money.Payouts!.Where(p => p.Kind == "Tailor").Sum(p => p.AmountMinor));
+        Assert.Equal(4, money.Payouts!.Count(p => p.Purpose == "TripPay"));
+        Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId || m.Detail.Contains(tailor.UserId));
+    }
+
+    [Fact]
+    public async Task Remake_trips_already_taken_from_the_tailors_pay_are_paid_back_after_a_wrong_scan()
+    {
+        var (rider, customer, tailor, orderId) = await RemakeBackWithTailorAsync(fromScan: true);
+        await FinishRemakeAsync(rider, customer, tailor, orderId);
+        Assert.Equal(0, (await OwedAsync(tailor)).OwedMinor);
+        Assert.True((await MoneyAsync(orderId)).Payouts!.Where(p => p.Kind == "Tailor").Sum(p => p.AmountMinor) < TailorShare);
+
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Equal(HttpStatusCode.OK, (await ScanFaultAsync(admin, orderId, new("waistCm", 90, "Tailor sent photos"))).StatusCode);
+
+        var money = await MoneyAsync(orderId);
+        Assert.Equal(2, money.Payouts!.Count(p => p.Purpose == "TripChargeReturn"));
+        Assert.Equal(TailorShare, money.Payouts!.Where(p => p.Kind == "Tailor").Sum(p => p.AmountMinor));
+        Assert.Equal(0, (await OwedAsync(tailor)).OwedMinor);
+        Assert.DoesNotContain((await ReconcileAsync()).Mismatches, m => m.OrderId == orderId || m.Detail.Contains(tailor.UserId));
+    }
+
+    [Fact]
+    public async Task A_remake_of_an_order_without_a_scan_stays_the_tailors_cost()
+    {
+        var (_, _, tailor, orderId) = await RemakeBackWithTailorAsync(fromScan: false);
+        var charged = (await OwedAsync(tailor)).OwedMinor;
+        Assert.DoesNotContain(await InboxAsync(tailor), n => n.Title == "Was the body scan wrong?");
+
+        var admin = await api.CreateClientAsync(TestRoles.Admin);
+        Assert.Equal(HttpStatusCode.Conflict, (await ScanFaultAsync(admin, orderId, new("waistCm", 120, "Doesn't fit"))).StatusCode);
+        Assert.Equal(charged, (await OwedAsync(tailor)).OwedMinor);
+    }
+
+    private static Task<HttpResponseMessage> ScanFaultAsync(TestUserClient admin, string orderId, ConfirmScanFaultRequest request) =>
+        admin.Http.PostAsJsonAsync($"/api/admin/orders/{orderId}/scan-fault", request);
+
+    /// <summary>Delivered, sent back by the customer, and carried back to the tailor by a rider: the return trip is booked.</summary>
+    private async Task<(TestUserClient Rider, TestUserClient Customer, TestUserClient Tailor, string OrderId)> RemakeBackWithTailorAsync(bool fromScan)
+    {
+        var place = NewPlace();
+        var (rider, _) = await TestRiders.OnlineAtAsync(api, place.Lat + 0.03, place.Lng + 0.03);
+        var (customer, tailor, orderId) = await PaidOrderAsync(place, withFabric: true, fromScan);
+        await AcceptAsync(rider);
+        await HandOverAsync(api, rider, customer, orderId, "pickup");
+        await HandOverAsync(api, rider, tailor, orderId, "dropoff");
+        await MoveAsync(tailor, orderId, "TimelineIssued", Today.AddDays(7));
+        foreach (var step in new[] { "Cutting", "Sewing", "FittingQC" }) await MoveAsync(tailor, orderId, step);
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
+        await DeliverWithRiderAsync(rider, customer, tailor, orderId);
+
+        await MoveAsync(customer, orderId, "Rework", reason: "Too tight at the waist");
+        await AcceptAsync(rider);
+        await HandOverAsync(api, rider, customer, orderId, "pickup");
+        await HandOverAsync(api, rider, tailor, orderId, "dropoff");
+        return (rider, customer, tailor, orderId);
+    }
+
+    private async Task FinishRemakeAsync(TestUserClient rider, TestUserClient customer, TestUserClient tailor, string orderId)
+    {
+        await MoveAsync(tailor, orderId, "FittingQC");
+        await TestOrders.MarkReadyAsync(api, tailor, orderId);
+        await DeliverWithRiderAsync(rider, customer, tailor, orderId);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Http.PostAsync($"/api/orders/{orderId}/confirm-receipt", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_late_tailor_gets_one_extension_if_the_customer_agrees_then_the_customer_can_cancel_for_a_full_refund()
     {
         var place = NewPlace();
@@ -283,13 +382,14 @@ public partial class ExceptionFlowTests(TailorFitApiFactory api)
 
     private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-    private async Task<(TestUserClient Customer, TestUserClient Tailor, string OrderId)> PaidOrderAsync((double Lat, double Lng) place, bool withFabric)
+    private async Task<(TestUserClient Customer, TestUserClient Tailor, string OrderId)> PaidOrderAsync(
+        (double Lat, double Lng) place, bool withFabric, bool fromScan = false)
     {
         var (tailor, design) = await PublishedDesignAsync(api, Price, place.Lat + 0.03, place.Lng + 0.03);
         var customer = await api.CreateClientAsync(TestRoles.Customer);
         var at = new OrderAddressDto("Home", "Exceptionville", "Lagos", "NG", null, "+2348012345678", null, place.Lat, place.Lng);
         var placed = await customer.Http.PostAsJsonAsync("/api/orders", new PlaceOrderRequest(
-            design.DesignId, await MeasurementVersionAsync(customer), at, withFabric ? at with { Line = "Fabric market" } : null, null,
+            design.DesignId, fromScan ? await ScannedVersionAsync(customer) : await MeasurementVersionAsync(customer), at, withFabric ? at with { Line = "Fabric market" } : null, null,
             AcceptCancellationTerms: true));
         Assert.True(placed.StatusCode == HttpStatusCode.Created, await placed.Content.ReadAsStringAsync());
         var orderId = (await placed.Content.ReadFromJsonAsync<OrderDetailResponse>())!.OrderId;
@@ -297,6 +397,13 @@ public partial class ExceptionFlowTests(TailorFitApiFactory api)
         await PayAsync(customer, orderId);
         Assert.Equal(withFabric ? "MaterialPickup" : "Paid", (await TimelineAsync(customer, orderId)).Status);
         return (customer, tailor, orderId);
+    }
+
+    private async Task<string> ScannedVersionAsync(TestUserClient customer)
+    {
+        await customer.GrantBodyScanConsentAsync();
+        await ScanConsistencyTests.CompletedScanAsync(api, customer, ScanConsistencyTests.Body);
+        return (await customer.Http.GetFromJsonAsync<List<MeasurementSetSummary>>("/api/measurements/sets"))!.Single().Current.VersionId;
     }
 
     /// <summary>An order for this tailor with no rider trips, paid through the fake Paystack.</summary>

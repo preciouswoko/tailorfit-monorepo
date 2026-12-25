@@ -79,7 +79,7 @@ if modal is not None:
 
     # Both images carry the local modules: Modal imports this whole file in every
     # container, including the GPU one, so its top-level imports must resolve there too.
-    local_sources = ("fabric_design_ideas", "modal_body_scan", "body_measurement_estimator")
+    local_sources = ("fabric_design_ideas", "modal_body_scan", "body_measurement_estimator", "weight_based_girths")
 
     cpu_image = (
         modal.Image.debian_slim(python_version="3.11")

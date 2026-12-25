@@ -123,6 +123,12 @@ public sealed class Order
     /// </summary>
     public int RemindersSent { get; private set; }
 
+    /// <summary>
+    /// When an admin confirmed that a wrong body scan caused a remake; null otherwise. TailorFit then pays the rider trips
+    /// of every remake of this order, because they all start from the same wrong numbers.
+    /// </summary>
+    public DateTimeOffset? ScanFaultAtUtc { get; private set; }
+
     /// <summary>When the garment last reached the customer; a remake can be asked for within <see cref="RemakeWindow"/>.</summary>
     public DateTimeOffset? DeliveredAtUtc { get; private set; }
 
@@ -172,6 +178,12 @@ public sealed class Order
     /// what the customer picked even if the design changes later. Empty for custom requests, which keep their own photos.
     /// </summary>
     public string[] DesignPhotoObjectKeys { get; private set; } = [];
+
+    /// <summary>Where the customer wants the top to end; null means as in the design.</summary>
+    public HemLevel? TopHem { get; private set; }
+
+    /// <summary>Where the customer wants the trousers to end; null means as in the design.</summary>
+    public HemLevel? TrouserHem { get; private set; }
 
     /// <summary>Fit or style notes from the customer, for the tailor.</summary>
     public string? Notes { get; private set; }
@@ -228,6 +240,8 @@ public sealed class Order
             MeasurementVersionId = placement.MeasurementVersionId,
             Notes = string.IsNullOrWhiteSpace(placement.Notes) ? null : placement.Notes.Trim(),
             DesignSpec = placement.DesignSpec,
+            TopHem = placement.TopHem,
+            TrouserHem = placement.TrouserHem,
             DesignPhotoObjectKeys = placement.DesignPhotoObjectKeys?.ToArray() ?? [],
             // Copies: the same address object can't be stored twice (an owned value belongs to one place).
             DeliveryAddress = placement.DeliveryAddress with { },
@@ -358,6 +372,8 @@ public sealed class Order
                 break;
         }
     }
+
+    public void ConfirmScanFault(DateTimeOffset now) => ScanFaultAtUtc ??= now;
 
     /// <summary>Keeps a photo the tailor uploaded as proof. False when the order already holds <see cref="MaxPhotos"/>.</summary>
     public bool AddPhoto(OrderPhotoKind kind, string objectKey, DateTimeOffset now)

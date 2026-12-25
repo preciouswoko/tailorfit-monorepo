@@ -1,6 +1,6 @@
 import { apiRequest } from './client';
 
-export type TailorDebtEntryKind = 'TailorCharged' | 'DebtRecovered' | 'DebtPaid' | 'DebtWaived' | (string & {});
+export type TailorDebtEntryKind = 'TailorCharged' | 'TripChargeReturned' | 'DebtRecovered' | 'DebtPaid' | 'DebtWaived' | (string & {});
 
 export interface TailorDebtEntry {
   kind: TailorDebtEntryKind;

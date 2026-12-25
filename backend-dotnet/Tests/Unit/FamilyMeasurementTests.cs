@@ -152,7 +152,7 @@ public class FamilyMeasurementTests
         public Task<IReadOnlyList<ScanJob>> ListAllOwnedAsync(string userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ScanJob>>(_scans.Where(s => s.UserId == userId).ToList());
         public Task<IReadOnlyList<ScanJob>> ListEarlierCompletedForSetAsync(
-            string userId, string setId, string excludeScanId, DateTimeOffset since, int limit, CancellationToken ct = default) =>
+            string userId, string setId, string excludeScanId, string? method, DateTimeOffset since, int limit, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ScanJob>>(_scans
                 .Where(s => s.UserId == userId && s.RecordedSetId == setId && s.Id != excludeScanId
                     && s.Status == ScanStatus.Completed && s.CompletedAtUtc >= since)

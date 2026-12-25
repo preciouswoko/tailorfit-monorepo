@@ -20,6 +20,7 @@ import '../../domain/services/place_order_request_builder.dart';
 import '../state/checkout_providers.dart';
 import '../widgets/address_form_section.dart';
 import '../widgets/checkout_voucher_section.dart';
+import '../widgets/garment_length_section.dart';
 import '../widgets/order_charges_summary_card.dart';
 import 'order_confirmation_page.dart';
 
@@ -152,6 +153,13 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage> {
                 controller,
                 state.measurementSets,
               ),
+            ),
+            const SizedBox(height: 16),
+            GarmentLengthSection(
+              topHem: state.topHem,
+              trouserHem: state.trouserHem,
+              onTopChanged: controller.setTopHem,
+              onTrouserChanged: controller.setTrouserHem,
             ),
             const SizedBox(height: 16),
             _DeliverySection(

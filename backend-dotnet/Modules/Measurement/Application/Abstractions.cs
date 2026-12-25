@@ -10,9 +10,9 @@ public interface IScanRepository
     Task<IReadOnlyList<ScanJob>> ListAllOwnedAsync(string userId, CancellationToken ct = default);
 
     /// <summary>Untracked, newest first: the owner's other completed scans saved to <paramref name="setId"/> since
-    /// <paramref name="since"/>, for the consistency score.</summary>
+    /// <paramref name="since"/> and measured with the same <paramref name="method"/>, for the consistency score.</summary>
     Task<IReadOnlyList<ScanJob>> ListEarlierCompletedForSetAsync(
-        string userId, string setId, string excludeScanId, DateTimeOffset since, int limit, CancellationToken ct = default);
+        string userId, string setId, string excludeScanId, string? method, DateTimeOffset since, int limit, CancellationToken ct = default);
 
     /// <summary>Untracked, oldest first: scans processing since before <paramref name="processingBefore"/> and scans still
     /// awaiting upload that were created before <paramref name="uploadBefore"/>.</summary>

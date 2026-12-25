@@ -155,6 +155,8 @@ abstract final class PlaceOrderRequestBuilder {
     String? preferredRiderId,
     String? designIdeaId,
     String? voucherCode,
+    HemLevel? topHem,
+    HemLevel? trouserHem,
   }) {
     final hasDesign = designId != null && designId.trim().isNotEmpty;
     final hasQuote = customQuoteId != null && customQuoteId.trim().isNotEmpty;
@@ -225,6 +227,8 @@ abstract final class PlaceOrderRequestBuilder {
           ? trimmedPreferredRider
           : null,
       voucherCode: voucherCode,
+      topHem: topHem,
+      trouserHem: trouserHem,
     );
   }
 

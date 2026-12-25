@@ -217,7 +217,7 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
                 ? 'Sit upright facing camera · Fit head, shoulders & hips inside guide'
                 : 'Turn 90° sideways in your seat · Keep back straight')
             : (_pose == ScanPhotoPose.front
-                ? 'Step back · Face the camera · Arms slightly away'
+                ? 'Step back · Face the camera · Arms slightly away · Feet hip-width apart'
                 : 'Turn 90° sideways · Stand tall · Heels together'),
       );
       if (!mounted) return;
@@ -539,7 +539,7 @@ class _FullScreenScanCameraPageState extends State<FullScreenScanCameraPage> {
                                 : 'Seated / Adaptive · Sit upright facing camera · Fit HEAD, shoulders & hips inside the rails.')
                             : (isSide
                                 ? 'Turn 90° sideways · Heels together · Fit HEAD to FEET inside the gold rails.'
-                                : 'Prop phone upright 2–3 m away · Face camera · Arms slightly away from sides.'),
+                                : 'Prop phone upright 2–3 m away · Face camera · Arms slightly away · Feet hip-width apart.'),
                         textAlign: TextAlign.center,
                       style: AppTextStyles.body(
                         fontSize: 12,

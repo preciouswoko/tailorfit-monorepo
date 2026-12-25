@@ -27,6 +27,7 @@ import '../../domain/entities/tailor_order_entities.dart';
 import '../state/tailor_orders_providers.dart';
 import '../widgets/collection_code_dialog.dart';
 import '../widgets/order_design_photos_card.dart';
+import '../widgets/order_lengths_card.dart';
 import '../widgets/proof_photo_dialog.dart';
 
 /// Tailor Order Detail: header, customer note, handover code + live rider ETA,
@@ -742,6 +743,10 @@ class _TailorOrderDetailPageState extends ConsumerState<TailorOrderDetailPage> {
             const SizedBox(height: 14),
             DesignSpecCard(spec: detail.designSpec!),
           ],
+          if (detail.lengths != null) ...[
+            const SizedBox(height: 14),
+            OrderLengthsCard(lengths: detail.lengths!, unit: _unit),
+          ],
           if (detail.measurements != null) ...[
             const SizedBox(height: 14),
             _MeasurementSheetCard(
@@ -1454,7 +1459,9 @@ class _MeasurementSheetCard extends StatelessWidget {
               const EstimateBadge(),
               const SizedBox(height: 6),
               Text(
-                'From a body scan estimate. Check key measurements at fitting.',
+                'From a body scan estimate. Check key measurements at fitting. '
+                'Top length is nape to crotch and outseam is waist to floor, '
+                'not the finished garment length.',
                 style: AppTextStyles.body(
                   fontSize: 13,
                   color: AppColors.oxblood,

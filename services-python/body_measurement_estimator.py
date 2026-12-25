@@ -3,7 +3,8 @@
 Takes a front photo, a side photo, and the user's height in centimetres, calibrates
 each view independently from the subject's segmented stature, extracts torso widths
 and side depths around key anatomical landmarks, and estimates circumferences using
-Ramanujan's ellipse perimeter formula.
+Ramanujan's ellipse perimeter formula. When the customer gives their weight, girths are blended with what is typical for
+their height and weight (`weight_based_girths.py`). Photos in loose or long clothing are refused.
 
 Privacy (NDPA): photos are processed strictly in memory and never persisted to disk
 or logged. Outputs are always labeled as estimates (`isEstimate=True`).
@@ -18,7 +19,12 @@ import statistics
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence
 
-METHOD_MEDIAPIPE_SILHOUETTE = "mediapipe_pose_silhouette_v1"
+from weight_based_girths import blend, expected_girths_cm, looks_loosely_clothed
+
+# The method names how a scan was measured. The backend only compares scans made with the same method, so change the
+# name whenever the numbers change.
+METHOD_MEDIAPIPE_SILHOUETTE = "mediapipe_pose_silhouette_v2"
+METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT = "mediapipe_pose_silhouette_weight_v2"
 
 DEFAULT_POSE_MODEL_PATH = "/models/pose_landmarker_full.task"
 POSE_MODEL_URL = (
@@ -29,6 +35,8 @@ POSE_MODEL_URL = (
 MIN_VISIBILITY = 0.35
 MIN_SUBJECT_HEIGHT_FRACTION = 0.25
 MASK_THRESHOLD = 0.5
+# Shin centres at least this far apart leave a visible gap between bare or trousered legs.
+MIN_SHIN_SEPARATION_CM = 18.0
 
 # MediaPipe Pose 33-landmark indices
 _LM_NOSE = 0
@@ -76,6 +84,12 @@ MEASUREMENT_FIELDS = (
 
 class BodyScanDetectionError(ValueError):
     """Raised when a front or side photo cannot be reliably measured."""
+
+
+@dataclass(frozen=True)
+class ScanEstimate:
+    measurements: dict[str, float]
+    method: str
 
 
 @dataclass(frozen=True)
@@ -264,6 +278,15 @@ class SilhouetteMask:
 
         span = float(right - left + 1)
         return span if span >= 2.0 else None
+
+    def is_filled(self, y: float, x_from: float, x_to: float) -> bool:
+        """True when row `y` is foreground all the way from `x_from` to `x_to`."""
+        row_index = int(round(y))
+        lo, hi = sorted((int(round(x_from)), int(round(x_to))))
+        if not (0 <= row_index < self.height and 0 <= lo and hi < self.width):
+            return False
+        row = self._row(row_index)
+        return all(row[x] for x in range(lo, hi + 1))
 
     def band_span_around(
         self,
@@ -474,11 +497,42 @@ def _side_torso_depth_cm(
     return span_px * cm_per_px_side
 
 
+def _arm_x_at(shoulder: Point2D, elbow: Point2D, wrist: Point2D, y: float) -> Optional[float]:
+    """Where an arm's centre line crosses row `y`, or None when the arm is hidden or above the row."""
+    if min(shoulder.visibility, elbow.visibility, wrist.visibility) < MIN_VISIBILITY or y < shoulder.y:
+        return None
+    for start, end in ((shoulder, elbow), (elbow, wrist)):
+        if end.y > start.y and y <= end.y:
+            return start.x + (end.x - start.x) * (y - start.y) / (end.y - start.y)
+    return wrist.x
+
+
+def _torso_corridor(front: AnalyzedView, y: float, center_x: float, min_half_px: float) -> tuple[int, int]:
+    """How far left and right the torso may reach on row `y`.
+
+    At least `min_half_px` each way, and further when that side's arm is further out, so a wide waist is measured in full
+    while an arm resting against it stays out.
+    """
+    lm = front.landmarks
+    arm_half_px = _dist(lm.left_shoulder, lm.right_shoulder) * 0.20
+    reach = {-1: min_half_px, 1: min_half_px}
+    for shoulder, elbow, wrist in (
+        (lm.left_shoulder, lm.left_elbow, lm.left_wrist),
+        (lm.right_shoulder, lm.right_elbow, lm.right_wrist),
+    ):
+        arm_x = _arm_x_at(shoulder, elbow, wrist, y)
+        if arm_x is None:
+            continue
+        side = -1 if shoulder.x < center_x else 1
+        reach[side] = max(reach[side], (arm_x - center_x) * side - arm_half_px)
+    return int(round(center_x - reach[-1])), int(round(center_x + reach[1]))
+
+
 def _front_torso_width_cm(
     front: AnalyzedView,
     cm_per_px_front: float,
     torso_fraction: float,
-    max_half_px: int,
+    min_half_px: int,
     band_half_px: int = 2,
 ) -> Optional[float]:
     lm = front.landmarks
@@ -486,13 +540,8 @@ def _front_torso_width_cm(
     hp = _mid(lm.left_hip, lm.right_hip)
     y = sh.y + (hp.y - sh.y) * torso_fraction
     cx = sh.x + (hp.x - sh.x) * torso_fraction
-    span_px = front.mask.band_span_around(
-        y,
-        cx,
-        int(round(cx)) - max_half_px,
-        int(round(cx)) + max_half_px,
-        half_band_px=band_half_px,
-    )
+    x_min, x_max = _torso_corridor(front, y, cx, min_half_px)
+    span_px = front.mask.band_span_around(y, cx, x_min, x_max, half_band_px=band_half_px)
     if span_px is None:
         return None
     return span_px * cm_per_px_front
@@ -627,7 +676,57 @@ def _leg_girths_cm(
     return thighs, knees, ankles
 
 
-def estimate_measurements_from_views(
+def _wears_long_garment(front: AnalyzedView, cm_front: float) -> bool:
+    """True when cloth fills the space between standing legs that are far enough apart to show a gap."""
+    lm = front.landmarks
+    joints = (lm.left_knee, lm.right_knee, lm.left_ankle, lm.right_ankle)
+    if min(p.visibility for p in joints) < MIN_VISIBILITY:
+        return False
+    for down in (0.4, 0.5, 0.6):  # along the shins, where legs are thinnest
+        left_x = lm.left_knee.x + (lm.left_ankle.x - lm.left_knee.x) * down
+        right_x = lm.right_knee.x + (lm.right_ankle.x - lm.right_knee.x) * down
+        knee_y = (lm.left_knee.y + lm.right_knee.y) / 2.0
+        ankle_y = (lm.left_ankle.y + lm.right_ankle.y) / 2.0
+        if abs(left_x - right_x) * cm_front < MIN_SHIN_SEPARATION_CM:
+            return False
+        if not front.mask.is_filled(knee_y + (ankle_y - knee_y) * down, left_x, right_x):
+            return False
+    return True
+
+
+def estimate_from_views(
+    front: AnalyzedView,
+    side: AnalyzedView,
+    height_cm: float,
+    weight_kg: Optional[float] = None,
+) -> ScanEstimate:
+    """Measures the body from both views, using the customer's weight when they gave one.
+
+    The expected girths come from standing adults, so a seated scan uses the photos alone.
+    """
+    if not (60.0 <= height_cm <= 250.0):
+        raise BodyScanDetectionError("Height must be between 60 and 250 cm.")
+    cm_front, _top, _bottom, seated = _calibrate_view(front, height_cm, "front")
+    if not seated and _wears_long_garment(front, cm_front):
+        raise BodyScanDetectionError(
+            "Your clothes hide your legs, so we can't measure you. Retake both photos in fitted clothes, such as "
+            "leggings or shorts, with your feet hip-width apart, or enter your measurements yourself."
+        )
+
+    photo = _measure_views(front, side, height_cm)
+    expected = None if seated else expected_girths_cm(height_cm, weight_kg)
+    if expected is None:
+        return ScanEstimate(photo, METHOD_MEDIAPIPE_SILHOUETTE)
+    if looks_loosely_clothed(photo, expected):
+        raise BodyScanDetectionError(
+            "Your clothes look loose, so your measurements would come out too big. Check your height and weight, then "
+            "retake both photos in fitted clothes, or enter your measurements yourself."
+        )
+    blended = {field: round(value, 1) for field, value in blend(photo, expected).items()}
+    return ScanEstimate(blended, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
+
+
+def _measure_views(
     front: AnalyzedView,
     side: AnalyzedView,
     height_cm: float,
@@ -636,9 +735,6 @@ def estimate_measurements_from_views(
 
     Height is the customer's own input, so with it the result covers all 16 fields of a measurement set.
     """
-    if not (60.0 <= height_cm <= 250.0):
-        raise BodyScanDetectionError("Height must be between 60 and 250 cm.")
-
     cm_front, _top_f, _bot_f, front_seated = _calibrate_view(front, height_cm, "front")
     cm_side, _top_s, _bot_s, _side_seated = _calibrate_view(side, height_cm, "side")
 
@@ -654,7 +750,7 @@ def estimate_measurements_from_views(
     if shoulder_joint_px < 5.0:
         raise BodyScanDetectionError("Please face the camera squarely in the front photo.")
 
-    # Corridors for torso span search (exclude detached arms in A-pose)
+    # Narrowest corridors for the torso span search; _torso_corridor widens them up to the arms.
     chest_half_px = int(round(shoulder_joint_px * 0.62))
     waist_half_px = int(round(max(shoulder_joint_px, hip_joint_px) * 0.62))
     hip_half_px = int(round(max(shoulder_joint_px * 0.68, hip_joint_px * 0.95)))
@@ -868,7 +964,9 @@ class MediaPipeBodyAnalyzer:
         mask = SilhouetteMask.from_numpy(result.segmentation_masks[0].numpy_view())
         return AnalyzedView(landmarks=landmarks, mask=mask)
 
-    def estimate(self, front_bytes: bytes, side_bytes: bytes, height_cm: float) -> dict[str, float]:
+    def estimate(
+        self, front_bytes: bytes, side_bytes: bytes, height_cm: float, weight_kg: Optional[float] = None
+    ) -> ScanEstimate:
         front_view = self.analyze_image(front_bytes, "front")
         side_view = self.analyze_image(side_bytes, "side")
-        return estimate_measurements_from_views(front_view, side_view, height_cm)
+        return estimate_from_views(front_view, side_view, height_cm, weight_kg)
