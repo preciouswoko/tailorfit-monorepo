@@ -886,14 +886,26 @@ class _CaptureBody extends StatelessWidget {
                         color: AppColors.error,
                       ),
                     )
-                  else if (unit == MeasurementUnit.inches)
-                    Text(
-                      'Converted height: ${state.heightCm!.toStringAsFixed(1)} cm',
-                      style: AppTextStyles.body(
-                        fontSize: 12.5,
-                        color: AppColors.success,
-                      ),
+                  else ...[
+                    Builder(
+                      builder: (_) {
+                        final totalInches = state.heightCm! / 2.54;
+                        final feet = totalInches ~/ 12;
+                        final remInches = totalInches - (feet * 12);
+                        final readout = unit == MeasurementUnit.inches
+                            ? 'Converted height: ${state.heightCm!.toStringAsFixed(1)} cm (${totalInches.toStringAsFixed(1)} in total)'
+                            : 'Converted height: $feet ft ${remInches.toStringAsFixed(1)} in (${totalInches.toStringAsFixed(1)} in total)';
+                        return Text(
+                          readout,
+                          key: const Key('scan_converted_height_text'),
+                          style: AppTextStyles.body(
+                            fontSize: 12.5,
+                            color: AppColors.success,
+                          ),
+                        );
+                      },
                     ),
+                  ],
                 ],
               ],
             ),
@@ -1015,7 +1027,7 @@ class _CaptureBody extends StatelessWidget {
                         nextPose == ScanPhotoPose.front
                             ? (isSeatedAdaptiveMode
                                 ? 'Seated / Adaptive: sit upright facing camera with head, shoulders & hips visible. Works for wheelchair & all body types.'
-                                : 'Stand 2–3 m back facing camera, arms slightly out, feet hip-width apart, head to feet inside the guide.')
+                                : 'Stand 2–3 m back facing camera, arms slightly out (no hands on hips), empty hands, hair off neck, feet hip-width apart, head to feet inside the guide.')
                             : nextPose == ScanPhotoPose.side
                                 ? (isSeatedAdaptiveMode
                                     ? 'Seated / Adaptive: turn 90° sideways in your seat with head, shoulders & hips inside the guide.'

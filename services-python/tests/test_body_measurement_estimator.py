@@ -433,7 +433,7 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
 
         waist = _measure(touching, side, height_cm=175.0)["waistCm"]
 
-        self.assertAlmostEqual(waist, ramanujan_ellipse_circumference(43.0, 30.0), delta=3.0)
+        self.assertAlmostEqual(waist, ramanujan_ellipse_circumference(40.0, 30.0), delta=3.0)
 
     def test_weight_pulls_girths_halfway_and_leaves_lengths_alone(self):
         front, side = _make_synthetic_person()
@@ -477,6 +477,61 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         _draw_rect(grid, lm.left_hip.x - 20, lm.right_hip.x + 20, lm.left_hip.y, lm.left_ankle.y)
         with self.assertRaisesRegex(BodyScanDetectionError, "hide your legs"):
             estimate_from_views(AnalyzedView(lm, SilhouetteMask.from_rows(grid)), side, 175.0)
+
+    def test_hair_draped_on_one_side_of_neck_and_collar_do_not_inflate_neck(self):
+        front, side = _make_synthetic_person(height_cm=146.0, neck_w_cm=11.5, neck_d_cm=11.0)
+        grid_f = [list(front.mask._row(y)) for y in range(front.mask.height)]
+        grid_s = [list(side.mask._row(y)) for y in range(side.mask.height)]
+        lm = front.landmarks
+        # Long braids drape down the right side of the neck + thick hair behind the neck in side view.
+        _draw_rect(grid_f, 150.0, 150.0 + 18.0 * 2.0, lm.right_ear.y, lm.right_shoulder.y + 8)
+        _draw_rect(grid_s, 150.0 - 18.0 * 2.0, 150.0 + 18.0 * 2.0, side.landmarks.right_ear.y, side.landmarks.right_shoulder.y)
+        res = _measure(
+            AnalyzedView(lm, SilhouetteMask.from_rows(grid_f)),
+            AnalyzedView(side.landmarks, SilhouetteMask.from_rows(grid_s)),
+            height_cm=146.0,
+        )
+        expected_neck = ramanujan_ellipse_circumference(11.5, 11.0)
+        self.assertAlmostEqual(res["neckCm"], expected_neck, delta=4.0)
+        self.assertLessEqual(res["neckCm"], 41.0)
+
+    def test_hand_on_hip_pose_is_rejected_clearly(self):
+        front, side = _make_synthetic_person(height_cm=160.0)
+        lm = front.landmarks
+        akimbo = BodyLandmarks(
+            **{
+                **lm.__dict__,
+                "left_elbow": Point2D(lm.left_hip.x - 45, lm.left_hip.y - 25),
+                "left_wrist": Point2D(lm.left_hip.x - 4, lm.left_hip.y),
+            }
+        )
+        with self.assertRaisesRegex(BodyScanDetectionError, "hand on your hip"):
+            estimate_from_views(AnalyzedView(akimbo, front.mask), side, 160.0)
+
+    def test_hand_hanging_beside_thigh_does_not_inflate_thigh_girth(self):
+        front, side = _make_synthetic_person(height_cm=160.0, thigh_w_cm=16.5)
+        grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
+        lm = front.landmarks
+        # Right hand holding a phone rests beside the right thigh at upper-thigh level.
+        crotch_y = lm.right_hip.y + (lm.right_ankle.y - lm.right_hip.y) * 0.08
+        thigh_y = max(
+            crotch_y + (lm.right_knee.y - crotch_y) * 0.18,
+            lm.right_hip.y + (lm.right_knee.y - lm.right_hip.y) * 0.31,
+        )
+        hand_x = lm.right_hip.x + 15.0 * 2.0
+        _draw_rect(grid, lm.right_hip.x, hand_x + 12, thigh_y - 10, thigh_y + 12)
+        with_hand = BodyLandmarks(**{**lm.__dict__, "right_wrist": Point2D(hand_x, thigh_y)})
+        res = _measure(AnalyzedView(with_hand, SilhouetteMask.from_rows(grid)), side, 160.0)
+        expected_thigh = ramanujan_ellipse_circumference(16.5, 16.5 * 0.95)
+        self.assertLess(res["thighCm"], expected_thigh + 6.0)
+
+    def test_petite_adult_146cm_receives_weight_blending(self):
+        front, side = _make_synthetic_person(
+            height_cm=146.0, chest_w_cm=27.0, chest_d_cm=20.0, waist_w_cm=23.0, waist_d_cm=18.0, hip_w_cm=30.0, hip_d_cm=22.0
+        )
+        est = estimate_from_views(front, side, 146.0, 50.0)
+        self.assertEqual(est.method, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
+        self.assertIsNotNone(expected_girths_cm(146.0, 50.0))
 
 
 if __name__ == "__main__":

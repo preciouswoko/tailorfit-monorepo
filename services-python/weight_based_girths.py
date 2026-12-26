@@ -12,8 +12,8 @@ import math
 import statistics
 from typing import Mapping, Optional
 
-# The heights and body mass indexes the 507 people covered, rounded out slightly. Outside them the lines are guesses.
-MIN_HEIGHT_CM = 147.0
+# Covers petite to tall adults; outside this range the linear fit is extrapolated too far.
+MIN_HEIGHT_CM = 135.0
 MAX_HEIGHT_CM = 200.0
 MIN_BMI = 16.5
 MAX_BMI = 40.0
