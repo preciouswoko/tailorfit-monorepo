@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using TailorFit.Api.Tests.Integration.Infrastructure;
+using TailorFit.Modules.Measurement.Application;
 using TailorFit.Modules.Measurement.Contracts;
 using TailorFit.Modules.Orders.Contracts;
 using Xunit;
@@ -125,5 +127,34 @@ public class FamilyMeasurementTests(TailorFitApiFactory api)
             "/api/scans",
             new CreateScanRequest(85, 14, TargetName: "Tobi", TargetRelationship: "Child", TargetGender: "Boy"));
         Assert.Equal(HttpStatusCode.BadRequest, badGender.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_childs_scan_ignores_the_weight_because_the_formula_comes_from_adults()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await customer.GrantBodyScanConsentAsync();
+        var child = await CreateSetAsync(customer, new CreateMeasurementSetRequest("Tobi", Values, null, "Child"));
+
+        Assert.Null(await ScanWeightAsync(customer, new CreateScanRequest(150, 40, TargetName: "Ada", TargetRelationship: "Child")));
+        Assert.Null(await ScanWeightAsync(customer, new CreateScanRequest(150, 40, TargetSetId: child.SetId)));
+    }
+
+    [Fact]
+    public async Task An_adults_scan_keeps_the_weight()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        await customer.GrantBodyScanConsentAsync();
+
+        Assert.Equal(40, await ScanWeightAsync(customer, new CreateScanRequest(150, 40)));
+    }
+
+    private async Task<double?> ScanWeightAsync(TestUserClient customer, CreateScanRequest request)
+    {
+        var response = await customer.Http.PostAsJsonAsync("/api/scans", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var scanId = (await response.Content.ReadFromJsonAsync<CreateScanResponse>())!.ScanId;
+        using var scope = api.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<IScanRepository>().FindOwnedAsync(scanId, customer.UserId))!.WeightKg;
     }
 }

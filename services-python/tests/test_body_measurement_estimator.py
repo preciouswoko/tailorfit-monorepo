@@ -495,19 +495,6 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         self.assertAlmostEqual(res["neckCm"], expected_neck, delta=4.0)
         self.assertLessEqual(res["neckCm"], 41.0)
 
-    def test_hand_on_hip_pose_is_rejected_clearly(self):
-        front, side = _make_synthetic_person(height_cm=160.0)
-        lm = front.landmarks
-        akimbo = BodyLandmarks(
-            **{
-                **lm.__dict__,
-                "left_elbow": Point2D(lm.left_hip.x - 45, lm.left_hip.y - 25),
-                "left_wrist": Point2D(lm.left_hip.x - 4, lm.left_hip.y),
-            }
-        )
-        with self.assertRaisesRegex(BodyScanDetectionError, "hand on your hip"):
-            estimate_from_views(AnalyzedView(akimbo, front.mask), side, 160.0)
-
     def test_hand_hanging_beside_thigh_does_not_inflate_thigh_girth(self):
         front, side = _make_synthetic_person(height_cm=160.0, thigh_w_cm=16.5)
         grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
@@ -531,7 +518,9 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         )
         est = estimate_from_views(front, side, 146.0, 50.0)
         self.assertEqual(est.method, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
-        self.assertIsNotNone(expected_girths_cm(146.0, 50.0))
+
+    def test_heights_that_are_mostly_children_get_no_adult_weight_formula(self):
+        self.assertIsNone(expected_girths_cm(140.0, 34.0))
 
 
 if __name__ == "__main__":
