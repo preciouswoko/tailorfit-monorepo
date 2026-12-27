@@ -43,6 +43,7 @@ public static class MeasurementModule
         services.AddScoped<GetMyScanQuota>();
         services.AddScoped<GetUserScanQuota>();
         services.AddScoped<GrantScanQuota>();
+        services.AddScoped<SetUserMonthlyScanLimit>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IMeasurementSetRepository, MeasurementSetRepository>();

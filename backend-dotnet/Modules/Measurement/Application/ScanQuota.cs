@@ -18,11 +18,15 @@ public interface IScanQuotaRepository
 
     Task<IReadOnlyList<ScanQuotaGrant>> ListGrantsAsync(string userId, string monthKey, CancellationToken ct = default);
 
+    Task<ScanQuotaOverride?> FindOverrideAsync(string userId, CancellationToken ct = default);
+
     /// <summary>The use a scan holds, tracked, or null.</summary>
     Task<ScanQuotaUse?> FindHeldForScanAsync(string scanId, CancellationToken ct = default);
 
     void Add(ScanQuotaUse use);
     void Add(ScanQuotaGrant grant);
+    void Add(ScanQuotaOverride quotaOverride);
+    void Remove(ScanQuotaOverride quotaOverride);
 
     /// <summary>Saves everything pending in the unit of work, or returns false when a slot was taken meanwhile.</summary>
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
@@ -30,7 +34,13 @@ public interface IScanQuotaRepository
 
 /// <summary>What a user may still scan this month: Premium is unlimited; free users get the monthly allowance plus grants.</summary>
 public sealed record ScanAllowance(
-    bool IsPremium, IReadOnlyList<ScanQuotaGrant> Grants, int FreeScansPerMonth, IReadOnlyList<int> HeldSlots, int UsedAll, DateTimeOffset ResetsAtUtc)
+    bool IsPremium,
+    IReadOnlyList<ScanQuotaGrant> Grants,
+    int FreeScansPerMonth,
+    IReadOnlyList<int> HeldSlots,
+    int UsedAll,
+    DateTimeOffset ResetsAtUtc,
+    int? MonthlyLimitOverride = null)
 {
     public int ExtraScans => Grants.Sum(g => g.ExtraScans);
 
@@ -55,10 +65,12 @@ public sealed class ScanQuotaCalculator(IScanQuotaRepository quota, IPremiumAcce
     {
         var access = await premium.GetAsync(userId, ct);
         var month = ScanMonth.Key(now);
+        var userOverride = await quota.FindOverrideAsync(userId, ct);
         var grants = await quota.ListGrantsAsync(userId, month, ct);
         var slots = await quota.ListHeldSlotsAsync(userId, month, ct);
         var used = await quota.CountUsedAsync(userId, month, ct);
-        return new ScanAllowance(access.IsPremium, grants, access.FreeScansPerMonth, slots, used, ScanMonth.NextReset(now));
+        var monthlyBase = userOverride?.MonthlyScans ?? access.FreeScansPerMonth;
+        return new ScanAllowance(access.IsPremium, grants, monthlyBase, slots, used, ScanMonth.NextReset(now), userOverride?.MonthlyScans);
     }
 }
 
@@ -80,7 +92,7 @@ public sealed class GetUserScanQuota(ScanQuotaCalculator calculator, IUserDirect
     {
         if (await users.GetRoleAsync(userId, ct) is null) return Error.NotFound();
         var allowance = await calculator.GetAsync(userId, clock.GetUtcNow(), ct);
-        return new AdminScanQuotaResponse(userId, allowance.ToResponse(), allowance.Grants.Select(g => g.ToResponse()).ToList());
+        return new AdminScanQuotaResponse(userId, allowance.ToResponse(), allowance.Grants.Select(g => g.ToResponse()).ToList(), allowance.MonthlyLimitOverride);
     }
 }
 
@@ -111,6 +123,57 @@ public sealed class GrantScanQuota(
             $"user={userId}; month={grant.MonthKey}; extraScans={extra}; reason={grant.Reason}", ct);
         await notifications.NotifyUserAsync(userId, role, "Extra scans added",
             $"We've added {extra} extra {(extra == 1 ? "scan" : "scans")} to your account for this month.", ct: ct);
+        var result = await read.HandleAsync(userId, ct);
+        return result.IsSuccess ? result.Value! : result.Error!;
+    }
+}
+
+/// <summary>Sets or clears a recurring monthly scan limit override for one user (audit-logged).</summary>
+public sealed class SetUserMonthlyScanLimit(
+    IScanQuotaRepository quota,
+    GetUserScanQuota read,
+    IUserDirectory users,
+    INotificationPublisher notifications,
+    IAuditLog audit,
+    TimeProvider clock)
+{
+    public async Task<Result<AdminScanQuotaResponse>> HandleAsync(
+        string adminUserId, string userId, SetMonthlyScanLimitRequest request, CancellationToken ct = default)
+    {
+        if (request.MonthlyScans is { } limit && limit is < 0 or > ScanQuotaOverride.MaxMonthlyScans)
+            return Error.Validation($"monthlyScans must be 0 to {ScanQuotaOverride.MaxMonthlyScans}.");
+        if (!ScanQuotaOverride.IsValidReason(request.Reason))
+            return Error.Validation($"reason is required and at most {ScanQuotaOverride.MaxReasonLength} characters.");
+        var role = await users.GetRoleAsync(userId, ct);
+        if (role is null) return Error.NotFound();
+
+        var now = clock.GetUtcNow();
+        var existing = await quota.FindOverrideAsync(userId, ct);
+        if (request.MonthlyScans is null)
+        {
+            if (existing is not null) quota.Remove(existing);
+        }
+        else if (existing is null)
+        {
+            quota.Add(ScanQuotaOverride.Create(userId, request.MonthlyScans.Value, request.Reason!, adminUserId, now));
+        }
+        else
+        {
+            existing.Update(request.MonthlyScans.Value, request.Reason!, adminUserId, now);
+        }
+
+        if (!await quota.TrySaveChangesAsync(ct))
+            return Error.Conflict("The monthly scan limit could not be saved. Try again.");
+
+        var limitText = request.MonthlyScans?.ToString() ?? "default";
+        await audit.RecordAsync(adminUserId, AuditActions.ScanQuotaMonthlyLimitSet, AuditSubjectTypes.ScanQuota, userId,
+            $"user={userId}; monthlyScans={limitText}; reason={request.Reason!.Trim()}", ct);
+        if (request.MonthlyScans is { } newLimit)
+        {
+            await notifications.NotifyUserAsync(userId, role, "Monthly scan limit updated",
+                $"Your monthly Quick Scan allowance is now {newLimit} scans per month.", ct: ct);
+        }
+
         var result = await read.HandleAsync(userId, ct);
         return result.IsSuccess ? result.Value! : result.Error!;
     }

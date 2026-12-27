@@ -33,7 +33,7 @@ public sealed class ScanQuotaUse
 /// <summary>Extra scans support gives one user for one calendar month, for example after a failed Premium payment.</summary>
 public sealed class ScanQuotaGrant
 {
-    public const int MaxExtraScans = 50;
+    public const int MaxExtraScans = 500;
     public const int MaxReasonLength = 300;
 
     private ScanQuotaGrant() { }
@@ -61,6 +61,52 @@ public sealed class ScanQuotaGrant
             GrantedByUserId = grantedByUserId,
             CreatedAtUtc = now
         };
+    }
+}
+
+/// <summary>Recurring monthly scan allowance override for a specific user (replaces the default FreeScansPerMonth).</summary>
+public sealed class ScanQuotaOverride
+{
+    public const int MaxMonthlyScans = 1000;
+    public const int MaxReasonLength = 300;
+
+    private ScanQuotaOverride() { }
+
+    public string UserId { get; private set; } = string.Empty;
+    public int MonthlyScans { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
+    public string UpdatedByUserId { get; private set; } = string.Empty;
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    public static bool IsValidReason(string? reason) =>
+        !string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= MaxReasonLength;
+
+    public static ScanQuotaOverride Create(string userId, int monthlyScans, string reason, string adminUserId, DateTimeOffset now)
+    {
+        if (monthlyScans is < 0 or > MaxMonthlyScans)
+            throw new ArgumentOutOfRangeException(nameof(monthlyScans), $"Monthly scans must be 0 to {MaxMonthlyScans}.");
+        if (!IsValidReason(reason))
+            throw new ArgumentException("A reason is required.", nameof(reason));
+        return new ScanQuotaOverride
+        {
+            UserId = userId,
+            MonthlyScans = monthlyScans,
+            Reason = reason.Trim(),
+            UpdatedByUserId = adminUserId,
+            UpdatedAtUtc = now
+        };
+    }
+
+    public void Update(int monthlyScans, string reason, string adminUserId, DateTimeOffset now)
+    {
+        if (monthlyScans is < 0 or > MaxMonthlyScans)
+            throw new ArgumentOutOfRangeException(nameof(monthlyScans), $"Monthly scans must be 0 to {MaxMonthlyScans}.");
+        if (!IsValidReason(reason))
+            throw new ArgumentException("A reason is required.", nameof(reason));
+        MonthlyScans = monthlyScans;
+        Reason = reason.Trim();
+        UpdatedByUserId = adminUserId;
+        UpdatedAtUtc = now;
     }
 }
 

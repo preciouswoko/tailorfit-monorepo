@@ -868,7 +868,7 @@ class _CaptureBody extends StatelessWidget {
                 ],
                 const SizedBox(height: 6),
                 Text(
-                  'Weight is optional. Adding it makes your estimate more accurate.',
+                  'Weight (optional) improves accuracy.',
                   style: AppTextStyles.body(
                     fontSize: 12.5,
                     color: AppColors.muted,
@@ -1026,13 +1026,13 @@ class _CaptureBody extends StatelessWidget {
                       Text(
                         nextPose == ScanPhotoPose.front
                             ? (isSeatedAdaptiveMode
-                                ? 'Seated / Adaptive: sit upright facing camera with head, shoulders & hips visible. Works for wheelchair & all body types.'
-                                : 'Stand 2–3 m back facing camera, arms slightly out (no hands on hips), empty hands, hair off neck, feet hip-width apart, head to feet inside the guide.')
+                                ? 'Face the camera, head to hips in frame.'
+                                : 'Face the camera, head to toe in frame.')
                             : nextPose == ScanPhotoPose.side
                                 ? (isSeatedAdaptiveMode
-                                    ? 'Seated / Adaptive: turn 90° sideways in your seat with head, shoulders & hips inside the guide.'
-                                    : 'Turn 90° sideways, stand tall with heels together, head to feet inside the guide.')
-                                : 'Review your previews below or tap Upload & Estimate Measurements.',
+                                    ? 'Turn sideways, head to hips in frame.'
+                                    : 'Turn sideways, head to toe in frame.')
+                                : 'Ready — tap Upload & Estimate.',
                         style: AppTextStyles.body(
                           fontSize: 12,
                           color: AppColors.ink,

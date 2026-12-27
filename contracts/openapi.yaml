@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.49.0
+  version: 1.50.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -2348,8 +2348,18 @@ components:
       type: object
       required: [extraScans, reason]
       properties:
-        extraScans: { type: integer, minimum: 1, maximum: 50 }
+        extraScans: { type: integer, minimum: 1, maximum: 500 }
         reason: { type: string, maxLength: 300, description: 'For example the support ticket this resolves' }
+    SetMonthlyScanLimitRequest:
+      type: object
+      required: [reason]
+      properties:
+        monthlyScans:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 1000
+          description: Recurring monthly scan allowance for this user, or null to restore the default
+        reason: { type: string, maxLength: 300 }
     ScanQuotaGrant:
       type: object
       required: [id, userId, month, extraScans, reason, grantedByUserId, createdAtUtc]
@@ -2368,6 +2378,7 @@ components:
         userId: { type: string }
         quota: { $ref: '#/components/schemas/ScanQuota' }
         grants: { type: array, items: { $ref: '#/components/schemas/ScanQuotaGrant' }, description: This month's grants }
+        monthlyLimitOverride: { type: [integer, 'null'], description: Per-user recurring monthly scan allowance override, if set }
     PaymentStatus:
       type: string
       enum: [Pending, Succeeded, Failed]
@@ -5933,6 +5944,27 @@ paths:
       responses:
         '201':
           description: Granted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminScanQuota' }
+        '400': { description: Invalid values }
+        '401': { description: Missing or invalid bearer token }
+        '403': { description: Admin role required }
+        '404': { description: No such user }
+  /api/admin/scan-quota/{userId}/monthly-limit:
+    put:
+      summary: Set or clear a user's recurring monthly scan allowance override (Admin only, audit-logged)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetMonthlyScanLimitRequest' }
+      responses:
+        '200':
+          description: Updated monthly scan limit
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminScanQuota' }

@@ -19,12 +19,7 @@ class ScanFittedClothesTip extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            'Wear fitted clothes (leggings or shorts and a fitted top), tie '
-            'long hair off your neck, and stand in a relaxed A-pose with empty '
-            'hands slightly away from your sides (no hands on hips). Loose '
-            'clothes make your measurements too big, so we will ask you to '
-            'retake the photos. If you prefer not to, enter your measurements '
-            'yourself.',
+            'Wear fitted clothes for the best estimate.',
             style: AppTextStyles.body(fontSize: 12.5, color: AppColors.ink),
           ),
         ),

@@ -1838,6 +1838,33 @@ namespace TailorFit.Api.Migrations
                     b.ToTable("ScanQuotaGrants", (string)null);
                 });
 
+            modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.ScanQuotaOverride", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("MonthlyScans")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("ScanQuotaOverrides", (string)null);
+                });
+
             modelBuilder.Entity("TailorFit.Modules.Measurement.Domain.ScanQuotaUse", b =>
                 {
                     b.Property<string>("Id")

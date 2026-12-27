@@ -19,6 +19,7 @@ import { isAlertEvent, locationUrl } from '../../shared/security';
 import { fetchAllPages, type CsvColumn } from '../../shared/utils/exportData';
 import { useAuth } from '../auth/AuthContext';
 import { TailorDebtPanel } from '../payouts/TailorDebtPanel';
+import { ScanQuotaPanel } from './ScanQuotaPanel';
 
 const USER_COLUMNS: CsvColumn<AdminUserSummary>[] = [
   { header: 'User ID', value: (u) => u.userId },
@@ -466,6 +467,7 @@ function UserDetailPanel({ userId, onClose }: { userId: string; onClose: () => v
             </ul>
           )}
 
+          {hasPermission('users_kyc') && <ScanQuotaPanel userId={detail.userId} />}
           {detail.role === 'Tailor' && hasPermission('finance') && <TailorDebtPanel tailorUserId={detail.userId} />}
           <DueDiligenceSection userId={userId} />
           {hasPermission('compliance') && <SecuritySection userId={userId} />}

@@ -579,25 +579,26 @@ def _torso_corridor(front: AnalyzedView, y: float, center_x: float, min_half_px:
     return int(round(center_x - reach[-1])), int(round(center_x + reach[1]))
 
 
-def _has_hand_on_hip(front: AnalyzedView) -> bool:
-    """True when a visible hand rests directly on the hip/waist with the elbow bent outward (akimbo pose)."""
+def _hands_on_hip_sides(front: AnalyzedView) -> set[int]:
+    """Sides (-1 left, +1 right) where a visible hand rests on or against the hip/waist."""
     lm = front.landmarks
     shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
     if shoulder_px < 5.0:
-        return False
+        return set()
     center_x = (lm.left_shoulder.x + lm.right_shoulder.x) / 2.0
+    sides: set[int] = set()
     for shoulder, elbow, wrist, hip in (
         (lm.left_shoulder, lm.left_elbow, lm.left_wrist, lm.left_hip),
         (lm.right_shoulder, lm.right_elbow, lm.right_wrist, lm.right_hip),
     ):
         if min(shoulder.visibility, elbow.visibility, wrist.visibility, hip.visibility) < MIN_VISIBILITY:
             continue
-        side = -1.0 if shoulder.x < center_x else 1.0
-        wrist_near_hip = _dist(wrist, hip) <= shoulder_px * 0.30
-        elbow_outward = (elbow.x - wrist.x) * side >= shoulder_px * 0.18
+        side = -1 if shoulder.x < center_x else 1
+        wrist_near_hip = _dist(wrist, hip) <= shoulder_px * 0.35
+        elbow_outward = (elbow.x - wrist.x) * side >= shoulder_px * 0.16
         if wrist_near_hip and elbow_outward:
-            return True
-    return False
+            sides.add(side)
+    return sides
 
 
 def _front_torso_width_cm(
@@ -613,6 +614,28 @@ def _front_torso_width_cm(
     y = sh.y + (hp.y - sh.y) * torso_fraction
     cx = sh.x + (hp.x - sh.x) * torso_fraction
     x_min, x_max = _torso_corridor(front, y, cx, min_half_px)
+
+    # Handle casual hand-on-hip poses silently instead of asking the customer to retake.
+    if torso_fraction >= 0.45:
+        hip_hands = _hands_on_hip_sides(front)
+        if len(hip_hands) == 1:
+            clean_side = -next(iter(hip_hands))
+            cy = int(round(y))
+            mirrored_spans: list[float] = []
+            for row_y in range(max(0, cy - band_half_px), min(front.mask.height, cy + band_half_px + 1)):
+                halves = front.mask.half_spans_around(row_y, cx, x_min, x_max)
+                if halves is not None:
+                    clean_half = halves[0] if clean_side == -1 else halves[1]
+                    mirrored_spans.append(clean_half * 2.0)
+            if mirrored_spans:
+                return float(statistics.median(mirrored_spans)) * cm_per_px_front
+        elif len(hip_hands) == 2:
+            shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
+            hip_px = _dist(lm.left_hip, lm.right_hip)
+            cap = int(round(max(shoulder_px * 0.48, hip_px * 0.72)))
+            x_min = max(x_min, int(round(cx)) - cap)
+            x_max = min(x_max, int(round(cx)) + cap)
+
     span_px = front.mask.band_span_around(y, cx, x_min, x_max, half_band_px=band_half_px)
     if span_px is None:
         return None
@@ -790,11 +813,6 @@ def estimate_from_views(
     if not (60.0 <= height_cm <= 250.0):
         raise BodyScanDetectionError("Height must be between 60 and 250 cm.")
     cm_front, _top, _bottom, seated = _calibrate_view(front, height_cm, "front")
-    if _has_hand_on_hip(front):
-        raise BodyScanDetectionError(
-            "Keep both arms slightly away from your sides with empty hands — don't rest a hand on your hip — "
-            "then retake the front photo."
-        )
     if not seated and _wears_long_garment(front, cm_front):
         raise BodyScanDetectionError(
             "Your clothes hide your legs, so we can't measure you. Retake both photos in fitted clothes, such as "

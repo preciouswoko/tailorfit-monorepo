@@ -5,7 +5,13 @@ public sealed record ScanQuotaResponse(
 
 public sealed record GrantScanQuotaRequest(int? ExtraScans, string? Reason);
 
+public sealed record SetMonthlyScanLimitRequest(int? MonthlyScans, string? Reason);
+
 public sealed record ScanQuotaGrantResponse(
     string Id, string UserId, string Month, int ExtraScans, string Reason, string GrantedByUserId, DateTimeOffset CreatedAtUtc);
 
-public sealed record AdminScanQuotaResponse(string UserId, ScanQuotaResponse Quota, IReadOnlyList<ScanQuotaGrantResponse> Grants);
+public sealed record AdminScanQuotaResponse(
+    string UserId,
+    ScanQuotaResponse Quota,
+    IReadOnlyList<ScanQuotaGrantResponse> Grants,
+    int? MonthlyLimitOverride = null);

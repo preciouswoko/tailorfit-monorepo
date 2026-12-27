@@ -10,7 +10,10 @@ namespace TailorFit.Modules.Measurement.Api;
 [ApiController]
 [Authorize(Policy = AdminPolicies.UsersKyc)]
 [Route("api/admin/scan-quota/{userId}")]
-public sealed class AdminScanQuotaController(GetUserScanQuota get, GrantScanQuota grant) : ControllerBase
+public sealed class AdminScanQuotaController(
+    GetUserScanQuota get,
+    GrantScanQuota grant,
+    SetUserMonthlyScanLimit setMonthlyLimit) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(string userId, CancellationToken ct)
@@ -24,5 +27,12 @@ public sealed class AdminScanQuotaController(GetUserScanQuota get, GrantScanQuot
     {
         var result = await grant.HandleAsync(User.UserId()!, userId, request, ct);
         return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result.Value) : result.Error!.ToActionResult();
+    }
+
+    [HttpPut("monthly-limit")]
+    public async Task<IActionResult> SetMonthlyLimit(string userId, [FromBody] SetMonthlyScanLimitRequest request, CancellationToken ct)
+    {
+        var result = await setMonthlyLimit.HandleAsync(User.UserId()!, userId, request, ct);
+        return result.IsSuccess ? Ok(result.Value) : result.Error!.ToActionResult();
     }
 }

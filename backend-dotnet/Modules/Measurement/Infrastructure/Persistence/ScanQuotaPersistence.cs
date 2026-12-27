@@ -40,6 +40,18 @@ internal sealed class ScanQuotaGrantConfiguration : IEntityTypeConfiguration<Sca
     }
 }
 
+internal sealed class ScanQuotaOverrideConfiguration : IEntityTypeConfiguration<ScanQuotaOverride>
+{
+    public void Configure(EntityTypeBuilder<ScanQuotaOverride> builder)
+    {
+        builder.ToTable("ScanQuotaOverrides");
+        builder.HasKey(o => o.UserId);
+        builder.Property(o => o.UserId).HasMaxLength(64);
+        builder.Property(o => o.Reason).HasMaxLength(ScanQuotaOverride.MaxReasonLength);
+        builder.Property(o => o.UpdatedByUserId).HasMaxLength(64);
+    }
+}
+
 internal sealed class ScanQuotaRepository(TailorFitDbContext db) : IScanQuotaRepository
 {
     private DbSet<ScanQuotaUse> Uses => db.Set<ScanQuotaUse>();
@@ -59,12 +71,19 @@ internal sealed class ScanQuotaRepository(TailorFitDbContext db) : IScanQuotaRep
             .OrderBy(g => g.CreatedAtUtc)
             .ToListAsync(ct);
 
+    public Task<ScanQuotaOverride?> FindOverrideAsync(string userId, CancellationToken ct = default) =>
+        db.Set<ScanQuotaOverride>().FirstOrDefaultAsync(o => o.UserId == userId, ct);
+
     public Task<ScanQuotaUse?> FindHeldForScanAsync(string scanId, CancellationToken ct = default) =>
         Uses.FirstOrDefaultAsync(u => u.ScanId == scanId && u.ReleasedAtUtc == null, ct);
 
     public void Add(ScanQuotaUse use) => Uses.Add(use);
 
     public void Add(ScanQuotaGrant grant) => db.Set<ScanQuotaGrant>().Add(grant);
+
+    public void Add(ScanQuotaOverride quotaOverride) => db.Set<ScanQuotaOverride>().Add(quotaOverride);
+
+    public void Remove(ScanQuotaOverride quotaOverride) => db.Set<ScanQuotaOverride>().Remove(quotaOverride);
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken ct = default)
     {

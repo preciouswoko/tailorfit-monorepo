@@ -281,6 +281,25 @@ public class PremiumTests(TailorFitApiFactory api)
 
             var audit = await admin.Http.GetFromJsonAsync<AuditPage>($"/api/admin/audit?action={AuditActions.ScanQuotaGranted}&pageSize=50");
             Assert.Contains(audit!.Items, e => e.Details.Contains($"user={user.UserId}"));
+
+            // Admin sets a recurring per-user monthly scan limit override (e.g. 120 scans/month).
+            var limitResp = await admin.Http.PutAsJsonAsync(
+                $"/api/admin/scan-quota/{user.UserId}/monthly-limit",
+                new SetMonthlyScanLimitRequest(120, "High-volume tester"));
+            Assert.Equal(HttpStatusCode.OK, limitResp.StatusCode);
+            var limitView = (await limitResp.Content.ReadFromJsonAsync<AdminScanQuotaResponse>())!;
+            Assert.Equal(120, limitView.MonthlyLimitOverride);
+            Assert.Equal(120, limitView.Quota.FreeScansPerMonth);
+            Assert.Equal(118, limitView.Quota.Remaining); // 120 + 1 grant - 3 used = 118
+
+            // Clearing the override restores the default monthly allowance.
+            var clearResp = await admin.Http.PutAsJsonAsync(
+                $"/api/admin/scan-quota/{user.UserId}/monthly-limit",
+                new SetMonthlyScanLimitRequest(null, "Back to default"));
+            Assert.Equal(HttpStatusCode.OK, clearResp.StatusCode);
+            var clearedView = (await clearResp.Content.ReadFromJsonAsync<AdminScanQuotaResponse>())!;
+            Assert.Null(clearedView.MonthlyLimitOverride);
+            Assert.Equal(2, clearedView.Quota.FreeScansPerMonth);
         });
     }
 

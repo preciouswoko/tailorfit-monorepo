@@ -172,9 +172,12 @@ public class FamilyMeasurementTests
         public Task<int> CountUsedAsync(string userId, string monthKey, CancellationToken ct = default) => Task.FromResult(0);
         public Task<IReadOnlyList<ScanQuotaGrant>> ListGrantsAsync(string userId, string monthKey, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ScanQuotaGrant>>([]);
+        public Task<ScanQuotaOverride?> FindOverrideAsync(string userId, CancellationToken ct = default) => Task.FromResult<ScanQuotaOverride?>(null);
         public Task<ScanQuotaUse?> FindHeldForScanAsync(string scanId, CancellationToken ct = default) => Task.FromResult<ScanQuotaUse?>(null);
         public void Add(ScanQuotaUse use) { }
         public void Add(ScanQuotaGrant grant) { }
+        public void Add(ScanQuotaOverride quotaOverride) { }
+        public void Remove(ScanQuotaOverride quotaOverride) { }
         public Task<bool> TrySaveChangesAsync(CancellationToken ct = default) => Task.FromResult(true);
     }
 
