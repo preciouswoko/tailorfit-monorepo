@@ -149,7 +149,7 @@ class _RecordingScanRepo implements ScanRepository {
         status: 'Completed',
         isEstimate: true,
         method: 'estimate',
-        measurements: const BodyScanMeasurements(chestCm: 60, waistCm: 54),
+        measurements: const MeasurementValues(chestCm: 60, waistCm: 54),
         createdAtUtc: DateTime.utc(2026, 12, 13),
       );
 

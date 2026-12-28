@@ -34,11 +34,33 @@ internal static class MeasurementMapper
 {
     public static MeasurementValuesDto ToDto(this MeasurementValues v) => new(
         v.NeckCm, v.ShoulderCm, v.ChestCm, v.WaistCm, v.HipsCm, v.SleeveCm, v.BicepCm, v.WristCm,
-        v.BackLengthCm, v.TopLengthCm, v.InseamCm, v.OutseamCm, v.ThighCm, v.KneeCm, v.AnkleCm, v.HeightCm);
+        v.BackLengthCm, v.TopLengthCm, v.InseamCm, v.OutseamCm, v.ThighCm, v.KneeCm, v.AnkleCm, v.HeightCm)
+    {
+        StomachCm = v.StomachCm, LowerWaistCm = v.LowerWaistCm, HighHipCm = v.HighHipCm,
+        UnderbustCm = v.UnderbustCm, HalfLengthCm = v.HalfLengthCm, ShoulderToBustCm = v.ShoulderToBustCm,
+        ShoulderToUnderbustCm = v.ShoulderToUnderbustCm, BustSpanCm = v.BustSpanCm, AcrossChestCm = v.AcrossChestCm,
+        AcrossBackCm = v.AcrossBackCm, ArmholeCm = v.ArmholeCm, HeadCm = v.HeadCm,
+        ElbowCm = v.ElbowCm, ForearmCm = v.ForearmCm, ElbowLengthCm = v.ElbowLengthCm,
+        SleeveHemCm = v.SleeveHemCm, CrotchDepthCm = v.CrotchDepthCm, CrotchLengthCm = v.CrotchLengthCm,
+        KneeLengthCm = v.KneeLengthCm, CalfCm = v.CalfCm, TrouserBottomCm = v.TrouserBottomCm,
+        JacketLengthCm = v.JacketLengthCm, SkirtLengthCm = v.SkirtLengthCm, GownLengthCm = v.GownLengthCm,
+        AgbadaLengthCm = v.AgbadaLengthCm, AgbadaWidthCm = v.AgbadaWidthCm
+    };
 
     public static MeasurementValues ToDomain(this MeasurementValuesDto v) => new(
         v.NeckCm, v.ShoulderCm, v.ChestCm, v.WaistCm, v.HipsCm, v.SleeveCm, v.BicepCm, v.WristCm,
-        v.BackLengthCm, v.TopLengthCm, v.InseamCm, v.OutseamCm, v.ThighCm, v.KneeCm, v.AnkleCm, v.HeightCm);
+        v.BackLengthCm, v.TopLengthCm, v.InseamCm, v.OutseamCm, v.ThighCm, v.KneeCm, v.AnkleCm, v.HeightCm)
+    {
+        StomachCm = v.StomachCm, LowerWaistCm = v.LowerWaistCm, HighHipCm = v.HighHipCm,
+        UnderbustCm = v.UnderbustCm, HalfLengthCm = v.HalfLengthCm, ShoulderToBustCm = v.ShoulderToBustCm,
+        ShoulderToUnderbustCm = v.ShoulderToUnderbustCm, BustSpanCm = v.BustSpanCm, AcrossChestCm = v.AcrossChestCm,
+        AcrossBackCm = v.AcrossBackCm, ArmholeCm = v.ArmholeCm, HeadCm = v.HeadCm,
+        ElbowCm = v.ElbowCm, ForearmCm = v.ForearmCm, ElbowLengthCm = v.ElbowLengthCm,
+        SleeveHemCm = v.SleeveHemCm, CrotchDepthCm = v.CrotchDepthCm, CrotchLengthCm = v.CrotchLengthCm,
+        KneeLengthCm = v.KneeLengthCm, CalfCm = v.CalfCm, TrouserBottomCm = v.TrouserBottomCm,
+        JacketLengthCm = v.JacketLengthCm, SkirtLengthCm = v.SkirtLengthCm, GownLengthCm = v.GownLengthCm,
+        AgbadaLengthCm = v.AgbadaLengthCm, AgbadaWidthCm = v.AgbadaWidthCm
+    };
 
     public static MeasurementVersionResponse ToResponse(this MeasurementVersion v, MeasurementRelationship relationship) => new(
         v.Id, v.MeasurementSetId, v.Number, v.Source.ToString(), v.IsEstimate, v.Values.ToDto(), v.Notes, v.ScanId, v.CreatedAtUtc,

@@ -18,6 +18,7 @@ import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../design_ideas/presentation/widgets/design_spec_widgets.dart';
 import '../../../measure/domain/entities/measurement_entities.dart';
 import '../../../measure/presentation/widgets/estimate_badge.dart';
+import '../../../measure/presentation/widgets/measurement_group_list.dart';
 import '../../../measure/presentation/widgets/unit_toggle.dart';
 import '../../../measure/presentation/widgets/unusual_measurements_notice.dart';
 import '../../../notifications/presentation/state/notifications_provider.dart';
@@ -1460,7 +1461,7 @@ class _MeasurementSheetCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'From a body scan estimate. Check key measurements at fitting. '
-                'Top length is nape to crotch and outseam is waist to floor, '
+                'Top length is nape to crotch and trouser length is waist to floor, '
                 'not the finished garment length.',
                 style: AppTextStyles.body(
                   fontSize: 13,
@@ -1477,36 +1478,12 @@ class _MeasurementSheetCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 14),
-            for (final group in MeasurementGroup.values) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 6),
-                child: Text(
-                  group.label,
-                  style: AppTextStyles.label(
-                    color: AppColors.gold,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-              for (final spec
-                  in MeasurementFieldSpec.all.where((f) => f.group == group))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(spec.label, style: AppTextStyles.body(fontSize: 14)),
-                      Text(
-                        _formatValue(measurements.values.valueFor(spec.key)),
-                        style: AppTextStyles.label(
-                          fontSize: 14,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+            MeasurementGroupList(
+              values: measurements.values,
+              unit: unit,
+              isEstimate: measurements.isEstimate,
+              gender: measurements.gender,
+            ),
             if (fitNotes.isNotEmpty) ...[
               const Divider(height: 24),
               Text('Fit notes', style: AppTextStyles.label(fontSize: 13.5)),
@@ -1517,11 +1494,6 @@ class _MeasurementSheetCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _formatValue(double? cm) {
-    if (cm == null) return '—';
-    return unit.formatFromCm(cm);
   }
 }
 

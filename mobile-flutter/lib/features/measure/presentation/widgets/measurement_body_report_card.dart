@@ -37,7 +37,7 @@ class MeasurementBodyReportCard extends StatelessWidget {
       if (values.hipsCm != null)
         _BodyCallout('Hips', unit.formatFromCm(values.hipsCm!), 0.54),
       if (values.outseamCm != null)
-        _BodyCallout('Outseam', unit.formatFromCm(values.outseamCm!), 0.74),
+        _BodyCallout('Trouser', unit.formatFromCm(values.outseamCm!), 0.74),
     ];
 
     return Container(

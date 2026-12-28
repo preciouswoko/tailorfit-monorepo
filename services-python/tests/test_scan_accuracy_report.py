@@ -15,10 +15,18 @@ from scan_accuracy_report import (
     render_markdown,
 )
 
+GARMENT_SIZES = {
+    "sleeveHemCm", "trouserBottomCm", "jacketLengthCm", "skirtLengthCm", "gownLengthCm", "agbadaLengthCm", "agbadaWidthCm",
+}
+
 TRUTH = {
     "chestCm": 96.0, "waistCm": 82.0, "hipsCm": 100.0, "shoulderCm": 44.0, "sleeveCm": 61.0,
     "neckCm": 38.0, "inseamCm": 78.0, "bicepCm": 31.0, "wristCm": 17.0, "backLengthCm": 43.0,
     "topLengthCm": 72.0, "outseamCm": 106.0, "thighCm": 55.0, "kneeCm": 38.0, "ankleCm": 23.0,
+    "stomachCm": 88.0, "lowerWaistCm": 86.0, "highHipCm": 93.0, "underbustCm": 86.0, "halfLengthCm": 45.0,
+    "shoulderToBustCm": 28.0, "shoulderToUnderbustCm": 36.0, "bustSpanCm": 19.0, "acrossChestCm": 38.0,
+    "acrossBackCm": 40.0, "armholeCm": 43.0, "headCm": 57.0, "elbowCm": 27.0, "forearmCm": 27.0, "elbowLengthCm": 35.0,
+    "crotchDepthCm": 27.0, "crotchLengthCm": 70.0, "kneeLengthCm": 60.0, "calfCm": 37.0,
 }
 
 
@@ -34,8 +42,8 @@ def _volunteers(count, offset_by_field=None):
 
 
 class TestScanAccuracyReport(unittest.TestCase):
-    def test_every_measurement_has_a_tolerance(self):
-        self.assertEqual(set(TOLERANCE_CM), set(MEASUREMENT_FIELDS))
+    def test_every_body_measurement_has_a_tolerance(self):
+        self.assertEqual(set(TOLERANCE_CM), set(MEASUREMENT_FIELDS) - GARMENT_SIZES)
 
     def test_passes_with_enough_accurate_volunteers(self):
         tape, scans = _volunteers(MIN_VOLUNTEERS)

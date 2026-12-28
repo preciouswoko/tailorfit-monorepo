@@ -14,7 +14,7 @@ Widget _host(Widget child) => MaterialApp(
 
 void main() {
   group('Scan result parsing (T39)', () {
-    test('reads all 15 measurements, the score and retake reasons', () {
+    test('reads the measurements, the score and retake reasons', () {
       final result = MeasurementModels.parseScanResult({
         'scanId': 'SCN-1',
         'status': 'Completed',
@@ -39,15 +39,19 @@ void main() {
           'thighCm': 55.0,
           'kneeCm': 38.0,
           'ankleCm': 23.0,
+          'stomachCm': 88.0,
+          'agbadaLengthCm': 120.0,
         },
       });
 
       expect(result.consistencyScore, 48);
       expect(result.retakeRecommended, isTrue);
       expect(result.retakeReasons, hasLength(1));
-      final values = result.measurements!.toMeasurementValues(heightCm: 172);
-      expect(values.populatedCount, 16);
+      final values = result.measurements!;
+      expect(values.populatedCount, 17);
       expect(values.ankleCm, 23.0);
+      expect(values.stomachCm, 88.0);
+      expect(values.agbadaLengthCm, 120.0);
     });
 
     test('older scans without a score parse as first scans', () {

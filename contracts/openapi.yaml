@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TailorFit Platform API
-  version: 1.50.0
+  version: 1.51.0
   description: >-
     Authenticated API for TailorFit Customer, Tailor, Rider, and Admin/Support apps.
     Terms gate: once a new version of a legal document the caller's role must accept is published, every
@@ -849,8 +849,11 @@ components:
     BodyMeasurements:
       type: object
       description: >-
-        Scan estimates in centimetres. Since T39 every scan returns all 15 (height comes from the customer, so a
-        scan fills all 16 fields of a measurement set). The last eight are null on scans processed before T39.
+        Scan estimates in centimetres. A scan returns all 41 (height comes from the customer, so a scan fills all 42
+        fields of a measurement set). Only the first seven are on every older scan; the rest are null on scans processed
+        before they were added. Armhole, head, crotch length, half length, shoulder to bust and underbust, bust span and
+        across chest and back are worked out from the others, and sleeveHemCm, trouserBottomCm and the garment lengths
+        and width are suggested sizes, so clients ask people to check them.
       required: [chestCm, waistCm, hipsCm, shoulderCm, sleeveCm, neckCm, inseamCm]
       properties:
         chestCm: { type: number }
@@ -868,6 +871,32 @@ components:
         thighCm: { type: number, nullable: true }
         kneeCm: { type: number, nullable: true }
         ankleCm: { type: number, nullable: true }
+        stomachCm: { type: number, nullable: true, description: 'Around the fullest part of the stomach (body or belly)' }
+        lowerWaistCm: { type: number, nullable: true, description: 'Around where trousers or a skirt sit, below the natural waist' }
+        highHipCm: { type: number, nullable: true, description: 'Around the hip bones, between waist and hips (upper hip)' }
+        underbustCm: { type: number, nullable: true, description: 'Around the ribs just under the bust (round underbust)' }
+        halfLengthCm: { type: number, nullable: true, description: 'From the shoulder beside the neck, over the chest, to the waist' }
+        shoulderToBustCm: { type: number, nullable: true, description: 'From the shoulder beside the neck to the bust point' }
+        shoulderToUnderbustCm: { type: number, nullable: true, description: 'From the shoulder beside the neck to just under the bust' }
+        bustSpanCm: { type: number, nullable: true, description: 'Between the two bust points' }
+        acrossChestCm: { type: number, nullable: true, description: 'Across the front from armhole to armhole' }
+        acrossBackCm: { type: number, nullable: true, description: 'Across the shoulder blades from armhole to armhole' }
+        armholeCm: { type: number, nullable: true, description: 'Around the shoulder joint and under the arm' }
+        headCm: { type: number, nullable: true, description: 'Around the head where a cap sits' }
+        elbowCm: { type: number, nullable: true, description: 'Around the elbow' }
+        forearmCm: { type: number, nullable: true, description: 'Around the fullest part of the forearm' }
+        elbowLengthCm: { type: number, nullable: true, description: 'From the shoulder bone to the elbow' }
+        sleeveHemCm: { type: number, nullable: true, description: 'Around the finished sleeve opening' }
+        crotchDepthCm: { type: number, nullable: true, description: 'From the waist straight down to the crotch (rise)' }
+        crotchLengthCm: { type: number, nullable: true, description: 'From the front waist, between the legs, to the back waist' }
+        kneeLengthCm: { type: number, nullable: true, description: 'From the waist to the knee' }
+        calfCm: { type: number, nullable: true, description: 'Around the fullest part of the calf' }
+        trouserBottomCm: { type: number, nullable: true, description: 'Around the finished trouser opening' }
+        jacketLengthCm: { type: number, nullable: true, description: 'From the nape to the hem of a suit jacket' }
+        skirtLengthCm: { type: number, nullable: true, description: 'From the waist to the hem of a skirt or wrapper' }
+        gownLengthCm: { type: number, nullable: true, description: 'From the shoulder to the hem of a gown or full-length dress' }
+        agbadaLengthCm: { type: number, nullable: true, description: 'From the shoulder to the hem of an agbada' }
+        agbadaWidthCm: { type: number, nullable: true, description: 'From wrist to wrist across the shoulders with the arms out' }
     ScanResult:
       type: object
       required: [scanId, status, isEstimate, createdAtUtc]
@@ -1440,7 +1469,7 @@ components:
       type: object
       required: [measurement, actualCm, reason]
       properties:
-        measurement: { type: string, description: 'One the scan gave: chestCm, waistCm, hipsCm, thighCm, sleeveCm, inseamCm, outseamCm, topLengthCm, shoulderCm, bicepCm, kneeCm, backLengthCm, neckCm, ankleCm or wristCm' }
+        measurement: { type: string, description: 'One the scan gave: chestCm, waistCm, hipsCm, thighCm, sleeveCm, inseamCm, outseamCm, topLengthCm, shoulderCm, bicepCm, kneeCm, backLengthCm, neckCm, ankleCm, wristCm, stomachCm, lowerWaistCm, highHipCm, underbustCm, halfLengthCm, shoulderToBustCm, shoulderToUnderbustCm, bustSpanCm, acrossChestCm, acrossBackCm, armholeCm, headCm, elbowCm, forearmCm, elbowLengthCm, crotchDepthCm, crotchLengthCm, kneeLengthCm or calfCm' }
         actualCm: { type: number, minimum: 1, maximum: 300, description: The true body measurement }
         reason: { type: string, maxLength: 300, description: What the admin checked; kept in the audit log }
     ScanFault:
@@ -3197,7 +3226,7 @@ components:
         nextPingAfterUtc: { type: string, format: date-time, description: Earliest time the next location ping will be accepted }
     MeasurementValues:
       type: object
-      description: The 16 body measurements in centimetres (1 to 300, kept to one decimal). Any may be omitted, but at least one is required. Clients that show inches convert before sending.
+      description: The 42 measurements in centimetres, one list for every garment and for men, women and children (1 to 300, kept to one decimal). Any may be omitted, but at least one is required. Clients that show inches convert before sending.
       properties:
         neckCm: { type: number, nullable: true }
         shoulderCm: { type: number, nullable: true }
@@ -3208,13 +3237,39 @@ components:
         bicepCm: { type: number, nullable: true, description: Round upper arm }
         wristCm: { type: number, nullable: true }
         backLengthCm: { type: number, nullable: true, description: Nape to waist }
-        topLengthCm: { type: number, nullable: true, description: 'Shirt, agbada or suit length'}
+        topLengthCm: { type: number, nullable: true, description: 'Shirt, blouse or kaftan length' }
         inseamCm: { type: number, nullable: true }
         outseamCm: { type: number, nullable: true, description: Trouser length }
         thighCm: { type: number, nullable: true }
         kneeCm: { type: number, nullable: true }
-        ankleCm: { type: number, nullable: true, description: Trouser bottom }
+        ankleCm: { type: number, nullable: true, description: Around the ankle }
         heightCm: { type: number, nullable: true }
+        stomachCm: { type: number, nullable: true, description: 'Around the fullest part of the stomach (body or belly)' }
+        lowerWaistCm: { type: number, nullable: true, description: 'Around where trousers or a skirt sit, below the natural waist' }
+        highHipCm: { type: number, nullable: true, description: 'Around the hip bones, between waist and hips (upper hip)' }
+        underbustCm: { type: number, nullable: true, description: 'Around the ribs just under the bust (round underbust)' }
+        halfLengthCm: { type: number, nullable: true, description: 'From the shoulder beside the neck, over the chest, to the waist' }
+        shoulderToBustCm: { type: number, nullable: true, description: 'From the shoulder beside the neck to the bust point' }
+        shoulderToUnderbustCm: { type: number, nullable: true, description: 'From the shoulder beside the neck to just under the bust' }
+        bustSpanCm: { type: number, nullable: true, description: 'Between the two bust points' }
+        acrossChestCm: { type: number, nullable: true, description: 'Across the front from armhole to armhole' }
+        acrossBackCm: { type: number, nullable: true, description: 'Across the shoulder blades from armhole to armhole' }
+        armholeCm: { type: number, nullable: true, description: 'Around the shoulder joint and under the arm' }
+        headCm: { type: number, nullable: true, description: 'Around the head where a cap sits' }
+        elbowCm: { type: number, nullable: true, description: 'Around the elbow' }
+        forearmCm: { type: number, nullable: true, description: 'Around the fullest part of the forearm' }
+        elbowLengthCm: { type: number, nullable: true, description: 'From the shoulder bone to the elbow' }
+        sleeveHemCm: { type: number, nullable: true, description: 'Around the finished sleeve opening' }
+        crotchDepthCm: { type: number, nullable: true, description: 'From the waist straight down to the crotch (rise)' }
+        crotchLengthCm: { type: number, nullable: true, description: 'From the front waist, between the legs, to the back waist' }
+        kneeLengthCm: { type: number, nullable: true, description: 'From the waist to the knee' }
+        calfCm: { type: number, nullable: true, description: 'Around the fullest part of the calf' }
+        trouserBottomCm: { type: number, nullable: true, description: 'Around the finished trouser opening' }
+        jacketLengthCm: { type: number, nullable: true, description: 'From the nape to the hem of a suit jacket' }
+        skirtLengthCm: { type: number, nullable: true, description: 'From the waist to the hem of a skirt or wrapper' }
+        gownLengthCm: { type: number, nullable: true, description: 'From the shoulder to the hem of a gown or full-length dress' }
+        agbadaLengthCm: { type: number, nullable: true, description: 'From the shoulder to the hem of an agbada' }
+        agbadaWidthCm: { type: number, nullable: true, description: 'From wrist to wrist across the shoulders with the arms out' }
     MeasurementSource:
       type: string
       description: Manual (entered by the owner), Scan (from a body scan, always an estimate), Tailor (recorded by the tailor on an order)

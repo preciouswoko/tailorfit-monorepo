@@ -9,6 +9,7 @@ import '../../../../shared/widgets/tailorfit_button.dart';
 import '../../domain/entities/measurement_entities.dart';
 import '../state/measure_providers.dart';
 import '../widgets/estimate_badge.dart';
+import '../widgets/measurement_group_list.dart';
 import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/unit_toggle.dart';
 
@@ -250,9 +251,6 @@ class _VersionDetailSheet extends ConsumerWidget {
         onRetry: () => ref.invalidate(measurementVersionProvider(lookup)),
       ),
       data: (version) {
-        final fields = MeasurementFieldSpec.all
-            .where((spec) => version.values.valueFor(spec.key) != null)
-            .toList();
         final candidateScan = version.source == MeasurementSource.scan &&
                 version.scanId != null &&
                 version.scanId!.trim().isNotEmpty
@@ -304,23 +302,15 @@ class _VersionDetailSheet extends ConsumerWidget {
               const EstimateDisclaimerBanner(),
             ],
             const SizedBox(height: 16),
-            for (final spec in fields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(spec.label, style: AppTextStyles.body(fontSize: 14)),
-                    Text(
-                      unit.formatFromCm(version.values.valueFor(spec.key)!),
-                      style: AppTextStyles.label(
-                        fontSize: 15,
-                        color: AppColors.oxblood,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            MeasurementGroupList(
+              values: version.values,
+              unit: unit,
+              isEstimate: version.isEstimate,
+              gender: ref
+                  .watch(measurementSetDetailProvider(setId))
+                  .valueOrNull
+                  ?.gender,
+            ),
             if (version.notes != null && version.notes!.trim().isNotEmpty) ...[
               const Divider(height: 24),
               Text(

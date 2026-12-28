@@ -32,7 +32,11 @@ public class UsualRangesTests
     [Fact]
     public void Every_measurement_has_a_usual_range()
     {
-        var values = new MeasurementValues(299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299, 299);
-        Assert.Equal(16, UsualRanges.Outside(values, mayBeChild: true).Count);
+        var fields = typeof(MeasurementValues).GetProperties().Where(p => p.PropertyType == typeof(double?)).ToList();
+        var values = MeasurementValues.Empty with { };
+        foreach (var field in fields) field.SetValue(values, 299.0);
+
+        Assert.Equal(42, fields.Count);
+        Assert.Equal(fields.Select(f => f.Name).Order(), UsualRanges.Outside(values, mayBeChild: true).Select(u => u.Field).Order());
     }
 }

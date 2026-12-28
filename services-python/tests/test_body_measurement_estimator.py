@@ -334,11 +334,11 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
             _measure(front, side, height_cm=175.0)
         self.assertIn("too small", str(ctx.exception).lower())
 
-    def test_returns_all_fifteen_measurements(self):
+    def test_returns_every_measurement(self):
         front, side = _make_synthetic_person()
         res = _measure(front, side, height_cm=175.0)
 
-        self.assertEqual(len(MEASUREMENT_FIELDS), 15)
+        self.assertEqual(len(MEASUREMENT_FIELDS), 41)
         self.assertEqual(set(res), set(MEASUREMENT_FIELDS))
         for name in MEASUREMENT_FIELDS:
             self.assertGreaterEqual(res[name], 1.0, name)

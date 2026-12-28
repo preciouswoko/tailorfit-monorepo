@@ -295,7 +295,7 @@ Future<void> _pump(
   UserRole role = UserRole.tailor,
   List<Override> overrides = const [],
 }) async {
-  tester.view.physicalSize = const Size(1600, 6400);
+  tester.view.physicalSize = const Size(1600, 12000);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(

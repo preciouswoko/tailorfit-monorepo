@@ -1633,7 +1633,22 @@ namespace TailorFit.Api.Migrations
                         {
                             b1.IsRequired();
 
+                            b1.Property<double?>("AcrossBackCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("AcrossChestCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("AgbadaLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("AgbadaWidthCm")
+                                .HasColumnType("double precision");
+
                             b1.Property<double?>("AnkleCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("ArmholeCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("BackLengthCm")
@@ -1642,10 +1657,43 @@ namespace TailorFit.Api.Migrations
                             b1.Property<double?>("BicepCm")
                                 .HasColumnType("double precision");
 
+                            b1.Property<double?>("BustSpanCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("CalfCm")
+                                .HasColumnType("double precision");
+
                             b1.Property<double?>("ChestCm")
                                 .HasColumnType("double precision");
 
+                            b1.Property<double?>("CrotchDepthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("CrotchLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("ElbowCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("ElbowLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("ForearmCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("GownLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("HalfLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("HeadCm")
+                                .HasColumnType("double precision");
+
                             b1.Property<double?>("HeightCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("HighHipCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("HipsCm")
@@ -1654,7 +1702,16 @@ namespace TailorFit.Api.Migrations
                             b1.Property<double?>("InseamCm")
                                 .HasColumnType("double precision");
 
+                            b1.Property<double?>("JacketLengthCm")
+                                .HasColumnType("double precision");
+
                             b1.Property<double?>("KneeCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("KneeLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("LowerWaistCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("NeckCm")
@@ -1666,13 +1723,34 @@ namespace TailorFit.Api.Migrations
                             b1.Property<double?>("ShoulderCm")
                                 .HasColumnType("double precision");
 
+                            b1.Property<double?>("ShoulderToBustCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("ShoulderToUnderbustCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("SkirtLengthCm")
+                                .HasColumnType("double precision");
+
                             b1.Property<double?>("SleeveCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("SleeveHemCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("StomachCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("ThighCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("TopLengthCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("TrouserBottomCm")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("UnderbustCm")
                                 .HasColumnType("double precision");
 
                             b1.Property<double?>("WaistCm")

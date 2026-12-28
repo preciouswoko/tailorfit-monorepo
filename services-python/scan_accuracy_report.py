@@ -36,7 +36,8 @@ from body_measurement_estimator import MEASUREMENT_FIELDS
 MIN_VOLUNTEERS = 20
 MIN_WITHIN_TOLERANCE = 0.80
 
-# Largest acceptable difference from the tape, in cm, per measurement. Keep in step with the ADR.
+# Largest acceptable difference from the tape, in cm, per measurement. Keep in step with the ADR. Garment sizes such as
+# agbada length are left out: they are a choice, so a tape has nothing to compare them with.
 TOLERANCE_CM: Mapping[str, float] = {
     "chestCm": 3.0,
     "waistCm": 3.0,
@@ -53,6 +54,25 @@ TOLERANCE_CM: Mapping[str, float] = {
     "thighCm": 2.5,
     "kneeCm": 2.0,
     "ankleCm": 1.5,
+    "stomachCm": 3.0,
+    "lowerWaistCm": 3.0,
+    "highHipCm": 3.0,
+    "underbustCm": 3.0,
+    "halfLengthCm": 2.0,
+    "shoulderToBustCm": 2.0,
+    "shoulderToUnderbustCm": 2.0,
+    "bustSpanCm": 1.5,
+    "acrossChestCm": 2.0,
+    "acrossBackCm": 2.0,
+    "armholeCm": 2.5,
+    "headCm": 1.5,
+    "elbowCm": 1.5,
+    "forearmCm": 1.5,
+    "elbowLengthCm": 2.0,
+    "crotchDepthCm": 2.0,
+    "crotchLengthCm": 3.0,
+    "kneeLengthCm": 2.5,
+    "calfCm": 2.0,
 }
 
 Row = dict[str, float]
@@ -186,7 +206,7 @@ def build_report(tape_rows: list[tuple[str, Row]], scan_rows: list[tuple[str, Ro
     return AccuracyReport(
         volunteers=len({v for v, _ in paired}),
         scans=len(paired),
-        fields=[_field_accuracy(field, tape, paired) for field in MEASUREMENT_FIELDS],
+        fields=[_field_accuracy(field, tape, paired) for field in TOLERANCE_CM],
     )
 
 

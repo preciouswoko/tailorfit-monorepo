@@ -25,24 +25,10 @@ abstract final class MeasurementModels {
   }
 
   static MeasurementValues parseMeasurementValues(Map<String, dynamic> json) {
-    return MeasurementValues(
-      neckCm: _toDouble(json['neckCm']),
-      shoulderCm: _toDouble(json['shoulderCm']),
-      chestCm: _toDouble(json['chestCm']),
-      waistCm: _toDouble(json['waistCm']),
-      hipsCm: _toDouble(json['hipsCm']),
-      sleeveCm: _toDouble(json['sleeveCm']),
-      bicepCm: _toDouble(json['bicepCm']),
-      wristCm: _toDouble(json['wristCm']),
-      backLengthCm: _toDouble(json['backLengthCm']),
-      topLengthCm: _toDouble(json['topLengthCm']),
-      inseamCm: _toDouble(json['inseamCm']),
-      outseamCm: _toDouble(json['outseamCm']),
-      thighCm: _toDouble(json['thighCm']),
-      kneeCm: _toDouble(json['kneeCm']),
-      ankleCm: _toDouble(json['ankleCm']),
-      heightCm: _toDouble(json['heightCm']),
-    );
+    return MeasurementValues.fromMap({
+      for (final spec in MeasurementFieldSpec.all)
+        spec.key: _toDouble(json[spec.key]),
+    });
   }
 
   static MeasurementVersion parseVersion(Map<String, dynamic> json) {
@@ -155,27 +141,6 @@ abstract final class MeasurementModels {
     );
   }
 
-  static BodyScanMeasurements? parseBodyScanMeasurements(Object? raw) {
-    if (raw is! Map<String, dynamic>) return null;
-    return BodyScanMeasurements(
-      chestCm: _toDouble(raw['chestCm']),
-      waistCm: _toDouble(raw['waistCm']),
-      hipsCm: _toDouble(raw['hipsCm']),
-      shoulderCm: _toDouble(raw['shoulderCm']),
-      sleeveCm: _toDouble(raw['sleeveCm']),
-      neckCm: _toDouble(raw['neckCm']),
-      inseamCm: _toDouble(raw['inseamCm']),
-      bicepCm: _toDouble(raw['bicepCm']),
-      wristCm: _toDouble(raw['wristCm']),
-      backLengthCm: _toDouble(raw['backLengthCm']),
-      topLengthCm: _toDouble(raw['topLengthCm']),
-      outseamCm: _toDouble(raw['outseamCm']),
-      thighCm: _toDouble(raw['thighCm']),
-      kneeCm: _toDouble(raw['kneeCm']),
-      ankleCm: _toDouble(raw['ankleCm']),
-    );
-  }
-
   static ScanResult parseScanResult(Map<String, dynamic> json) {
     return ScanResult(
       scanId: (json['scanId'] ?? '').toString(),
@@ -184,7 +149,9 @@ abstract final class MeasurementModels {
       isEstimate: json['isEstimate'] != false,
       method: json['method'] as String?,
       avatarGlbUrl: json['avatarGlbUrl'] as String?,
-      measurements: parseBodyScanMeasurements(json['measurements']),
+      measurements: json['measurements'] is Map<String, dynamic>
+          ? parseMeasurementValues(json['measurements'] as Map<String, dynamic>)
+          : null,
       errorMessage: json['errorMessage'] as String?,
       createdAtUtc: _parseDate(json['createdAtUtc']),
       completedAtUtc: _parseNullableDate(json['completedAtUtc']),

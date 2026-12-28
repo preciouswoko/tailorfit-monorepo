@@ -47,6 +47,22 @@ public class ScanConsistencyTests(TailorFitApiFactory api)
     }
 
     [Fact]
+    public async Task Every_measurement_a_scan_returns_is_saved()
+    {
+        var owner = await CustomerAsync();
+        var fields = typeof(BodyMeasurements).GetProperties().Select(p => p.Name).ToList();
+        var measured = fields.Select((name, i) => (name, i)).ToDictionary(f => char.ToLowerInvariant(f.name[0]) + f.name[1..], f => 40.5 + f.i);
+
+        await ScanAsync(owner, measured);
+
+        var sets = await owner.Http.GetFromJsonAsync<List<MeasurementSetSummary>>("/api/measurements/sets");
+        var values = Assert.Single(sets!).Current.Values;
+        Assert.Equal(41, fields.Count);
+        Assert.All(fields.Select((name, i) => (name, i)),
+            f => Assert.Equal(40.5 + f.i, typeof(MeasurementValuesDto).GetProperty(f.name)!.GetValue(values)));
+    }
+
+    [Fact]
     public async Task A_matching_scan_scores_high_and_an_outlier_asks_for_a_free_retake()
     {
         var owner = await CustomerAsync();

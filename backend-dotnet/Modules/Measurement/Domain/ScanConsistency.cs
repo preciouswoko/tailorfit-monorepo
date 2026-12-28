@@ -27,7 +27,10 @@ public static class ScanConsistency
     public const int MaxReasons = 3;
     public static readonly TimeSpan Lookback = TimeSpan.FromDays(365);
 
-    /// <summary>Allowed difference between two scans of the same person, as a fraction of the earlier value.</summary>
+    /// <summary>
+    /// Allowed difference between two scans of the same person, as a fraction of the earlier value. Measurements the scan
+    /// works out from others (armhole, cap size, garment lengths) are left out: they would count the same change twice.
+    /// </summary>
     private static readonly IReadOnlyDictionary<string, double> Tolerance = new Dictionary<string, double>
     {
         [nameof(MeasurementValues.HeightCm)] = 0.01,
@@ -46,6 +49,16 @@ public static class ScanConsistency
         [nameof(MeasurementValues.ThighCm)] = 0.05,
         [nameof(MeasurementValues.KneeCm)] = 0.05,
         [nameof(MeasurementValues.AnkleCm)] = 0.06,
+        [nameof(MeasurementValues.StomachCm)] = 0.05,
+        [nameof(MeasurementValues.LowerWaistCm)] = 0.05,
+        [nameof(MeasurementValues.HighHipCm)] = 0.05,
+        [nameof(MeasurementValues.UnderbustCm)] = 0.05,
+        [nameof(MeasurementValues.ElbowCm)] = 0.06,
+        [nameof(MeasurementValues.ForearmCm)] = 0.06,
+        [nameof(MeasurementValues.ElbowLengthCm)] = 0.03,
+        [nameof(MeasurementValues.CrotchDepthCm)] = 0.05,
+        [nameof(MeasurementValues.KneeLengthCm)] = 0.03,
+        [nameof(MeasurementValues.CalfCm)] = 0.05,
     };
 
     private static readonly IReadOnlyDictionary<string, string> Label = new Dictionary<string, string>
@@ -66,6 +79,16 @@ public static class ScanConsistency
         [nameof(MeasurementValues.ThighCm)] = "Thigh",
         [nameof(MeasurementValues.KneeCm)] = "Knee",
         [nameof(MeasurementValues.AnkleCm)] = "Ankle",
+        [nameof(MeasurementValues.StomachCm)] = "Stomach",
+        [nameof(MeasurementValues.LowerWaistCm)] = "Lower waist",
+        [nameof(MeasurementValues.HighHipCm)] = "High hip",
+        [nameof(MeasurementValues.UnderbustCm)] = "Underbust",
+        [nameof(MeasurementValues.ElbowCm)] = "Elbow",
+        [nameof(MeasurementValues.ForearmCm)] = "Forearm",
+        [nameof(MeasurementValues.ElbowLengthCm)] = "Shoulder to elbow",
+        [nameof(MeasurementValues.CrotchDepthCm)] = "Crotch depth",
+        [nameof(MeasurementValues.KneeLengthCm)] = "Waist to knee",
+        [nameof(MeasurementValues.CalfCm)] = "Calf",
     };
 
     /// <summary>Earlier scans older than <see cref="Lookback"/> or beyond the newest <see cref="MaxCompared"/> are ignored.</summary>

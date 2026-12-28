@@ -19,6 +19,7 @@ import '../state/measure_providers.dart';
 import '../widgets/body_scan_consent_sheet.dart';
 import '../widgets/estimate_badge.dart';
 import '../widgets/measurement_body_report_card.dart';
+import '../widgets/measurement_group_list.dart';
 import '../widgets/scan_consistency_widgets.dart';
 import '../widgets/scan_fitted_clothes_tip.dart';
 import '../widgets/unit_toggle.dart';
@@ -179,6 +180,17 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
       (_newProfileRelationship == MeasurementRelationship.self
           ? accountGender
           : null);
+
+  /// Who the finished scan is for, so a man's estimate leaves out bust fields.
+  Gender? _scannedGender(QuickScanState state) {
+    if (state.targetGender != null) return state.targetGender;
+    final sets = ref.watch(measurementSetsProvider).valueOrNull ?? const [];
+    final accountGender = ref.watch(accountGenderProvider);
+    for (final set in sets) {
+      if (set.setId == state.targetSetId) return set.genderOr(accountGender);
+    }
+    return null;
+  }
 
   void _syncTargetProfile() {
     final notifier = ref.read(quickScanControllerProvider.notifier);
@@ -507,6 +519,7 @@ class _QuickScanPageState extends ConsumerState<QuickScanPage> {
         QuickScanStep.completed => _ScanResultView(
             result: state.result!,
             unit: unit,
+            gender: _scannedGender(state),
             onDone: () {
               ref.invalidate(measurementSetsProvider);
               ref.invalidate(myScansProvider);
@@ -893,8 +906,8 @@ class _CaptureBody extends StatelessWidget {
                         final feet = totalInches ~/ 12;
                         final remInches = totalInches - (feet * 12);
                         final readout = unit == MeasurementUnit.inches
-                            ? 'Converted height: ${state.heightCm!.toStringAsFixed(1)} cm (${totalInches.toStringAsFixed(1)} in total)'
-                            : 'Converted height: $feet ft ${remInches.toStringAsFixed(1)} in (${totalInches.toStringAsFixed(1)} in total)';
+                            ? 'Converted height: ${state.heightCm!.toStringAsFixed(1)} cm (${totalInches.toStringAsFixed(1)} inches in total)'
+                            : 'Converted height: $feet ft ${remInches.toStringAsFixed(1)} in (${totalInches.toStringAsFixed(1)} inches in total)';
                         return Text(
                           readout,
                           key: const Key('scan_converted_height_text'),
@@ -1760,6 +1773,7 @@ class _BodyAlignmentGuidePainter extends CustomPainter {
 class _ScanResultView extends StatelessWidget {
   final ScanResult result;
   final MeasurementUnit unit;
+  final Gender? gender;
   final VoidCallback onDone;
   final VoidCallback onRetake;
   final VoidCallback onRefineManually;
@@ -1767,6 +1781,7 @@ class _ScanResultView extends StatelessWidget {
   const _ScanResultView({
     required this.result,
     required this.unit,
+    required this.gender,
     required this.onDone,
     required this.onRetake,
     required this.onRefineManually,
@@ -1774,11 +1789,7 @@ class _ScanResultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final values = result.measurements?.toMeasurementValues();
-    final rows = <(String, double?)>[
-      for (final spec in MeasurementFieldSpec.all)
-        if (spec.key != 'heightCm') (spec.label, values?.valueFor(spec.key)),
-    ].where((r) => r.$2 != null).toList();
+    final values = result.measurements;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1822,22 +1833,12 @@ class _ScanResultView extends StatelessWidget {
                   style: AppTextStyles.label(fontSize: 14),
                 ),
                 const SizedBox(height: 12),
-                for (final row in rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(row.$1, style: AppTextStyles.body(fontSize: 14)),
-                        Text(
-                          unit.formatFromCm(row.$2!),
-                          style: AppTextStyles.label(
-                            fontSize: 15,
-                            color: AppColors.oxblood,
-                          ),
-                        ),
-                      ],
-                    ),
+                if (values != null)
+                  MeasurementGroupList(
+                    values: values,
+                    unit: unit,
+                    isEstimate: true,
+                    gender: gender,
                   ),
               ],
             ),
