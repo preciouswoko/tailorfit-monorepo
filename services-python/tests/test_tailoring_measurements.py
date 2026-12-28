@@ -15,7 +15,7 @@ from body_measurement_estimator import (
     ramanujan_ellipse_circumference,
 )
 from realistic_body import AVERAGE, HEIGHT_CM, LARGE, PX_PER_CM, make_person
-from tailoring_measurements import follow_weight
+from tailoring_measurements import BodyBasis, follow_weight, work_out
 
 
 def _measure(build, weight_kg=None, **pose):
@@ -83,6 +83,19 @@ def test_elbow_and_forearm_follow_the_arm():
 def test_knee_length_runs_from_waist_to_knee():
     m = _measure(AVERAGE)
     assert m["kneeLengthCm"] == pytest.approx((0.72 - 0.185 - 0.295 * 0.62) * HEIGHT_CM, abs=3)
+
+
+def test_worked_out_measurements_match_the_average_adults_of_the_survey():
+    """Mean man of ANSUR II (US Army, 2012), whose own averages the lines must give back."""
+    man = BodyBasis(
+        height=175.6, chest=105.9, hips=102.0, shoulder=46.6, sleeve=59.3, wrist=17.6, ankle=22.9, back_length=47.0,
+        waist_to_crotch=21.1, waist_to_knee=56.8, nape_to_floor=151.7, hip_depth=24.6,
+    )
+    worked_out = work_out(man)
+    assert worked_out["headCm"] == pytest.approx(57.4, abs=1)
+    assert worked_out["acrossBackCm"] == pytest.approx(45.0, abs=1)
+    assert worked_out["crotchLengthCm"] == pytest.approx(62.2, abs=1.5)
+    assert worked_out["agbadaWidthCm"] == pytest.approx(142.8, abs=1.5)
 
 
 def test_dependent_girths_move_as_much_as_the_girth_they_belong_to():

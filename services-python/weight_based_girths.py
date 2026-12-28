@@ -28,6 +28,8 @@ _GIRTH_LINES: Mapping[str, tuple[float, float, float]] = {
     "kneeCm": (5.6525, 37.4824, 0.0400),
     "ankleCm": (-0.4693, 22.3131, 0.0498),
     "wristCm": (-3.5088, 15.2915, 0.0581),
+    # This line comes from the 6,068 adults of ANSUR II (US Army, 2012).
+    "calfCm": (7.8530, 45.9072, -0.0017),
 }
 
 # Equal say until the accuracy study measures how far off the photo estimate really is.

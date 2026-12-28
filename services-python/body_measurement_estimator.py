@@ -1122,7 +1122,7 @@ def _measure_views(
     ankle_cm = _mean_or(legs.ankles, height_cm * 0.13)
     elbow_cm = _mean_or(arms.elbows, height_cm * 0.150)
     forearm_cm = _mean_or(arms.forearms, height_cm * 0.150)
-    calf_cm = _mean_or(legs.calves, height_cm * 0.215)
+    calf_cm = _mean_or(legs.calves, height_cm * 0.226)
 
     # Inclusive anatomical bounds supporting petite, normal, athletic, extended plus-size, maternity, and seated builds
     def bounded(value: float, lo: float, hi: float) -> float:
@@ -1159,6 +1159,7 @@ def _measure_views(
         BodyBasis(
             height=height_cm,
             chest=seen["chestCm"],
+            hips=seen["hipsCm"],
             shoulder=seen["shoulderCm"],
             sleeve=seen["sleeveCm"],
             wrist=seen["wristCm"],
