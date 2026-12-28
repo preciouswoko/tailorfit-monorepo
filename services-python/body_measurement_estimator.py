@@ -23,8 +23,8 @@ from weight_based_girths import blend, expected_girths_cm, looks_loosely_clothed
 
 # The method names how a scan was measured. The backend only compares scans made with the same method, so change the
 # name whenever the numbers change.
-METHOD_MEDIAPIPE_SILHOUETTE = "mediapipe_pose_silhouette_v3"
-METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT = "mediapipe_pose_silhouette_weight_v3"
+METHOD_MEDIAPIPE_SILHOUETTE = "mediapipe_pose_silhouette_v4"
+METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT = "mediapipe_pose_silhouette_weight_v4"
 
 DEFAULT_POSE_MODEL_PATH = "/models/pose_landmarker_full.task"
 POSE_MODEL_URL = (
@@ -34,6 +34,22 @@ POSE_MODEL_URL = (
 
 MIN_VISIBILITY = 0.35
 MIN_SUBJECT_HEIGHT_FRACTION = 0.25
+
+# Typical front-to-back depth as a share of width.
+CHEST_DEPTH_RATIO = 0.72
+WAIST_DEPTH_RATIO = 0.76
+HIP_DEPTH_RATIO = 0.70
+
+# Typical proportions of height, used where hair, a collar or an arm hides the body's own outline.
+TYPICAL_NECK_WIDTH = 0.068
+WIDEST_NECK_WIDTH = 0.105
+ANKLE_BONE_HEIGHT = 0.040
+HAND_LENGTH = 0.11
+
+# Where the neck is measured, as a share of the way from the shoulders up to the ears.
+NECK_LEVELS = (0.35, 0.45, 0.55, 0.65)
+# One side of the neck this much wider than the other is hair or a collar, not an off-centre landmark.
+ONE_SIDED_HAIR_RATIO = 1.35
 MASK_THRESHOLD = 0.5
 # Shin centres at least this far apart leave a visible gap between bare or trousered legs.
 MIN_SHIN_SEPARATION_CM = 18.0
@@ -280,51 +296,28 @@ class SilhouetteMask:
         return span if span >= 2.0 else None
 
     def half_spans_around(
-        self,
-        y: int,
-        center_x: float,
-        x_min: int,
-        x_max: int,
-        gap_tolerance: int = 2,
+        self, y: int, center_x: float, x_min: int, x_max: int, gap_tolerance: int = 2
     ) -> Optional[tuple[float, float]]:
-        """Returns (left_half_px, right_half_px) from `center_x` across the contiguous foreground run on row `y`."""
-        if y < 0 or y >= self.height:
-            return None
-        lo = max(0, x_min)
-        hi = min(self.width - 1, x_max)
-        if lo > hi:
+        """How far the foreground run through `center_x` on row `y` reaches to the left and to the right, in pixels."""
+        lo, hi = max(0, x_min), min(self.width - 1, x_max)
+        start = int(round(center_x))
+        if not (0 <= y < self.height and lo <= start <= hi):
             return None
         row = self._row(y)
-        cx = max(lo, min(hi, int(round(center_x))))
-        if not row[cx]:
+        if not row[start]:
             return None
-        left = cx
-        gaps = 0
-        x = cx - 1
-        while x >= lo:
-            if row[x]:
-                left = x
-                gaps = 0
-            else:
-                gaps += 1
-                if gaps > gap_tolerance:
-                    break
-            x -= 1
-        right = cx
-        gaps = 0
-        x = cx + 1
-        while x <= hi:
-            if row[x]:
-                right = x
-                gaps = 0
-            else:
-                gaps += 1
-                if gaps > gap_tolerance:
-                    break
-            x += 1
-        left_half = max(0.5, center_x - float(left))
-        right_half = max(0.5, float(right + 1) - center_x)
-        return (left_half, right_half) if (left_half + right_half) >= 2.0 else None
+
+        def reach(step: int) -> int:
+            edge, gaps, x = start, 0, start + step
+            while lo <= x <= hi and gaps <= gap_tolerance:
+                if row[x]:
+                    edge, gaps = x, 0
+                else:
+                    gaps += 1
+                x += step
+            return edge
+
+        return center_x - reach(-1), reach(1) + 1 - center_x
 
     def is_filled(self, y: float, x_from: float, x_to: float) -> bool:
         """True when row `y` is foreground all the way from `x_from` to `x_to`."""
@@ -551,54 +544,56 @@ def _arm_x_at(shoulder: Point2D, elbow: Point2D, wrist: Point2D, y: float) -> Op
     for start, end in ((shoulder, elbow), (elbow, wrist)):
         if end.y > start.y and y <= end.y:
             return start.x + (end.x - start.x) * (y - start.y) / (end.y - start.y)
-    return wrist.x
+    if wrist.y <= elbow.y:
+        return wrist.x
+    # Below the wrist the hand carries on along the forearm.
+    slope = _clamp((wrist.x - elbow.x) / (wrist.y - elbow.y), -0.6, 0.6)
+    return wrist.x + slope * (y - wrist.y)
 
 
-def _torso_corridor(front: AnalyzedView, y: float, center_x: float, min_half_px: float) -> tuple[int, int]:
-    """How far left and right the torso may reach on row `y`.
+def _torso_half_width_px(
+    front: AnalyzedView,
+    y: float,
+    center_x: float,
+    side: int,
+    min_half_px: float,
+    hand_px: float,
+    likely_half_px: Optional[float],
+) -> Optional[tuple[float, bool]]:
+    """How far the torso reaches to one side (-1 left, 1 right) on row `y`, and whether its own edge was seen.
 
-    When an arm is clearly visible at row `y`, stops at the inner edge of the arm so an arm tucked close to the waist
-    stays out of the torso span while an A-pose still gives wide builds full room. Falls back to `min_half_px` when
-    the arm on that side is not visible.
+    An arm that hangs clear of the body leaves a gap, so the torso's edge is seen. An arm that touches the body hides
+    that edge: it lies somewhere behind the arm. `likely_half_px`, from the side photo, says where; without it the arm's
+    centre line is the fairest guess.
     """
     lm = front.landmarks
-    shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
-    arm_half_px = shoulder_px * 0.17
-    floor_half_px = shoulder_px * 0.34
-    reach = {-1: min_half_px, 1: min_half_px}
-    for shoulder, elbow, wrist in (
-        (lm.left_shoulder, lm.left_elbow, lm.left_wrist),
-        (lm.right_shoulder, lm.right_elbow, lm.right_wrist),
-    ):
-        arm_x = _arm_x_at(shoulder, elbow, wrist, y)
-        if arm_x is None:
-            continue
-        side = -1 if shoulder.x < center_x else 1
-        arm_inner = (arm_x - center_x) * side - arm_half_px
-        reach[side] = max(floor_half_px, arm_inner)
-    return int(round(center_x - reach[-1])), int(round(center_x + reach[1]))
+    arm_half_px = _dist(lm.left_shoulder, lm.right_shoulder) * 0.20
+    arms = sorted(
+        ((lm.left_shoulder, lm.left_elbow, lm.left_wrist), (lm.right_shoulder, lm.right_elbow, lm.right_wrist)),
+        key=lambda arm: arm[0].x,
+    )
+    shoulder, elbow, wrist = arms[0] if side < 0 else arms[1]
+    arm_x = _arm_x_at(shoulder, elbow, wrist, y) if y <= wrist.y + hand_px else None
+    arm_reach = (arm_x - center_x) * side if arm_x is not None else None
+    limit = min_half_px if arm_reach is None else max(min_half_px, arm_reach + arm_half_px * 3.0)
 
-
-def _hands_on_hip_sides(front: AnalyzedView) -> set[int]:
-    """Sides (-1 left, +1 right) where a visible hand rests on or against the hip/waist."""
-    lm = front.landmarks
-    shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
-    if shoulder_px < 5.0:
-        return set()
-    center_x = (lm.left_shoulder.x + lm.right_shoulder.x) / 2.0
-    sides: set[int] = set()
-    for shoulder, elbow, wrist, hip in (
-        (lm.left_shoulder, lm.left_elbow, lm.left_wrist, lm.left_hip),
-        (lm.right_shoulder, lm.right_elbow, lm.right_wrist, lm.right_hip),
-    ):
-        if min(shoulder.visibility, elbow.visibility, wrist.visibility, hip.visibility) < MIN_VISIBILITY:
-            continue
-        side = -1 if shoulder.x < center_x else 1
-        wrist_near_hip = _dist(wrist, hip) <= shoulder_px * 0.35
-        elbow_outward = (elbow.x - wrist.x) * side >= shoulder_px * 0.16
-        if wrist_near_hip and elbow_outward:
-            sides.add(side)
-    return sides
+    reaches = []
+    for row in range(int(round(y)) - 2, int(round(y)) + 3):
+        halves = front.mask.half_spans_around(
+            row, center_x, int(round(center_x - limit)), int(round(center_x + limit))
+        )
+        if halves is not None:
+            reaches.append(halves[0 if side < 0 else 1])
+    if not reaches:
+        return None
+    edge = float(statistics.median(reaches))
+    if arm_reach is None:
+        return edge, True
+    arm_hides_edge = arm_reach - arm_half_px * 0.5 <= edge <= arm_reach + arm_half_px * 1.5
+    if not arm_hides_edge:
+        return edge, True
+    behind_arm = (max(arm_half_px, arm_reach - arm_half_px), max(arm_half_px, edge))
+    return _clamp(arm_reach if likely_half_px is None else likely_half_px, *behind_arm), False
 
 
 def _front_torso_width_cm(
@@ -606,40 +601,32 @@ def _front_torso_width_cm(
     cm_per_px_front: float,
     torso_fraction: float,
     min_half_px: int,
-    band_half_px: int = 2,
+    height_cm: float,
+    likely_width_cm: Optional[float] = None,
 ) -> Optional[float]:
+    """Torso width on one row. `likely_width_cm` is only used for a side whose edge an arm hides."""
     lm = front.landmarks
     sh = _mid(lm.left_shoulder, lm.right_shoulder)
     hp = _mid(lm.left_hip, lm.right_hip)
     y = sh.y + (hp.y - sh.y) * torso_fraction
     cx = sh.x + (hp.x - sh.x) * torso_fraction
-    x_min, x_max = _torso_corridor(front, y, cx, min_half_px)
-
-    # Handle casual hand-on-hip poses silently instead of asking the customer to retake.
-    if torso_fraction >= 0.45:
-        hip_hands = _hands_on_hip_sides(front)
-        if len(hip_hands) == 1:
-            clean_side = -next(iter(hip_hands))
-            cy = int(round(y))
-            mirrored_spans: list[float] = []
-            for row_y in range(max(0, cy - band_half_px), min(front.mask.height, cy + band_half_px + 1)):
-                halves = front.mask.half_spans_around(row_y, cx, x_min, x_max)
-                if halves is not None:
-                    clean_half = halves[0] if clean_side == -1 else halves[1]
-                    mirrored_spans.append(clean_half * 2.0)
-            if mirrored_spans:
-                return float(statistics.median(mirrored_spans)) * cm_per_px_front
-        elif len(hip_hands) == 2:
-            shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
-            hip_px = _dist(lm.left_hip, lm.right_hip)
-            cap = int(round(max(shoulder_px * 0.48, hip_px * 0.72)))
-            x_min = max(x_min, int(round(cx)) - cap)
-            x_max = min(x_max, int(round(cx)) + cap)
-
-    span_px = front.mask.band_span_around(y, cx, x_min, x_max, half_band_px=band_half_px)
-    if span_px is None:
+    hand_px = height_cm * HAND_LENGTH / cm_per_px_front
+    likely_half_px = likely_width_cm / cm_per_px_front / 2.0 if likely_width_cm is not None else None
+    left = _torso_half_width_px(front, y, cx, -1, min_half_px, hand_px, likely_half_px)
+    right = _torso_half_width_px(front, y, cx, 1, min_half_px, hand_px, likely_half_px)
+    if left is None or right is None:
         return None
-    return span_px * cm_per_px_front
+    (left_px, left_seen), (right_px, right_seen) = left, right
+    # Bodies are close to symmetrical, so an edge that was seen keeps the guess for the hidden one honest.
+    if left_seen and not right_seen:
+        right_px = _clamp(right_px, left_px * 0.85, left_px * 1.15)
+    elif right_seen and not left_seen:
+        left_px = _clamp(left_px, right_px * 0.85, right_px * 1.15)
+    return (left_px + right_px) * cm_per_px_front
+
+
+def _width_from_depth(depth_cm: Optional[float], depth_ratio: float) -> Optional[float]:
+    return depth_cm / depth_ratio if depth_cm else None
 
 
 def _safe_depth_cm(width_cm: float, raw_depth_cm: Optional[float], default_ratio: float) -> float:
@@ -647,6 +634,55 @@ def _safe_depth_cm(width_cm: float, raw_depth_cm: Optional[float], default_ratio
     if raw_depth_cm is None or raw_depth_cm <= 0:
         return width_cm * default_ratio
     return _clamp(raw_depth_cm, width_cm * 0.45, width_cm * 1.15)
+
+
+def _neck_width_cm(front: AnalyzedView, cm_per_px: float, height_cm: float) -> float:
+    """The narrowest neck width between shoulders and ears, or a typical one when hair or a collar covers both sides."""
+    lm = front.landmarks
+    shoulders = _mid(lm.left_shoulder, lm.right_shoulder)
+    ears = _mid(lm.left_ear, lm.right_ear)
+    reach_px = height_cm * WIDEST_NECK_WIDTH / cm_per_px
+    widths = []
+    for up in NECK_LEVELS:
+        # The neck runs from the shoulders to the head, so its centre moves with a tilted head.
+        center_x = shoulders.x + (ears.x - shoulders.x) * up
+        halves = front.mask.half_spans_around(
+            int(round(shoulders.y + (ears.y - shoulders.y) * up)),
+            center_x,
+            int(round(center_x - reach_px)),
+            int(round(center_x + reach_px)),
+        )
+        if halves is not None:
+            narrow, wide = sorted(halves)
+            width = narrow + wide
+            if wide > narrow * ONE_SIDED_HAIR_RATIO:
+                # Hair on one side: use the clear side twice, but never let an off-centre reading shrink the neck.
+                width = max(narrow * 2.0, min(width, height_cm * TYPICAL_NECK_WIDTH / cm_per_px))
+            widths.append(width * cm_per_px)
+    narrowest = min(widths, default=math.inf)
+    return narrowest if narrowest <= height_cm * WIDEST_NECK_WIDTH else height_cm * TYPICAL_NECK_WIDTH
+
+
+def _neck_depth_cm(side: AnalyzedView, cm_per_px: float, neck_width_cm: float, reach_px: float) -> float:
+    """Neck depth from the side photo, held close to the width because necks are nearly round."""
+    lm = side.landmarks
+    shoulders = _mid(lm.left_shoulder, lm.right_shoulder)
+    ears = _mid(lm.left_ear, lm.right_ear)
+    depths = []
+    for up in NECK_LEVELS:
+        x = shoulders.x + (ears.x - shoulders.x) * up
+        span = side.mask.band_span_around(
+            shoulders.y + (ears.y - shoulders.y) * up,
+            x,
+            int(round(x - reach_px * 0.35)),
+            int(round(x + reach_px * 0.35)),
+            half_band_px=1,
+        )
+        if span is not None:
+            depths.append(span * cm_per_px)
+    if not depths:
+        return neck_width_cm * 0.95
+    return _clamp(min(depths), neck_width_cm * 0.80, neck_width_cm * 1.05)
 
 
 def _limb_circumference_cm(
@@ -723,43 +759,38 @@ def _leg_girths_cm(
     cm_front: float,
     crotch_y: float,
     hip_joint_px: float,
+    hip_width_px: float,
 ) -> tuple[list[float], list[float], list[float]]:
-    """Thigh, knee and ankle girths for each clearly visible leg, measured on its own side of the body midline."""
+    """Thigh, knee and ankle girths for each clearly visible leg, measured on its own side of the body midline.
+
+    A thigh barely reaches past the hips, so stopping there keeps out a hand that hangs beside it.
+    """
     lm = front.landmarks
     mid_x = (lm.left_hip.x + lm.right_hip.x) / 2.0
-    shoulder_px = _dist(lm.left_shoulder, lm.right_shoulder)
-    hand_half_px = max(4.0, shoulder_px * 0.14)
-    reach = max(10.0, hip_joint_px * 0.95)
+    reach = max(10.0, hip_joint_px * 1.2)
     thighs: list[float] = []
     knees: list[float] = []
     ankles: list[float] = []
-    for hip, knee, ankle, wrist in (
-        (lm.left_hip, lm.left_knee, lm.left_ankle, lm.left_wrist),
-        (lm.right_hip, lm.right_knee, lm.right_ankle, lm.right_wrist),
+    for hip, knee, ankle in (
+        (lm.left_hip, lm.left_knee, lm.left_ankle),
+        (lm.right_hip, lm.right_knee, lm.right_ankle),
     ):
         if min(hip.visibility, knee.visibility) < MIN_VISIBILITY:
             continue
         outward = -1.0 if hip.x < mid_x else 1.0
 
-        def corridor(x: float, y: Optional[float] = None) -> tuple[float, float]:
+        def corridor(x: float) -> tuple[float, float]:
             inner = mid_x + outward  # one pixel short of the midline, so the other leg never joins the run
-            outer_reach = reach
-            # Exclude a hanging hand or phone resting right next to the outer thigh.
-            if y is not None and wrist.visibility >= MIN_VISIBILITY and abs(wrist.y - y) <= hip_joint_px * 0.95:
-                hand_inner = (wrist.x - x) * outward - hand_half_px
-                if hand_inner > 4.0:
-                    outer_reach = min(outer_reach, hand_inner)
-            outer = x + outward * outer_reach
+            outer = x + outward * reach
             return (min(inner, outer), max(inner, outer))
 
-        # Upper thigh, cleanly below the gluteal fold / hip band.
-        ty = max(
-            crotch_y + (knee.y - crotch_y) * 0.18,
-            hip.y + (knee.y - hip.y) * 0.31,
-        )
+        # Upper thigh, just below the crotch.
+        ty = crotch_y + (knee.y - crotch_y) * 0.10
         tx = hip.x + (knee.x - hip.x) * ((ty - hip.y) / max(1.0, knee.y - hip.y))
         thigh_axis = (knee.x - hip.x, knee.y - hip.y)
-        girth = _limb_circumference_cm(front, cm_front, ty, tx, *corridor(tx, ty), depth_ratio=0.95, axis=thigh_axis)
+        hip_edge = mid_x + outward * hip_width_px * 0.55
+        thigh_corridor = (min(mid_x + outward, hip_edge), max(mid_x + outward, hip_edge))
+        girth = _limb_circumference_cm(front, cm_front, ty, tx, *thigh_corridor, depth_ratio=0.95, axis=thigh_axis)
         if girth is not None:
             thighs.append(girth)
 
@@ -841,7 +872,7 @@ def _measure_views(
 
     Height is the customer's own input, so with it the result covers all 16 fields of a measurement set.
     """
-    cm_front, _top_f, _bot_f, front_seated = _calibrate_view(front, height_cm, "front")
+    cm_front, _top_f, front_bottom_y, front_seated = _calibrate_view(front, height_cm, "front")
     cm_side, _top_s, _bot_s, _side_seated = _calibrate_view(side, height_cm, "side")
 
     flm = front.landmarks
@@ -856,96 +887,66 @@ def _measure_views(
     if shoulder_joint_px < 5.0:
         raise BodyScanDetectionError("Please face the camera squarely in the front photo.")
 
-    # Narrowest corridors for the torso span search; _torso_corridor widens them up to the arms.
+    # How far the torso may reach on a side whose arm is hidden.
     chest_half_px = int(round(shoulder_joint_px * 0.62))
     waist_half_px = int(round(max(shoulder_joint_px, hip_joint_px) * 0.62))
     hip_half_px = int(round(max(shoulder_joint_px * 0.68, hip_joint_px * 0.95)))
-    neck_half_px = int(round(shoulder_joint_px * 0.34))
 
     # 1. Chest (~24% down torso from shoulders to hips)
-    chest_w = _front_torso_width_cm(front, cm_front, 0.24, chest_half_px)
+    raw_chest_d = _side_torso_depth_cm(side, cm_side, 0.24)
+    chest_w = _front_torso_width_cm(
+        front, cm_front, 0.24, chest_half_px, height_cm, _width_from_depth(raw_chest_d, CHEST_DEPTH_RATIO)
+    )
     if chest_w is None:
         raise BodyScanDetectionError("Could not measure torso silhouette in the front photo.")
-    chest_d = _safe_depth_cm(chest_w, _side_torso_depth_cm(side, cm_side, 0.24), default_ratio=0.72)
+    chest_d = _safe_depth_cm(chest_w, raw_chest_d, default_ratio=CHEST_DEPTH_RATIO)
     chest_cm = ramanujan_ellipse_circumference(chest_w, chest_d)
 
     # 2. Natural waist: narrowest torso width between 55% and 78% of shoulder-to-hip span
     waist_candidates: list[tuple[float, float]] = []
     for frac in (0.56, 0.61, 0.66, 0.71, 0.76):
-        w = _front_torso_width_cm(front, cm_front, frac, waist_half_px)
+        likely_w = _width_from_depth(_side_torso_depth_cm(side, cm_side, frac), WAIST_DEPTH_RATIO)
+        w = _front_torso_width_cm(front, cm_front, frac, waist_half_px, height_cm, likely_w)
         if w is not None:
             waist_candidates.append((w, frac))
     if not waist_candidates:
         raise BodyScanDetectionError("Could not measure waist silhouette in the front photo.")
     waist_w, waist_frac = min(waist_candidates, key=lambda item: item[0])
-    waist_d = _safe_depth_cm(waist_w, _side_torso_depth_cm(side, cm_side, waist_frac), default_ratio=0.76)
+    waist_d = _safe_depth_cm(waist_w, _side_torso_depth_cm(side, cm_side, waist_frac), default_ratio=WAIST_DEPTH_RATIO)
     waist_cm = ramanujan_ellipse_circumference(waist_w, waist_d)
 
     # 3. Hips: widest point around hip joint down to +14% of torso length (fullest seat)
     hip_widths: list[float] = []
     hip_depths: list[float] = []
     for frac in (0.98, 1.04, 1.10, 1.15):
-        w = _front_torso_width_cm(front, cm_front, frac, hip_half_px)
+        d = _side_torso_depth_cm(side, cm_side, frac)
+        w = _front_torso_width_cm(
+            front, cm_front, frac, hip_half_px, height_cm, _width_from_depth(d, HIP_DEPTH_RATIO)
+        )
         if w is not None:
             hip_widths.append(w)
-        d = _side_torso_depth_cm(side, cm_side, frac)
         if d is not None:
             hip_depths.append(d)
     if not hip_widths:
         raise BodyScanDetectionError("Could not measure hip silhouette in the front photo.")
     hip_w = max(hip_widths)
-    hip_d = _safe_depth_cm(hip_w, max(hip_depths) if hip_depths else None, default_ratio=0.70)
+    hip_d = _safe_depth_cm(hip_w, max(hip_depths) if hip_depths else None, default_ratio=HIP_DEPTH_RATIO)
     hips_cm = ramanujan_ellipse_circumference(hip_w, hip_d)
 
-    # 4. Neck: narrowest span between shoulders and ears, guarding against high collars and hair draped over one side.
+    # 4. Neck
     ear_mid = _mid(flm.left_ear, flm.right_ear)
-    neck_span_y = max(8.0, abs(f_sh.y - ear_mid.y))
-    neck_front_candidates: list[float] = []
-    for frac in (0.35, 0.45, 0.55, 0.65):
-        ny = int(round(f_sh.y - neck_span_y * frac))
-        halves = front.mask.half_spans_around(
-            ny, f_sh.x, int(round(f_sh.x)) - neck_half_px, int(round(f_sh.x)) + neck_half_px
-        )
-        if halves is not None:
-            lo_half, hi_half = sorted(halves)
-            # Hair draped over one side of the neck inflates one half-span; mirror the clean side instead.
-            width_px = lo_half * 2.0 if hi_half > lo_half * 1.35 else (lo_half + hi_half)
-            neck_front_candidates.append(width_px * cm_front)
-        else:
-            span = front.mask.band_span_around(
-                ny, f_sh.x, int(round(f_sh.x)) - neck_half_px, int(round(f_sh.x)) + neck_half_px, half_band_px=1
-            )
-            if span is not None:
-                neck_front_candidates.append(span * cm_front)
-
-    max_neck_w_cm = (shoulder_joint_px * cm_front) * 0.42
-    raw_neck_w = min(neck_front_candidates) if neck_front_candidates else height_cm * 0.068
-    neck_w = _clamp(raw_neck_w, height_cm * 0.048, max(height_cm * 0.068, max_neck_w_cm))
-
-    s_sh = _mid(side.landmarks.left_shoulder, side.landmarks.right_shoulder)
-    s_ear = _mid(side.landmarks.left_ear, side.landmarks.right_ear)
-    s_neck_span_y = max(8.0, abs(s_sh.y - s_ear.y))
-    neck_side_half = int(round(torso_px * 0.25))
-    neck_side_candidates: list[float] = []
-    for frac in (0.35, 0.45, 0.55, 0.65):
-        ny = s_sh.y - s_neck_span_y * frac
-        span = side.mask.band_span_around(
-            ny, s_sh.x, int(round(s_sh.x)) - neck_side_half, int(round(s_sh.x)) + neck_side_half, half_band_px=1
-        )
-        if span is not None:
-            neck_side_candidates.append(span * cm_side)
-    raw_neck_d = min(neck_side_candidates) if neck_side_candidates else None
-    neck_d = _clamp(raw_neck_d, neck_w * 0.78, neck_w * 1.00) if raw_neck_d is not None and raw_neck_d > 0 else neck_w * 0.94
+    neck_w = _neck_width_cm(front, cm_front, height_cm)
+    neck_d = _neck_depth_cm(side, cm_side, neck_w, torso_px)
     neck_cm = ramanujan_ellipse_circumference(neck_w, neck_d)
 
     # 5. Shoulder width (biacromial joint span + deltoid outer adjustment)
     shoulder_joint_cm = shoulder_joint_px * cm_front * 1.12
-    shoulder_sil_w = _front_torso_width_cm(
-        front,
-        cm_front,
-        0.02,
-        int(round(shoulder_joint_px * 0.85)),
+    # Here the arms are part of the width, so the whole run counts.
+    shoulder_reach_px = shoulder_joint_px * 0.85
+    shoulder_sil_px = front.mask.band_span_around(
+        f_sh.y + torso_px * 0.02, f_sh.x, int(round(f_sh.x - shoulder_reach_px)), int(round(f_sh.x + shoulder_reach_px))
     )
+    shoulder_sil_w = shoulder_sil_px * cm_front if shoulder_sil_px is not None else None
     if shoulder_sil_w is not None and 0.85 * shoulder_joint_cm <= shoulder_sil_w <= 1.25 * shoulder_joint_cm:
         shoulder_cm = 0.55 * shoulder_joint_cm + 0.45 * shoulder_sil_w
     else:
@@ -961,24 +962,16 @@ def _measure_views(
         sleeve_lengths.append(arm_px * cm_front * 1.04)
     sleeve_cm = statistics.mean(sleeve_lengths) if sleeve_lengths else height_cm * 0.345
 
-    # 7. Inseam (crotch level to trouser hem / heel break; falls back cleanly for seated/adaptive scans)
+    # 7. Inseam: crotch to ankle bone, as the app's measuring guide says (typical proportion for seated scans)
     ankle_mid = _mid(flm.left_ankle, flm.right_ankle)
-    visible_feet = [
-        p.y
-        for p in (flm.left_heel, flm.right_heel, flm.left_foot_index, flm.right_foot_index)
-        if p.visibility >= MIN_VISIBILITY
-    ]
-    floor_y = max([*visible_feet, ankle_mid.y])
     if front_seated or max(flm.left_ankle.visibility, flm.right_ankle.visibility) < MIN_VISIBILITY:
         crotch_y = f_hp.y + torso_px * 0.18
         inseam_cm = height_cm * 0.45
     else:
-        # Trouser inseam runs from the crotch (~8% of hip-to-hem below MediaPipe's greater-trochanter hip landmark)
-        # down to just below the ankle bone (shoe/heel break, ~55% from ankle to floor).
-        hem_y = ankle_mid.y + max(0.0, floor_y - ankle_mid.y) * 0.55
-        hip_to_hem_px = max(10.0, hem_y - f_hp.y)
-        crotch_y = f_hp.y + hip_to_hem_px * 0.08
-        inseam_cm = (hem_y - crotch_y) * cm_front
+        # The crotch sits ~12% of the hip-to-ankle length below the hip joints. A camera that looks down draws the ankles
+        # too high up the photo, so the leg is measured to the floor and the ankle's own height is taken off.
+        crotch_y = f_hp.y + max(10.0, ankle_mid.y - f_hp.y) * 0.12
+        inseam_cm = (front_bottom_y - crotch_y) * cm_front - height_cm * ANKLE_BONE_HEIGHT
 
     # 8. Back length (nape to natural waist) and top length (nape to crotch level)
     # The nape (7th cervical vertebra) sits about a third of the way from the shoulder joints up to the ears.
@@ -991,6 +984,12 @@ def _measure_views(
     if front_seated:
         outseam_cm = height_cm * 0.60
     else:
+        visible_feet = [
+            p.y
+            for p in (flm.left_heel, flm.right_heel, flm.left_foot_index, flm.right_foot_index)
+            if p.visibility >= MIN_VISIBILITY
+        ]
+        floor_y = max([*visible_feet, ankle_mid.y])
         outseam_cm = (floor_y - waist_y) * cm_front
 
     # 10. Limb girths from the front silhouette, averaged over the limbs that are visible
@@ -998,7 +997,7 @@ def _measure_views(
     thighs, knees, ankles = (
         ([], [], [])
         if front_seated
-        else _leg_girths_cm(front, cm_front, crotch_y, hip_joint_px)
+        else _leg_girths_cm(front, cm_front, crotch_y, hip_joint_px, hip_w / cm_front)
     )
     bicep_cm = _mean_or(biceps, height_cm * 0.17)
     wrist_cm = _mean_or(wrists, height_cm * 0.095)
@@ -1016,7 +1015,7 @@ def _measure_views(
         "hipsCm": bounded(hips_cm, 0.36, 1.18),
         "shoulderCm": bounded(shoulder_cm, 0.17, 0.42),
         "sleeveCm": bounded(sleeve_cm, 0.24, 0.46),
-        "neckCm": bounded(neck_cm, 0.14, 0.28),
+        "neckCm": bounded(neck_cm, 0.14, 0.34),
         "inseamCm": bounded(inseam_cm, 0.34, 0.56),
         "bicepCm": bounded(bicep_cm, 0.11, 0.34),
         "wristCm": bounded(wrist_cm, 0.075, 0.14),

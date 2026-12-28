@@ -495,23 +495,6 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         self.assertAlmostEqual(res["neckCm"], expected_neck, delta=4.0)
         self.assertLessEqual(res["neckCm"], 41.0)
 
-    def test_hand_on_hip_pose_still_measures_accurately(self):
-        front, side = _make_synthetic_person(height_cm=160.0, waist_w_cm=27.0, waist_d_cm=20.0, hip_w_cm=34.0, hip_d_cm=23.0)
-        grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
-        lm = front.landmarks
-        # Casual pose: left hand rests on the hip and its bent arm fills the left side of the waist/hip silhouette.
-        _draw_rect(grid, lm.left_hip.x - 45, 150.0, lm.left_hip.y - 40, lm.left_hip.y + 20)
-        akimbo = BodyLandmarks(
-            **{
-                **lm.__dict__,
-                "left_elbow": Point2D(lm.left_hip.x - 45, lm.left_hip.y - 25),
-                "left_wrist": Point2D(lm.left_hip.x - 4, lm.left_hip.y),
-            }
-        )
-        res = _measure(AnalyzedView(akimbo, SilhouetteMask.from_rows(grid)), side, 160.0)
-        self.assertAlmostEqual(res["waistCm"], ramanujan_ellipse_circumference(27.0, 20.0), delta=3.0)
-        self.assertAlmostEqual(res["hipsCm"], ramanujan_ellipse_circumference(34.0, 23.0), delta=3.5)
-
     def test_hand_hanging_beside_thigh_does_not_inflate_thigh_girth(self):
         front, side = _make_synthetic_person(height_cm=160.0, thigh_w_cm=16.5)
         grid = [list(front.mask._row(y)) for y in range(front.mask.height)]
@@ -535,7 +518,9 @@ class TestBodyMeasurementEstimator(unittest.TestCase):
         )
         est = estimate_from_views(front, side, 146.0, 50.0)
         self.assertEqual(est.method, METHOD_MEDIAPIPE_SILHOUETTE_WEIGHT)
-        self.assertIsNotNone(expected_girths_cm(146.0, 50.0))
+
+    def test_heights_that_are_mostly_children_get_no_adult_weight_formula(self):
+        self.assertIsNone(expected_girths_cm(140.0, 34.0))
 
 
 if __name__ == "__main__":

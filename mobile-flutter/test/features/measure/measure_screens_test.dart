@@ -718,7 +718,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('172.7 cm'), findsOneWidget);
-    expect(find.textContaining('68.0 in total'), findsOneWidget);
+    expect(find.textContaining('68.0 inches in total'), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const Key('capture_front_photo_button')),

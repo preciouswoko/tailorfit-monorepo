@@ -834,7 +834,7 @@ components:
       required: [heightCm]
       properties:
         heightCm: { type: number, minimum: 60, maximum: 250 }
-        weightKg: { type: number, description: 'Optional, for a better estimate: girths are blended with what is typical for this height and weight. Ignored for unusual heights and weights and for seated scans' }
+        weightKg: { type: number, description: 'Optional, for a better estimate: girths are blended with what is typical for this height and weight. Ignored for unusual heights and weights, for seated scans and for a Child profile, because the formula comes from adults' }
         targetSetId: { type: string, nullable: true, description: Optional existing measurement set owned by the caller to append this scan estimate to }
         targetName: { type: string, maxLength: 60, nullable: true, description: Optional name for a new family measurement profile when targetSetId is omitted }
         targetRelationship: { $ref: '#/components/schemas/MeasurementRelationship', nullable: true, description: Optional relationship for a new family measurement profile when targetSetId is omitted }
