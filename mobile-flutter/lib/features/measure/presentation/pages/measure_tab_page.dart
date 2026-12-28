@@ -311,10 +311,14 @@ class _CurrentMeasurementsSection extends ConsumerWidget {
     final reminderIntervalDays =
         ref.watch(measurementReminderProvider).valueOrNull?.intervalDays ?? 180;
     final current = selectedSet.current;
-    final populated = MeasurementFieldSpec.all
-        .where((spec) => current.values.valueFor(spec.key) != null)
-        .toList();
     final gender = selectedSet.genderOr(ref.watch(accountGenderProvider));
+    final populated = MeasurementFieldSpec.all
+        .where(
+          (spec) =>
+              current.values.valueFor(spec.key) != null &&
+              (!current.isEstimate || spec.suits(gender)),
+        )
+        .toList();
     final selectedOverdue =
         selectedSet.isOverdue(globalIntervalDays: reminderIntervalDays);
 

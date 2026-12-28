@@ -112,6 +112,16 @@ public class ScanConsistencyTests
     }
 
     [Fact]
+    public void Worked_out_measurements_do_not_count_a_change_twice()
+    {
+        var before = Body with { StomachCm = 88, ArmholeCm = 42, AgbadaLengthCm = 120 };
+        var after = before with { ArmholeCm = 60, AgbadaLengthCm = 90 };
+
+        Assert.Equal(100, ScanConsistency.Evaluate(after, [Earlier(before, 10)], Now).Score);
+        Assert.True(ScanConsistency.Evaluate(before with { StomachCm = 110 }, [Earlier(before, 10)], Now).Score < 100);
+    }
+
+    [Fact]
     public void A_completed_scan_records_its_set_and_score()
     {
         var scan = ScanJob.Start("user-1", 172, null);

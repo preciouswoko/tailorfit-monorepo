@@ -78,8 +78,8 @@ void main() {
       expect(MeasurementUnit.inches.formatFromCm(101.6), '40 in');
     });
 
-    test('defines all 16 contract measurement fields with guides', () {
-      expect(MeasurementFieldSpec.all.length, 16);
+    test('defines every contract measurement field with a guide', () {
+      expect(MeasurementFieldSpec.all.length, 42);
       final keys = MeasurementFieldSpec.all.map((s) => s.key).toSet();
       expect(
         keys,
@@ -105,6 +105,33 @@ void main() {
       for (final spec in MeasurementFieldSpec.all) {
         expect(spec.howToMeasure.trim(), isNotEmpty);
       }
+    });
+
+    test('has the same fields as the API contract', () {
+      final contract = File('../contracts/openapi.yaml').readAsStringSync();
+      final schema = contract
+          .split('\n    MeasurementValues:\n')[1]
+          .split('\n    MeasurementSource:')[0];
+      final contractKeys = RegExp(r'^ {8}(\w+Cm):', multiLine: true)
+          .allMatches(schema)
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(MeasurementFieldSpec.all.map((s) => s.key).toSet(), contractKeys);
+    });
+
+    test('every field survives a round trip through MeasurementValues', () {
+      final map = {
+        for (final (i, spec) in MeasurementFieldSpec.all.indexed)
+          spec.key: 10.0 + i,
+      };
+      expect(MeasurementValues.fromMap(map).toJson(), map);
+    });
+
+    test('garments only list known fields and together cover all but height', () {
+      final known = MeasurementFieldSpec.all.map((s) => s.key).toSet();
+      final used = MeasuredGarment.values.expand((g) => g.fieldKeys).toSet();
+      expect(known.difference(used), {'heightCm'});
+      expect(used.difference(known), isEmpty);
     });
   });
 

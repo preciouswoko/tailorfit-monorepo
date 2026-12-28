@@ -251,6 +251,7 @@ public class RoleMatrixTests(TailorFitApiFactory api)
         { "GET", "/api/scans/me/quota", "", AnyRole },
         { "GET", $"/api/admin/scan-quota/{AnyId}", "", AdminOnly },
         { "POST", $"/api/admin/scan-quota/{AnyId}/grants", "{}", AdminOnly },
+        { "PUT", $"/api/admin/scan-quota/{AnyId}/monthly-limit", "{}", AdminOnly },
         { "GET", "/api/designs", "", AnyRole },
         { "GET", "/api/designs/best-sellers", "", AnyRole },
         { "GET", $"/api/designs/{AnyId}", "", AnyRole },

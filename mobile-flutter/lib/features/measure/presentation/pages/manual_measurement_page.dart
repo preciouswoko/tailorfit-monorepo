@@ -45,6 +45,9 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   late MeasurementUnit _unit;
   late MeasurementRelationship _relationship;
   Gender? _gender;
+
+  /// Null shows every measurement.
+  MeasuredGarment? _garment;
   bool _saving = false;
   String? _formError;
 
@@ -83,6 +86,14 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   Gender? _effectiveGender(Gender? accountGender) =>
       _gender ??
       (_relationship == MeasurementRelationship.self ? accountGender : null);
+
+  /// The fields to show. A hidden one keeps its value and is still saved.
+  List<MeasurementFieldSpec> _visibleFields(Gender? gender) =>
+      MeasurementFieldSpec.all.where((spec) {
+        final garment = _garment;
+        if (garment != null) return garment.fieldKeys.contains(spec.key);
+        return spec.suits(gender) || _canonicalCmValues[spec.key] != null;
+      }).toList();
 
   void _selectRelationship(MeasurementRelationship next) {
     if (_relationship == next) return;
@@ -164,6 +175,13 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                 fontSize: 13,
               ),
             ),
+            if (spec.alsoCalled != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Also called: ${spec.alsoCalled}',
+                style: AppTextStyles.body(fontSize: 13, color: AppColors.muted),
+              ),
+            ],
             const SizedBox(height: 10),
             Text(
               spec.howToMeasure,
@@ -211,10 +229,17 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
 
     final values = MeasurementValues.fromMap(valuesMap);
     if (errors.isNotEmpty) {
+      final shown = _visibleFields(
+        _effectiveGender(ref.read(accountGenderProvider)),
+      ).map((spec) => spec.key).toSet();
       setState(() {
         _fieldErrors
           ..clear()
           ..addAll(errors);
+        // A value that needs fixing may be one the garment choice hides.
+        if (!shown.containsAll(errors.keys)) {
+          _garment = null;
+        }
         _formError = 'Please fix the highlighted measurements.';
       });
       return;
@@ -386,6 +411,8 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
   @override
   Widget build(BuildContext context) {
     final isEditing = _existingSet != null;
+    final fields =
+        _visibleFields(_effectiveGender(ref.watch(accountGenderProvider)));
 
     return Scaffold(
       appBar: AppBar(
@@ -493,7 +520,49 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                       ),
                     ),
                   ),
-                for (final group in MeasurementGroup.values) ...[
+                Text(
+                  'What is it for?',
+                  style: AppTextStyles.label(fontSize: 13.5),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pick one to see only what that garment needs. Fill in what you know; the rest can stay empty.',
+                  style:
+                      AppTextStyles.body(fontSize: 12.5, color: AppColors.muted),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final garment in [null, ...MeasuredGarment.values])
+                      ChoiceChip(
+                        key: Key('garment_chip_${garment?.name ?? 'all'}'),
+                        selected: _garment == garment,
+                        selectedColor: AppColors.oxblood,
+                        backgroundColor: AppColors.card,
+                        side: BorderSide(
+                          color: _garment == garment
+                              ? AppColors.oxblood
+                              : AppColors.border,
+                        ),
+                        label: Text(
+                          garment?.label ?? 'Everything',
+                          style: AppTextStyles.label(
+                            fontSize: 13,
+                            color: _garment == garment
+                                ? AppColors.ivory
+                                : AppColors.ink,
+                          ),
+                        ),
+                        onSelected: (_) => setState(() => _garment = garment),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final group in MeasurementGroup.values.where(
+                  (g) => fields.any((s) => s.group == g),
+                )) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 10),
                     child: Text(
@@ -501,8 +570,8 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                       style: AppTextStyles.heading(fontSize: 18),
                     ),
                   ),
-                  for (final spec in MeasurementFieldSpec.all
-                      .where((s) => s.group == group)) ...[
+                  for (final spec
+                      in fields.where((s) => s.group == group)) ...[
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: TextField(
@@ -515,6 +584,9 @@ class _ManualMeasurementPageState extends ConsumerState<ManualMeasurementPage> {
                         decoration: InputDecoration(
                           labelText: '${spec.label} (${_unit.symbol})',
                           hintText: spec.shortHint,
+                          helperText: spec.alsoCalled == null
+                              ? null
+                              : 'Also called: ${spec.alsoCalled}',
                           errorText: _fieldErrors[spec.key],
                           suffixIcon: IconButton(
                             key: Key('guide_${spec.key}'),

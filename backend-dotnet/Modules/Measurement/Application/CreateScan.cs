@@ -34,11 +34,13 @@ public sealed class CreateScan(
         if (!MeasurementMapper.TryParseRelationship(request.TargetRelationship, out var targetRelationship))
             return Error.Validation($"targetRelationship must be one of {string.Join(", ", Enum.GetNames<MeasurementRelationship>())}.");
         if (!Genders.TryParse(request.TargetGender, out var targetGender)) return Error.Validation($"targetG{Genders.InvalidMessage[1..]}");
+        var isChild = targetRelationship == MeasurementRelationship.Child;
         if (targetSetId is not null)
         {
             var owned = await sets.FindOwnedAsync(targetSetId, userId, ct);
             if (owned is null)
                 return Error.Validation("targetSetId must be one of your own measurement profiles.");
+            isChild = owned.Relationship == MeasurementRelationship.Child;
         }
 
         if (!await consents.HasCurrentConsentAsync(userId, ConsentPurposes.BodyScanProcessing, ct))
@@ -46,6 +48,9 @@ public sealed class CreateScan(
 
         if (!storage.IsConfigured)
             return Error.Unavailable("Cloudflare R2 storage is not configured.");
+
+        // The worker's weight formula was fitted to adults and gives a child the wrong shape, so a child's scan uses photos only.
+        var weightKg = isChild ? null : request.WeightKg;
 
         // Two scans started at once can't both take the last free slot: the second save fails and is re-checked.
         ScanJob? scan = null;
@@ -60,7 +65,7 @@ public sealed class CreateScan(
                 if (slot is null) return Error.PaymentRequired(QuotaUsedMessage);
             }
 
-            var started = ScanJob.Start(userId, request.HeightCm, request.WeightKg, targetSetId, targetName, targetRelationship, targetGender);
+            var started = ScanJob.Start(userId, request.HeightCm, weightKg, targetSetId, targetName, targetRelationship, targetGender);
             scans.Add(started);
             quota.Add(ScanQuotaUse.Take(userId, started.Id, slot, now));
             if (await quota.TrySaveChangesAsync(ct)) scan = started;

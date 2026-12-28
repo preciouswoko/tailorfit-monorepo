@@ -10,6 +10,7 @@ import 'package:tailorfit_mobile/core/errors/app_failure.dart';
 import 'package:tailorfit_mobile/features/measure/domain/entities/measurement_entities.dart';
 import 'package:tailorfit_mobile/features/measure/domain/repositories/measurement_repository.dart';
 import 'package:tailorfit_mobile/features/measure/domain/services/scan_photo_capture_service.dart';
+import 'package:tailorfit_mobile/features/measure/presentation/widgets/measurement_group_list.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/pages/manual_measurement_page.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/pages/measure_tab_page.dart';
 import 'package:tailorfit_mobile/features/measure/presentation/pages/measurement_history_page.dart';
@@ -236,7 +237,7 @@ class _FakeScanRepo implements ScanRepository {
       status: 'Completed',
       isEstimate: true,
       method: 'height-ratio-estimate',
-      measurements: const BodyScanMeasurements(
+      measurements: const MeasurementValues(
         chestCm: 97.1,
         waistCm: 79.6,
         hipsCm: 98.9,
@@ -371,6 +372,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('guide_neckCm')),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     // Open how-to-measure guide for Neck.
     await tester.tap(find.byKey(const Key('guide_neckCm')));
     await tester.pumpAndSettle();
@@ -394,6 +402,101 @@ void main() {
 
     expect(measureRepo.lastCreatedValues?.chestCm, 101.6);
     expect(measureRepo.lastCreatedGender, Gender.male);
+  });
+
+  group('Measurements for each garment', () {
+    Future<_FakeMeasurementRepo> openForm(
+      WidgetTester tester, {
+      required Gender gender,
+    }) async {
+      tester.view.physicalSize = const Size(1200, 12000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeMeasurementRepo();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            measurementRepositoryProvider.overrideWithValue(repo),
+            accountGenderProvider.overrideWithValue(gender),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const ManualMeasurementPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    Finder field(String key) => find.byKey(Key('measure_field_$key'));
+
+    testWidgets('picking agbada shows its fields and saves hidden ones too',
+        (tester) async {
+      final repo = await openForm(tester, gender: Gender.male);
+      expect(field('underbustCm'), findsNothing);
+      await tester.enterText(field('calfCm'), '38');
+      await tester.enterText(field('forearmCm'), '28');
+
+      await tester.tap(find.byKey(const Key('garment_chip_agbada')));
+      await tester.pumpAndSettle();
+      expect(field('agbadaLengthCm'), findsOneWidget);
+      expect(field('headCm'), findsOneWidget);
+      expect(field('forearmCm'), findsNothing);
+      await tester.enterText(field('agbadaLengthCm'), '117');
+      await tester
+          .tap(find.byKey(const Key('save_manual_measurements_button')));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastCreatedValues?.agbadaLengthCm, 117);
+      expect(repo.lastCreatedValues?.calfCm, 38);
+      expect(repo.lastCreatedValues?.forearmCm, 28);
+    });
+
+    testWidgets('a mistake in a hidden field brings every field back',
+        (tester) async {
+      final repo = await openForm(tester, gender: Gender.female);
+      await tester.enterText(field('underbustCm'), '9999');
+      await tester.tap(find.byKey(const Key('garment_chip_trousers')));
+      await tester.pumpAndSettle();
+      expect(field('underbustCm'), findsNothing);
+
+      await tester
+          .tap(find.byKey(const Key('save_manual_measurements_button')));
+      await tester.pumpAndSettle();
+
+      expect(field('underbustCm'), findsOneWidget);
+      expect(find.textContaining('Must be between'), findsOneWidget);
+      expect(repo.lastCreatedValues, isNull);
+    });
+
+    testWidgets('a scan estimate says which numbers to check', (tester) async {
+      Future<void> show(Gender gender) => tester.pumpWidget(
+            _wrap(
+              MeasurementGroupList(
+                values: const MeasurementValues(
+                  chestCm: 96,
+                  bustSpanCm: 19,
+                  armholeCm: 43,
+                  agbadaLengthCm: 120,
+                ),
+                unit: MeasurementUnit.cm,
+                isEstimate: true,
+                gender: gender,
+              ),
+              const [],
+            ),
+          );
+
+      await show(Gender.male);
+      expect(find.text('Bust Span'), findsNothing);
+      expect(find.text('Worked out, check with a tape'), findsOneWidget);
+      expect(find.text('Suggested size, change to taste'), findsOneWidget);
+      expect(find.text('Lower Body'), findsNothing);
+
+      await show(Gender.female);
+      expect(find.text('Bust Span'), findsOneWidget);
+    });
   });
 
   testWidgets(
@@ -718,7 +821,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('172.7 cm'), findsOneWidget);
-    expect(find.textContaining('68.0 in total'), findsOneWidget);
+    expect(find.textContaining('68.0 inches in total'), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const Key('capture_front_photo_button')),

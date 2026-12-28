@@ -253,8 +253,8 @@ public class WishlistTests(TailorFitApiFactory api)
         Assert.Equal(paidOrder.Charges!.TotalMinor - paidOrder.Charges.TaxMinor, money.EscrowBalanceMinor);
         Assert.Equal(2, money.Payments.Count);
 
-        // Cancelling before fabric pickup queues refunds for BOTH the gift and the customer's balance.
-        await MoveAsync(customer, orderId, "Cancelled", "Changed plans");
+        // Once money is held only an admin can cancel. That queues refunds for BOTH the gift and the customer's balance.
+        await MoveAsync(await api.CreateClientAsync(TestRoles.Admin), orderId, "Cancelled", "Changed plans");
         var cancelledMoney = await MoneyAsync(orderId);
         Assert.Equal(2, cancelledMoney.Refunds!.Count);
         Assert.Equal(paidOrder.Charges.TotalMinor, cancelledMoney.Refunds.Sum(r => r.AmountMinor));

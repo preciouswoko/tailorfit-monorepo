@@ -12,8 +12,9 @@ import math
 import statistics
 from typing import Mapping, Optional
 
-# Covers petite to tall adults; outside this range the linear fit is extrapolated too far.
-MIN_HEIGHT_CM = 135.0
+# The heights and body mass indexes the 507 people covered (from about 147 cm), rounded out slightly. Outside them the
+# lines are guesses, and most people shorter than this are children, whose shape the lines get wrong.
+MIN_HEIGHT_CM = 145.0
 MAX_HEIGHT_CM = 200.0
 MIN_BMI = 16.5
 MAX_BMI = 40.0
@@ -27,6 +28,8 @@ _GIRTH_LINES: Mapping[str, tuple[float, float, float]] = {
     "kneeCm": (5.6525, 37.4824, 0.0400),
     "ankleCm": (-0.4693, 22.3131, 0.0498),
     "wristCm": (-3.5088, 15.2915, 0.0581),
+    # This line comes from the 6,068 adults of ANSUR II (US Army, 2012).
+    "calfCm": (7.8530, 45.9072, -0.0017),
 }
 
 # Equal say until the accuracy study measures how far off the photo estimate really is.

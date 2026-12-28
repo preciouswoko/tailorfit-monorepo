@@ -58,6 +58,21 @@ public class MeasurementSetTests(TailorFitApiFactory api)
         Assert.Equal(2, Assert.Single(list!).VersionCount);
     }
 
+    [Fact]
+    public async Task Every_measurement_is_saved_and_read_back()
+    {
+        var customer = await api.CreateClientAsync(TestRoles.Customer);
+        var fields = typeof(MeasurementValuesDto).GetProperties().Where(p => p.PropertyType == typeof(double?)).ToList();
+        var values = new MeasurementValuesDto();
+        foreach (var (field, index) in fields.Select((f, i) => (f, i))) field.SetValue(values, 40.5 + index);
+
+        var created = await CreateAsync(customer, new CreateMeasurementSetRequest(null, values));
+        var read = await customer.Http.GetFromJsonAsync<MeasurementVersionResponse>($"/api/measurements/sets/{created.SetId}/versions/1");
+
+        Assert.Equal(42, fields.Count);
+        Assert.Equal(values, read!.Values);
+    }
+
     [Theory]
     [InlineData("empty")]
     [InlineData("range")]
