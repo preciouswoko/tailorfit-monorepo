@@ -417,7 +417,12 @@ if modal is not None:
         .run_commands(
             f"mkdir -p /models && curl -fsSL '{POSE_MODEL_URL}' -o '{DEFAULT_POSE_MODEL_PATH}'"
         )
-        .add_local_python_source("body_measurement_estimator", "weight_based_girths", "scan_logging")
+        .add_local_python_source(
+            "body_measurement_estimator",
+            "tailoring_measurements",
+            "weight_based_girths",
+            "scan_logging",
+        )
     )
 
     @app.function(
